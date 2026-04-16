@@ -130,9 +130,11 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - On DOMContentLoaded, finds all `.schedule-question` elements and fetches schedule data via `form.getScheduleData`.
 - **Single-select variant**: Click to select one slot, click again to deselect.
 - **Availability variant**: Click cycles through unselected → preferred (green) → if-needed (yellow) → unselected.
-- **Cross-event blocking**: Broadcasts `schedule:selectionChanged` custom DOM events. Other SCHEDULE widgets listen and disable overlapping timeslots.
+- **Cross-event blocking**: Broadcasts `schedule:selectionChanged` custom DOM events. Other SCHEDULE widgets listen and disable overlapping timeslots. `cross_blocked` only applies to events with the same students, and checks all events from all same-student widgets (not just changed events) when updating state.
 - **Non-business hours**: Uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours (modified DayPilot source in `daypilot-scheduler.src.js`).
-- Slot events track all active states (e.g., `warning`, `cross-blocked`) in a `_states` Set with priority-based `resolveState()` for correct display after state changes.
+- **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events.
+- **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
+- **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page (availability variant still shows raw text).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
 - Reads `RegFormsConfig.fkValue` for the parent UUID and `RegFormsConfig.submissionUuid` for edit mode.
 - Styled via `schedule-mobiscroll.css`.

@@ -125,6 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return '';
     }
 
+    // TODO: maybe change the selected state tracking to be its own mono-state, rather than tracked with all other states
     /** Set the selected state to the given state. If none given, rotate the selected state */
     function setSelectedState(variant, states, selected) {
         const selectedStates = VARIANT_STATES[variant].SELECTED;

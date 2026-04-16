@@ -1,6 +1,6 @@
 # com_regforms — Overview
 
-**Version:** 1.7.2
+**Version:** 1.8.3
 **Author:** Stephen Ogden (registration@macombso.org)
 **Platform:** Joomla 5+
 **Namespace:** `Joomla\Component\Regforms`

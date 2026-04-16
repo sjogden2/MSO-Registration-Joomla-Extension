@@ -4,6 +4,11 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Uri\Uri;
 
+/* 
+ * TODO: Refactor into a separate endpoint (can use existing 'roster' template).
+ * URL search param should be 'view', not 'edit'.
+ */ 
+
 /**
  * Submission summary template — shows a submission and its children with
  * edit/resend buttons. Replaces the old separate edit + roster views.

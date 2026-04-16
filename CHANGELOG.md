@@ -2,7 +2,7 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [Unreleased]
+## [1.8.3] - 2026-04-14
 
 ### Fix CSV export error and surface child submission timestamps
 - `SubmissionsModel::exportTournamentCsv()` selected `s.updated` which does not exist; changed to `s.modified` (matches schema)
@@ -14,11 +14,12 @@ All notable changes to com_regforms will be documented in this file.
 - Tables now fit their container with equal-width columns and wrap long unbreakable strings (e.g. email addresses) instead of overflowing the window
 
 ### Documentation
-- Updated all tech docs to reflect changes from v1.4.0–v1.7.2
+- Updated all tech docs to reflect changes from v1.4.0–v1.8.3
 - Added EmailService/ScheduleValidator service extraction, DayPilot schedule timeline, tournament export/import, CSS vars/dark mode, CSRF removal from frontend, linked form redirect, accessibility improvements, Cache-Control headers, and security hardening to docs
 - Added tournament export/import and linked form redirect data flow diagrams
+- Added schedule field state system refactor (4-type state model, per-variant state definitions, exclusive SELECTED rotation, cross_blocked same-student scoping, area overlays, summary display formatting)
 
-## [1.7.2] - 2026-04-12
+## [1.8.2] - 2026-04-12
 
 ### Remove CSRF token checks from public frontend endpoints
 - Removed `checkToken()` calls from all site FormController methods (submit, update, delete, resendEmail)
@@ -26,13 +27,13 @@ All notable changes to com_regforms will be documented in this file.
 - Removed `X-CSRF-Token` header and token body params from all frontend fetch calls
 - Fixes "Unexpected token '<'" JSON parse error when users submit after their session expires
 
-## [1.7.1] - 2026-04-08
+## [1.8.1] - 2026-04-08
 
 ### Disable SiteGround Dynamic Cache for all component responses
 - Added `Cache-Control: no-cache, no-store, must-revalidate` header to all controller response points (AJAX endpoints, HTML views, file downloads)
 - Prevents SiteGround's Dynamic Cache from serving stale data after form/field/submission edits
 
-## [1.7.0] - 2026-04-08
+## [1.8.0] - 2026-04-08
 
 ### Fix ReferenceError for dialog functions on summary and roster pages
 - Inline scripts in `default_summary.php` and `roster/default.php` called `constructSubmitDialog`, `openErrorDialog`, and `loadingScreen` as bare globals, but they are namespaced under `RegForms.Dialogs`
@@ -55,6 +56,31 @@ All notable changes to com_regforms will be documented in this file.
 - Export preserves the full form tree hierarchy (parent/child relationships via index references) and all field configuration (options, validation rules, field_config, schedule_config)
 - Import auto-appends "(Import)" to the title and ensures a unique slug; always imports as draft status
 - Submissions are not included in export/import — only the tournament structure definition
+
+## [1.7.1] - 2026-04-11
+
+### Fix: `cross_blocked` state incorrectly disabling when affected by multiple widgets
+- `cross_blocked` update previously only checked against the changed events when deciding whether to add or remove the state. When multiple widgets affected the same one, this could result in an event being un-blocked by one change when it should still be blocked by a different widget's event.
+- It now checks against all events from all widgets with any of the same students, setting the blocked state when any of them is selected.
+- This was a quick-and-dirty fix - it is extremely inefficient to compare every single event. Should be updated to track all selected events for each student, only comparing against that list. (maybe use a set on each widget to track other selected events, and update them on `CROSS_EVENT` listener before updating states)
+
+### Fix: removed `:selected` tag from submission summary view
+- Submission summary view now displays a selected timeslot in 12-hour `HH:mm a` format, without the 'selected' type identifier. 
+- Only supports `single_select` variant - `availability` still shows raw text of submission value
+- Should update selections to be stored as JSON (tracked as a js object in `schedule-mobiscroll.js`), and dynamically construct a summary view from that
+
+## [1.7.0] - 2026-04-10
+
+### Fix/Refactor: Schedule field refactored to improve state handling
+- `cross_blocked` state only applies to events with the same students
+- Initial state is set appropriately when editing an existing submission
+- Passing time intervals converted to an "area" overlay to keep them aligned with their associated events
+- Event state is tracked individually for each state, with a priority order for which displays in the case of multiple active states
+- Available event states are defined individually for each schedule variant
+- Event states split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (the type of selection), `WARNING` (non-blocking warning state), and `DEFAULT`.
+- `SELECTED` states are exclusive, so only one can be active at a time. When clicked, an event will rotate through all available `SELECTED` states in priority order, turning off any other `SELECTED` state.
+- `cross_blocked` update only checks events on widgets with the same students, and only against events that were changed
+- Widget selected events are dynamically generated based on assigned states, rather than being tracked individually
 
 ## [1.6.6] - 2026-04-07
 
