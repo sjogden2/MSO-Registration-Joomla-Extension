@@ -1,0 +1,258 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\Model;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\Model\AdminModel;
+use Joomla\CMS\Form\Form;
+use Joomla\CMS\Factory;
+
+class FormdefinitionModel extends AdminModel
+{
+    protected $text_prefix = 'COM_REGFORMS_FORMDEFINITION';
+
+    public function getTable($name = 'Formdefinition', $prefix = 'Administrator', $options = [])
+    {
+        return parent::getTable($name, $prefix, $options);
+    }
+
+    public function getForm($data = [], $loadData = true): Form|bool
+    {
+        $form = $this->loadForm('com_regforms.formdefinition', 'formdefinition', ['control' => 'jform', 'load_data' => $loadData]);
+
+        if (empty($form)) {
+            return false;
+        }
+
+        return $form;
+    }
+
+    protected function loadFormData(): mixed
+    {
+        $data = Factory::getApplication()->getUserState('com_regforms.edit.formdefinition.data', []);
+
+        if (empty($data)) {
+            $data = $this->getItem();
+        }
+
+        $input = Factory::getApplication()->getInput();
+
+        // For new items, pull context from the URL
+        if (is_object($data)) {
+            if (empty($data->tournament_id)) {
+                $data->tournament_id = $input->getInt('tournament_id', 0);
+            }
+            if (empty($data->parent_form_id)) {
+                $data->parent_form_id = $input->getInt('parent_form_id', 0) ?: null;
+            }
+            if (empty($data->relationship_type) || $data->relationship_type === 'root') {
+                $rt = $input->getString('relationship_type', '');
+                if ($rt) {
+                    $data->relationship_type = $rt;
+                }
+            }
+        } elseif (is_array($data)) {
+            if (empty($data['tournament_id'])) {
+                $data['tournament_id'] = $input->getInt('tournament_id', 0);
+            }
+            if (empty($data['parent_form_id'])) {
+                $data['parent_form_id'] = $input->getInt('parent_form_id', 0) ?: null;
+            }
+            if (empty($data['relationship_type']) || $data['relationship_type'] === 'root') {
+                $rt = $input->getString('relationship_type', '');
+                if ($rt) {
+                    $data['relationship_type'] = $rt;
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * Get all fields for this form definition, ordered by sort_order.
+     */
+    public function getFields(int $formDefinitionId): array
+    {
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select('*')
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefinitionId)
+            ->order($db->quoteName('sort_order') . ' ASC');
+
+        $fields = $db->setQuery($query)->loadObjectList() ?: [];
+
+        // Decode JSON fields
+        foreach ($fields as &$field) {
+            $field->options = json_decode($field->options ?? 'null', true);
+            $field->validation_rules = json_decode($field->validation_rules ?? 'null', true);
+            $field->field_config = json_decode($field->field_config ?? 'null', true);
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Get email templates for this form definition.
+     */
+    public function getEmailTemplates(int $formDefinitionId): array
+    {
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select('*')
+            ->from($db->quoteName('#__regforms_email_templates'))
+            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefinitionId);
+
+        return $db->setQuery($query)->loadObjectList() ?: [];
+    }
+
+    /**
+     * Get other form definitions in the same tournament (for parent_form_id dropdown).
+     */
+    public function getOtherFormDefinitions(int $tournamentId, ?int $excludeId = null): array
+    {
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select([$db->quoteName('id'), $db->quoteName('title'), $db->quoteName('relationship_type')])
+            ->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
+            ->order($db->quoteName('sort_order') . ' ASC');
+
+        if ($excludeId) {
+            $query->where($db->quoteName('id') . ' != ' . (int) $excludeId);
+        }
+
+        return $db->setQuery($query)->loadObjectList() ?: [];
+    }
+
+    /**
+     * Get all fields in the tournament grouped by form definition, for field-ref dropdowns.
+     * Returns array of objects: [{formId, formTitle, relationshipType, fields: [{id, label, name, field_type}]}]
+     */
+    public function getAllTournamentFields(int $tournamentId): array
+    {
+        $db = $this->getDatabase();
+
+        // Get all form definitions in the tournament
+        $query = $db->getQuery(true)
+            ->select([$db->quoteName('id'), $db->quoteName('title'), $db->quoteName('relationship_type')])
+            ->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
+            ->order($db->quoteName('sort_order') . ' ASC');
+
+        $forms = $db->setQuery($query)->loadObjectList() ?: [];
+
+        if (empty($forms)) {
+            return [];
+        }
+
+        $formIds = array_column($forms, 'id');
+
+        // Get all fields for these forms
+        $query = $db->getQuery(true)
+            ->select([$db->quoteName('id'), $db->quoteName('form_definition_id'), $db->quoteName('label'), $db->quoteName('name'), $db->quoteName('field_type')])
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->whereIn($db->quoteName('form_definition_id'), $formIds)
+            ->order($db->quoteName('sort_order') . ' ASC');
+
+        $allFields = $db->setQuery($query)->loadObjectList() ?: [];
+
+        // Group fields by form_definition_id
+        $fieldsByForm = [];
+        foreach ($allFields as $field) {
+            $fieldsByForm[(int) $field->form_definition_id][] = $field;
+        }
+
+        $result = [];
+        foreach ($forms as $form) {
+            $result[] = (object) [
+                'formId' => (int) $form->id,
+                'formTitle' => $form->title,
+                'relationshipType' => $form->relationship_type,
+                'fields' => $fieldsByForm[(int) $form->id] ?? [],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Convert form definition + fields to the JSON structure expected by the frontend renderer.
+     */
+    public function toRendererJson(int $formDefinitionId, ?string $fkValue = null, ?array $existingData = null): array
+    {
+        $db = $this->getDatabase();
+
+        $formDef = $this->getItem($formDefinitionId);
+        if (!$formDef || !$formDef->id) {
+            return [];
+        }
+
+        $fields = $this->getFields($formDefinitionId);
+        $questions = [];
+
+        // Add FK field if this form has a parent (sub_form or linked)
+        if (!empty($formDef->parent_form_id)) {
+            $questions[] = [
+                'type' => 'UUID-FK',
+                'title' => 'Parent Submission',
+                'index' => 'fk',
+                'required' => true,
+                'answer' => $fkValue,
+            ];
+        }
+
+        // Add timestamp for root and linked forms
+        if (in_array($formDef->relationship_type, ['root', 'linked'])) {
+            $questions[] = [
+                'type' => 'TIMESTAMP',
+                'title' => 'Timestamp',
+                'index' => 'timestamp',
+                'required' => true,
+            ];
+        }
+
+        // Add user-defined fields
+        foreach ($fields as $index => $field) {
+            $q = [
+                'type' => $field->field_type,
+                'title' => $field->label,
+                'helpText' => $field->help_text ?? '',
+                'index' => $index,
+                'required' => (bool) $field->required,
+                'fieldId' => $field->id,
+            ];
+
+            // Pre-fill from existing data
+            if ($existingData && isset($existingData[$field->name])) {
+                $q['answer'] = $existingData[$field->name];
+            }
+
+            // Add type-specific properties
+            if (!empty($field->options)) {
+                $q['options'] = $field->options;
+            }
+
+            $config = $field->field_config ?? [];
+            if (!empty($config['columns'])) $q['columns'] = $config['columns'];
+            if (!empty($config['rows'])) $q['rows'] = $config['rows'];
+            if (isset($config['min'])) $q['min'] = $config['min'];
+            if (isset($config['max'])) $q['max'] = $config['max'];
+            if (!empty($config['scaleLabelLow'])) $q['scaleLabelLow'] = $config['scaleLabelLow'];
+            if (!empty($config['scaleLabelHigh'])) $q['scaleLabelHigh'] = $config['scaleLabelHigh'];
+            if (!empty($config['mediaUrl'])) $q['mediaUrl'] = $config['mediaUrl'];
+
+            $questions[] = $q;
+        }
+
+        return [
+            'formTitle' => $formDef->title,
+            'formDescription' => $formDef->description ?? '',
+            'formDefinitionId' => $formDef->id,
+            'relationshipType' => $formDef->relationship_type,
+            'questions' => $questions,
+        ];
+    }
+}

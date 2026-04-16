@@ -1,0 +1,60 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\Controller;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\Controller\AdminController;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Router\Route;
+use Joomla\CMS\Session\Session;
+
+class TournamentsController extends AdminController
+{
+    protected $text_prefix = 'COM_REGFORMS_TOURNAMENTS';
+
+    public function getModel($name = 'Tournament', $prefix = 'Administrator', $config = ['ignore_request' => true])
+    {
+        return parent::getModel($name, $prefix, $config);
+    }
+
+    /**
+     * Import a tournament definition from an uploaded JSON file.
+     */
+    public function import(): void
+    {
+        Session::checkToken() or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        $redirect = Route::_('index.php?option=com_regforms&view=tournaments', false);
+
+        $file = $app->getInput()->files->get('import_file');
+
+        if (empty($file) || empty($file['tmp_name']) || $file['error'] !== UPLOAD_ERR_OK) {
+            $app->enqueueMessage('No file uploaded or upload error.', 'error');
+            $this->setRedirect($redirect);
+            return;
+        }
+
+        $contents = file_get_contents($file['tmp_name']);
+        $data = json_decode($contents, true);
+
+        if ($data === null) {
+            $app->enqueueMessage('Invalid JSON file: ' . json_last_error_msg(), 'error');
+            $this->setRedirect($redirect);
+            return;
+        }
+
+        $model = $this->getModel();
+        $newId = $model->importFromJson($data);
+
+        if ($newId === false) {
+            $app->enqueueMessage($model->getError(), 'error');
+            $this->setRedirect($redirect);
+            return;
+        }
+
+        $app->enqueueMessage('Tournament imported successfully.', 'message');
+        $this->setRedirect(Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $newId, false));
+    }
+}

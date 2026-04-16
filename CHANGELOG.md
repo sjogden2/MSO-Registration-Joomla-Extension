@@ -1,0 +1,365 @@
+# Changelog
+
+All notable changes to com_regforms will be documented in this file.
+
+## [Unreleased]
+
+### Fix CSV export error and surface child submission timestamps
+- `SubmissionsModel::exportTournamentCsv()` selected `s.updated` which does not exist; changed to `s.modified` (matches schema)
+- `buildLinkedFormStatus()` now returns `created`/`modified` for the linked submission
+- Admin submissions accordion: nested sub-form table now includes Created/Modified columns; linked-forms list shows the submission's created/modified dates
+
+### Constrain summary sub-form table to parent width
+- Added `table-layout: fixed` and `overflow-wrap: anywhere` to `.summary-section .responsive-table` in `media/css/form.css`
+- Tables now fit their container with equal-width columns and wrap long unbreakable strings (e.g. email addresses) instead of overflowing the window
+
+### Documentation
+- Updated all tech docs to reflect changes from v1.4.0–v1.7.2
+- Added EmailService/ScheduleValidator service extraction, DayPilot schedule timeline, tournament export/import, CSS vars/dark mode, CSRF removal from frontend, linked form redirect, accessibility improvements, Cache-Control headers, and security hardening to docs
+- Added tournament export/import and linked form redirect data flow diagrams
+
+## [1.7.2] - 2026-04-12
+
+### Remove CSRF token checks from public frontend endpoints
+- Removed `checkToken()` calls from all site FormController methods (submit, update, delete, resendEmail)
+- Removed token from JS config in `default.php`, `default_summary.php`, and `roster/default.php` templates
+- Removed `X-CSRF-Token` header and token body params from all frontend fetch calls
+- Fixes "Unexpected token '<'" JSON parse error when users submit after their session expires
+
+## [1.7.1] - 2026-04-08
+
+### Disable SiteGround Dynamic Cache for all component responses
+- Added `Cache-Control: no-cache, no-store, must-revalidate` header to all controller response points (AJAX endpoints, HTML views, file downloads)
+- Prevents SiteGround's Dynamic Cache from serving stale data after form/field/submission edits
+
+## [1.7.0] - 2026-04-08
+
+### Fix ReferenceError for dialog functions on summary and roster pages
+- Inline scripts in `default_summary.php` and `roster/default.php` called `constructSubmitDialog`, `openErrorDialog`, and `loadingScreen` as bare globals, but they are namespaced under `RegForms.Dialogs`
+- Added destructuring of `RegForms.Dialogs` in both templates to resolve the references
+- Exported `constructDialog` from `dialogs.js` so the summary page's `showSuccessDialog` can use it
+
+### Fix case-sensitivity issue on Linux production servers
+- Renamed all multi-word MVC classes to use Joomla's `ucfirst()` convention: `FormDefinition` → `Formdefinition`, `FormField` → `Formfield`, `EmailTemplate` → `Emailtemplate`
+- Affects Controller, Model, Table, and View classes/files/directories
+- Fixes "Invalid controller class: formdefinition" error on case-sensitive filesystems (Linux)
+
+### Schedule timeslot field order
+- Moved "Day" field to the end of timeslot rows in both the form definition editor (block events) and schedule field definition editor
+- Paste from Spreadsheet now expects columns in order: Time, Teams/Capacity, Day (instead of Day, Time, Teams/Capacity)
+- Paste supports 1 or 2 columns, leaving missing columns blank
+
+### Tournament Export/Import
+- **Export JSON** — toolbar button on tournament edit page downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file
+- **Import JSON** — toolbar button on tournaments list page opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed
+- Export preserves the full form tree hierarchy (parent/child relationships via index references) and all field configuration (options, validation rules, field_config, schedule_config)
+- Import auto-appends "(Import)" to the title and ensures a unique slug; always imports as draft status
+- Submissions are not included in export/import — only the tournament structure definition
+
+## [1.6.6] - 2026-04-07
+
+### Enhancement: Linked form counts now include entire submission hierarchy
+- `bulkLoadChildCounts` now recursively traverses sub-form submissions to accumulate linked form completion counts from all levels of the hierarchy
+- A root submission's linked count now includes linked forms from its sub-form entries (and deeper), not just its direct children
+- Both `linkedCompleted` and `linkedExpected` are aggregated recursively
+
+## [1.6.5] - 2026-04-07
+
+### Fix: Schedule field now fully hides non-business hours
+- Added `showNonBusiness` support to DayPilot Lite Scheduler source (`daypilot-scheduler.src.js`)
+- When `showNonBusiness: false`, builds a virtual-to-real cell index mapping that excludes non-business cells, modifying `_cellCount`, `_getCell`, `getPixels`, and `_getCellFromTime` to skip hidden cells
+- Schedule widget now uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours instead of just shading them
+
+## [1.6.4] - 2026-04-07
+
+### Fix: Schedule slot states not restoring correctly after state changes
+- Slot events now track all active states (e.g., `warning`, `cross-blocked`) in a `_states` Set rather than a single `_slotState` string
+- A priority-based `resolveState()` function determines the correct display state from all active states
+- Fixes the bug where unchecking a timeslot that overlaps passing time would reset to "available" instead of "warning"
+- Fixes similar issues where removing `cross-blocked` would lose the underlying `warning` state
+
+## [1.6.3] - 2026-04-07
+
+### Fix: Schedule fields not loading on form edit pages
+- When editing a linked form via `?edit_form=UUID`, the parent submission UUID (`fkValue`) was not being resolved from the database, causing schedule fields to fail loading (empty `parent_uuid` in AJAX call)
+- Now resolves the parent submission UUID via `parent_submission_id` join when the `linked_to` URL parameter is absent
+
+## [1.6.2] - 2026-04-07
+
+### Linked Form Already-Submitted Redirect
+- When loading a linked form URL that has already been submitted, automatically redirect to the linked form's own submission summary page instead of showing a blank form
+- Only applies to `linked` relationship type form definitions — sub-form loads are unaffected
+- Added `FormModel::getExistingLinkedSubmissionUuid()` method to check for existing linked submissions by parent UUID and form definition ID
+
+## [1.6.1] - 2026-04-07
+
+### Schedule Config: Separate Day and Start Time Fields
+- Split combined `startTime` (e.g. "Mon 09:00") into separate `day` and `startTime` fields in schedule config JSON
+- Applies to both `schedule_config` (form definition) block event timeslots and `field_config` (form field) timeslots
+- `day` is optional — omit or leave empty for timeslots without a day
+- Updated admin editors (form definition + form field) to serialize/deserialize the new format
+- Updated `ScheduleValidator` to construct full time strings from separate fields via `fullStartTime()` helper
+- Updated `parseScheduleTime()` (PHP) and `parseTime()` (JS) to handle time-only strings without a day prefix
+- Frontend JS (`schedule.js`, `schedule-mobiscroll.js`) updated with day-optional `parseTime()` for compatibility
+
+## [1.6.0] - 2026-04-07
+
+### DayPilot Schedule Timeline
+- Add alternate schedule field frontend using DayPilot Lite Scheduler (timeline view) instead of the custom DOM-based timeline
+- New files: `schedule-mobiscroll.js` (DayPilot-based JS), `schedule-mobiscroll.css` (style overrides)
+- Bundle DayPilot Lite vendor files (`daypilot-common.min.js`, `daypilot-scheduler.min.js`, `scheduler_white.css`) in `media/vendor/daypilot/`
+- Register DayPilot vendor assets and schedule-mobiscroll assets in `joomla.asset.json`
+- Redirect schedule field loading in `HtmlView.php` to use DayPilot version (original `schedule.js` preserved)
+- DayPilot version uses same AJAX endpoint, hidden input contract, cross-event blocking, and selection persistence as the original
+
+## [1.5.0] - 2026-04-07
+
+### CSS Refactoring
+- Create centralized `vars.css` with all colour tokens and CSS custom properties
+- Add full light/dark mode support across all stylesheets via `prefers-color-scheme` and Joomla Atum `[data-bs-theme="dark"]`
+- Replace all hard-coded colour values in `form.css`, `roster.css`, `admin-submissions.css`, and `form-builder.css` with CSS variables
+- Replace hard-coded colour in inline style in `formfield/edit.php` with CSS variable
+- Register `vars.css` in `joomla.asset.json` as a dependency for all style assets
+
+## [1.4.0] - 2026-04-07
+
+### Security Hardening
+- HTML-escape user-submitted data in email template placeholder replacement to prevent XSS in emails
+- Validate BCC email addresses with `filter_var` and reject addresses containing newlines
+- Add 60-second rate limiting on the resend email endpoint
+- Switch CSV export to use POST with POST token instead of GET
+
+### Architecture Refactoring
+- Extract `EmailService` from `FormModel` (~400 lines) into `site/src/Service/EmailService.php`
+- Extract `ScheduleValidator` from `FormModel` (~400 lines) into `site/src/Service/ScheduleValidator.php`
+- `FormModel` reduced from ~1760 to ~970 lines; delegates to services via lazy instantiation
+- Extract 265 lines of inline JavaScript from admin form definition template into `media/js/form-definition-editor.js`
+
+### Frontend Code Quality
+- Wrap `validation.js`, `dialogs.js`, and `submit-responses.js` in `RegForms` namespace (IIFE pattern) to eliminate global scope pollution
+- Create `fetch-utils.js` with `RegForms.fetch()` wrapper supporting AbortController-based timeouts
+- Deduplicate 9 simple field templates (text, email, phone, number, date, datetime, time, duration, paragraph) into a shared `_input.php` partial
+- Simplify fragile CSRF token selector in `form-builder.js` to use a single data-attribute lookup
+- Replace inline `style` attributes with CSS classes (`.regforms-hidden`, `.ts-day-input`, `.ts-time-input`, `.be-paste-panel`) across admin templates and JS
+- Pass base URL via `addScriptOptions()` to `form-builder.js` and `admin-submissions.js` instead of hardcoding `index.php?option=com_regforms`
+- Extract timeslot default values (`DEFAULT_EVENT_LENGTH`, `DEFAULT_PASSING_TIME`) to named constants in JS and PHP
+
+### Accessibility
+- Add `aria-describedby` linking inputs to help text and error messages in all simple field templates
+- Add `aria-invalid` attribute toggling in validation.js `markInvalid()`/`clearInvalid()`
+
+### Performance
+- Add instance-level memoization for `getTournament()`, `getFormDefinitions()`, and `getFormDefinitionById()` queries
+
+### Bug Fixes
+- Use Joomla's `RouteNotFoundException` for 404 errors in `HtmlView` to ensure correct HTTP status codes
+
+## [1.3.2] - 2026-04-06
+
+### Documentation
+- Updated all tech docs to reflect changes from v1.1.0–v1.3.1
+- Added NUMBER and SCHEDULE field types, self-scheduling capability, and submission summary page to docs
+- Updated URL patterns: `?edit=UUID` is now summary page, `?edit_form=UUID` for editing
+- Documented redesigned admin submissions view (tournament-based, hierarchical accordion, CSV checkbox tree)
+- Added parent placeholder syntax `[[form-code:field-code]]`, placeholder/recipient validation to email docs
+- Added linked form auto-fill, delete sub-form entry, and schedule row-based timeslot entry
+- Added delete submission data flow diagram
+
+## [1.3.1] - 2026-04-06
+
+### Improved Schedule Configuration Admin UI
+- **Field reference dropdowns** — Schedule config field connections (team number, student name, student events) now use grouped dropdowns showing all tournament fields by form, instead of raw numeric ID inputs
+- **Updated defaults** — Event length defaults to 30 min (was 15) and passing time defaults to 10 min (was 0) for both self-schedule and block events
+- **Row-based timeslot entry** — Timeslots are now entered as individual rows with separate Day (text), Time (time picker), and Teams/Capacity inputs, replacing the single textarea
+- **Spreadsheet paste for timeslots** — Both field-level and block event timeslots support paste-from-spreadsheet with Replace/Append modes, matching the existing field options paste pattern
+
+## [1.3.0] - 2026-04-06
+
+### Redesigned Admin Submissions View
+- **Tournament-based landing page** — Submissions view now shows a list of tournaments; click a tournament to drill into its submissions
+- **Hierarchical accordion table** — Root submissions display all field values as columns; click to expand and see sub-form entries and linked form status, loaded on-demand via AJAX
+- **Nested sub-form tables** — Sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting
+- **Linked form status** — Each linked form shows submitted/not-submitted badge; "View Values" button opens a modal dialog with all field label/value pairs
+- **Mismatch highlighting** — Linked form completion counts show warning badges when incomplete (e.g., "1/2" in orange vs "2/2" in green)
+- **Summary links** — Each submission row links to the frontend summary page (`?edit=UUID`) in a new tab
+- **CSV export redesign** — Export button opens a dialog with a hierarchical checkbox tree to select which forms to include; columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows
+
+## [1.2.3] - 2026-04-06
+
+### Changed
+- Linked form autofill now matches fields by field code (`name`) instead of label, making it resilient to label changes
+- Form edit page (`?edit_form=UUID`) no longer shows sub-form fields — edits are scoped to the selected form only; sub-forms are managed separately via the summary page
+- **Cancel button** on the edit form page — navigates back to the summary page (if `return_to` is set) or browser history
+- **Delete sub-form entry** — each sub-form row on the summary page now has a Delete button (with confirmation dialog) that removes the entry and all its descendants
+- **Add sub-form entry** — "Add [SubForm Title]" button below each sub-form table on the summary page links to a new submission form with the parent UUID pre-filled
+
+## [1.2.2] - 2026-04-05
+
+### Documentation
+- Added maintenance guide for creating custom admin controller actions using the AJAX pattern (avoiding nested form pitfall)
+- Updated admin and frontend docs to reflect email template AJAX action handlers
+
+### Email template improvements
+- **Parent placeholder syntax** — parent/ancestor field placeholders now use `[[form-code:field-code]]` syntax (e.g. `[[team-registration:coach-email]]`) to explicitly identify which form a field belongs to. The bare `[[field-code]]` syntax still works via parent chain resolution
+- **Full parent chain placeholders** — placeholder sidebar now walks the full parent chain (parent, grandparent, etc.) instead of only the immediate parent, with one section per ancestor form
+- **Placeholder validation** — on save, subject and body are scanned for `[[...]]` tokens that don't map to any real field; invalid placeholders are listed and must be fixed before saving. Validates inside `#each` blocks against child form fields
+- **Duplicate email templates** — "Duplicate" button on each email template in the form definition editor creates a disabled copy with "(Copy)" in the subject
+- **Recipient validation** — email templates cannot be saved without at least one recipient; shows an alert if none are selected
+- **Accessible email fields only** — recipient field selector now only shows email fields from the current form and its parent chain (fields actually resolvable at send time), instead of all email fields in the tournament
+
+## [1.2.1] - 2026-04-05
+
+### Bug fixes
+- Fixed Rank field not showing in field type selector
+- Fixed Number and Phone field types not having consistent CSS
+- Set `Required` fields default to true
+- Removed option limit quantity on frontend form (i.e. `4 Left`)
+
+## [1.2.0] - 2026-04-05
+
+### Submission summary page (replaces edit + roster screens)
+- **`?edit=UUID` now shows a submission summary** instead of the edit form — displays all submitted field values, subform entries in tables, and linked form submission status
+- **Edit and Resend Email buttons** on the root form and each subform entry — Edit opens the form for that specific submission, Resend Email triggers `on_submit` email templates
+- **Linked form status** shown inline for each entry — indicates whether linked forms (e.g. permission slips) have been submitted, without exposing linked form data
+- **`?edit_form=UUID` is the new edit URL** — supports editing individual submissions (root or subform entries) with `&return_to=ROOT_UUID` to redirect back to the summary after saving
+- Edit and resend buttons are hidden when the tournament is closed
+
+### Bug fixes
+- Fixed `updateSubmission()` not saving field changes — the edit payload sends fields inside `sections[]` but the model only checked `data['fields']`; now falls back to extracting fields from all sections
+- Fixed dialog and loading overlay CSS not applying — styles were scoped under `.com-regforms` but these elements are appended to `document.body` by `dialogs.js`. Moved to global scope with `.regforms-dialog` class
+- Fixed success message after resending email reusing the submit confirmation dialog (wrong title and extra button) — now uses a dedicated success dialog with just a Close button
+
+## [1.1.1] - 2026-04-05
+
+### New field type: Number
+- **NUMBER** field type — `<input type="number">` with configurable Min and Max settings in `field_config`
+- Admin editor shows a "Number Configuration" panel with min/max inputs when NUMBER type is selected
+- Browser-native validation enforces min/max constraints
+
+### Linked form auto-fill
+- Linked forms now auto-fill fields whose labels match fields in the parent submission chain
+- Walks up the full parent chain (parent, grandparent, etc.) so ancestor values are available
+- Auto-filled fields remain fully editable
+- Only applies to new linked form submissions (not edit mode, which uses its own saved values)
+
+### Admin UI fixes
+- **Save button behavior**: "Save" now stays on the current page, "Save & Close" returns to the parent page, "Cancel" returns to the parent page — previously "Save" incorrectly redirected away on FormDefinition, FormField, and EmailTemplate editors
+- **Option sort**: "Sort A–Z" now uses natural sort order so numbers sort correctly (e.g. `2` before `19` instead of after)
+- **Add Option auto-focus**: Clicking "Add Option" in the field options editor now auto-focuses the new option's text input
+
+## [1.1.0] - 2026-04-04
+
+### New feature: Self-scheduling for coaches
+- **SCHEDULE field type** — interactive timeline-based scheduling for tournament events
+- Coaches see student conflict timelines (blocked times from block schedule events labeled with abbreviations)
+- Selectable timeslot row with conflict detection, capacity limits, and passing time warnings
+- **Two variants**: "Single Timeslot Selection" (pick one slot) and "Availability Marking" (cycle through preferred/if-needed/unselected per slot)
+- **Cross-event blocking**: selecting a timeslot for one event blocks overlapping slots for other SCHEDULE fields on the same form
+- **Capacity limits**: timeslots can have a max number of teams; full slots are disabled with "(Full)" indicator
+- **Passing time**: configurable per event; overlapping slots show a visual warning but remain selectable
+- Server-side validation for timeslot existence, capacity (race-condition safe in transaction), and availability format
+
+### Admin configuration
+- **Schedule config on form definitions**: "Enable schedule configuration" checkbox adds a config section with variant toggle, field reference IDs, and block schedule event editor
+- **Block schedule events**: define abbreviation, full name, length, passing time, and timeslots with team assignments
+- **SCHEDULE field editor**: per-event configuration (full name, abbreviation, length, passing time, timeslots with capacity)
+- Timeslot capacity column auto-hidden for "Availability Marking" variant
+
+### Database
+- Added `schedule_config` JSON column to `#__regforms_form_definitions` (migration: `admin/sql/updates/mysql/1.1.0.sql`)
+
+### API
+- New AJAX endpoint `form.getScheduleData` — returns student conflicts, timeslot usage counts, and cross-event intervals
+- New model methods: `getScheduleContext()`, `getScheduleSlotUsageCounts()`, `validateScheduleSelection()`
+- Schedule validation wired into both `submitForm()` and `updateSubmission()`
+
+### Frontend
+- New `schedule.php` field template with AJAX-loaded timeline UI
+- New `schedule.js` — timeline rendering, single-select/availability interaction, cross-event blocking via custom DOM events
+- Timeline CSS styles added to `form.css` with responsive support
+- SCHEDULE value extraction added to `submit-responses.js`
+- `schedule.js` registered in `joomla.asset.json` with `form-app` dependency
+
+## [1.0.5] - 2026-04-04
+
+### Documentation
+- Updated all tech docs (`OVERVIEW.md`, `ARCHITECTURE.md`, `DATABASE.md`, `FRONTEND.md`, `ADMIN.md`, `DATA_FLOW.md`, `MAINTENANCE.md`) to reflect changes from v1.0.2–v1.0.4
+- Replaced `form-renderer.js` references with server-rendered PHP templates and `form-app.js`
+- Added RANK field type and option capacity limits documentation
+- Updated email system references (removed `invitation` event, field codes instead of labels)
+- Added paste-from-spreadsheet and form definition code to admin docs
+
+## [1.0.4] - 2026-04-04
+
+### New field type: Rank
+- **RANK** field type — users drag-and-drop a list of options to order their preferences
+- Numbered badges show current rank position, updating live as items are reordered
+- Supports both mouse drag-and-drop and touch/mobile drag
+- Stored as pipe-delimited values in ranked order (e.g. `Option B | Option A | Option C`)
+- Edit mode restores previously saved order
+
+### Option capacity limits
+- **Per-option capacity limits** for choice fields (radio, checkbox, dropdown) — each option can have a maximum number of times it can be selected across all submissions. When the limit is reached, the option is disabled (not hidden) in the form
+- Remaining capacity shown inline next to each limited option (e.g. "(3 left)" or "(Full)")
+- Dropdown options append capacity info to the label text and are disabled when full
+- Limit defaults to 0 (unlimited) — unlimited options display normally with no count
+- **Server-side validation** prevents submissions that exceed option limits (race condition protection)
+- Limits stored in `field_config.optionLimits` as an object keyed by option text
+
+### Paste from spreadsheet
+- **Paste Options from Spreadsheet** button in the admin field options editor
+- Supports newline, comma, tab, semicolon, and pipe-separated option lists
+- Configurable row separator and column separator dropdowns, with auto-detect as default
+- Two-column paste support: second column sets the capacity limit for each option
+- Import modes: Replace (clears existing options) or Append (adds to existing)
+
+## [1.0.3] - 2026-04-03
+
+### Email system overhaul
+- **Placeholders now use field codes** instead of labels (e.g. `[[student-name]]` instead of `[[Student Name]]`)
+- **Block placeholders now use form codes** — e.g. `[[#list:team-registration]]` instead of `[[#list Team Registration]]` (colon separator, form code instead of title)
+- **Removed `invitation` event type** — use `on_submit` templates for all post-submission emails including linked form invitations
+- **URL placeholders use actual frontend URLs** — `[[editURL]]` and `[[#linkedFormURL:...]]` now produce clean URLs like `yoursite.com/registration/slug?edit=uuid` instead of raw Joomla `index.php` URLs
+- `[[baseURL]]` now resolves to the full registration page URL (`/registration/{slug}`)
+
+### Admin UI improvements
+- **Field code auto-generation** now matches tournament slug format (lowercase, hyphens, URL-safe via `OutputFilter::stringURLSafe`)
+- **Form definition code** added — URL-safe identifier (`code` column) used in block placeholders, with same auto-gen/sanitization as field codes
+- Field code input prevents spaces and uppercase characters; auto-generates from label when empty
+- **Delete button** added to email templates in the Form Definition editor
+- **Tournament list** now shows the full frontend registration URL instead of the slug, with a copy-to-clipboard button
+- `resendInvitationEmail()` renamed to `resendSubmissionEmail()` — resends `on_submit` templates
+- Field "Name" relabeled to "Field Code" with updated description
+
+## [1.0.2] - 2026-04-03
+
+### Bug fixes
+- Fixed form CSS not applying — template was missing the `.com-regforms` wrapper div that all CSS rules are scoped under
+- Fixed `constructSubmitDialog is not defined` and `loadingScreen has already been declared` console errors on form pages
+- Fixed PHP deprecation warnings from `json_decode(null)` in `FormModel.php` for fields with no options or config
+- Fixed form submission blocked when non-required checkbox/checkbox-grid questions had no selection — `setCustomValidity` was applied unconditionally, causing `form.checkValidity()` to fail
+- Fixed missing UUID field on all forms — `getFormStructure()` never generated a UUID question, so `collectResponses` always sent empty UUIDs, causing "Missing form_definition_id or uuid in section" server error
+- Fixed UUID/UUID-FK fields visible on sub-forms — changed from `type="text"` with CSS hiding to `type="hidden"` with `style="display: none"` on wrapper
+
+### Frontend refactoring — server-rendered form fields
+Replaced the JavaScript-heavy form rendering (ported from Google Apps Script) with PHP server-rendered templates:
+
+- **Deleted `form-renderer.js`** (339 lines) — all form field rendering now handled by PHP partials
+- **Created `site/tmpl/form/fields/`** — 17 PHP template files, one per field type (text, email, phone, dropdown, grid, scale, etc.) plus a `_render.php` dispatcher
+- **Primary form fields** are now rendered as HTML in the initial page response — no AJAX fetch or JS DOM creation needed
+- **Sub-form fields** use `<template>` elements rendered server-side; JavaScript clones them when users add entries
+- **Edit mode** server-renders pre-filled sub-form entries with existing submission data
+- **`submit-responses.js`** rewritten to collect data from `data-field-type` and `data-field-id` DOM attributes instead of tracking a global `sections` array
+- **`form-app.js`** rewritten — handles only template cloning, validation event wiring, and submission; no longer creates DOM elements
+- **`RegFormsConfig`** slimmed down to only orchestration metadata (no more full question definitions in JSON)
+- Added `FormModel::getChildSubmissionStructures()` for loading pre-filled sub-form data in edit mode
+
+## [1.0.1] - 2026-04-03
+
+- Split `TECHNICAL_DOCS.md` into focused files: `ARCHITECTURE.md`, `DATABASE.md`, `EMAIL_SYSTEM.md`, `FRONTEND.md`, `ADMIN.md`, `DATA_FLOW.md`, `MAINTENANCE.md`
+- Moved all documentation files (`OVERVIEW.md` and the new split files) into `tech_docs/` folder
+- Updated `CLAUDE.md` with per-file descriptions and guidance on when to reference each
+
+## [1.0.0] - 2026-04-03
+
+- Initial release

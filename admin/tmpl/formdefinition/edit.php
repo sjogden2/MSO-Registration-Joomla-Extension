@@ -1,0 +1,344 @@
+<?php
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Router\Route;
+use Joomla\CMS\Factory;
+
+/** @var \Joomla\Component\Regforms\Administrator\View\FormDefinition\HtmlView $this */
+
+HTMLHelper::_('behavior.formvalidator');
+HTMLHelper::_('behavior.keepalive');
+
+/** @var Joomla\CMS\WebAsset\WebAssetManager $wa */
+$wa = Factory::getApplication()->getDocument()->getWebAssetManager();
+$wa->useScript('com_regforms.form-builder-script');
+$wa->useStyle('com_regforms.form-builder-styles');
+?>
+
+<form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) $this->item->id); ?>"
+      method="post" name="adminForm" id="adminForm" class="form-validate">
+
+    <div class="row">
+        <div class="col-lg-8">
+            <fieldset class="options-form">
+                <legend><?php echo Text::_('COM_REGFORMS_FORMDEFINITION_DETAILS'); ?></legend>
+                <?php echo $this->form->renderField('relationship_type'); ?>
+
+                <div id="parentFormGroup" class="control-group<?php if (($this->item->relationship_type ?? 'root') === 'root') echo ' regforms-hidden'; ?>">
+                    <div class="control-label">
+                        <label for="jform_parent_form_id">Parent Form</label>
+                    </div>
+                    <div class="controls">
+                        <select name="jform[parent_form_id]" id="jform_parent_form_id" class="form-select">
+                            <option value="">— Select parent form —</option>
+                            <?php foreach ($this->otherFormDefs as $fd) : ?>
+                                <option value="<?php echo $fd->id; ?>"
+                                    <?php if (($this->item->parent_form_id ?? 0) == $fd->id) echo 'selected'; ?>>
+                                    <?php echo $this->escape($fd->title); ?>
+                                    (<?php echo $fd->relationship_type; ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <?php echo $this->form->renderField('title'); ?>
+                <?php echo $this->form->renderField('code'); ?>
+                <?php echo $this->form->renderField('description'); ?>
+            </fieldset>
+        </div>
+        <div class="col-lg-4">
+            <fieldset class="options-form">
+                <legend><?php echo Text::_('COM_REGFORMS_SETTINGS'); ?></legend>
+                <div id="maxInstancesGroup"<?php if (($this->item->relationship_type ?? 'root') !== 'sub_form') echo ' class="regforms-hidden"'; ?>>
+                    <?php echo $this->form->renderField('max_instances'); ?>
+                </div>
+                <div class="control-group">
+                    <div class="controls">
+                        <label class="form-check-label">
+                            <input type="checkbox" id="enableScheduleConfig" class="form-check-input"
+                                <?php if (!empty($this->item->schedule_config)) echo 'checked'; ?>>
+                            Enable schedule configuration
+                        </label>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
+    </div>
+
+    <?php
+    $defaultEventLength  = 30;
+    $defaultPassingTime  = 10;
+
+    $schedConfig = !empty($this->item->schedule_config)
+        ? (is_string($this->item->schedule_config) ? json_decode($this->item->schedule_config, true) : (array) $this->item->schedule_config)
+        : [];
+    $schedVariant = $schedConfig['variant'] ?? 'single_select';
+    $fieldRefs = $schedConfig['fieldRefs'] ?? [];
+    $blockEvents = $schedConfig['blockEvents'] ?? [];
+    ?>
+    <div class="row mt-4<?php if (empty($this->item->schedule_config)) echo ' regforms-hidden'; ?>" id="scheduleConfigSection">
+        <div class="col-12">
+            <fieldset class="options-form">
+                <legend>Schedule Configuration</legend>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">Schedule Variant</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="sched_variant" id="schedVariantSingle"
+                                   value="single_select" <?php if ($schedVariant === 'single_select') echo 'checked'; ?>>
+                            <label class="form-check-label" for="schedVariantSingle">Single Timeslot Selection</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="sched_variant" id="schedVariantAvail"
+                                   value="availability" <?php if ($schedVariant === 'availability') echo 'checked'; ?>>
+                            <label class="form-check-label" for="schedVariantAvail">Availability Marking</label>
+                        </div>
+                    </div>
+                </div>
+
+                <?php
+                // Build grouped field options for dropdowns
+                $tournamentFieldGroups = $this->tournamentFields ?? [];
+                ?>
+                <div class="row mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold" for="schedRefTeamNumber">Team Number Field</label>
+                        <select class="form-select" id="schedRefTeamNumber">
+                            <option value="0">— Select field —</option>
+                            <?php foreach ($tournamentFieldGroups as $fg) : ?>
+                                <optgroup label="<?php echo $this->escape($fg->formTitle); ?> (<?php echo $fg->relationshipType; ?>)">
+                                    <?php foreach ($fg->fields as $f) : ?>
+                                        <option value="<?php echo (int) $f->id; ?>"
+                                            <?php if ((int) ($fieldRefs['teamNumberFieldId'] ?? 0) === (int) $f->id) echo 'selected'; ?>>
+                                            <?php echo $this->escape($f->label); ?> (<?php echo $f->name; ?> / <?php echo $f->field_type; ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Field from the parent form for team number/identifier</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold" for="schedRefStudentName">Student Name Field</label>
+                        <select class="form-select" id="schedRefStudentName">
+                            <option value="0">— Select field —</option>
+                            <?php foreach ($tournamentFieldGroups as $fg) : ?>
+                                <optgroup label="<?php echo $this->escape($fg->formTitle); ?> (<?php echo $fg->relationshipType; ?>)">
+                                    <?php foreach ($fg->fields as $f) : ?>
+                                        <option value="<?php echo (int) $f->id; ?>"
+                                            <?php if ((int) ($fieldRefs['studentNameFieldId'] ?? 0) === (int) $f->id) echo 'selected'; ?>>
+                                            <?php echo $this->escape($f->label); ?> (<?php echo $f->name; ?> / <?php echo $f->field_type; ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Field from the student sub-form for student name</small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold" for="schedRefStudentEvents">Student Events Field</label>
+                        <select class="form-select" id="schedRefStudentEvents">
+                            <option value="0">— Select field —</option>
+                            <?php foreach ($tournamentFieldGroups as $fg) : ?>
+                                <optgroup label="<?php echo $this->escape($fg->formTitle); ?> (<?php echo $fg->relationshipType; ?>)">
+                                    <?php foreach ($fg->fields as $f) : ?>
+                                        <option value="<?php echo (int) $f->id; ?>"
+                                            <?php if ((int) ($fieldRefs['studentEventsFieldId'] ?? 0) === (int) $f->id) echo 'selected'; ?>>
+                                            <?php echo $this->escape($f->label); ?> (<?php echo $f->name; ?> / <?php echo $f->field_type; ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Field from the student sub-form for event selection (checkbox)</small>
+                    </div>
+                </div>
+
+                <hr>
+                <h5>Block Schedule Events</h5>
+                <p class="text-muted">Events with pre-assigned timeslots based on team number.</p>
+
+                <div id="blockEventsContainer">
+                    <?php foreach ($blockEvents as $i => $be) : ?>
+                    <div class="card mb-3 block-event-entry">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h6 class="mb-0">Block Event</h6>
+                                <button type="button" class="btn btn-sm btn-outline-danger remove-block-event-btn">&times;</button>
+                            </div>
+                            <div class="row mb-2">
+                                <div class="col-md-3">
+                                    <label class="form-label">Full Name</label>
+                                    <input type="text" class="form-control be-fullName" value="<?php echo $this->escape($be['fullName'] ?? ''); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Abbreviation</label>
+                                    <input type="text" class="form-control be-abbreviation" value="<?php echo $this->escape($be['abbreviation'] ?? ''); ?>">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Length (min)</label>
+                                    <input type="number" class="form-control be-length" value="<?php echo (int) ($be['length'] ?? $defaultEventLength); ?>" min="1">
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Passing Time (min)</label>
+                                    <input type="number" class="form-control be-passingTime" value="<?php echo (int) ($be['passingTime'] ?? $defaultPassingTime); ?>" min="0">
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-12">
+                                    <label class="form-label">Timeslots</label>
+                                    <div class="be-timeslot-list">
+                                        <?php if (!empty($be['timeslots'])) : ?>
+                                            <?php foreach ($be['timeslots'] as $ts) :
+                                                $tsDay = $ts['day'] ?? '';
+                                                $tsTime = $ts['startTime'] ?? '';
+                                            ?>
+                                            <div class="timeslot-row d-flex align-items-center gap-2 mb-1">
+                                                <input type="time" class="form-control form-control-sm ts-time ts-time-input" value="<?php echo $this->escape($tsTime); ?>">
+                                                <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)" value="<?php echo $this->escape($ts['teams'] ?? ''); ?>">
+                                                <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)" value="<?php echo $this->escape($tsDay); ?>">
+                                                <button type="button" class="btn btn-sm btn-outline-danger remove-timeslot-btn" title="Remove">&times;</button>
+                                            </div>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="mt-1 d-flex gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-success add-timeslot-btn">
+                                            <span class="icon-plus" aria-hidden="true"></span> Add Timeslot
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary toggle-be-paste-btn">
+                                            <span class="icon-copy" aria-hidden="true"></span> Paste from Spreadsheet
+                                        </button>
+                                    </div>
+                                    <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
+                                        <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (tab or comma separated). Teams and Day are optional.</p>
+                                        <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
+                                        <div class="mt-1 d-flex gap-2">
+                                            <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
+                                            <button type="button" class="btn btn-sm btn-outline-success be-paste-append-btn">Append</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-success mb-3" id="addBlockEventBtn">
+                    <span class="icon-plus" aria-hidden="true"></span> Add Block Event
+                </button>
+
+                <input type="hidden" name="jform[schedule_config]" id="jform_schedule_config"
+                       value="<?php echo $this->escape($this->item->schedule_config ?? ''); ?>">
+            </fieldset>
+        </div>
+    </div>
+
+    <?php if (!empty($this->item->id)) : ?>
+    <!-- Form Builder: Field list with drag-and-drop reordering -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <fieldset class="options-form">
+                <legend>Form Fields</legend>
+
+                <div id="formFieldsList" class="form-builder-fields"
+                     data-form-definition-id="<?php echo (int) $this->item->id; ?>"
+                     data-token="<?php echo \Joomla\CMS\Session\Session::getFormToken(); ?>"
+                     data-field-types='<?php echo json_encode($this->fieldTypes); ?>'>
+
+                    <?php foreach ($this->fields as $field) : ?>
+                        <div class="field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
+                            <div class="card-body d-flex align-items-center gap-3">
+                                <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
+                                <span class="badge bg-secondary"><?php echo $field->field_type; ?></span>
+                                <strong class="flex-grow-1"><?php echo $this->escape($field->label); ?></strong>
+                                <?php if ($field->required) : ?>
+                                    <span class="badge bg-danger">Required</span>
+                                <?php endif; ?>
+                                <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.edit&id=' . $field->id . '&form_definition_id=' . $this->item->id); ?>"
+                                   class="btn btn-sm btn-outline-primary">Edit</a>
+                                <button type="button" class="btn btn-sm btn-outline-danger field-delete-btn"
+                                        data-field-id="<?php echo $field->id; ?>">Delete</button>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <div class="mt-3">
+                    <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.add&form_definition_id=' . $this->item->id); ?>"
+                       class="btn btn-success">
+                        <span class="icon-plus" aria-hidden="true"></span>
+                        Add Field
+                    </a>
+                </div>
+            </fieldset>
+        </div>
+    </div>
+
+    <!-- Email Templates -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <fieldset class="options-form">
+                <legend>Email Templates</legend>
+
+                <?php if (empty($this->emailTemplates)) : ?>
+                    <div class="alert alert-info">No email templates configured.</div>
+                <?php else : ?>
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Event</th>
+                                <th>Subject</th>
+                                <th>Enabled</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($this->emailTemplates as $et) : ?>
+                                <tr>
+                                    <td><span class="badge bg-info"><?php echo $et->event; ?></span></td>
+                                    <td><?php echo $this->escape($et->subject); ?></td>
+                                    <td>
+                                        <?php if ($et->enabled) : ?>
+                                            <span class="badge bg-success">Yes</span>
+                                        <?php else : ?>
+                                            <span class="badge bg-secondary">No</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.edit&id=' . $et->id); ?>"
+                                           class="btn btn-sm btn-outline-primary">Edit</a>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary email-template-duplicate-btn"
+                                                data-template-id="<?php echo $et->id; ?>">Duplicate</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger email-template-delete-btn"
+                                                data-template-id="<?php echo $et->id; ?>">Delete</button>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                <?php endif; ?>
+
+                <div class="mt-2">
+                    <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=' . $this->item->id); ?>"
+                       class="btn btn-success btn-sm">
+                        <span class="icon-plus" aria-hidden="true"></span>
+                        Add Email Template
+                    </a>
+                </div>
+            </fieldset>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php echo $this->form->renderField('id'); ?>
+    <?php echo $this->form->renderField('tournament_id'); ?>
+    <input type="hidden" name="task" value="">
+    <?php echo HTMLHelper::_('form.token'); ?>
+</form>
+

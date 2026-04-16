@@ -1,0 +1,157 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\Controller;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\Controller\AdminController;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Session\Session;
+
+class SubmissionsController extends AdminController
+{
+    protected $text_prefix = 'COM_REGFORMS_SUBMISSIONS';
+
+    public function getModel($name = 'Submission', $prefix = 'Administrator', $config = ['ignore_request' => true])
+    {
+        return parent::getModel($name, $prefix, $config);
+    }
+
+    /**
+     * AJAX: Get children of a submission (sub-form groups + linked form status).
+     */
+    public function getChildren(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        $submissionId = $app->getInput()->getInt('submission_id', 0);
+
+        try {
+            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+            $model = $this->getModel('Submissions');
+            $data = $model->getSubmissionChildren($submissionId);
+            echo new JsonResponse($data);
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
+        $app->close();
+    }
+
+    /**
+     * AJAX: Get field values for a single submission (linked form dialog).
+     */
+    public function getFieldValues(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        $submissionId = $app->getInput()->getInt('submission_id', 0);
+
+        try {
+            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+            $model = $this->getModel('Submissions');
+            $data = $model->getSubmissionFieldValues($submissionId);
+            echo new JsonResponse($data);
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
+        $app->close();
+    }
+
+    /**
+     * AJAX: Get form tree for a tournament (CSV export dialog).
+     */
+    public function getFormTree(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        $tournamentId = $app->getInput()->getInt('tournament_id', 0);
+
+        try {
+            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+            $model = $this->getModel('Submissions');
+            $data = $model->getFormTree($tournamentId);
+            echo new JsonResponse($data);
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
+        $app->close();
+    }
+
+    /**
+     * Export submissions for a tournament as CSV.
+     */
+    public function exportCsv(): void
+    {
+        Session::checkToken('post') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        $tournamentId = $app->getInput()->getInt('tournament_id', 0);
+        $formIdsRaw = $app->getInput()->getString('form_ids', '');
+
+        if (!$tournamentId) {
+            $app->enqueueMessage('No tournament specified.', 'error');
+            $this->setRedirect('index.php?option=com_regforms&view=submissions');
+            return;
+        }
+
+        $selectedFormIds = [];
+        if (!empty($formIdsRaw)) {
+            $decoded = json_decode($formIdsRaw, true);
+            if (is_array($decoded)) {
+                $selectedFormIds = array_map('intval', $decoded);
+            }
+        }
+
+        /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+        $model = $this->getModel('Submissions');
+        $export = $model->getExportData($tournamentId, $selectedFormIds);
+        $columns = $export['columns'] ?? [];
+        $rows = $export['rows'] ?? [];
+
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="submissions-' . $tournamentId . '.csv"');
+
+        $output = fopen('php://output', 'w');
+
+        if (!empty($columns)) {
+            // Row 1: form names — only in the first column for each form
+            $formNameRow = [];
+            $lastFormTitle = null;
+            foreach ($columns as $col) {
+                if ($col['formTitle'] !== $lastFormTitle) {
+                    $formNameRow[] = $col['formTitle'];
+                    $lastFormTitle = $col['formTitle'];
+                } else {
+                    $formNameRow[] = '';
+                }
+            }
+            fputcsv($output, $formNameRow);
+
+            // Row 2: field labels
+            $fieldLabelRow = [];
+            foreach ($columns as $col) {
+                $fieldLabelRow[] = $col['fieldLabel'];
+            }
+            fputcsv($output, $fieldLabelRow);
+
+            // Data rows
+            foreach ($rows as $row) {
+                fputcsv($output, $row);
+            }
+        }
+
+        fclose($output);
+        $app->close();
+    }
+}

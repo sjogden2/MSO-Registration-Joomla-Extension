@@ -1,0 +1,100 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\View\Submissions;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
+use Joomla\CMS\Toolbar\ToolbarHelper;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Factory;
+use Joomla\CMS\Uri\Uri;
+
+class HtmlView extends BaseHtmlView
+{
+    protected $tournaments;
+    protected $tournamentId;
+    protected $tournament;
+    protected $rootData;
+    protected $formTree;
+    protected $slug;
+    protected $siteRoot;
+
+    public function display($tpl = null): void
+    {
+        $app = Factory::getApplication();
+        $this->tournamentId = $app->getInput()->getInt('filter_tournament_id',
+            $app->getInput()->getInt('tournament_id', 0));
+
+        if ($this->tournamentId) {
+            $this->displayTournament($tpl);
+        } else {
+            $this->displayLanding($tpl);
+        }
+    }
+
+    /**
+     * Landing page: list of tournaments.
+     */
+    private function displayLanding($tpl): void
+    {
+        /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+        $model = $this->getModel();
+        $this->tournaments = $model->getTournamentSummaries();
+
+        ToolbarHelper::title(Text::_('COM_REGFORMS_SUBMISSIONS'), 'list');
+
+        parent::display($tpl);
+    }
+
+    /**
+     * Tournament view: hierarchical accordion of root submissions.
+     */
+    private function displayTournament($tpl): void
+    {
+        $db = Factory::getContainer()->get('DatabaseDriver');
+
+        // Load tournament info
+        $query = $db->getQuery(true)
+            ->select('id, title, slug, status')
+            ->from($db->quoteName('#__regforms_tournaments'))
+            ->where($db->quoteName('id') . ' = ' . (int) $this->tournamentId);
+        $this->tournament = $db->setQuery($query)->loadObject();
+
+        if (!$this->tournament) {
+            Factory::getApplication()->enqueueMessage('Tournament not found.', 'error');
+            Factory::getApplication()->redirect('index.php?option=com_regforms&view=submissions');
+            return;
+        }
+
+        $this->slug = $this->tournament->slug;
+        $this->siteRoot = rtrim(Uri::root(), '/');
+
+        /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+        $model = $this->getModel();
+        $this->rootData = $model->getRootSubmissions($this->tournamentId);
+        $this->formTree = $model->getFormTree($this->tournamentId);
+
+        // Register assets
+        $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
+        $wa->useStyle('com_regforms.admin-submissions');
+        $wa->useScript('com_regforms.admin-submissions');
+
+        Factory::getApplication()->getDocument()->addScriptOptions('com_regforms', [
+            'baseUrl' => 'index.php?option=com_regforms',
+        ]);
+
+        $this->addToolbar();
+
+        parent::display('tournament');
+    }
+
+    protected function addToolbar(): void
+    {
+        ToolbarHelper::title(
+            Text::_('COM_REGFORMS_SUBMISSIONS') . ': ' . $this->escape($this->tournament->title),
+            'list'
+        );
+        ToolbarHelper::back('JTOOLBAR_BACK', 'index.php?option=com_regforms&view=submissions');
+    }
+}

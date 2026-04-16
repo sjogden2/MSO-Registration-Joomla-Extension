@@ -1,0 +1,216 @@
+# Database Schema & Field Types
+
+All tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
+
+---
+
+## Tables
+
+### `#__regforms_tournaments`
+
+Top-level entity. Each tournament contains a tree of form definitions.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | Auto-increment |
+| `title` | VARCHAR(255) | Tournament name |
+| `slug` | VARCHAR(255), UNIQUE | URL-safe identifier |
+| `description` | TEXT | |
+| `status` | ENUM(`draft`, `open`, `closed`) | Controls whether submissions are accepted |
+| `bcc_emails` | TEXT | Comma-separated BCC addresses for all outgoing emails |
+| `created` | DATETIME | |
+| `modified` | DATETIME | Auto-updated |
+| `created_by` | INT UNSIGNED | Joomla user ID |
+
+**Status behavior:**
+- `draft` — No public submissions allowed. Forms visible in admin only.
+- `open` — Accepts new submissions and edits.
+- `closed` — No new submissions, no edits.
+
+### `#__regforms_form_definitions`
+
+Defines the structure of a form. Forms are organized in a tree via `parent_form_id`.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `tournament_id` | INT UNSIGNED, FK | References `tournaments.id`, CASCADE delete |
+| `parent_form_id` | INT UNSIGNED, FK, NULL | Self-referencing. NULL = root form. CASCADE delete |
+| `relationship_type` | ENUM(`root`, `sub_form`, `linked`) | See below |
+| `title` | VARCHAR(255) | |
+| `code` | VARCHAR(100) | URL-safe identifier for email block placeholders. Auto-generated from title |
+| `description` | TEXT | Instructions shown above form fields |
+| `sort_order` | INT | Display order among siblings |
+| `max_instances` | INT UNSIGNED | Max entries allowed (relevant for `sub_form`) |
+| `schedule_config` | JSON, NULL | Schedule configuration for self-schedule linked forms. See [Schedule Config](#schedule_config-json-structure) |
+| `created` / `modified` | DATETIME | |
+
+**Relationship types:**
+- **`root`** — Top-level form. Entry point for submissions. No parent.
+- **`sub_form`** — Inline repeatable section within parent form. Submitted together with parent. Example: adding multiple students to a team registration. `max_instances` controls how many can be added.
+- **`linked`** — Separate form submitted independently, linked to a parent submission. Reached via invitation email URL. Example: a parent permission slip linked to a student's registration.
+
+### `#__regforms_form_fields`
+
+Individual fields on a form. Uses JSON columns for flexible per-type configuration.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `form_definition_id` | INT UNSIGNED, FK | CASCADE delete |
+| `field_type` | VARCHAR(30) | See field types below |
+| `label` | VARCHAR(255) | Display label |
+| `name` | VARCHAR(100) | Field code — URL-safe identifier (auto-generated from label via `OutputFilter::stringURLSafe`). Used in email placeholders |
+| `help_text` | TEXT | Shown below the field |
+| `required` | TINYINT(1) | |
+| `options` | JSON | Array of string options (for choice fields) |
+| `validation_rules` | JSON | Custom validation config |
+| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below) |
+| `sort_order` | INT | Display order within form |
+| `show_in_results` | TINYINT(1) | Include in CSV export and `#table` email blocks |
+| `created` / `modified` | DATETIME | |
+
+### `#__regforms_submissions`
+
+EAV header. One row per form submission.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `uuid` | CHAR(36), UNIQUE | Public identifier. Used in URLs and email links |
+| `tournament_id` | INT UNSIGNED, FK | CASCADE delete |
+| `form_definition_id` | INT UNSIGNED, FK | Which form was submitted. CASCADE delete |
+| `parent_submission_id` | INT UNSIGNED, FK, NULL | Links sub-form/linked entries to parent. SET NULL on parent delete |
+| `status` | ENUM(`draft`, `submitted`, `edited`) | |
+| `submitted_by_email` | VARCHAR(255) | Captured from the first EMAIL field in the submission |
+| `created` / `modified` | DATETIME | |
+
+### `#__regforms_submission_values`
+
+EAV body. One row per field answer per submission.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `submission_id` | INT UNSIGNED, FK | CASCADE delete |
+| `field_id` | INT UNSIGNED, FK | References `form_fields.id`. CASCADE delete |
+| `value` | TEXT | String value. Arrays stored pipe-delimited (`a | b | c`) |
+
+**Unique constraint:** `(submission_id, field_id)` — one value per field per submission. Used for upsert on edit.
+
+### `#__regforms_email_templates`
+
+Email templates tied to a form definition, triggered by events.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `form_definition_id` | INT UNSIGNED, FK | CASCADE delete |
+| `event` | ENUM(`on_submit`, `on_edit`) | When to send |
+| `subject` | VARCHAR(255) | Supports `[[placeholder]]` tokens (no block placeholders) |
+| `body` | TEXT | HTML body with `[[placeholder]]` and `[[#block]]` tokens |
+| `recipient_fields` | JSON | Array of `{"field_name": "..."}` identifying EMAIL fields for To: |
+| `enabled` | TINYINT(1) | |
+| `created` / `modified` | DATETIME | |
+
+### `#__regforms_form_templates`
+
+Reusable form configurations (future feature). Stores JSON snapshots of field definitions and email templates for quick tournament setup.
+
+---
+
+## Field Types
+
+| Type | HTML Input | `options` | `field_config` | Notes |
+|------|-----------|-----------|----------------|-------|
+| `TEXT` | `<input type="text">` | — | — | Single-line text |
+| `EMAIL` | `<input type="email">` | — | — | Also used to resolve email recipients |
+| `NUMBER` | `<input type="number">` | — | `min`, `max` | Numeric input with browser-native min/max validation |
+| `PHONE` | `<input type="tel">` | — | `pattern` | |
+| `PARAGRAPH_TEXT` | `<textarea>` | — | `rows`, `cols` | Multi-line |
+| `MULTIPLE_CHOICE` | Radio buttons | String array | — | Select one |
+| `CHECKBOX` | Checkboxes | String array | — | Select multiple. Stored pipe-delimited |
+| `LIST` | `<select>` | String array | — | Dropdown, select one |
+| `GRID` | Radio grid table | — | `rows` (array), `columns` (array) | Matrix with radio per row |
+| `CHECKBOX_GRID` | Checkbox grid table | — | `rows`, `columns` | Matrix with checkboxes |
+| `SCALE` | Radio scale | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Linear scale |
+| `RATING` | Icon rating | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Star-style rating |
+| `DATE` | `<input type="date">` | — | — | |
+| `DATETIME` | `<input type="datetime-local">` | — | — | |
+| `TIME` | `<input type="time">` | — | — | |
+| `DURATION` | `<input type="time">` | — | — | HH:MM:SS |
+| `SECTION_HEADER` | Display only | — | — | Visual section divider |
+| `PAGE_BREAK` | Display only | — | — | Multi-page form separator |
+| `IMAGE` | Display only | — | `mediaUrl` | Shows image |
+| `RANK` | Drag-and-drop list | String array | — | Users reorder options by preference. Stored pipe-delimited in ranked order |
+| `VIDEO` | Display only | — | `mediaUrl` | Embeds video |
+| `SCHEDULE` | Timeline UI (JS) | — | `fullName`, `abbreviation`, `length`, `passingTime`, `timeslots` | Interactive scheduling. See [Schedule field_config](#schedule-field_config) |
+
+**Option capacity limits:**
+- Choice fields (`MULTIPLE_CHOICE`, `CHECKBOX`, `LIST`) support per-option capacity limits via `field_config.optionLimits`.
+- `optionLimits` is an object keyed by option text, with integer values representing the max number of times that option can be selected across all submissions. `0` = unlimited.
+- When a limit is reached, the option is disabled in the form. Remaining capacity is shown inline (e.g. "(3 left)" or "(Full)").
+- Server-side validation prevents submissions that exceed option limits (race condition protection).
+
+**System-generated fields (not user-created):**
+- `UUID-FK` — Hidden field injected automatically on non-root forms. Contains the parent submission UUID.
+- `TIMESTAMP` — Hidden field injected automatically on root and linked forms. Contains submission time.
+
+---
+
+## `schedule_config` JSON Structure
+
+Stored on `form_definitions.schedule_config`. Shared configuration for all SCHEDULE fields on a self-schedule linked form.
+
+```json
+{
+  "variant": "single_select",          // or "availability"
+  "fieldRefs": {
+    "teamNumberFieldId": 42,           // field ID from parent form (team number)
+    "studentNameFieldId": 55,          // field ID from student sub-form
+    "studentEventsFieldId": 56         // field ID from student sub-form (checkbox of events)
+  },
+  "blockEvents": [
+    {
+      "fullName": "Written Advocacy",
+      "abbreviation": "WA",
+      "length": 20,                    // minutes
+      "passingTime": 5,               // minutes
+      "timeslots": [
+        { "day": "Mon", "startTime": "08:00", "teams": "101,102,103" },
+        { "day": "Mon", "startTime": "08:25", "teams": "104,105,106" }
+      ]
+    }
+  ]
+}
+```
+
+- **`variant`**: `"single_select"` (pick one timeslot) or `"availability"` (mark preferred/if-needed for multiple slots)
+- **`fieldRefs`**: References to field IDs in the parent form hierarchy. Used to look up team number, student names, and student event selections.
+- **`blockEvents`**: Pre-assigned schedule events. Each has timeslots with comma-separated team numbers. Used to compute student conflicts.
+
+## Schedule `field_config`
+
+Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
+
+```json
+{
+  "fullName": "Oral Argument",
+  "abbreviation": "OA",
+  "length": 15,
+  "passingTime": 5,
+  "timeslots": [
+    { "day": "Mon", "startTime": "09:00", "capacity": 1 },
+    { "day": "Mon", "startTime": "09:20", "capacity": 2 }
+  ]
+}
+```
+
+- **`fullName`**: Must match the checkbox option text in the student events field.
+- **`capacity`**: Max teams per timeslot. `0` = unlimited. Ignored for `availability` variant (set to 0 internally).
+- **`day`**: Optional abbreviated weekday (Mon, Tue, Wed, Thu, Fri, Sat, Sun). Omit or set to empty string if not applicable.
+- **`startTime`** format: `HH:MM` (24-hour time).
+
+**Value storage in `submission_values`:**
+- Single-select: `"Mon 09:00"` (the selected start time)
+- Availability: `"Mon 09:00:preferred | Mon 09:20:if_needed"` (pipe-delimited with preference suffix)

@@ -1,0 +1,687 @@
+/**
+ * Form styles — ported from Styles.html in the GAS project.
+ * Colour tokens are defined in vars.css.
+ */
+
+.com-regforms {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, Helvetica, Arial, sans-serif;
+    max-width: 760px;
+    margin: 48px auto;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    scrollbar-gutter: stable;
+}
+
+.com-regforms h1 {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+}
+
+.com-regforms h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin: 1.5rem 0 0.75rem;
+}
+
+.com-regforms p {
+    white-space: pre-wrap;
+    color: var(--text);
+}
+
+.com-regforms small {
+    color: var(--muted);
+    display: block;
+}
+
+/* Question container */
+.com-regforms .question {
+    margin: 12px 0 12px;
+    padding: 12px 12px 4px;
+    border-bottom: 1px solid var(--border);
+    box-sizing: border-box;
+}
+
+.com-regforms .questionTitle {
+    font-weight: 600;
+    display: block;
+    font-size: larger;
+}
+
+.com-regforms .helpText {
+    margin: 8px 0;
+}
+
+.com-regforms .questionError {
+    color: var(--error-dark);
+    font-size: 0.85rem;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    visibility: hidden;
+}
+
+.com-regforms .question.invalid {
+    box-shadow: -4px 0px var(--error);
+    background-color: var(--error-light);
+}
+
+.com-regforms .question.invalid .questionTitle {
+    color: var(--error-dark);
+}
+
+.com-regforms .question.invalid .questionError {
+    visibility: visible;
+}
+
+.com-regforms label.required::after {
+    content: "*";
+    color: var(--error);
+    font-weight: 600;
+    margin-left: 4px;
+}
+
+/* Inputs */
+.com-regforms input[type="text"],
+.com-regforms input[type="email"],
+.com-regforms input[type="date"],
+.com-regforms input[type="tel"],
+.com-regforms input[type="number"],
+.com-regforms input[type="datetime-local"],
+.com-regforms input[type="time"],
+.com-regforms textarea,
+.com-regforms select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.95rem;
+    margin-top: 6px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    box-sizing: border-box;
+    background: var(--bg);
+    color: var(--text);
+}
+
+.com-regforms textarea {
+    resize: vertical;
+}
+
+.com-regforms input:focus,
+.com-regforms textarea:focus,
+.com-regforms select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+/* Choice groups */
+.com-regforms .question div > label {
+    margin-left: 6px;
+}
+
+.com-regforms input[type="radio"],
+.com-regforms input[type="checkbox"] {
+    margin-right: 6px;
+}
+
+/* Grid / table */
+.com-regforms table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+}
+
+.com-regforms th,
+.com-regforms td {
+    padding: 8px;
+    border: 1px solid var(--border);
+    text-align: center;
+}
+
+.com-regforms th {
+    background: var(--surface);
+    font-weight: 600;
+}
+
+/* Student grouping */
+.com-regforms .student {
+    margin-top: 24px;
+    padding: 16px;
+    border-left: 4px solid var(--accent);
+    background: var(--surface);
+    border-radius: 6px;
+}
+
+/* Form Actions */
+.com-regforms .formActions {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.com-regforms .formActions:has(> :last-child:nth-child(1)) {
+    justify-content: flex-end;
+}
+
+.com-regforms .cancelBtn {
+    background: var(--btn-secondary);
+    color: var(--text-white);
+    border: 1px solid var(--btn-secondary);
+    padding: 10px 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 1em;
+}
+
+.com-regforms .cancelBtn:hover:not(:disabled) {
+    background: var(--btn-secondary-hover);
+}
+
+.com-regforms .deleteBtn {
+    background: var(--btn-delete);
+}
+
+.com-regforms .deleteBtn:hover:not(:disabled) {
+    background: var(--btn-delete-hover);
+}
+
+/* Dialog — appended to document.body by dialogs.js, so not scoped under .com-regforms */
+dialog.regforms-dialog,
+.regforms-dialog {
+    padding: 20px;
+    border: 1px solid var(--dialog-border);
+    border-radius: 8px;
+    background-color: var(--bg);
+    box-shadow: 0 4px 8px var(--shadow);
+    width: 80%;
+    max-width: 500px;
+    overscroll-behavior: contain;
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        Roboto, Helvetica, Arial, sans-serif;
+}
+
+.regforms-dialog h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+.regforms-dialog::backdrop {
+    overscroll-behavior: contain;
+}
+
+body:has(.regforms-dialog[open]) {
+    overflow: hidden;
+}
+
+.dialogActions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0px 12px;
+    margin-top: 24px;
+}
+
+.dialogActions:has(.expandableLabel) {
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+/* Expandable section */
+.expandableCheckbox {
+    display: none;
+}
+
+.expandableLabel {
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.expandableLabel::after {
+    content: '>';
+    font-weight: 600;
+    margin-left: 6px;
+    display: inline-block;
+    transform: none;
+    transition: all 0.2s;
+}
+
+.expandableContainer {
+    overflow-y: auto;
+    display: block;
+    height: 0px;
+    max-height: max-content;
+    transition: all 0.2s ease;
+}
+
+.expandableContent {
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    width: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: 5px;
+    border-radius: 4px;
+}
+
+.expandableContent.dialogActions {
+    margin-top: 6px;
+}
+
+.expandableCheckbox:checked ~ .expandableLabel::after {
+    rotate: 90deg;
+}
+
+.expandableToggle:has(.expandableCheckbox:checked) ~ .expandableContainer {
+    height: 80px;
+}
+
+.scrollContainer {
+    background:
+        linear-gradient(var(--bg) 30%, transparent) top,
+        linear-gradient(transparent, var(--bg) 70%) bottom,
+        radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.2), rgba(0,0,0,0)) top,
+        radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.2), rgba(0,0,0,0)) bottom;
+    background-color: var(--bg);
+    background-repeat: no-repeat;
+    background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px;
+    background-attachment: local, local, scroll, scroll;
+}
+
+/* Loading overlay — appended to document.body by dialogs.js */
+.loadingBackdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: var(--backdrop);
+    display: none;
+    flex-direction: column;
+    gap: 20px;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+}
+
+.loadingActive {
+    display: flex;
+}
+
+.spinner {
+    border: 8px solid var(--accent);
+    border-top: 8px solid rgba(0,0,0,0);
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    animation: regforms-spin 2s linear infinite;
+}
+
+.loadingText {
+    background-color: var(--bg);
+    border-radius: 4px;
+    padding: 4px 12px;
+}
+
+@keyframes regforms-spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* Button states */
+.com-regforms button,
+.regforms-dialog button {
+    padding: 10px 16px;
+    border-radius: 6px;
+    border: none;
+    font-size: 0.95rem;
+    cursor: pointer;
+    background: var(--accent);
+    color: var(--text-white);
+    transition: background 0.15s, transform 0.05s;
+}
+
+.com-regforms button:disabled,
+.regforms-dialog button:disabled {
+    background: var(--disabled);
+    cursor: not-allowed;
+}
+
+.com-regforms button:hover:not(:disabled),
+.regforms-dialog button:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.com-regforms button:active:not(:disabled),
+.regforms-dialog button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+/* Option capacity limits */
+.com-regforms .optionRemaining {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-left: 4px;
+}
+
+.com-regforms .optionFull label {
+    color: var(--disabled);
+    text-decoration: line-through;
+}
+
+.com-regforms .optionFull .optionRemaining {
+    color: var(--error);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.com-regforms select option:disabled {
+    color: var(--disabled);
+}
+
+/* Rank field */
+.com-regforms .rankHint {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin: 4px 0 6px;
+}
+
+.com-regforms .rankList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    counter-reset: rank;
+}
+
+.com-regforms .rankItem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    counter-increment: rank;
+    transition: box-shadow 0.15s, opacity 0.15s;
+}
+
+.com-regforms .rankItem::before {
+    content: counter(rank);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--text-white);
+    font-size: 0.8rem;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.com-regforms .rankItem:hover {
+    box-shadow: 0 2px 6px var(--shadow);
+}
+
+.com-regforms .rankHandle {
+    font-size: 1.2rem;
+    color: var(--disabled);
+    flex-shrink: 0;
+}
+
+.com-regforms .rankLabel {
+    flex: 1;
+}
+
+.com-regforms .rankDragging {
+    opacity: 0.4;
+    box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Hidden system fields */
+.com-regforms .uuid,
+.com-regforms .timestamp {
+    display: none;
+}
+
+/* ============================================================
+   Schedule field — timeline visualization
+   ============================================================ */
+
+.com-regforms .schedule-loading {
+    padding: 16px 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.com-regforms .schedule-container {
+    margin-top: 8px;
+    position: relative;
+    overflow-x: auto;
+    min-width: 0;
+}
+
+/* Time axis */
+.com-regforms .schedule-axis {
+    position: relative;
+    height: 24px;
+    margin-left: 120px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.com-regforms .schedule-axis-tick {
+    position: absolute;
+    transform: translateX(-50%);
+    font-size: 0.7rem;
+    color: var(--muted);
+    white-space: nowrap;
+    top: 2px;
+}
+
+/* Timeline rows */
+.com-regforms .schedule-timeline-row {
+    display: flex;
+    align-items: stretch;
+    margin-bottom: 2px;
+    min-height: 32px;
+}
+
+.com-regforms .schedule-row-label {
+    width: 120px;
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    padding: 4px 8px 4px 0;
+    text-align: right;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.com-regforms .schedule-row-label--select {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.com-regforms .schedule-row-track {
+    flex: 1;
+    position: relative;
+    background: var(--surface);
+    border-radius: 4px;
+    min-height: 28px;
+    border: 1px solid var(--border);
+}
+
+/* Blocked time segments */
+.com-regforms .schedule-block {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: var(--text-white);
+    overflow: hidden;
+    z-index: 1;
+    pointer-events: auto;
+    cursor: default;
+}
+
+.com-regforms .schedule-block--blocked {
+    background: var(--schedule-blocked);
+    opacity: 0.85;
+}
+
+.com-regforms .schedule-block--passing {
+    background: var(--schedule-passing);
+    opacity: 0.35;
+}
+
+/* Selectable timeslot buttons */
+.com-regforms .schedule-slot {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    border-radius: 4px;
+    border: 2px solid transparent;
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transition: background 0.15s, border-color 0.15s;
+    padding: 0 2px;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.com-regforms .schedule-slot--available {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.com-regforms .schedule-slot--available:hover {
+    background: var(--accent-light);
+    border-color: var(--accent-hover);
+}
+
+.com-regforms .schedule-slot--selected {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--text-white);
+}
+
+.com-regforms .schedule-slot--preferred {
+    background: var(--schedule-preferred);
+    border-color: var(--schedule-preferred-border);
+    color: var(--text-white);
+}
+
+.com-regforms .schedule-slot--if-needed {
+    background: var(--schedule-if-needed);
+    border-color: var(--schedule-if-needed-border);
+    color: var(--schedule-if-needed-text);
+}
+
+.com-regforms .schedule-slot--conflicted {
+    background: var(--schedule-conflicted);
+    border-color: var(--schedule-conflicted-border);
+    color: var(--disabled);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.com-regforms .schedule-slot--full {
+    background: var(--schedule-full);
+    border-color: var(--border);
+    color: var(--disabled);
+    cursor: not-allowed;
+}
+
+.com-regforms .schedule-slot--cross-blocked {
+    background: var(--schedule-cross-blocked);
+    border-color: var(--schedule-cross-blocked-border);
+    color: var(--schedule-cross-blocked-text);
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+.com-regforms .schedule-slot--warning {
+    border-style: dashed;
+}
+
+.com-regforms .schedule-slot:disabled {
+    cursor: not-allowed;
+}
+
+/* Selection row gets extra emphasis */
+.com-regforms .schedule-selection-row .schedule-row-track {
+    background: var(--schedule-selection-bg);
+    border-color: var(--accent);
+    min-height: 36px;
+}
+
+/* Warnings area */
+.com-regforms .schedule-warnings {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--warning-text);
+}
+
+/* Legend (availability variant) */
+.com-regforms .schedule-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.com-regforms .schedule-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.com-regforms .schedule-legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+}
+
+/* Responsive: allow horizontal scroll on narrow screens */
+@media (max-width: 600px) {
+    .com-regforms .schedule-container {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .com-regforms .schedule-row-label {
+        width: 80px;
+        font-size: 0.7rem;
+    }
+
+    .com-regforms .schedule-axis {
+        margin-left: 80px;
+    }
+}

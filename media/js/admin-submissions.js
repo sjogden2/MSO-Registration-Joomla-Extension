@@ -1,0 +1,329 @@
+/**
+ * Admin Submissions — hierarchical accordion view with AJAX expansion,
+ * linked-form values dialog, and CSV export with form selector.
+ */
+document.addEventListener('DOMContentLoaded', function () {
+    const config = window.SubmissionsConfig;
+    if (!config) return;
+
+    const scriptOptions = Joomla.getOptions('com_regforms') || {};
+    const baseUrl = scriptOptions.baseUrl || 'index.php?option=com_regforms';
+
+    const summaryUrl = (uuid) =>
+        config.siteRoot + '/registration/' + encodeURIComponent(config.slug) + '?edit=' + encodeURIComponent(uuid);
+
+    const linkedUrl = (uuid, formId) =>
+        config.siteRoot + '/registration/' + encodeURIComponent(config.slug) + '?linked_to=' + encodeURIComponent(uuid) + '&form=' + encodeURIComponent(formId);
+
+    // Cache for loaded children so we don't re-fetch on toggle
+    const childCache = {};
+
+    // ── Helpers ──────────────────────────────────────────────────
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str ?? '';
+        return div.innerHTML;
+    }
+
+    function ajax(task, params) {
+        const qs = new URLSearchParams({
+            task: 'submissions.' + task,
+            format: 'json',
+            [config.token]: 1,
+            ...params,
+        });
+        return fetch(baseUrl + '&' + qs.toString())
+            .then(r => r.json())
+            .then(json => {
+                if (!json.success) throw new Error(json.message || 'Request failed');
+                return json.data;
+            });
+    }
+
+    // ── Linked completion badge ─────────────────────────────────
+
+    function formatDate(iso) {
+        if (!iso) return '';
+        const d = new Date(iso.replace(' ', 'T') + 'Z');
+        if (isNaN(d)) return escapeHtml(iso);
+        return d.toLocaleString();
+    }
+
+    function linkedBadge(completed, expected) {
+        if (expected === 0) return '<span class="text-muted">&mdash;</span>';
+        const mismatch = completed < expected;
+        const cls = mismatch ? 'bg-warning text-dark' : 'bg-success';
+        return `<span class="badge ${cls}">${completed}/${expected}</span>`;
+    }
+
+    // ── Render expanded children ────────────────────────────────
+
+    function renderChildren(data, parentUuid, depth) {
+        const parts = [];
+
+        // Linked forms
+        if (data.linkedForms && data.linkedForms.length > 0) {
+            parts.push('<div class="linked-forms-section mb-3">');
+            parts.push('<h6 class="text-muted">Linked Forms</h6>');
+            parts.push('<ul class="list-unstyled ms-2">');
+            for (const lf of data.linkedForms) {
+                const statusHtml = lf.submitted
+                    ? `<span class="badge bg-success">Submitted</span>
+                       <button type="button" class="btn btn-sm btn-outline-secondary ms-1 view-values-btn"
+                               data-submission-id="${lf.submissionId}" title="View Values">
+                           <span class="icon-eye" aria-hidden="true"></span>
+                       </button>`
+                    : '<span class="badge bg-danger">Not submitted</span>';
+                const linkHtml = `<a href="${escapeHtml(linkedUrl(parentUuid, lf.formDefinitionId))}" target="_blank"
+                           class="btn btn-sm btn-outline-primary" title="Form Link">
+                            <span class="icon-external-link" aria-hidden="true"></span>
+                        </a>`
+                const dateHtml = lf.submitted
+                    ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
+                    : '';
+                parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml} ${linkHtml}${dateHtml}</li>`);
+            }
+            parts.push('</ul></div>');
+        }
+
+        // Sub-form groups
+        for (const group of (data.subFormGroups || [])) {
+            parts.push(`<div class="subform-group mb-3">`);
+            parts.push(`<h6 class="text-muted">${escapeHtml(group.formTitle)} (${group.entries.length})</h6>`);
+
+            if (group.entries.length > 0) {
+                parts.push('<div class="table-responsive">');
+                parts.push('<table class="table table-sm table-bordered nested-table">');
+                parts.push('<thead><tr>');
+                parts.push('<th class="w-1"></th>');
+                for (const f of group.fields) {
+                    parts.push(`<th>${escapeHtml(f.label)}</th>`);
+                }
+                parts.push('<th class="text-center">Sub-forms</th>');
+                parts.push('<th class="text-center">Linked</th>');
+                parts.push('<th>Created</th>');
+                parts.push('<th>Modified</th>');
+                parts.push('<th class="text-center">View Summary</th>');
+                parts.push('</tr></thead><tbody>');
+
+                for (const entry of group.entries) {
+                    parts.push(`<tr class="submission-row" data-submission-id="${entry.id}" data-uuid="${escapeHtml(entry.uuid)}">`);
+                    parts.push(`<td class="text-center">
+                        <button type="button" class="btn btn-sm btn-link toggle-expand p-0" title="Expand">
+                            <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
+                        </button>
+                    </td>`);
+                    for (const f of group.fields) {
+                        parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
+                    }
+                    parts.push(`<td class="text-center">${entry.subFormCount > 0
+                        ? `<span class="badge bg-info">${entry.subFormCount}</span>`
+                        : '<span class="text-muted">0</span>'
+                    }</td>`);
+                    parts.push(`<td class="text-center">${linkedBadge(entry.linkedCompleted, entry.linkedExpected)}</td>`);
+                    parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.created))}</td>`);
+                    parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.modified))}</td>`);
+                    parts.push(`<td class="text-center">
+                        <a href="${escapeHtml(summaryUrl(entry.uuid))}" target="_blank"
+                           class="btn btn-sm btn-outline-primary" title="View Summary">
+                            <span class="icon-external-link" aria-hidden="true"></span>
+                        </a>
+                    </td>`);
+                    parts.push('</tr>');
+                }
+                parts.push('</tbody></table>');
+                parts.push('</div>');
+            } else {
+                parts.push('<p class="text-muted ms-2">No entries.</p>');
+            }
+            parts.push('</div>');
+        }
+
+        return parts.join('');
+    }
+
+    // ── Accordion expand/collapse ───────────────────────────────
+
+    function handleToggle(btn) {
+        const row = btn.closest('.submission-row');
+        const submissionId = row.dataset.submissionId;
+        const uuid = row.dataset.uuid;
+        const icon = btn.querySelector('.toggle-icon');
+        const nextRow = row.nextElementSibling;
+
+        // If already expanded, toggle visibility
+        if (nextRow && nextRow.classList.contains('expanded-row')) {
+            const isHidden = nextRow.classList.contains('regforms-hidden');
+            nextRow.classList.toggle('regforms-hidden');
+            icon.className = isHidden ? 'icon-chevron-down toggle-icon' : 'icon-chevron-right toggle-icon';
+            return;
+        }
+
+        // If cached, insert from cache
+        if (childCache[submissionId]) {
+            insertExpandedRow(row, childCache[submissionId], uuid);
+            icon.className = 'icon-chevron-down toggle-icon';
+            return;
+        }
+
+        // Fetch via AJAX
+        icon.className = 'spinner-border spinner-border-sm toggle-icon';
+        ajax('getChildren', { submission_id: submissionId })
+            .then(data => {
+                childCache[submissionId] = data;
+                insertExpandedRow(row, data, uuid);
+                icon.className = 'icon-chevron-down toggle-icon';
+            })
+            .catch(err => {
+                icon.className = 'icon-chevron-right toggle-icon';
+                alert('Failed to load children: ' + err.message);
+            });
+    }
+
+    function insertExpandedRow(afterRow, data, uuid) {
+        const colCount = afterRow.children.length;
+
+        const expandedTr = document.createElement('tr');
+        expandedTr.className = 'expanded-row';
+        const td = document.createElement('td');
+        td.colSpan = colCount;
+        td.className = 'expanded-cell';
+        td.innerHTML = renderChildren(data, uuid);
+        expandedTr.appendChild(td);
+
+        afterRow.after(expandedTr);
+
+        // Bind toggle buttons inside the expanded row
+        expandedTr.querySelectorAll('.toggle-expand').forEach(innerBtn => {
+            innerBtn.addEventListener('click', () => handleToggle(innerBtn));
+        });
+
+        // Bind view-values buttons
+        expandedTr.querySelectorAll('.view-values-btn').forEach(vBtn => {
+            vBtn.addEventListener('click', () => showValuesDialog(parseInt(vBtn.dataset.submissionId)));
+        });
+    }
+
+    // Bind root-level toggle buttons
+    document.querySelectorAll('#rootSubmissionsTable .toggle-expand').forEach(btn => {
+        btn.addEventListener('click', () => handleToggle(btn));
+    });
+
+    // ── Values Dialog (native <dialog>) ─────────────────────────
+
+    const valuesDialog = document.getElementById('valuesDialog');
+    const valuesDialogBody = document.getElementById('valuesDialogBody');
+
+    document.getElementById('valuesDialogClose')?.addEventListener('click', () => valuesDialog.close());
+    document.getElementById('valuesDialogCloseBtn')?.addEventListener('click', () => valuesDialog.close());
+
+    function showValuesDialog(submissionId) {
+        valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        valuesDialog.showModal();
+
+        ajax('getFieldValues', { submission_id: submissionId })
+            .then(fields => {
+                if (!fields || fields.length === 0) {
+                    valuesDialogBody.innerHTML = '<p class="text-muted">No field values found.</p>';
+                    return;
+                }
+                let html = '<dl class="row mb-0">';
+                for (const f of fields) {
+                    html += `<dt class="col-sm-4">${escapeHtml(f.label)}</dt>`;
+                    html += `<dd class="col-sm-8">${escapeHtml(f.value || '\u2014')}</dd>`;
+                }
+                html += '</dl>';
+                valuesDialogBody.innerHTML = html;
+            })
+            .catch(err => {
+                valuesDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+            });
+    }
+
+    // ── CSV Export Dialog (native <dialog>) ──────────────────────
+
+    const exportDialog = document.getElementById('exportDialog');
+    const formTreeContainer = document.getElementById('formTreeContainer');
+    const btnExportCsv = document.getElementById('btnExportCsv');
+    const btnDownloadCsv = document.getElementById('btnDownloadCsv');
+
+    document.getElementById('exportDialogClose')?.addEventListener('click', () => exportDialog.close());
+    document.getElementById('exportDialogCloseBtn')?.addEventListener('click', () => exportDialog.close());
+
+    function renderFormTree(nodes, depth) {
+        let html = `<ul${depth > 0 ? '' : ''}>`;
+        for (const node of nodes) {
+            const typeLabel = node.relationshipType !== 'root'
+                ? ` <span class="badge bg-secondary">${escapeHtml(node.relationshipType)}</span>`
+                : '';
+            html += `<li class="mb-1">
+                <label>
+                    <input type="checkbox" class="form-check-input form-tree-checkbox"
+                           value="${node.id}" checked>
+                    ${escapeHtml(node.title)}${typeLabel}
+                </label>`;
+            if (node.children && node.children.length > 0) {
+                html += renderFormTree(node.children, depth + 1);
+            }
+            html += '</li>';
+        }
+        html += '</ul>';
+        return html;
+    }
+
+    if (btnExportCsv) {
+        btnExportCsv.addEventListener('click', () => {
+            formTreeContainer.innerHTML = renderFormTree(config.formTree, 0);
+
+            // Wire up parent-child checkbox behavior
+            formTreeContainer.querySelectorAll('.form-tree-checkbox').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const li = cb.closest('li');
+                    const descendants = li.querySelectorAll('.form-tree-checkbox');
+                    descendants.forEach(d => { d.checked = cb.checked; });
+                });
+            });
+
+            exportDialog.showModal();
+        });
+    }
+
+    if (btnDownloadCsv) {
+        btnDownloadCsv.addEventListener('click', () => {
+            const checked = formTreeContainer.querySelectorAll('.form-tree-checkbox:checked');
+            const formIds = Array.from(checked).map(cb => parseInt(cb.value));
+
+            if (formIds.length === 0) {
+                alert('Please select at least one form to export.');
+                return;
+            }
+
+            // Submit via hidden POST form for CSRF safety
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'index.php';
+            form.classList.add('regforms-hidden');
+
+            const fields = {
+                option: 'com_regforms',
+                task: 'submissions.exportCsv',
+                tournament_id: config.tournamentId,
+                form_ids: JSON.stringify(formIds),
+                [config.token]: 1,
+            };
+            for (const [key, value] of Object.entries(fields)) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = value;
+                form.appendChild(input);
+            }
+
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
+            exportDialog.close();
+        });
+    }
+});

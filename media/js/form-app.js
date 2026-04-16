@@ -1,0 +1,263 @@
+/**
+ * Main form application — handles sub-form management, validation wiring,
+ * and form submission. Primary form fields are server-rendered by PHP.
+ * Sub-forms use <template> elements cloned on demand.
+ */
+(function () {
+    const config = RegFormsConfig;
+    const isEdit = config.isEdit;
+
+    const { validateField, validateFieldOnlyClear, scrollToFirstInvalid } = RegForms.Validation;
+    const { constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
+    const { collectResponses, setLoading } = RegForms.Responses;
+
+    const titleSection = document.getElementById('titleSection');
+    const form = document.getElementById('regForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const {openDialog: openSubmitDialog} = constructSubmitDialog(() => submitFormData(form));
+
+    // --- Validation wiring ---
+
+    function wireValidationListeners(container) {
+        container.querySelectorAll(
+            'input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], input[type="datetime-local"], input[type="time"], textarea, select'
+        ).forEach(el => {
+            const qContainer = el.closest('.question');
+            el.addEventListener('input', () => validateFieldOnlyClear(el, qContainer));
+            el.addEventListener('blur', () => validateField(el, qContainer));
+        });
+
+        container.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(el => {
+            const qContainer = el.closest('.question');
+            const group = el.type === 'checkbox'
+                ? Array.from(qContainer.querySelectorAll('input[name="' + el.name + '"]'))
+                : [];
+            el.addEventListener('change', () => validateField(el, qContainer, group));
+        });
+    }
+
+    // --- Sub-form state ---
+
+    const subFormState = {};
+
+    config.subForms.forEach(sf => {
+        const listEl = document.getElementById('subFormList_' + sf.id);
+        const existing = listEl.querySelectorAll('.sub-form-entry');
+
+        subFormState[sf.id] = {
+            count: existing.length,
+            maxInstances: sf.maxInstances,
+            title: sf.title,
+            listEl: listEl,
+            addBtn: document.getElementById('addSubFormBtn_' + sf.id),
+        };
+
+        existing.forEach(entry => {
+            wireValidationListeners(entry);
+            const removeBtn = entry.querySelector('.deleteStudentButton');
+            if (removeBtn) {
+                removeBtn.addEventListener('click', () => removeSubFormEntry(sf.id, entry));
+            }
+        });
+    });
+
+    // --- Sub-form management ---
+
+    function addSubFormEntry(sfId) {
+        const st = subFormState[sfId];
+        if (st.count >= st.maxInstances) return;
+        st.count++;
+
+        const prefix = 'sf' + sfId + '_' + st.count;
+        const template = document.getElementById('subFormTemplate_' + sfId);
+        const clone = template.content.cloneNode(true);
+        const entry = clone.querySelector('.sub-form-entry');
+        entry.id = prefix;
+
+        entry.dataset.formDefinitionId = template.dataset.formDefinitionId;
+        entry.dataset.entityType = template.dataset.entityType;
+
+        entry.innerHTML = entry.innerHTML
+            .replaceAll('__PREFIX__', prefix)
+            .replaceAll('__TITLE__', st.title + ' ' + st.count);
+
+        const uuidInput = entry.querySelector('input[name="uuid"]');
+        if (uuidInput && !uuidInput.value) uuidInput.value = crypto.randomUUID();
+
+        const fkInput = entry.querySelector('input[name="parent_uuid"]');
+        if (fkInput && !fkInput.value) {
+            fkInput.value = config.fkValue || document.querySelector('#primaryQuestions input[name="uuid"]')?.value || '';
+        }
+
+        wireValidationListeners(entry);
+        entry.querySelector('.deleteStudentButton')
+            .addEventListener('click', () => removeSubFormEntry(sfId, entry));
+
+        st.listEl.appendChild(entry);
+        updateSubFormButtons();
+    }
+
+    function removeSubFormEntry(sfId, entryDiv) {
+        entryDiv.remove();
+        const st = subFormState[sfId];
+        st.count--;
+
+        Array.from(st.listEl.children).forEach((div, i) => {
+            const title = div.querySelector('.subFormTitle');
+            if (title) title.textContent = st.title + ' ' + (i + 1);
+        });
+        updateSubFormButtons();
+    }
+
+    function updateSubFormButtons() {
+        let hasSubForms = config.subForms.length === 0;
+        for (const sfId in subFormState) {
+            const st = subFormState[sfId];
+            if (st.count > 0) hasSubForms = true;
+            if (st.count < st.maxInstances) {
+                st.addBtn.disabled = false;
+                st.addBtn.textContent = 'Add ' + st.title;
+            } else {
+                st.addBtn.disabled = true;
+                st.addBtn.textContent = 'Maximum ' + st.title + ' Reached';
+            }
+        }
+        submitBtn.disabled = !hasSubForms;
+    }
+
+    function getDialogText() {
+        if (isEdit) return 'Are you sure you want to save your changes?';
+        const parts = [];
+        for (const sfId in subFormState) {
+            const st = subFormState[sfId];
+            if (st.count > 0) parts.push(st.count + ' ' + st.title);
+        }
+        if (parts.length) return 'You are about to submit with ' + parts.join(', ') + '. You will be able to edit your registration later.';
+        return 'Are you sure you want to submit?';
+    }
+
+    // --- Wire up buttons ---
+
+    config.subForms.forEach(sf => {
+        const btn = document.getElementById('addSubFormBtn_' + sf.id);
+        if (btn) btn.addEventListener('click', () => addSubFormEntry(sf.id));
+    });
+
+    // --- Submission ---
+
+    window.validateSubmission = function (e) {
+        if (e?.preventDefault) e.preventDefault();
+        setLoading(true, 'Validating form entries');
+        const responses = collectResponses();
+        if (!form.checkValidity()) {
+            setLoading(false);
+            scrollToFirstInvalid(responses);
+            return;
+        }
+        setLoading(false);
+        openSubmitDialog(getDialogText());
+    };
+
+    async function submitFormData(form) {
+        try {
+            setLoading(true, 'Validating form entries');
+            const responses = collectResponses();
+            if (!form.checkValidity()) {
+                setLoading(false);
+                scrollToFirstInvalid(responses);
+                return;
+            }
+
+            setLoading(true, isEdit ? 'Saving changes...' : 'Submitting form. Please wait...');
+
+            const payload = {
+                tournament_id: config.tournamentId,
+                sections: responses.map(resp => ({
+                    form_definition_id: resp.formDefinitionId,
+                    uuid: resp.uuid,
+                    parent_uuid: resp.parentUuid || null,
+                    fields: resp.fields.map(f => ({
+                        fieldId: f.fieldId,
+                        question: f.question,
+                        answer: f.answer,
+                        isEmailField: f.isEmailField || false,
+                    })),
+                })),
+            };
+
+            const task = isEdit ? 'form.update' : 'form.submit';
+            if (isEdit) payload.submission_uuid = config.submissionUuid;
+
+            const resp = await fetch(config.ajaxUrl + '&task=' + task, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(payload),
+            });
+
+            const json = await resp.json();
+
+            if (json.success && json.data?.status === 'OK') {
+                setLoading(false);
+
+                if (config.returnTo) {
+                    const returnUrl = new URL(window.location.href);
+                    returnUrl.searchParams.delete('edit_form');
+                    returnUrl.searchParams.delete('linked_to');
+                    returnUrl.searchParams.delete('form');
+                    returnUrl.searchParams.delete('return_to');
+                    returnUrl.searchParams.set('edit', config.returnTo);
+                    window.location.href = returnUrl.toString();
+                    return;
+                }
+
+                while (titleSection.nextSibling) titleSection.nextSibling.remove();
+                let message = document.getElementById('formDescription');
+                if (!message) {
+                    message = document.createElement('p');
+                    titleSection.append(message);
+                }
+                message.textContent = isEdit
+                    ? 'Your changes have been saved. You may now close this page.'
+                    : 'Thank you for your submission. Your response has been recorded. You may now close this page.';
+            } else {
+                throw new Error(json.message || 'Submission failed.');
+            }
+        } catch (err) {
+            console.error(err);
+            setLoading(false);
+            openErrorDialog('Submission failed: ' + err.message, err.stack || JSON.stringify(err));
+        }
+    }
+
+    // --- Cancel button ---
+
+    const cancelBtn = document.getElementById('cancelBtn');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            if (config.returnTo) {
+                const returnUrl = new URL(window.location.href);
+                returnUrl.searchParams.delete('edit_form');
+                returnUrl.searchParams.delete('linked_to');
+                returnUrl.searchParams.delete('form');
+                returnUrl.searchParams.delete('return_to');
+                returnUrl.searchParams.set('edit', config.returnTo);
+                window.location.href = returnUrl.toString();
+            } else {
+                window.history.back();
+            }
+        });
+    }
+
+    // --- Initialize ---
+
+    wireValidationListeners(document.getElementById('primaryQuestions'));
+
+    if (config.fkValue) {
+        const fkInput = document.querySelector('#primaryQuestions input[name="parent_uuid"]');
+        if (fkInput && !fkInput.value) fkInput.value = config.fkValue;
+    }
+
+    updateSubFormButtons();
+})();

@@ -1,0 +1,223 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\Model;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\Model\AdminModel;
+use Joomla\CMS\Form\Form;
+use Joomla\CMS\Factory;
+
+class EmailtemplateModel extends AdminModel
+{
+    protected $text_prefix = 'COM_REGFORMS_EMAILTEMPLATE';
+
+    public function getTable($name = 'Emailtemplate', $prefix = 'Administrator', $options = [])
+    {
+        return parent::getTable($name, $prefix, $options);
+    }
+
+    public function getForm($data = [], $loadData = true): Form|bool
+    {
+        $form = $this->loadForm('com_regforms.emailtemplate', 'emailtemplate', ['control' => 'jform', 'load_data' => $loadData]);
+
+        if (empty($form)) {
+            return false;
+        }
+
+        return $form;
+    }
+
+    protected function loadFormData(): mixed
+    {
+        $data = Factory::getApplication()->getUserState('com_regforms.edit.emailtemplate.data', []);
+
+        if (empty($data)) {
+            $data = $this->getItem();
+        }
+
+        // For new items, pull form_definition_id from the URL
+        if (is_object($data) && empty($data->form_definition_id)) {
+            $data->form_definition_id = Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
+        } elseif (is_array($data) && empty($data['form_definition_id'])) {
+            $data['form_definition_id'] = Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Get available placeholder fields for the associated form definition.
+     *
+     * Returns:
+     *   own => field labels for this form
+     *   ownTitle => this form's title (for #list)
+     *   ownCode => this form's code
+     *   parents => [ { id, title, code, fields: [...] }, ... ] walking up the full parent chain
+     *   children => [ { title, relationshipType, fields: [labels] } ] for each child form
+     */
+    public function getAvailablePlaceholders(int $formDefinitionId): array
+    {
+        $db = $this->getDatabase();
+
+        // Get this form definition
+        $query = $db->getQuery(true)
+            ->select('fd.parent_form_id, fd.title, fd.code')
+            ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
+            ->where($db->quoteName('fd.id') . ' = ' . (int) $formDefinitionId);
+        $formDef = $db->setQuery($query)->loadObject();
+
+        // Get fields from this form definition (code + label)
+        $query = $db->getQuery(true)
+            ->select('ff.name, ff.label')
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $formDefinitionId)
+            ->order($db->quoteName('ff.sort_order') . ' ASC');
+        $fields = $db->setQuery($query)->loadObjectList() ?: [];
+
+        // Walk the full parent chain
+        $parents = [];
+        $currentParentId = $formDef ? $formDef->parent_form_id : null;
+        while ($currentParentId) {
+            $query = $db->getQuery(true)
+                ->select('fd.id, fd.parent_form_id, fd.title, fd.code')
+                ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
+                ->where($db->quoteName('fd.id') . ' = ' . (int) $currentParentId);
+            $parentDef = $db->setQuery($query)->loadObject();
+
+            if (!$parentDef) {
+                break;
+            }
+
+            $query = $db->getQuery(true)
+                ->select('ff.name, ff.label')
+                ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+                ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $parentDef->id)
+                ->order($db->quoteName('ff.sort_order') . ' ASC');
+            $parentFields = $db->setQuery($query)->loadObjectList() ?: [];
+
+            $parents[] = [
+                'id' => (int) $parentDef->id,
+                'title' => $parentDef->title,
+                'code' => $parentDef->code,
+                'fields' => $parentFields,
+            ];
+
+            $currentParentId = $parentDef->parent_form_id;
+        }
+
+        // Get child form definitions (sub_form and linked)
+        $query = $db->getQuery(true)
+            ->select('fd.id, fd.title, fd.code, fd.relationship_type')
+            ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
+            ->where($db->quoteName('fd.parent_form_id') . ' = ' . (int) $formDefinitionId)
+            ->order($db->quoteName('fd.sort_order') . ' ASC');
+        $childFormDefs = $db->setQuery($query)->loadObjectList() ?: [];
+
+        $children = [];
+        foreach ($childFormDefs as $childDef) {
+            $query = $db->getQuery(true)
+                ->select('ff.name, ff.label')
+                ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+                ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $childDef->id)
+                ->order($db->quoteName('ff.sort_order') . ' ASC');
+            $childFields = $db->setQuery($query)->loadObjectList() ?: [];
+
+            $children[] = [
+                'title' => $childDef->title,
+                'code' => $childDef->code,
+                'relationshipType' => $childDef->relationship_type,
+                'fields' => $childFields,
+            ];
+        }
+
+        return [
+            'own' => $fields,
+            'ownTitle' => $formDef ? $formDef->title : '',
+            'ownCode' => $formDef ? $formDef->code : '',
+            'parents' => $parents,
+            'children' => $children,
+        ];
+    }
+
+    /**
+     * Get EMAIL-type fields accessible from this form's submission context.
+     * Only includes fields from this form and its parent chain (not siblings or children),
+     * since recipients are resolved from buildReplacementMap() which walks the parent chain.
+     */
+    public function getEmailFields(int $formDefinitionId): array
+    {
+        $db = $this->getDatabase();
+
+        // Collect accessible form definition IDs: this form + parent chain
+        $accessibleFormIds = [(int) $formDefinitionId];
+
+        $currentId = $formDefinitionId;
+        while ($currentId) {
+            $query = $db->getQuery(true)
+                ->select('parent_form_id')
+                ->from($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('id') . ' = ' . (int) $currentId);
+            $parentId = $db->setQuery($query)->loadResult();
+
+            if ($parentId) {
+                $accessibleFormIds[] = (int) $parentId;
+                $currentId = (int) $parentId;
+            } else {
+                break;
+            }
+        }
+
+        $idList = implode(',', $accessibleFormIds);
+
+        $query = $db->getQuery(true)
+            ->select([
+                $db->quoteName('fd.relationship_type', 'entity_type'),
+                $db->quoteName('fd.title', 'form_title'),
+                $db->quoteName('ff.name', 'field_code'),
+                $db->quoteName('ff.label', 'field_label'),
+            ])
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('ff.form_definition_id'))
+            ->where($db->quoteName('fd.id') . ' IN (' . $idList . ')')
+            ->where($db->quoteName('ff.field_type') . ' IN (' . $db->quote('EMAIL') . ')')
+            ->order($db->quoteName('fd.sort_order') . ' ASC, ' . $db->quoteName('ff.sort_order') . ' ASC');
+
+        return $db->setQuery($query)->loadObjectList() ?: [];
+    }
+
+    /**
+     * Duplicate an email template. Returns the new template ID.
+     */
+    public function duplicate(int $templateId): int
+    {
+        $db = $this->getDatabase();
+
+        $query = $db->getQuery(true)
+            ->select('*')
+            ->from($db->quoteName('#__regforms_email_templates'))
+            ->where($db->quoteName('id') . ' = ' . (int) $templateId);
+        $original = $db->setQuery($query)->loadObject();
+
+        if (!$original) {
+            throw new \RuntimeException('Email template not found.');
+        }
+
+        $table = $this->getTable();
+        $table->id = 0;
+        $table->form_definition_id = $original->form_definition_id;
+        $table->event = $original->event;
+        $table->subject = $original->subject . ' (Copy)';
+        $table->body = $original->body;
+        $table->recipient_fields = $original->recipient_fields;
+        $table->enabled = 0; // Disabled by default
+        $table->created = null;
+        $table->modified = null;
+
+        if (!$table->store()) {
+            throw new \RuntimeException($table->getError());
+        }
+
+        return (int) $table->id;
+    }
+}

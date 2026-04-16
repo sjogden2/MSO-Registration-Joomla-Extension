@@ -1,0 +1,150 @@
+--
+-- Table: Tournaments
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_tournaments` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `title` VARCHAR(255) NOT NULL DEFAULT '',
+    `slug` VARCHAR(255) NOT NULL DEFAULT '',
+    `description` TEXT,
+    `status` ENUM('draft', 'open', 'closed') NOT NULL DEFAULT 'draft',
+    `bcc_emails` TEXT COMMENT 'Comma-separated BCC addresses',
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_by` INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `idx_slug` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Form Definitions
+-- Each tournament has a tree of forms linked by parent_form_id.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_form_definitions` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `tournament_id` INT UNSIGNED NOT NULL,
+    `parent_form_id` INT UNSIGNED DEFAULT NULL COMMENT 'FK to parent form definition (NULL for root forms)',
+    `relationship_type` ENUM('root', 'sub_form', 'linked') NOT NULL DEFAULT 'root',
+    `title` VARCHAR(255) NOT NULL DEFAULT '',
+    `code` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'URL-safe identifier for email placeholders',
+    `description` TEXT,
+    `sort_order` INT NOT NULL DEFAULT 0,
+    `max_instances` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Max entries (e.g. 15 students per team)',
+    `schedule_config` JSON DEFAULT NULL COMMENT 'Schedule configuration for self-schedule linked forms',
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_tournament` (`tournament_id`),
+    KEY `idx_tournament_parent` (`tournament_id`, `parent_form_id`),
+    CONSTRAINT `fk_formdef_tournament` FOREIGN KEY (`tournament_id`)
+        REFERENCES `#__regforms_tournaments` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_formdef_parent` FOREIGN KEY (`parent_form_id`)
+        REFERENCES `#__regforms_form_definitions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Form Fields
+-- Individual fields belonging to a form definition.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_form_fields` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `form_definition_id` INT UNSIGNED NOT NULL,
+    `field_type` VARCHAR(30) NOT NULL COMMENT 'TEXT, EMAIL, MULTIPLE_CHOICE, CHECKBOX, etc.',
+    `label` VARCHAR(255) NOT NULL DEFAULT '',
+    `name` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Sanitized column name',
+    `help_text` TEXT,
+    `required` TINYINT(1) NOT NULL DEFAULT 0,
+    `options` JSON DEFAULT NULL COMMENT 'Array of options for choice fields',
+    `validation_rules` JSON DEFAULT NULL COMMENT 'Custom validation config',
+    `field_config` JSON DEFAULT NULL COMMENT 'Type-specific config: columns, rows, min, max, scale labels, media URL',
+    `sort_order` INT NOT NULL DEFAULT 0,
+    `show_in_results` TINYINT(1) NOT NULL DEFAULT 1,
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_form_definition` (`form_definition_id`),
+    KEY `idx_sort` (`form_definition_id`, `sort_order`),
+    CONSTRAINT `fk_field_formdef` FOREIGN KEY (`form_definition_id`)
+        REFERENCES `#__regforms_form_definitions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Email Templates
+-- Configurable email templates per form definition.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_email_templates` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `form_definition_id` INT UNSIGNED NOT NULL,
+    `event` ENUM('on_submit', 'on_edit') NOT NULL DEFAULT 'on_submit',
+    `subject` VARCHAR(255) NOT NULL DEFAULT '',
+    `body` TEXT NOT NULL COMMENT 'HTML body with [[placeholder]] tokens',
+    `recipient_fields` JSON DEFAULT NULL COMMENT 'Array of {field_name} for To addresses',
+    `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_formdef_event` (`form_definition_id`, `event`),
+    CONSTRAINT `fk_email_formdef` FOREIGN KEY (`form_definition_id`)
+        REFERENCES `#__regforms_form_definitions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Submissions (EAV header)
+-- One row per form submission.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_submissions` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `uuid` CHAR(36) NOT NULL,
+    `tournament_id` INT UNSIGNED NOT NULL,
+    `form_definition_id` INT UNSIGNED NOT NULL,
+    `parent_submission_id` INT UNSIGNED DEFAULT NULL COMMENT 'FK to parent submission (student->team, parent->student)',
+    `status` ENUM('draft', 'submitted', 'edited') NOT NULL DEFAULT 'submitted',
+    `submitted_by_email` VARCHAR(255) DEFAULT NULL,
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `idx_uuid` (`uuid`),
+    KEY `idx_tournament` (`tournament_id`),
+    KEY `idx_formdef` (`form_definition_id`),
+    KEY `idx_parent` (`parent_submission_id`),
+    CONSTRAINT `fk_sub_tournament` FOREIGN KEY (`tournament_id`)
+        REFERENCES `#__regforms_tournaments` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_sub_formdef` FOREIGN KEY (`form_definition_id`)
+        REFERENCES `#__regforms_form_definitions` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_sub_parent` FOREIGN KEY (`parent_submission_id`)
+        REFERENCES `#__regforms_submissions` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Submission Values (EAV body)
+-- One row per field answer per submission.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_submission_values` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `submission_id` INT UNSIGNED NOT NULL,
+    `field_id` INT UNSIGNED NOT NULL,
+    `value` TEXT,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `idx_submission_field` (`submission_id`, `field_id`),
+    KEY `idx_field` (`field_id`),
+    CONSTRAINT `fk_val_submission` FOREIGN KEY (`submission_id`)
+        REFERENCES `#__regforms_submissions` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_val_field` FOREIGN KEY (`field_id`)
+        REFERENCES `#__regforms_form_fields` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Table: Form Templates
+-- Reusable form configurations for quick tournament setup.
+--
+CREATE TABLE IF NOT EXISTS `#__regforms_form_templates` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `title` VARCHAR(255) NOT NULL DEFAULT '',
+    `description` TEXT,
+    `relationship_type` ENUM('root', 'sub_form', 'linked') NOT NULL DEFAULT 'root',
+    `fields` JSON NOT NULL COMMENT 'Snapshot of field definitions',
+    `email_templates` JSON DEFAULT NULL COMMENT 'Snapshot of email templates',
+    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_by` INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

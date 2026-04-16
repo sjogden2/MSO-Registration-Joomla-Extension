@@ -1,0 +1,196 @@
+/**
+ * Roster styles — ported from RosterPageStyles.html in the GAS project.
+ * Colour tokens are defined in vars.css.
+ */
+.com-regforms-roster {
+    box-sizing: border-box;
+}
+
+.com-regforms-roster *,
+.com-regforms-roster *:before,
+.com-regforms-roster *:after {
+    box-sizing: inherit;
+}
+
+.com-regforms-roster table {
+    table-layout: fixed;
+    font-family: Arial, Helvetica, sans-serif;
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 500px;
+}
+
+.com-regforms-roster td,
+.com-regforms-roster th {
+    border: 1px solid var(--border-light);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    padding: 6px;
+    font-weight: 400;
+    font-size: 12px;
+    min-width: 70px;
+}
+
+.com-regforms-roster tr:nth-child(even) {
+    background-color: var(--surface);
+}
+
+.com-regforms-roster tr:hover {
+    background-color: var(--border-light);
+}
+
+.com-regforms-roster th {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    /* text-align: left; */
+    background-color: var(--roster-primary);
+    color: var(--text-white);
+}
+
+.com-regforms-roster .complete {
+    color: var(--success);
+}
+
+.com-regforms-roster .incomplete {
+    color: var(--error);
+}
+
+/* --- Summary page styles --- */
+
+.com-regforms-roster .summary-section {
+    margin-bottom: 2em;
+    padding-bottom: 1em;
+    border-bottom: 1px solid var(--border-light);
+    overflow: auto;
+}
+
+.com-regforms-roster .summary-section:last-child {
+    border-bottom: none;
+}
+
+.com-regforms-roster .summary-fields {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25em 1em;
+    margin: 0.5em 0 1em;
+}
+
+.com-regforms-roster .summary-fields dt {
+    font-weight: bold;
+    text-align: end;
+    margin: 0;
+}
+
+.com-regforms-roster .summary-fields dd {
+    margin: 0;
+}
+
+.com-regforms-roster .summary-actions {
+    margin-top: 1em;
+    display: flex;
+    gap: 0.5em;
+}
+
+.com-regforms-roster .btn {
+    display: inline-block;
+    padding: 0.5em 1em;
+    line-height: 1.25em;
+    border: 1px solid var(--btn-border);
+    border-radius: 4px;
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    text-decoration: none;
+    cursor: pointer;
+    font-size: 0.95em;
+}
+
+.com-regforms-roster .btn:hover:not(:disabled) {
+    background: var(--btn-hover);
+}
+
+.com-regforms-roster .btn-edit {
+    background: var(--accent);
+    color: var(--text-white);
+    border-color: var(--accent);
+}
+
+.com-regforms-roster .btn-edit:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+.com-regforms-roster .btn-resend {
+    background: var(--resend);
+    color: var(--text-white);
+    border-color: var(--resend);
+}
+
+.com-regforms-roster .btn-resend:hover:not(:disabled) {
+    background: var(--resend-hover);
+}
+
+.com-regforms-roster .btn-delete {
+    background: var(--danger);
+    color: var(--text-white);
+    border-color: var(--danger);
+}
+
+.com-regforms-roster .btn-delete:hover:not(:disabled) {
+    background: var(--danger-hover);
+}
+
+.com-regforms-roster .btn-add {
+    background: var(--accent);
+    color: var(--text-white);
+    border-color: var(--accent);
+}
+
+.com-regforms-roster .btn-add:hover:not(:disabled) {
+    background: var(--accent-hover);
+}
+
+/* .com-regforms-roster .btn-sm {
+    padding: 0.2em 0.6em;
+    font-size: 0.85em;
+} */
+
+.com-regforms-roster .actions-cell {
+    overflow-wrap: break-word;
+    word-break: normal;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3em;
+}
+
+.com-regforms-roster .status-submitted {
+    color: var(--success);
+    font-weight: bold;
+}
+
+.com-regforms-roster .status-not-submitted {
+    color: var(--muted);
+    font-style: italic;
+}
+
+.com-regforms-roster .summary-linked-forms {
+    margin: 0.5em 0;
+}
+
+.com-regforms-roster .summary-linked-forms ul {
+    list-style: none;
+    padding: 0;
+    margin: 0.25em 0;
+}
+
+.com-regforms-roster .summary-linked-forms li {
+    padding: 0.2em 0;
+}
+
+.com-regforms-roster .nested-subform-row td {
+    background: var(--surface);
+    padding-left: 2em;
+}
+
+.com-regforms-roster .nested-list {
+    margin: 0.25em 0;
+    padding-left: 1.5em;
+}

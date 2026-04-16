@@ -1,0 +1,84 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\View\Tournament;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
+use Joomla\CMS\Toolbar\ToolbarHelper;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Factory;
+
+class HtmlView extends BaseHtmlView
+{
+    public $item;
+    public $form;
+    public $formDefinitions;
+    public $formTree;
+
+    public function display($tpl = null): void
+    {
+        $this->item = $this->get('Item');
+        $this->form = $this->get('Form');
+
+        // Load form definitions for existing tournaments
+        if (!empty($this->item->id)) {
+            $model = $this->getModel();
+            $this->formDefinitions = $model->getFormDefinitions($this->item->id);
+            $this->formTree = $this->buildFormTree($this->formDefinitions);
+        } else {
+            $this->formDefinitions = [];
+            $this->formTree = [];
+        }
+
+        $this->addToolbar();
+
+        $this->getDocument()->addScriptOptions('com_regforms', [
+            'baseUrl' => 'index.php?option=com_regforms',
+        ]);
+
+        parent::display($tpl);
+    }
+
+    protected function addToolbar(): void
+    {
+        Factory::getApplication()->getInput()->set('hidemainmenu', true);
+
+        $isNew = empty($this->item->id);
+        $title = $isNew ? Text::_('COM_REGFORMS_TOURNAMENT_NEW') : Text::_('COM_REGFORMS_TOURNAMENT_EDIT');
+
+        ToolbarHelper::title($title, 'calendar');
+        ToolbarHelper::apply('tournament.apply');
+        ToolbarHelper::save('tournament.save');
+        ToolbarHelper::cancel('tournament.cancel', $isNew ? 'JTOOLBAR_CANCEL' : 'JTOOLBAR_CLOSE');
+
+        if (!$isNew) {
+            ToolbarHelper::custom('tournament.duplicate', 'copy', '', 'COM_REGFORMS_DUPLICATE', false);
+            ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_JSON', false);
+        }
+    }
+
+    /**
+     * Build a hierarchical tree from the flat form definitions list.
+     * Each node gets a 'children' array.
+     */
+    protected function buildFormTree(array $formDefs): array
+    {
+        $byId = [];
+        foreach ($formDefs as $fd) {
+            $fd->children = [];
+            $byId[$fd->id] = $fd;
+        }
+
+        $tree = [];
+        foreach ($byId as $fd) {
+            if (!empty($fd->parent_form_id) && isset($byId[$fd->parent_form_id])) {
+                $byId[$fd->parent_form_id]->children[] = $fd;
+            } else {
+                $tree[] = $fd;
+            }
+        }
+
+        return $tree;
+    }
+}

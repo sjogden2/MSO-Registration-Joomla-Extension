@@ -1,0 +1,175 @@
+{
+    "$schema": "https://developer.joomla.org/schemas/json-schema/web_assets.json",
+    "name": "com_regforms",
+    "version": "1.1.0",
+    "description": "Registration Forms Component Assets",
+    "license": "GPL-2.0-or-later",
+    "assets": [
+        {
+            "name": "com_regforms.vars",
+            "type": "style",
+            "uri": "com_regforms/vars.css"
+        },
+        {
+            "name": "com_regforms.form",
+            "type": "style",
+            "uri": "com_regforms/form.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
+            "name": "com_regforms.roster",
+            "type": "style",
+            "uri": "com_regforms/roster.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
+            "name": "com_regforms.form-builder-styles",
+            "type": "style",
+            "uri": "com_regforms/form-builder.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
+            "name": "com_regforms.fetch-utils",
+            "type": "script",
+            "uri": "com_regforms/fetch-utils.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.validation",
+            "type": "script",
+            "uri": "com_regforms/validation.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.dialogs",
+            "type": "script",
+            "uri": "com_regforms/dialogs.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.submit-responses",
+            "type": "script",
+            "uri": "com_regforms/submit-responses.js",
+            "dependencies": [
+                "com_regforms.validation",
+                "com_regforms.dialogs"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.form-app",
+            "type": "script",
+            "uri": "com_regforms/form-app.js",
+            "dependencies": [
+                "com_regforms.dialogs",
+                "com_regforms.submit-responses",
+                "com_regforms.validation"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.schedule",
+            "type": "script",
+            "uri": "com_regforms/schedule.js",
+            "dependencies": [
+                "com_regforms.form-app"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.daypilot-common",
+            "type": "script",
+            "uri": "com_regforms/daypilot-common.min.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.daypilot-scheduler",
+            "type": "script",
+            "uri": "com_regforms/daypilot-scheduler.min.js",
+            "dependencies": [
+                "com_regforms.daypilot-common"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.daypilot-theme",
+            "type": "style",
+            "uri": "com_regforms/scheduler_white.css"
+        },
+        {
+            "name": "com_regforms.schedule-mobiscroll",
+            "type": "style",
+            "uri": "com_regforms/schedule-mobiscroll.css",
+            "dependencies": [
+                "com_regforms.vars",
+                "com_regforms.daypilot-theme"
+            ]
+        },
+        {
+            "name": "com_regforms.schedule-mobiscroll",
+            "type": "script",
+            "uri": "com_regforms/schedule-mobiscroll.js",
+            "dependencies": [
+                "com_regforms.form-app",
+                "com_regforms.daypilot-scheduler"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.form-builder-script",
+            "type": "script",
+            "uri": "com_regforms/form-builder.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.form-definition-editor",
+            "type": "script",
+            "uri": "com_regforms/form-definition-editor.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.admin-submissions",
+            "type": "style",
+            "uri": "com_regforms/admin-submissions.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
+            "name": "com_regforms.admin-submissions",
+            "type": "script",
+            "uri": "com_regforms/admin-submissions.js",
+            "attributes": {
+                "defer": true
+            }
+        }
+    ]
+}

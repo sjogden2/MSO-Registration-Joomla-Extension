@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="title"
+            type="text"
+            label="COM_REGFORMS_FIELD_TITLE"
+            required="true"
+            size="60"
+        />
+        <field
+            name="slug"
+            type="text"
+            label="COM_REGFORMS_FIELD_SLUG"
+            description="COM_REGFORMS_FIELD_SLUG_DESC"
+            size="60"
+        />
+        <field
+            name="description"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_DESCRIPTION"
+            rows="4"
+            cols="60"
+        />
+        <field
+            name="status"
+            type="list"
+            label="COM_REGFORMS_FIELD_STATUS"
+            default="draft"
+        >
+            <option value="draft">COM_REGFORMS_STATUS_DRAFT</option>
+            <option value="open">COM_REGFORMS_STATUS_OPEN</option>
+            <option value="closed">COM_REGFORMS_STATUS_CLOSED</option>
+        </field>
+        <field
+            name="bcc_emails"
+            type="text"
+            label="COM_REGFORMS_FIELD_BCC_EMAILS"
+            description="COM_REGFORMS_FIELD_BCC_EMAILS_DESC"
+            size="60"
+        />
+        <field
+            name="created"
+            type="hidden"
+        />
+        <field
+            name="modified"
+            type="hidden"
+        />
+        <field
+            name="created_by"
+            type="hidden"
+        />
+    </fieldset>
+</form>

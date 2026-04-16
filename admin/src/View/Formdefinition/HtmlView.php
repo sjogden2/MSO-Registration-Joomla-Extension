@@ -1,0 +1,80 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\View\Formdefinition;
+
+defined('_JEXEC') or die;
+
+use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
+use Joomla\CMS\Toolbar\ToolbarHelper;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
+
+class HtmlView extends BaseHtmlView
+{
+    public $item;
+    public $form;
+    public $fields;
+    public $emailTemplates;
+    public $fieldTypes;
+    public $otherFormDefs;
+    public $tournamentFields;
+
+    public function display($tpl = null): void
+    {
+        $this->item = $this->get('Item');
+        $this->form = $this->get('Form');
+        $this->fieldTypes = FormfieldModel::getFieldTypes();
+
+        $model = $this->getModel();
+        $tournamentId = $this->item->tournament_id
+            ?? Factory::getApplication()->getInput()->getInt('tournament_id', 0);
+
+        $this->tournamentFields = $model->getAllTournamentFields($tournamentId);
+
+        if (!empty($this->item->id)) {
+            $this->fields = $model->getFields($this->item->id);
+            $this->emailTemplates = $model->getEmailTemplates($this->item->id);
+            $this->otherFormDefs = $model->getOtherFormDefinitions($tournamentId, $this->item->id);
+        } else {
+            $this->fields = [];
+            $this->emailTemplates = [];
+            $this->otherFormDefs = $model->getOtherFormDefinitions($tournamentId);
+
+            // For new items, apply URL params so the template can use them for initial state
+            $input = Factory::getApplication()->getInput();
+            $rt = $input->getString('relationship_type', '');
+            if ($rt) {
+                $this->item->relationship_type = $rt;
+            }
+            $parentId = $input->getInt('parent_form_id', 0);
+            if ($parentId) {
+                $this->item->parent_form_id = $parentId;
+            }
+        }
+
+        $this->addToolbar();
+
+        $wa = $this->getDocument()->getWebAssetManager();
+        $wa->useScript('com_regforms.form-definition-editor');
+
+        $this->getDocument()->addScriptOptions('com_regforms', [
+            'baseUrl' => 'index.php?option=com_regforms',
+        ]);
+
+        parent::display($tpl);
+    }
+
+    protected function addToolbar(): void
+    {
+        Factory::getApplication()->getInput()->set('hidemainmenu', true);
+
+        $isNew = empty($this->item->id);
+        $title = $isNew ? Text::_('COM_REGFORMS_FORMDEFINITION_NEW') : Text::_('COM_REGFORMS_FORMDEFINITION_EDIT');
+
+        ToolbarHelper::title($title, 'list');
+        ToolbarHelper::apply('formdefinition.apply');
+        ToolbarHelper::save('formdefinition.save');
+        ToolbarHelper::cancel('formdefinition.cancel');
+    }
+}

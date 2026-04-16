@@ -1,0 +1,53 @@
+# Admin Interface
+
+---
+
+### Tournaments List (`view=tournaments`)
+
+List of all tournaments with status badges. Links to edit, view submissions, and duplicate. Shows the full frontend registration URL for each tournament with a copy-to-clipboard button.
+
+### Tournament Editor (`view=tournament&layout=edit`)
+
+- Title, slug (auto-generated), status, description, BCC emails.
+- Shows the form definition tree for this tournament.
+- Inline buttons to add root/sub/linked forms.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file. Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+
+### Tournaments List (`view=tournaments`) — Import
+
+- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed. Auto-appends "(Import)" to the title and ensures a unique slug.
+
+### Form Definition Editor (`view=formdefinition&layout=edit`)
+
+- Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
+- **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. Day field is at the end of timeslot rows; paste from spreadsheet expects columns in order: Time, Teams/Capacity, Day.
+- Embedded field list with drag-and-drop reorder.
+- Embedded email template list with delete and duplicate buttons per template (both use AJAX, not nested forms).
+
+### Form Field Editor (`view=formfield&layout=edit`)
+
+- Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase), help text, required toggle.
+- Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config).
+- **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
+- **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
+- Show in results toggle.
+
+### Email Template Editor (`view=emailtemplate&layout=edit`)
+
+- Event selector, subject, HTML body editor.
+- Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time).
+- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax.
+- **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
+- **Recipient validation** — cannot save without at least one recipient selected.
+- Enable/disable toggle.
+
+### Submissions View (`view=submissions`)
+
+- **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions.
+- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX).
+- **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
+- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
+- **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
+- **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
+- **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token.
+- Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

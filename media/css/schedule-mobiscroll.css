@@ -1,0 +1,95 @@
+/**
+ * DayPilot Scheduler schedule — style overrides and custom classes.
+ *
+ * These styles complement the scheduler_white theme to match the
+ * com_regforms visual language (colour tokens from vars.css).
+ */
+
+/* ── Container ── */
+
+.com-regforms .schedule-container .scheduler_white_main {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+/* ── Slot event states ── */
+
+.dp-evt-slot {
+    cursor: pointer !important;
+    transition: opacity 0.12s;
+}
+
+.dp-evt-slot:hover {
+    opacity: 0.85;
+}
+
+.dp-evt-slot--disabled {
+    cursor: not-allowed !important;
+    opacity: 0.65;
+}
+
+.dp-evt-slot--disabled:hover {
+    opacity: 0.65;
+}
+
+.dp-evt-slot--warning {
+    border-style: dashed !important;
+}
+
+/* ── Blocked / passing events ── */
+
+.dp-evt-blocked {
+    opacity: 0.9;
+    cursor: default !important;
+}
+
+.dp-evt-passing {
+    opacity: 1;
+    cursor: default !important;
+}
+
+/* ── Select row highlight ── */
+
+.scheduler_white_main .scheduler_white_rowheader {
+    font-size: 0.8rem;
+}
+
+/* ── Legend bar ── */
+
+.dp-schedule-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 10px;
+    margin-bottom: 4px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.dp-schedule-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dp-schedule-legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+/* ── Hidden Input ── */
+.schedule-value {
+    display: none;
+}
+
+/* ── Responsive ── */
+
+@media (max-width: 600px) {
+    .com-regforms .schedule-container .scheduler_white_main {
+        font-size: 0.85rem;
+    }
+}

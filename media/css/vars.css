@@ -1,0 +1,230 @@
+/**
+ * Centralized CSS custom properties for com_regforms.
+ *
+ * All colour tokens live here.  Every other stylesheet references these
+ * variables so that colours can be changed in one place and dark-mode
+ * support comes for free.
+ *
+ * Dark mode activates via:
+ *   • OS / browser preference  (prefers-color-scheme: dark)
+ *   • Joomla Atum admin toggle ([data-bs-theme="dark"])
+ */
+
+/* ============================================================
+   Light mode (default)
+   ============================================================ */
+:root,
+[data-bs-theme="light"],
+:root[data-bs-theme="light"] {
+    /* --- Surfaces & text --- */
+    --bg:                   #ffffff;
+    --bg-overlay:           rgba(0, 0, 0, 0.03);
+    --bg-overlay-strong:    rgba(0, 0, 0, 0.06);
+    --surface:              #f9fafb;
+    --text:                 #1f2937;
+    --text-white:           #ffffff;
+    --muted:                #6b7280;
+    --border:               #aaaaaa;
+    --border-light:         #dddddd;
+    --dialog-border:        #cccccc;
+    --shadow:               rgba(0, 0, 0, 0.15);
+    --backdrop:             rgba(0, 0, 0, 0.5);
+
+    /* --- Accent / primary --- */
+    --accent:               #2563eb;
+    --accent-hover:         #1d4ed8;
+    --accent-light:         #dbeafe;
+
+    /* --- Destructive buttons --- */
+    --btn-delete:           #dc2626;
+    --btn-delete-hover:     #c32626;
+
+    /* --- Neutral buttons --- */
+    --btn-secondary:        #6c757d;
+    --btn-secondary-hover:  #5a6268;
+    --btn-bg:               #f5f5f5;
+    --btn-text:             #333333;
+    --btn-border:           #cccccc;
+    --btn-hover:            #e8e8e8;
+
+    /* --- State: disabled --- */
+    --disabled:             #9ca3af;
+
+    /* --- State: error / danger --- */
+    --error:                #dc2626;
+    --error-light:          #fee2e2;
+    --error-dark:           #7f1d1d;
+    --danger:               #d9534f;
+    --danger-hover:         #c9302c;
+
+    /* --- State: success --- */
+    --success:              #22c55e;
+    --success-dark:         #16a34a;
+    --roster-primary:       #4a90d9;
+    --roster-primary-hover: #3a7bc8;
+
+    /* --- State: warning --- */
+    --warning-text:         #b45309;
+
+    /* --- Info / secondary blue --- */
+    --resend:                 #04AA6D;
+    --resend-hover:           #039960;
+
+    /* --- Schedule-specific --- */
+    --schedule-blocked:             #ef4444;
+    --schedule-passing:             #fbbf24;
+    --schedule-preferred:           #22c55e;
+    --schedule-preferred-border:    #16a34a;
+    --schedule-if-needed:           #facc15;
+    --schedule-if-needed-border:    #eab308;
+    --schedule-if-needed-text:      #1f2937;
+    --schedule-conflicted:          #fecaca;
+    --schedule-conflicted-border:   #fca5a5;
+    --schedule-full:                #e5e7eb;
+    --schedule-cross-blocked:       #fde68a;
+    --schedule-cross-blocked-border:#f59e0b;
+    --schedule-cross-blocked-text:  #92400e;
+    --schedule-selection-bg:        #ffffff;
+
+    /* --- Admin: drag handles & nesting --- */
+    --drag-handle:              #999999;
+    --drag-handle-hover:        #333333;
+    --admin-nested-border:      #6c757d;
+    --admin-nested-border-deep: #adb5bd;
+}
+
+/* ============================================================
+   Dark mode — Joomla Atum admin toggle
+   ============================================================ */
+:root[data-bs-theme="dark"] {
+    --bg:                   #1a1a2e;
+    --bg-overlay:           rgba(255, 255, 255, 0.04);
+    --bg-overlay-strong:    rgba(255, 255, 255, 0.08);
+    --surface:              #1f2937;
+    --text:                 #e5e7eb;
+    --text-white:           #ffffff;
+    --muted:                #9ca3af;
+    --border:               #374151;
+    --border-light:         #4b5563;
+    --dialog-border:        #4b5563;
+    --shadow:               rgba(0, 0, 0, 0.4);
+    --backdrop:             rgba(0, 0, 0, 0.7);
+
+    --accent:               #3b82f6;
+    --accent-hover:         #2563eb;
+    --accent-light:         #1e3a5f;
+
+    --btn-secondary:        #6c757d;
+    --btn-secondary-hover:  #7d858c;
+    --btn-bg:               #374151;
+    --btn-text:             #e5e7eb;
+    --btn-border:           #4b5563;
+    --btn-hover:            #4b5563;
+
+    --disabled:             #4b5563;
+
+    --error:                #f87171;
+    --error-light:          #451a1a;
+    --error-dark:           #fca5a5;
+    --danger:               #f87171;
+    --danger-hover:         #ef4444;
+
+    --success:              #22c55e;
+    --success-dark:         #16a34a;
+    --roster-primary:       #10b981;
+    --roster-primary-hover: #059669;
+
+    --warning-text:         #fbbf24;
+
+    --resend:                 #60a5fa;
+    --resend-hover:           #3b82f6;
+
+    --schedule-blocked:             #dc2626;
+    --schedule-passing:             #d97706;
+    --schedule-preferred:           #16a34a;
+    --schedule-preferred-border:    #22c55e;
+    --schedule-if-needed:           #ca8a04;
+    --schedule-if-needed-border:    #a16207;
+    --schedule-if-needed-text:      #fef3c7;
+    --schedule-conflicted:          #7f1d1d;
+    --schedule-conflicted-border:   #991b1b;
+    --schedule-full:                #374151;
+    --schedule-cross-blocked:       #78350f;
+    --schedule-cross-blocked-border:#b45309;
+    --schedule-cross-blocked-text:  #fde68a;
+    --schedule-selection-bg:        #1f2937;
+
+    --drag-handle:              #6b7280;
+    --drag-handle-hover:        #d1d5db;
+    --admin-nested-border:      #9ca3af;
+    --admin-nested-border-deep: #6b7280;
+}
+
+/* ============================================================
+   Dark mode — OS / browser preference
+   ============================================================ */
+/* @media (prefers-color-scheme: dark) {
+    :root {
+        --bg:                   #1a1a2e;
+        --bg-overlay:           rgba(255, 255, 255, 0.04);
+        --bg-overlay-strong:    rgba(255, 255, 255, 0.08);
+        --surface:              #1f2937;
+        --text:                 #e5e7eb;
+        --text-white:           #ffffff;
+        --muted:                #9ca3af;
+        --border:               #374151;
+        --border-light:         #4b5563;
+        --dialog-border:        #4b5563;
+        --shadow:               rgba(0, 0, 0, 0.4);
+        --backdrop:             rgba(0, 0, 0, 0.7);
+
+        --accent:               #3b82f6;
+        --accent-hover:         #2563eb;
+        --accent-light:         #1e3a5f;
+
+        --btn-secondary:        #6c757d;
+        --btn-secondary-hover:  #7d858c;
+        --btn-bg:               #374151;
+        --btn-text:             #e5e7eb;
+        --btn-border:           #4b5563;
+        --btn-hover:            #4b5563;
+
+        --disabled:             #4b5563;
+
+        --error:                #f87171;
+        --error-light:          #451a1a;
+        --error-dark:           #fca5a5;
+        --danger:               #f87171;
+        --danger-hover:         #ef4444;
+
+        --success:              #4ade80;
+        --success-dark:         #22c55e;
+        --roster-primary:       #10b981;
+        --roster-primary-hover: #059669;
+
+        --warning-text:         #fbbf24;
+
+        --resend:                 #60a5fa;
+        --resend-hover:           #3b82f6;
+
+        --schedule-blocked:             #dc2626;
+        --schedule-passing:             #d97706;
+        --schedule-preferred:           #16a34a;
+        --schedule-preferred-border:    #22c55e;
+        --schedule-if-needed:           #ca8a04;
+        --schedule-if-needed-border:    #a16207;
+        --schedule-if-needed-text:      #fef3c7;
+        --schedule-conflicted:          #7f1d1d;
+        --schedule-conflicted-border:   #991b1b;
+        --schedule-full:                #374151;
+        --schedule-cross-blocked:       #78350f;
+        --schedule-cross-blocked-border:#b45309;
+        --schedule-cross-blocked-text:  #fde68a;
+        --schedule-selection-bg:        #1f2937;
+
+        --drag-handle:              #6b7280;
+        --drag-handle-hover:        #d1d5db;
+        --admin-nested-border:      #9ca3af;
+        --admin-nested-border-deep: #6b7280;
+    }
+} */

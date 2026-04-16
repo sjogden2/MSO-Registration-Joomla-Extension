@@ -1,0 +1,141 @@
+/* Admin Submissions — hierarchical accordion styles.
+   Colour tokens are defined in vars.css. */
+
+/* Prevent wide tables from pushing the admin layout past the sidebar.
+   The component output sits inside Joomla Atum's flex layout. We use
+   width:0 + min-width:100% to prevent content from growing the flex
+   item, then overflow-x:auto for horizontal scrolling within. */
+.submissions-hierarchy-wrap {
+    width: 0;
+    min-width: 100%;
+    overflow: hidden;
+}
+
+.submissions-hierarchy {
+    overflow-x: auto;
+}
+
+/* Toggle icon */
+.toggle-expand {
+    cursor: pointer;
+    transition: transform 0.15s ease;
+}
+
+.toggle-icon {
+    font-size: 0.85rem;
+}
+
+/* Expanded detail row — theme-agnostic backgrounds using alpha overlays */
+.expanded-row > .expanded-cell {
+    background: var(--bg-overlay);
+    padding: 1rem 1.5rem;
+    border-left: 3px solid var(--accent);
+}
+
+.expanded-cell .expanded-cell {
+    border-left-color: var(--admin-nested-border);
+    background: var(--bg-overlay);
+}
+
+.expanded-cell .expanded-cell .expanded-cell {
+    border-left-color: var(--admin-nested-border-deep);
+    background: var(--bg-overlay);
+}
+
+/* Linked forms section */
+.linked-forms-section ul li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* Nested tables */
+.nested-table {
+    margin-bottom: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.nested-table th {
+    background: var(--bg-overlay-strong);
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+/* Sub-form group headers */
+.subform-group h6 {
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+/* Submission hierarchy container */
+.submissions-hierarchy .table > tbody > tr.submission-row {
+    cursor: default;
+}
+
+.submissions-hierarchy .table > tbody > tr.submission-row:hover {
+    background-color: var(--bg-overlay);
+}
+
+/* Dialog (native <dialog>) styling */
+.regforms-admin-dialog {
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0;
+    max-width: 700px;
+    width: 90vw;
+    box-shadow: 0 0.5rem 1rem var(--shadow);
+    background: var(--bg);
+    color: var(--text);
+}
+
+.regforms-admin-dialog::backdrop {
+    background: var(--backdrop);
+}
+
+.regforms-admin-dialog .dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.regforms-admin-dialog .dialog-header h5 {
+    margin: 0;
+}
+
+.regforms-admin-dialog .dialog-body {
+    padding: 1.25rem;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.regforms-admin-dialog .dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--border);
+}
+
+/* Form tree checkboxes in export dialog */
+#formTreeContainer ul {
+    list-style: none;
+    padding-left: 0;
+}
+
+#formTreeContainer ul ul {
+    padding-left: 1.5rem;
+    border-left: 1px solid var(--border);
+}
+
+/* Utility: hide elements via class toggle instead of inline style */
+.regforms-hidden {
+    display: none !important;
+}
+
+.submissions-date {
+    min-width: 100px;
+}

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="tournament_id"
+            type="hidden"
+            required="true"
+        />
+        <field
+            name="parent_form_id"
+            type="hidden"
+        />
+        <field
+            name="relationship_type"
+            type="list"
+            label="COM_REGFORMS_FIELD_RELATIONSHIP_TYPE"
+            description="COM_REGFORMS_FIELD_RELATIONSHIP_TYPE_DESC"
+            required="true"
+            default="root"
+        >
+            <option value="root">Root Form</option>
+            <option value="sub_form">Sub-form (inline, repeatable)</option>
+            <option value="linked">Linked Form (separate submission)</option>
+        </field>
+        <field
+            name="title"
+            type="text"
+            label="COM_REGFORMS_FIELD_TITLE"
+            required="true"
+            size="60"
+        />
+        <field
+            name="code"
+            type="text"
+            label="COM_REGFORMS_FIELD_FORM_CODE"
+            description="COM_REGFORMS_FIELD_FORM_CODE_DESC"
+            size="40"
+        />
+        <field
+            name="description"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_DESCRIPTION"
+            rows="3"
+            filter="raw"
+        />
+        <field
+            name="max_instances"
+            type="number"
+            label="COM_REGFORMS_FIELD_MAX_INSTANCES"
+            description="COM_REGFORMS_FIELD_MAX_INSTANCES_DESC"
+            default="1"
+            min="1"
+        />
+        <field
+            name="schedule_config"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_SCHEDULE_CONFIG"
+            description="COM_REGFORMS_FIELD_SCHEDULE_CONFIG_DESC"
+            rows="4"
+            filter="raw"
+        />
+    </fieldset>
+</form>

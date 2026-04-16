@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="form_definition_id"
+            type="hidden"
+            required="true"
+        />
+        <field
+            name="event"
+            type="list"
+            label="COM_REGFORMS_EMAIL_EVENT"
+            required="true"
+        >
+            <option value="on_submit">On Submit</option>
+            <option value="on_edit">On Edit</option>
+        </field>
+        <field
+            name="subject"
+            type="text"
+            label="COM_REGFORMS_EMAIL_SUBJECT"
+            required="true"
+            size="80"
+        />
+        <field
+            name="body"
+            type="editor"
+            label="COM_REGFORMS_EMAIL_BODY"
+            description="COM_REGFORMS_EMAIL_BODY_DESC"
+            filter="safehtml"
+            buttons="true"
+        />
+        <field
+            name="recipient_fields"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_RECIPIENTS"
+            description="COM_REGFORMS_EMAIL_RECIPIENTS_DESC"
+            rows="3"
+        />
+        <field
+            name="enabled"
+            type="radio"
+            label="COM_REGFORMS_EMAIL_ENABLED"
+            default="1"
+            class="btn-group"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+    </fieldset>
+</form>

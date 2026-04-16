@@ -1,0 +1,162 @@
+/**
+ * Dialogs — loading screen, submit confirmation, and error dialogs.
+ */
+window.RegForms = window.RegForms || {};
+
+RegForms.Dialogs = (function () {
+    function constructLoadingScreen() {
+        const backdrop = document.createElement('div');
+        const loadingText = document.createElement('h1');
+        const spinner = document.createElement('div');
+
+        backdrop.appendChild(spinner);
+        backdrop.appendChild(loadingText);
+
+        backdrop.classList.add('loadingBackdrop');
+        loadingText.classList.add('loadingText');
+        spinner.classList.add('spinner');
+
+        const setLoading = (loading = true, message = 'Loading...') => {
+            loadingText.textContent = message;
+            if (loading) {
+                backdrop.classList.add('loadingActive');
+            } else {
+                backdrop.classList.remove('loadingActive');
+            }
+        };
+
+        document.body.appendChild(backdrop);
+        return { setLoading };
+    }
+
+    function constructDialog() {
+        const dialog = document.createElement('dialog');
+        const header = document.createElement('div');
+        const body = document.createElement('div');
+        const actions = document.createElement('div');
+
+        dialog.appendChild(header);
+        dialog.appendChild(body);
+        dialog.appendChild(actions);
+
+        dialog.closedBy = 'any';
+        dialog.classList.add('regforms-dialog');
+        header.classList.add('dialogHeader');
+        body.classList.add('dialogBody');
+        actions.classList.add('dialogActions');
+
+        document.body.appendChild(dialog);
+        return { dialog, header, body, actions };
+    }
+
+    function constructExpandableSection(labelText = 'Expandable Section') {
+        const toggle = document.createElement('div');
+        const checkbox = document.createElement('input');
+        const label = document.createElement('label');
+        const container = document.createElement('div');
+        const content = document.createElement('div');
+
+        toggle.appendChild(checkbox);
+        toggle.appendChild(label);
+        container.appendChild(content);
+
+        const checkboxId = `expandableCheckbox-${crypto.randomUUID()}`;
+
+        toggle.classList.add('expandableToggle');
+        checkbox.type = 'checkbox';
+        checkbox.id = checkboxId;
+        checkbox.classList.add('expandableCheckbox');
+        label.textContent = labelText;
+        label.classList.add('expandableLabel');
+        label.htmlFor = checkboxId;
+        container.classList.add('expandableContainer');
+        content.classList.add('expandableContent', 'scrollContainer');
+
+        const setContent = (...newContent) => {
+            content.replaceChildren(document.createTextNode(
+                newContent.map(c => typeof c === 'string' ? c : '').join('')
+            ));
+        };
+
+        const setOpenState = (state) => {
+            checkbox.checked = state;
+        };
+
+        return { toggle, container, setContent, setOpenState };
+    }
+
+    function constructSubmitDialog(submitFn) {
+        const { dialog, header, body, actions } = constructDialog();
+
+        const closeButton = document.createElement('button');
+        closeButton.textContent = 'Close';
+        closeButton.onclick = () => dialog.close();
+
+        const submitButton = document.createElement('button');
+        submitButton.textContent = 'Submit';
+        submitButton.onclick = (e) => {
+            if (e?.preventDefault) e.preventDefault();
+            dialog.close();
+            submitFn();
+        };
+
+        const title = document.createElement('h2');
+        title.textContent = 'Are you sure you want to submit?';
+        header.append(title);
+
+        actions.append(closeButton, submitButton);
+
+        const openDialog = (bodyContent, altSubmitFn) => {
+            body.replaceChildren(document.createTextNode(
+                typeof bodyContent === 'string' ? bodyContent : ''
+            ));
+            if (altSubmitFn) {
+                submitButton.onclick = (e) => {
+                    if (e?.preventDefault) e.preventDefault();
+                    dialog.close();
+                    altSubmitFn();
+                };
+            }
+            dialog.showModal();
+        };
+
+        return { dialog, openDialog };
+    }
+
+    function constructErrorDialog() {
+        const { dialog, header, body, actions } = constructDialog();
+        const expandable = constructExpandableSection('Developer Information');
+
+        const closeButton = document.createElement('button');
+        closeButton.textContent = 'Close';
+        closeButton.onclick = () => dialog.close();
+
+        const title = document.createElement('h2');
+        title.textContent = 'An unexpected error occurred';
+        header.append(title);
+
+        actions.append(expandable.toggle, closeButton, expandable.container);
+
+        const openDialog = (bodyContent, expandableContent) => {
+            body.replaceChildren(document.createTextNode(
+                typeof bodyContent === 'string' ? bodyContent : ''
+            ));
+            expandable.setContent(expandableContent || '');
+            expandable.setOpenState(false);
+            dialog.showModal();
+        };
+
+        return { dialog, openDialog };
+    }
+
+    const errorDialog = constructErrorDialog();
+    const loadingScreen = constructLoadingScreen();
+
+    return {
+        constructDialog,
+        constructSubmitDialog,
+        constructErrorDialog,
+        openErrorDialog: errorDialog.openDialog,
+        loadingScreen,
+    };
+})();

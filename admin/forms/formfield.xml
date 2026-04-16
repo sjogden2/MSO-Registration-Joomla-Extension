@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<form>
+    <fieldset name="details">
+        <field
+            name="id"
+            type="hidden"
+        />
+        <field
+            name="form_definition_id"
+            type="hidden"
+            required="true"
+        />
+        <field
+            name="field_type"
+            type="list"
+            label="COM_REGFORMS_FIELD_TYPE"
+            required="true"
+        >
+            <option value="TEXT">Text</option>
+            <option value="NUMBER">Number</option>
+            <option value="EMAIL">Email</option>
+            <option value="PHONE">Phone</option>
+            <option value="PARAGRAPH_TEXT">Paragraph Text</option>
+            <option value="MULTIPLE_CHOICE">Multiple Choice</option>
+            <option value="CHECKBOX">Checkboxes</option>
+            <option value="LIST">Dropdown</option>
+            <option value="RANK">Rank (Sortable)</option>
+            <option value="GRID">Grid (Radio)</option>
+            <option value="CHECKBOX_GRID">Grid (Checkbox)</option>
+            <option value="SCALE">Scale</option>
+            <option value="RATING">Rating</option>
+            <option value="DATE">Date</option>
+            <option value="DATETIME">Date &amp; Time</option>
+            <option value="TIME">Time</option>
+            <option value="DURATION">Duration</option>
+            <option value="SECTION_HEADER">Section Header</option>
+            <option value="PAGE_BREAK">Page Break</option>
+            <option value="IMAGE">Image</option>
+            <option value="VIDEO">Video</option>
+            <option value="SCHEDULE">Schedule</option>
+        </field>
+        <field
+            name="label"
+            type="text"
+            label="COM_REGFORMS_FIELD_LABEL"
+            required="true"
+            size="60"
+        />
+        <field
+            name="name"
+            type="text"
+            label="COM_REGFORMS_FIELD_NAME"
+            description="COM_REGFORMS_FIELD_NAME_DESC"
+            size="40"
+        />
+        <field
+            name="help_text"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_HELP_TEXT"
+            rows="2"
+        />
+        <field
+            name="required"
+            type="radio"
+            label="COM_REGFORMS_FIELD_REQUIRED"
+            default="1"
+            class="btn-group"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
+            name="options"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_OPTIONS"
+            description="COM_REGFORMS_FIELD_OPTIONS_DESC"
+            rows="4"
+        />
+        <field
+            name="field_config"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_CONFIG"
+            description="COM_REGFORMS_FIELD_CONFIG_DESC"
+            rows="4"
+            filter="raw"
+        />
+        <field
+            name="show_in_results"
+            type="radio"
+            label="COM_REGFORMS_FIELD_SHOW_RESULTS"
+            default="1"
+            class="btn-group"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+    </fieldset>
+</form>

@@ -1,0 +1,46 @@
+/**
+ * Admin Form Builder styles.
+ * Colour tokens are defined in vars.css.
+ */
+.form-builder-fields .field-row {
+    cursor: grab;
+    transition: box-shadow 0.15s, opacity 0.15s;
+}
+
+.form-builder-fields .field-row:hover {
+    box-shadow: 0 2px 8px var(--shadow);
+}
+
+.form-builder-fields .field-row.dragging {
+    opacity: 0.5;
+}
+
+.form-builder-fields .drag-handle {
+    cursor: grab;
+    font-size: 1.2rem;
+    color: var(--drag-handle);
+    user-select: none;
+}
+
+.form-builder-fields .drag-handle:hover {
+    color: var(--drag-handle-hover);
+}
+
+/* Utility: hide elements via class toggle instead of inline style */
+.regforms-hidden {
+    display: none !important;
+}
+
+/* Timeslot input widths */
+.ts-day-input {
+    width: 120px;
+}
+
+.ts-time-input {
+    width: 140px;
+}
+
+/* Block-event paste panel */
+.be-paste-panel {
+    background: var(--surface);
+}

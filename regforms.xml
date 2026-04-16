@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="component" method="upgrade">
+    <name>COM_REGFORMS</name>
+    <creationDate>2026-04-01</creationDate>
+    <author>Stephen Ogden</author>
+    <authorEmail>registration@macombso.org</authorEmail>
+    <version>1.1.0</version>
+    <description>COM_REGFORMS_DESCRIPTION</description>
+
+    <namespace path="src">Joomla\Component\Regforms</namespace>
+
+    <install>
+        <sql>
+            <file driver="mysql" charset="utf8">sql/install.mysql.sql</file>
+        </sql>
+    </install>
+    <uninstall>
+        <sql>
+            <file driver="mysql" charset="utf8">sql/uninstall.mysql.sql</file>
+        </sql>
+    </uninstall>
+    <update>
+        <schemas>
+            <schemapath type="mysql">sql/updates/mysql</schemapath>
+        </schemas>
+    </update>
+
+    <files folder="site">
+        <folder>language</folder>
+        <folder>services</folder>
+        <folder>src</folder>
+        <folder>tmpl</folder>
+    </files>
+
+    <media destination="com_regforms" folder="media">
+        <folder>js</folder>
+        <folder>css</folder>
+        <file>joomla.asset.json</file>
+    </media>
+
+    <administration>
+        <menu>COM_REGFORMS</menu>
+        <submenu>
+            <menu link="option=com_regforms&amp;view=tournaments">COM_REGFORMS_TOURNAMENTS</menu>
+            <menu link="option=com_regforms&amp;view=submissions">COM_REGFORMS_SUBMISSIONS</menu>
+        </submenu>
+        <files folder="admin">
+            <folder>forms</folder>
+            <folder>language</folder>
+            <folder>services</folder>
+            <folder>sql</folder>
+            <folder>src</folder>
+            <folder>tmpl</folder>
+        </files>
+    </administration>
+</extension>
