@@ -86,21 +86,19 @@ class ScheduleValidator
             $value = trim($value);
             if ($value === '') continue;
 
-            if (str_contains($value, '|')) {
-                $parts = array_map('trim', explode('|', $value));
-                foreach ($parts as $part) {
-                    $colonPos = strrpos($part, ':');
-                    if ($colonPos !== false) {
-                        $slot = trim(substr($part, 0, $colonPos));
-                    } else {
-                        $slot = $part;
-                    }
-                    if ($slot !== '') {
-                        $counts[$slot] = ($counts[$slot] ?? 0) + 1;
-                    }
+            $parts = array_map('trim', explode('|', $value));
+            foreach ($parts as $part) {
+                if ($part === '') continue;
+                // Strip a trailing ":state" suffix (e.g. ":selected", ":preferred",
+                // ":if_needed"). Leave bare "HH:MM" alone by only stripping when the
+                // segment after the last colon is non-numeric.
+                $colonPos = strrpos($part, ':');
+                $slot = ($colonPos !== false && !ctype_digit(substr($part, $colonPos + 1)))
+                    ? trim(substr($part, 0, $colonPos))
+                    : $part;
+                if ($slot !== '') {
+                    $counts[$slot] = ($counts[$slot] ?? 0) + 1;
                 }
-            } else {
-                $counts[$value] = ($counts[$value] ?? 0) + 1;
             }
         }
 

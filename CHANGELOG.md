@@ -2,6 +2,12 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [Unreleased]
+
+### Fix schedule slot `usedCount` always reporting 0
+- `ScheduleValidator::getScheduleSlotUsageCounts()` keyed counts by the raw stored value when no `|` was present, but the mobiscroll widget always appends a `:state` suffix (e.g. `Mon 09:00:selected`) — so single-pick selections were counted under the suffixed key and never matched the lookup in `getScheduleContext()`
+- Unified the parsing path: always split on `|`, then strip a trailing `:state` suffix when the segment after the last colon is non-numeric (so bare `HH:MM` values are preserved)
+
 ## [1.8.3] - 2026-04-14
 
 ### Fix CSV export error and surface child submission timestamps
