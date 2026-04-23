@@ -10,7 +10,7 @@ use Joomla\CMS\Response\JsonResponse;
 
 class FormController extends BaseController
 {
-    private const RESEND_COOLDOWN_SECONDS = 60;
+    private const RESEND_COOLDOWN_SECONDS = 2;
     /**
      * Get form structure as JSON for the frontend renderer.
      * Called via AJAX: index.php?option=com_regforms&task=form.getStructure&format=json
