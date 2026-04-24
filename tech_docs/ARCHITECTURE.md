@@ -40,6 +40,7 @@ com_regforms/
 │   │   │   ├── FormfieldController.php / FormfieldsController.php
 │   │   │   ├── EmailtemplateController.php
 │   │   │   ├── SubmissionController.php / SubmissionsController.php
+│   │   │   ├── SchedulesolverController.php  # Schedule Solver apply action
 │   │   │   # Note: multi-word MVC classes use Joomla's ucfirst() convention
 │   │   │   # (e.g. Formdefinition, Formfield, Emailtemplate) for Linux case-sensitivity
 │   │   ├── Extension/
@@ -57,6 +58,9 @@ com_regforms/
 │   │   │   ├── FormfieldModel.php
 │   │   │   ├── EmailtemplateModel.php
 │   │   │   ├── SubmissionModel.php / SubmissionsModel.php
+│   │   │   ├── SchedulesolverModel.php   # Loads solver input, applies proposals
+│   │   ├── Service/
+│   │   │   └── ScheduleSolver.php        # Pure-PHP CSP backtracking solver
 │   │   ├── Table/
 │   │   │   ├── TournamentTable.php
 │   │   │   ├── FormdefinitionTable.php
@@ -69,7 +73,8 @@ com_regforms/
 │   │       ├── Formdefinition(s)/
 │   │       ├── Formfield(s)/
 │   │       ├── Emailtemplate/
-│   │       └── Submission(s)/
+│   │       ├── Submission(s)/
+│   │       └── Schedulesolver/          # Landing + solve report views
 │   └── tmpl/
 │       ├── tournaments/default.php      # Tournament list
 │       ├── tournament/edit.php          # Tournament editor
@@ -77,7 +82,10 @@ com_regforms/
 │       ├── formfield/edit.php           # Field editor
 │       ├── emailtemplate/edit.php       # Email template editor
 │       ├── submissions/default.php      # Submissions list
-│       └── submission/default.php       # Single submission detail
+│       ├── submission/default.php       # Single submission detail
+│       └── schedulesolver/
+│           ├── default.php              # Tournament picker landing
+│           └── default_solve.php        # Solve report table
 ├── site/
 │   ├── language/en-GB/com_regforms.ini
 │   ├── services/provider.php
