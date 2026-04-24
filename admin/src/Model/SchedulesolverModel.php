@@ -71,9 +71,13 @@ class SchedulesolverModel extends BaseDatabaseModel
         $validator = new ScheduleValidator($db);
 
         // Load all SCHEDULE fields on the self-schedule form + build normalized event defs.
+        // Events are keyed by field id (as a string) so two SCHEDULE fields sharing a
+        // fullName (multi-phase events) get their own row without colliding. The
+        // fullName is kept as an attribute for student-participation matching and
+        // pairing-requirement matching.
         $scheduleFields = $this->loadScheduleFields((int) $selfScheduleForm->id);
-        $events = [];          // eventFullName => { ..., fieldId }
-        $eventFieldIds = [];   // eventFullName => fieldId
+        $events = [];          // eventKey (= fieldId) => { ..., fullName, fieldId, label }
+        $eventFieldIds = [];   // eventKey => fieldId
         foreach ($scheduleFields as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
             $fullName = $config['fullName'] ?? '';
@@ -95,15 +99,18 @@ class SchedulesolverModel extends BaseDatabaseModel
                 ];
             }
 
-            $events[$fullName] = [
+            $eventKey = (string) $sf->id;
+            $events[$eventKey] = [
+                'key' => $eventKey,
                 'fullName' => $fullName,
+                'label' => $sf->label ?? $fullName,
                 'abbreviation' => $config['abbreviation'] ?? '',
                 'length' => $length,
                 'passingTime' => $passing,
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
             ];
-            $eventFieldIds[$fullName] = (int) $sf->id;
+            $eventFieldIds[$eventKey] = (int) $sf->id;
         }
 
         // Locate parent-root form to enumerate teams.
@@ -214,9 +221,13 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
 
         $pairingRequiredEvents = [];
+        $knownEventNames = [];
+        foreach ($events as $ev) {
+            $knownEventNames[$ev['fullName']] = true;
+        }
         foreach (($solverConf['pairingRequiredEvents'] ?? []) as $evName) {
             $name = trim((string) $evName);
-            if ($name !== '' && isset($events[$name])) {
+            if ($name !== '' && isset($knownEventNames[$name])) {
                 $pairingRequiredEvents[] = $name;
             } elseif ($name !== '') {
                 $warnings[] = "Pairing required-event '$name' is not a known self-schedule event.";
@@ -263,6 +274,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             'existingAssignments' => $existingAssignments,
             'solverConfig' => $solverConf,
             'eventFieldIds' => $eventFieldIds,
+            'variant' => $schedConfig['variant'] ?? 'single_select',
         ];
     }
 
@@ -276,6 +288,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         $result = $report['solverResult'];
         $selfScheduleForm = $report['selfScheduleFormDef'];
         $eventFieldIds = $report['eventFieldIds'] ?? [];
+        $variant = $report['variant'] ?? 'single_select';
 
         if (!$selfScheduleForm) {
             throw new \RuntimeException('No self-schedule form on this tournament.');
@@ -305,12 +318,18 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $created++;
                 }
 
-                foreach ($byEvent as $evName => $timeslot) {
+                foreach ($byEvent as $evKey => $timeslot) {
                     if ($timeslot === null) continue;
-                    $fieldId = $eventFieldIds[$evName] ?? 0;
+                    $fieldId = $eventFieldIds[$evKey] ?? 0;
                     if (!$fieldId) { $skipped++; continue; }
 
-                    $this->upsertSubmissionValue($submissionId, $fieldId, $timeslot);
+                    // Schedule values are stored as "HH:MM:state" (or "Day HH:MM:state").
+                    // For single_select the selected state is literally "selected".
+                    $storedValue = $variant === 'single_select'
+                        ? $timeslot . ':selected'
+                        : $timeslot;
+
+                    $this->upsertSubmissionValue($submissionId, $fieldId, $storedValue);
                     $written++;
                 }
 
@@ -494,10 +513,11 @@ class SchedulesolverModel extends BaseDatabaseModel
         foreach ($teamsByNumber as $teamNumber => $team) {
             $subId = $team['selfScheduleSubmissionId'] ?? null;
             if (!$subId) continue;
-            foreach ($eventFieldIds as $evName => $fieldId) {
+            foreach ($eventFieldIds as $evKey => $fieldId) {
                 $val = $this->loadValue((int) $subId, (int) $fieldId);
+                $val = $this->stripStateSuffix(trim($val));
                 if ($val !== '') {
-                    $existing[$teamNumber][$evName] = $val;
+                    $existing[$teamNumber][$evKey] = $val;
                 }
             }
         }
@@ -546,6 +566,22 @@ class SchedulesolverModel extends BaseDatabaseModel
             ];
             $db->insertObject('#__regforms_submission_values', $obj);
         }
+    }
+
+    /**
+     * Strip a trailing ":state" suffix from a stored schedule value so it can be
+     * compared against a solver proposal ("Mon 09:00" or "09:00"). Mirrors the
+     * handling in ScheduleValidator::getScheduleSlotUsageCounts() — only strip
+     * when the segment after the last colon is non-numeric, so bare "HH:MM"
+     * values are left alone.
+     */
+    private function stripStateSuffix(string $value): string
+    {
+        if ($value === '') return $value;
+        $colonPos = strrpos($value, ':');
+        if ($colonPos === false) return $value;
+        $tail = substr($value, $colonPos + 1);
+        return ctype_digit($tail) ? $value : trim(substr($value, 0, $colonPos));
     }
 
     private function generateUuid(): string

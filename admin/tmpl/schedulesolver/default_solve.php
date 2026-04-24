@@ -23,7 +23,7 @@ usort($teamNumbers, function ($a, $b) {
     return strcmp((string) $a, (string) $b);
 });
 
-$eventNames = array_keys($events);
+$eventKeys = array_keys($events);
 $hasProposal = !empty($solver['proposals']);
 ?>
 
@@ -77,7 +77,7 @@ $hasProposal = !empty($solver['proposals']);
         <span class="legend-swatch legend-mismatch">&nbsp;&nbsp;&nbsp;</span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_MISMATCH'); ?>
     </div>
 
-    <?php if (empty($eventNames)) : ?>
+    <?php if (empty($eventKeys)) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NO_EVENTS'); ?></div>
     <?php elseif (empty($teamNumbers)) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NO_TEAMS'); ?></div>
@@ -87,12 +87,15 @@ $hasProposal = !empty($solver['proposals']);
             <thead>
                 <tr>
                     <th class="ss-sticky-col ss-sticky-head"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_TEAM'); ?></th>
-                    <?php foreach ($eventNames as $evName) :
-                        $ev = $events[$evName];
+                    <?php foreach ($eventKeys as $evKey) :
+                        $ev = $events[$evKey];
                         $abbr = $ev['abbreviation'] ?? '';
+                        $label = $ev['label'] ?? ($ev['fullName'] ?? '');
+                        $display = $abbr !== '' ? $abbr : $label;
+                        $tooltip = $label !== '' ? $label : $evKey;
                         ?>
-                        <th class="ss-sticky-head" title="<?php echo $this->escape($evName); ?>">
-                            <?php echo $this->escape($abbr !== '' ? $abbr : $evName); ?>
+                        <th class="ss-sticky-head" title="<?php echo $this->escape($tooltip); ?>">
+                            <?php echo $this->escape($display); ?>
                         </th>
                     <?php endforeach; ?>
                 </tr>
@@ -110,14 +113,16 @@ $hasProposal = !empty($solver['proposals']);
                                 <?php echo count($team['students']); ?> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_STUDENTS'); ?>
                             </div>
                         </th>
-                        <?php foreach ($eventNames as $evName) :
+                        <?php foreach ($eventKeys as $evKey) :
+                            $ev = $events[$evKey];
+                            $evFullName = $ev['fullName'] ?? '';
                             $participants = 0;
                             foreach ($team['students'] as $st) {
-                                if (in_array($evName, $st['events'], true)) $participants++;
+                                if (in_array($evFullName, $st['events'], true)) $participants++;
                             }
-                            $proposal = $teamProposals[$evName] ?? null;
-                            $conflict = $teamConflicts[$evName] ?? null;
-                            $existingValue = $existing[$tn][$evName] ?? null;
+                            $proposal = $teamProposals[$evKey] ?? null;
+                            $conflict = $teamConflicts[$evKey] ?? null;
+                            $existingValue = $existing[$tn][$evKey] ?? null;
 
                             $cls = 'ss-cell';
                             if ($participants === 0) {

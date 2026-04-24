@@ -59,6 +59,12 @@ class ScheduleSolver
      *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int ], ... ]
      *   pairings = [ [teamA, teamB], ... ]       (team numbers as strings)
      *   pairingRequiredEvents = [ fullName, ... ]
+     * 
+     * Events are keyed by a unique eventKey (typically the SCHEDULE field ID),
+     * so multi-phase events that share a fullName each get their own variable.
+     * Student participation, block-event conflicts, and pair-required-events
+     * all match against the event's fullName (since that is what the student
+     * checkbox field stores), but identity/uniqueness is tracked by eventKey.
      */
     public function solve(array $input): array
     {
@@ -72,21 +78,23 @@ class ScheduleSolver
         $pairings = $input['pairings'] ?? [];
         $requiredPairEvents = $input['pairingRequiredEvents'] ?? [];
 
-        // ── 1. Build variables: (teamNumber, eventFullName) where team has at least
-        //       one student doing that event. Record which students contribute.
+        // ── 1. Build variables: (teamNumber, eventKey) where team has at least
+        //       one student doing that event (matched by fullName).
         $variables = [];
         foreach ($teams as $teamNumber => $team) {
-            foreach ($events as $evName => $_) {
+            foreach ($events as $evKey => $ev) {
+                $evFullName = (string) ($ev['fullName'] ?? '');
                 $participatingStudents = [];
                 foreach ($team['students'] as $st) {
-                    if (in_array($evName, $st['events'], true)) {
+                    if (in_array($evFullName, $st['events'], true)) {
                         $participatingStudents[] = $st['name'];
                     }
                 }
                 if (!empty($participatingStudents)) {
-                    $variables[$this->varKey($teamNumber, $evName)] = [
+                    $variables[$this->varKey($teamNumber, (string) $evKey)] = [
                         'teamNumber' => (string) $teamNumber,
-                        'eventFullName' => $evName,
+                        'eventKey' => (string) $evKey,
+                        'eventFullName' => $evFullName,
                         'students' => $participatingStudents,
                     ];
                 }
@@ -94,23 +102,21 @@ class ScheduleSolver
         }
 
         // ── 2. Build initial domains: prune by cutoff + block-event conflicts.
-        //       Also track per-team, per-student already-blocked intervals used
-        //       for conflict detection during search.
         $domains = [];
-        $conflicts = [];  // teamNumber => eventFullName => reason string
-        $infeasibleVars = [];
+        $conflicts = [];  // teamNumber => eventKey => reason string
 
         foreach ($variables as $vkey => $v) {
             $teamNumber = $v['teamNumber'];
-            $evName = $v['eventFullName'];
-            $ev = $events[$evName];
-            $length = (int) $ev['length'];
+            $evKey = $v['eventKey'];
+            $evFullName = $v['eventFullName'];
+            $ev = $events[$evKey];
 
             $cutoffMin = $this->cutoffForTeam($teamNumber, $cutoffs);
             $studentBlockedIntervals = $this->gatherStudentBlockedIntervals(
                 $v['students'],
                 $blockedByTeam[$teamNumber] ?? [],
-                $evName
+                $teams[$teamNumber]['students'] ?? [],
+                $evFullName
             );
 
             $dom = [];
@@ -133,18 +139,14 @@ class ScheduleSolver
             }
 
             if (empty($dom)) {
-                $reason = $this->explainNoDomain($ev, $cutoffMin, $studentBlockedIntervals);
-                $conflicts[$teamNumber][$evName] = $reason;
-                $infeasibleVars[$vkey] = true;
+                $conflicts[$teamNumber][$evKey] = $this->explainNoDomain($ev, $cutoffMin, $studentBlockedIntervals);
                 continue;
             }
 
             $domains[$vkey] = $dom;
         }
 
-        // ── 3. Pairing groups: collapse required-overlap events for each pair into
-        //       a joint constraint. For assignment purposes we still use per-var
-        //       decisions but enforce the pair constraint during search.
+        // ── 3. Pairing groups: one constraint per pair per matching event phase.
         [$pairConstraints, $pairingWarnings] = $this->buildPairConstraints(
             $pairings,
             $requiredPairEvents,
@@ -152,16 +154,17 @@ class ScheduleSolver
             $variables
         );
 
-        // Pre-populate sorted variable order by MRV + pair membership.
         $varOrder = $this->orderVariables($domains, $pairConstraints);
 
         // ── 4. Backtracking search.
         $assignment = [];  // vkey => timeslot index
-        $capacityLeft = [];  // evName => tsIdx => remaining
-        foreach ($events as $evName => $ev) {
+        $capacityLeft = [];  // evKey => tsIdx => remaining
+        $slotUsage = [];    // evKey => tsIdx => teams currently placed (for load-balancing)
+        foreach ($events as $evKey => $ev) {
             foreach ($ev['timeslots'] as $tsIdx => $ts) {
                 $cap = (int) $ts['capacity'];
-                $capacityLeft[$evName][$tsIdx] = $cap > 0 ? $cap : PHP_INT_MAX;
+                $capacityLeft[$evKey][$tsIdx] = $cap > 0 ? $cap : PHP_INT_MAX;
+                $slotUsage[$evKey][$tsIdx] = 0;
             }
         }
 
@@ -183,6 +186,7 @@ class ScheduleSolver
             'events' => $events,
             'teams' => $teams,
             'capacityLeft' => &$capacityLeft,
+            'slotUsage' => &$slotUsage,
             'studentIntervals' => $studentIntervals,
             'pairConstraints' => $pairConstraints,
             'requiredPairEvents' => $requiredPairEvents,
@@ -191,24 +195,24 @@ class ScheduleSolver
 
         $this->backtrack($varOrder, 0, $assignment, $context, $conflicts);
 
-        // ── 5. Assemble output.
+        // ── 5. Assemble output. Keys: teamNumber => eventKey => value.
         $proposals = [];
         foreach ($teams as $teamNumber => $_) {
-            foreach ($events as $evName => $_ev) {
-                $proposals[(string) $teamNumber][$evName] = null;
+            foreach ($events as $evKey => $_ev) {
+                $proposals[(string) $teamNumber][(string) $evKey] = null;
             }
         }
         foreach ($assignment as $vkey => $tsIdx) {
             $v = $variables[$vkey];
-            $proposals[$v['teamNumber']][$v['eventFullName']] =
-                $events[$v['eventFullName']]['timeslots'][$tsIdx]['startTime'];
+            $proposals[$v['teamNumber']][$v['eventKey']] =
+                $events[$v['eventKey']]['timeslots'][$tsIdx]['startTime'];
         }
 
-        // Any variable that was neither assigned nor in initial conflicts is treated as infeasible.
+        // Any variable that was neither assigned nor already in conflicts is infeasible.
         foreach ($variables as $vkey => $v) {
             if (isset($assignment[$vkey])) continue;
-            if (isset($conflicts[$v['teamNumber']][$v['eventFullName']])) continue;
-            $conflicts[$v['teamNumber']][$v['eventFullName']] =
+            if (isset($conflicts[$v['teamNumber']][$v['eventKey']])) continue;
+            $conflicts[$v['teamNumber']][$v['eventKey']] =
                 'Solver could not place this event (backtracking exhausted or timed out).';
         }
 
@@ -245,46 +249,42 @@ class ScheduleSolver
         $vkey = $varOrder[$idx];
         $v = $context['variables'][$vkey];
         $teamNumber = $v['teamNumber'];
-        $evName = $v['eventFullName'];
+        $evKey = $v['eventKey'];
         $students = $v['students'];
 
-        // Skip variables whose domains were pre-emptied.
         if (!isset($context['domains'][$vkey])) {
             return $this->backtrack($varOrder, $idx + 1, $assignment, $context, $conflicts);
         }
 
         $candidates = $this->orderDomainValues(
             $context['domains'][$vkey],
-            $context['events'][$evName],
+            $context['events'][$evKey],
             $students,
             $context['studentIntervals'][$teamNumber] ?? [],
-            $context['teams'][$teamNumber]['students'] ?? [],
             $teamNumber,
-            $evName,
+            $evKey,
+            $v['eventFullName'],
             $context
         );
 
         foreach ($candidates as $tsIdx) {
-            if ($context['capacityLeft'][$evName][$tsIdx] <= 0) continue;
+            if ($context['capacityLeft'][$evKey][$tsIdx] <= 0) continue;
 
-            $ts = $context['events'][$evName]['timeslots'][$tsIdx];
+            $ts = $context['events'][$evKey]['timeslots'][$tsIdx];
             $sStart = (int) $ts['startMin'];
             $sEnd = (int) $ts['endMin'];
 
-            // Student conflict check against locked intervals.
             if (!$this->studentsFree($students, $context['studentIntervals'][$teamNumber] ?? [], $sStart, $sEnd)) {
                 continue;
             }
 
-            // Pair constraint check: if this event is a required-pair event,
-            // the partner team (if assigned already) must overlap.
             if (!$this->pairOk($vkey, $tsIdx, $assignment, $context)) {
                 continue;
             }
 
-            // Tentatively commit.
             $assignment[$vkey] = $tsIdx;
-            $context['capacityLeft'][$evName][$tsIdx]--;
+            $context['capacityLeft'][$evKey][$tsIdx]--;
+            $context['slotUsage'][$evKey][$tsIdx]++;
             $added = [];
             foreach ($students as $stName) {
                 $context['studentIntervals'][$teamNumber][$stName][] = ['start' => $sStart, 'end' => $sEnd];
@@ -295,9 +295,9 @@ class ScheduleSolver
                 return true;
             }
 
-            // Rollback.
             unset($assignment[$vkey]);
-            $context['capacityLeft'][$evName][$tsIdx]++;
+            $context['capacityLeft'][$evKey][$tsIdx]++;
+            $context['slotUsage'][$evKey][$tsIdx]--;
             foreach ($added as $stName) {
                 array_pop($context['studentIntervals'][$teamNumber][$stName]);
             }
@@ -305,16 +305,12 @@ class ScheduleSolver
             if (microtime(true) >= $this->deadline) return false;
         }
 
-        // Could not place — record as a conflict so the caller sees it.
-        $conflicts[$teamNumber][$evName] = 'No feasible timeslot once other teams were placed (capacity or student conflict).';
+        $conflicts[$teamNumber][$evKey] = 'No feasible timeslot once other teams were placed (capacity or student conflict).';
 
-        // Continue with remaining variables so we produce as much of a solution as possible.
         $result = $this->backtrack($varOrder, $idx + 1, $assignment, $context, $conflicts);
 
-        // If the continuation succeeds, keep the conflict entry; otherwise reset
-        // the conflict we just recorded so a higher-level retry isn't poisoned.
         if (!$result) {
-            unset($conflicts[$teamNumber][$evName]);
+            unset($conflicts[$teamNumber][$evKey]);
             if (empty($conflicts[$teamNumber])) unset($conflicts[$teamNumber]);
         }
 
@@ -325,7 +321,7 @@ class ScheduleSolver
      * Order domain values by soft cost (passing-time overlap + non-required pair hints).
      * Lower cost first.
      */
-    private function orderDomainValues(array $tsIndexes, array $ev, array $students, array $teamStudentIntervals, array $teamStudentsAll, string $teamNumber, string $evName, array $context): array
+    private function orderDomainValues(array $tsIndexes, array $ev, array $students, array $teamStudentIntervals, string $teamNumber, string $evKey, string $evFullName, array $context): array
     {
         $passing = (int) $ev['passingTime'];
         $scored = [];
@@ -335,7 +331,6 @@ class ScheduleSolver
             $sEnd = (int) $ts['endMin'];
             $cost = 0;
 
-            // Passing-time overlap penalty per student.
             $padStart = $sStart - $passing;
             $padEnd = $sEnd + $passing;
             foreach ($students as $stName) {
@@ -346,33 +341,34 @@ class ScheduleSolver
                 }
             }
 
-            // Pair-sharing hint: non-required events.
-            $cost += $this->pairSharingHintCost($teamNumber, $evName, $tsIdx, $ev, $context);
+            $cost += $this->pairSharingHintCost($teamNumber, $evKey, $evFullName, $tsIdx, $ev, $context);
 
-            $scored[] = [$cost, $tsIdx];
+            $usage = $context['slotUsage'][$evKey][$tsIdx] ?? 0;
+            $scored[] = [$cost, $usage, $tsIdx];
         }
 
         usort($scored, function ($a, $b) {
-            return $a[0] <=> $b[0] ?: $a[1] <=> $b[1];
+            if ($a[0] !== $b[0]) return $a[0] <=> $b[0];
+            if ($a[1] !== $b[1]) return $a[1] <=> $b[1];
+            return $a[2] <=> $b[2];
         });
 
-        return array_map(fn ($r) => $r[1], $scored);
+        return array_map(fn ($r) => $r[2], $scored);
     }
 
-    private function pairSharingHintCost(string $teamNumber, string $evName, int $tsIdx, array $ev, array $context): int
+    private function pairSharingHintCost(string $teamNumber, string $evKey, string $evFullName, int $tsIdx, array $ev, array $context): int
     {
         $cost = 0;
-        $required = in_array($evName, $context['requiredPairEvents'], true);
+        $required = in_array($evFullName, $context['requiredPairEvents'], true);
         if ($required) return 0;  // hard constraint covers it
 
         foreach ($context['pairings'] as $pair) {
             if (!in_array($teamNumber, $pair, true)) continue;
             $partner = $pair[0] === $teamNumber ? $pair[1] : $pair[0];
-            $partnerKey = $this->varKey($partner, $evName);
+            $partnerKey = $this->varKey($partner, $evKey);
             if (!isset($context['variables'][$partnerKey])) continue;
             if (!isset($context['domains'][$partnerKey])) continue;
 
-            // Is there at least one domain value for the partner that overlaps this slot?
             $mySlot = $ev['timeslots'][$tsIdx];
             $myStart = (int) $mySlot['startMin'];
             $myEnd = (int) $mySlot['endMin'];
@@ -398,9 +394,9 @@ class ScheduleSolver
             if (!isset($assignment[$otherKey])) continue;
 
             $v = $context['variables'][$vkey];
-            $evName = $v['eventFullName'];
-            $my = $context['events'][$evName]['timeslots'][$tsIdx];
-            $their = $context['events'][$evName]['timeslots'][$assignment[$otherKey]];
+            $evKey = $v['eventKey'];
+            $my = $context['events'][$evKey]['timeslots'][$tsIdx];
+            $their = $context['events'][$evKey]['timeslots'][$assignment[$otherKey]];
             if (!((int) $my['startMin'] < (int) $their['endMin'] && (int) $their['startMin'] < (int) $my['endMin'])) {
                 return false;
             }
@@ -424,8 +420,6 @@ class ScheduleSolver
     {
         $keys = array_keys($domains);
 
-        // Give paired variables a slight priority boost (smaller effective domain
-        // means we should hit them early). Stable sort: domain size asc, then key.
         $pairSet = [];
         foreach ($pairConstraints as $pc) {
             $pairSet[$pc['a']] = true;
@@ -445,29 +439,42 @@ class ScheduleSolver
         return $keys;
     }
 
+    /**
+     * For each (pair × required-event-fullName), create one constraint per
+     * matching event phase. Multiple SCHEDULE fields sharing a fullName each
+     * get their own constraint — teams paired on "Bridging the Gap" must
+     * overlap in every phase of that event they both participate in.
+     */
     private function buildPairConstraints(array $pairings, array $requiredEvents, array $events, array $variables): array
     {
         $constraints = [];
         $warnings = [];
 
+        // fullName => [eventKey, ...]
+        $byFullName = [];
+        foreach ($events as $evKey => $ev) {
+            $fn = (string) ($ev['fullName'] ?? '');
+            if ($fn === '') continue;
+            $byFullName[$fn][] = (string) $evKey;
+        }
+
         foreach ($pairings as $pair) {
             if (count($pair) !== 2) continue;
             [$a, $b] = [(string) $pair[0], (string) $pair[1]];
 
-            foreach ($requiredEvents as $evName) {
-                if (!isset($events[$evName])) {
-                    $warnings[] = "Required pair event '$evName' not present on the schedule.";
+            foreach ($requiredEvents as $evFullName) {
+                if (empty($byFullName[$evFullName])) {
+                    $warnings[] = "Required pair event '$evFullName' not present on the schedule.";
                     continue;
                 }
-                $aKey = $this->varKey($a, $evName);
-                $bKey = $this->varKey($b, $evName);
-                $aHas = isset($variables[$aKey]);
-                $bHas = isset($variables[$bKey]);
-                if (!$aHas || !$bHas) {
-                    // Only one side participates — nothing to enforce.
-                    continue;
+                foreach ($byFullName[$evFullName] as $evKey) {
+                    $aKey = $this->varKey($a, $evKey);
+                    $bKey = $this->varKey($b, $evKey);
+                    if (!isset($variables[$aKey]) || !isset($variables[$bKey])) {
+                        continue;
+                    }
+                    $constraints[] = ['a' => $aKey, 'b' => $bKey, 'eventKey' => $evKey];
                 }
-                $constraints[] = ['a' => $aKey, 'b' => $bKey, 'event' => $evName];
             }
         }
 
@@ -489,14 +496,28 @@ class ScheduleSolver
         return $best;
     }
 
-    private function gatherStudentBlockedIntervals(array $studentNames, array $teamBlocked, string $evName): array
+    private function gatherStudentBlockedIntervals(array $participatingStudentNames, array $teamBlocked, array $teamFullStudents, string $evFullName): array
     {
-        // For domain pruning, we want any block interval for any student on this team
-        // that would conflict with a self-schedule slot for this event. Since block
-        // intervals are already per-team + per-block-event, all apply to all students
-        // who have that block event. We pre-built them per team; here we just return
-        // them verbatim — the solver checks overlap against all of them.
-        return array_values($teamBlocked);
+        // Only include block-event intervals where at least one of the students
+        // competing in this self-schedule event ($evFullName) also participates
+        // in the block event. A block event involving different students on the
+        // team does not constrain the participating students' availability.
+        $studentEvents = [];
+        foreach ($teamFullStudents as $st) {
+            $studentEvents[$st['name']] = $st['events'] ?? [];
+        }
+
+        $out = [];
+        foreach ($teamBlocked as $bi) {
+            $beName = (string) ($bi['eventFullName'] ?? '');
+            foreach ($participatingStudentNames as $stName) {
+                if ($beName !== '' && in_array($beName, $studentEvents[$stName] ?? [], true)) {
+                    $out[] = $bi;
+                    break;
+                }
+            }
+        }
+        return $out;
     }
 
     private function studentsWithEvent(array $students, string $evName): array
@@ -523,8 +544,8 @@ class ScheduleSolver
         return ucfirst(implode('; ', $reasons)) . '.';
     }
 
-    private function varKey(string $teamNumber, string $eventFullName): string
+    private function varKey(string $teamNumber, string $eventKey): string
     {
-        return $teamNumber . '::' . $eventFullName;
+        return $teamNumber . '::' . $eventKey;
     }
 }
