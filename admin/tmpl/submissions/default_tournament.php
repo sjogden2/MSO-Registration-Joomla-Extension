@@ -172,6 +172,16 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
     <div class="dialog-body">
         <p class="text-muted">Select which forms to include in the export:</p>
         <div id="formTreeContainer"></div>
+        <hr>
+        <div class="form-check">
+            <input type="checkbox" id="includeMetadataCheckbox" class="form-check-input" checked>
+            <label for="includeMetadataCheckbox" class="form-check-label">
+                Include import metadata
+            </label>
+            <div class="form-text text-muted small">
+                Adds a machine-readable header row plus UUID columns so the CSV can be re-imported later.
+            </div>
+        </div>
     </div>
     <div class="dialog-footer">
         <button type="button" class="btn rf-btn" id="exportDialogCloseBtn">Cancel</button>
