@@ -333,6 +333,38 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $written++;
                 }
 
+                // Set events with no participating students to 'will not participate'.
+                // These are events that exist in the form but no student selected them.
+                foreach ($eventFieldIds as $evKey => $fieldId) {
+                    // Get the event's fullName to match against student selections
+                    $eventFullName = $report['events'][$evKey]['fullName'] ?? '';
+                    
+                    // Check if this event has any participating students for this team
+                    $hasParticipatingStudent = false;
+                    foreach ($team['students'] as $student) {
+                        if (in_array($eventFullName, $student['events'] ?? [], true)) {
+                            $hasParticipatingStudent = true;
+                            break;
+                        }
+                    }
+
+                    // If no participating students, set to 'will not participate'
+                    if (!$hasParticipatingStudent) {
+                        $this->upsertSubmissionValue($submissionId, $fieldId, 'Will not participate');
+                    }
+                }
+
+                // Set infeasible events to empty string.
+                // These are events that the solver could not place due to conflicts.
+                if (isset($result['conflicts'][$teamNumber])) {
+                    foreach ($result['conflicts'][$teamNumber] as $evKey => $reason) {
+                        $fieldId = $eventFieldIds[$evKey] ?? 0;
+                        if ($fieldId) {
+                            $this->upsertSubmissionValue($submissionId, $fieldId, '');
+                        }
+                    }
+                }
+
                 // Mark submission edited.
                 $query = $db->getQuery(true)
                     ->update($db->quoteName('#__regforms_submissions'))

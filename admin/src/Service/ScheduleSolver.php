@@ -395,9 +395,16 @@ class ScheduleSolver
 
             $v = $context['variables'][$vkey];
             $evKey = $v['eventKey'];
-            $my = $context['events'][$evKey]['timeslots'][$tsIdx];
-            $their = $context['events'][$evKey]['timeslots'][$assignment[$otherKey]];
-            if (!((int) $my['startMin'] < (int) $their['endMin'] && (int) $their['startMin'] < (int) $my['endMin'])) {
+            $ev = $context['events'][$evKey];
+            $my = $ev['timeslots'][$tsIdx];
+            $their = $ev['timeslots'][$assignment[$otherKey]];
+
+            // Require ≥25% overlap of the event length. Slots for the same event
+            // share a length, so overlap = length - |startDiff|.
+            $overlap = min((int) $my['endMin'], (int) $their['endMin'])
+                     - max((int) $my['startMin'], (int) $their['startMin']);
+            $length = (int) ($ev['length'] ?? 0);
+            if ($length <= 0 || $overlap * 4 < $length) {
                 return false;
             }
         }
