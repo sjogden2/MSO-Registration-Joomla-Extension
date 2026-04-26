@@ -434,12 +434,12 @@ class ScheduleSolver
         }
 
         usort($keys, function ($a, $b) use ($domains, $pairSet) {
-            $da = count($domains[$a]);
-            $db = count($domains[$b]);
-            if ($da !== $db) return $da <=> $db;
             $pa = isset($pairSet[$a]) ? 0 : 1;
             $pb = isset($pairSet[$b]) ? 0 : 1;
             if ($pa !== $pb) return $pa <=> $pb;
+            $da = count($domains[$a]);
+            $db = count($domains[$b]);
+            if ($da !== $db) return $da <=> $db;
             return strcmp($a, $b);
         });
 
