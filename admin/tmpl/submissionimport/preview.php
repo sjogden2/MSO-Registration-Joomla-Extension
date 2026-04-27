@@ -10,7 +10,7 @@ use Joomla\CMS\Session\Session;
 
 $stash = $this->stash;
 $plan = $stash['plan'] ?? [];
-$counts = $plan['counts'] ?? ['create' => 0, 'update' => 0, 'skip' => 0];
+$counts = $plan['counts'] ?? ['create' => 0, 'update' => 0, 'skip' => 0, 'unchanged' => 0];
 $errors = $plan['errors'] ?? [];
 $warnings = $plan['warnings'] ?? [];
 $entries = $plan['submissions'] ?? [];
@@ -54,10 +54,11 @@ foreach ($entries as $i => $e) {
 
 $badgeFor = static function (string $action): string {
     return match ($action) {
-        'create' => 'bg-success',
-        'update' => 'bg-primary',
-        'skip'   => 'bg-secondary',
-        default  => 'bg-light text-dark',
+        'create'    => 'bg-success',
+        'update'    => 'bg-primary',
+        'skip'      => 'bg-secondary',
+        'unchanged' => 'bg-light text-dark',
+        default     => 'bg-light text-dark',
     };
 };
 
@@ -154,6 +155,7 @@ $renderEntry = function (int $entryIdx, int $depth = 0) use (
                         <li class="list-inline-item"><span class="badge bg-success"><?php echo (int) $counts['create']; ?></span> new submissions</li>
                         <li class="list-inline-item"><span class="badge bg-primary"><?php echo (int) $counts['update']; ?></span> updates</li>
                         <li class="list-inline-item"><span class="badge bg-secondary"><?php echo (int) $counts['skip']; ?></span> skipped</li>
+                        <li class="list-inline-item"><span class="badge bg-light text-dark"><?php echo (int) ($counts['unchanged'] ?? 0); ?></span> unchanged</li>
                         <li class="list-inline-item"><span class="badge bg-warning text-dark"><?php echo count($warnings) + count(array_filter($entries, fn($e) => !empty($e['warnings']))); ?></span> warnings</li>
                         <li class="list-inline-item"><span class="badge bg-danger"><?php echo count($errors); ?></span> errors</li>
                     </ul>

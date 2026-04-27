@@ -128,6 +128,8 @@ foreach ($autoMapping as $idx => $m) {
                                             $kindLabel = match ($kind) {
                                                 'uuid' => 'UUID',
                                                 'parent_uuid' => 'Parent UUID',
+                                                'created' => 'Created',
+                                                'modified' => 'Modified',
                                                 'field' => 'Field',
                                                 default => 'Unknown',
                                             };
@@ -153,6 +155,16 @@ foreach ($autoMapping as $idx => $m) {
                                                                 Parent UUID
                                                             </option>
                                                         <?php endif; ?>
+                                                        <?php
+                                                        $createdVal = 'created:' . $form['id'];
+                                                        $modifiedVal = 'modified:' . $form['id'];
+                                                        ?>
+                                                        <option value="<?php echo $this->escape($createdVal); ?>" <?php echo $current === $createdVal ? 'selected' : ''; ?>>
+                                                            Created
+                                                        </option>
+                                                        <option value="<?php echo $this->escape($modifiedVal); ?>" <?php echo $current === $modifiedVal ? 'selected' : ''; ?>>
+                                                            Modified
+                                                        </option>
                                                         <?php foreach ($form['fields'] as $field) :
                                                             $fVal = 'field:' . $form['id'] . ':' . $field['id'];
                                                         ?>

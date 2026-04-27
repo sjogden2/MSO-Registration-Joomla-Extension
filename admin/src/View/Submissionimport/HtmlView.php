@@ -53,7 +53,9 @@ class HtmlView extends BaseHtmlView
 
         if ($this->stage === 'map' || $this->stage === 'preview') {
             /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
-            $model = $this->getModel('Submissions');
+            $model = $app->bootComponent('com_regforms')
+                ->getMVCFactory()
+                ->createModel('Submissions', 'Administrator', ['ignore_request' => true]);
             $this->targetCatalog = $model->getTargetCatalog($this->tournamentId);
 
             $wa = $app->getDocument()->getWebAssetManager();
@@ -62,12 +64,13 @@ class HtmlView extends BaseHtmlView
 
         $this->addToolbar();
 
-        $template = match ($this->stage) {
+        $layout = match ($this->stage) {
             'map' => 'map',
             'result' => 'result',
             default => 'preview',
         };
-        parent::display($template);
+        $this->setLayout($layout);
+        parent::display();
     }
 
     protected function addToolbar(): void

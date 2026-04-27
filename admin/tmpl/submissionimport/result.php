@@ -8,7 +8,7 @@ use Joomla\CMS\Session\Session;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissionimport\HtmlView $this */
 
-$result = $this->stash['result'] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0, 'emailsSent' => 0];
+$result = $this->stash['result'] ?? ['created' => 0, 'updated' => 0, 'skipped' => 0, 'unchanged' => 0, 'emailsSent' => 0];
 $filename = $this->stash['filename'] ?? '';
 $dryRun = !empty($this->stash['dryRun']);
 $sendEmails = !empty($this->stash['sendEmails']);
@@ -39,6 +39,7 @@ $hasSkipped = !empty($skippedExport) && !empty($skippedExport['dataRows']);
                         <li class="list-inline-item"><span class="badge bg-success"><?php echo (int) $result['created']; ?></span> created</li>
                         <li class="list-inline-item"><span class="badge bg-primary"><?php echo (int) $result['updated']; ?></span> updated</li>
                         <li class="list-inline-item"><span class="badge bg-secondary"><?php echo (int) $result['skipped']; ?></span> skipped</li>
+                        <li class="list-inline-item"><span class="badge bg-light text-dark"><?php echo (int) ($result['unchanged'] ?? 0); ?></span> unchanged</li>
                         <?php if ($sendEmails || $emailsSent > 0) : ?>
                             <li class="list-inline-item"><span class="badge bg-info text-dark"><?php echo $emailsSent; ?></span> emails sent</li>
                         <?php endif; ?>
