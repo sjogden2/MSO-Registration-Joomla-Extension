@@ -40,6 +40,8 @@ class ScheduleSolver
      *       'fullName' => string,
      *       'length' => int (minutes),
      *       'passingTime' => int (minutes),
+     *       'required' => bool (default true; non-required events fill only
+     *                          leftover slots and never displace a required event),
      *       'timeslots' => [ [ 'startTime' => "Mon 09:00", 'startMin' => int,
      *                          'endMin' => int, 'capacity' => int ], ... ],
      *     ],
@@ -96,6 +98,7 @@ class ScheduleSolver
                         'eventKey' => (string) $evKey,
                         'eventFullName' => $evFullName,
                         'students' => $participatingStudents,
+                        'required' => !array_key_exists('required', $ev) || !empty($ev['required']),
                     ];
                 }
             }
@@ -154,7 +157,7 @@ class ScheduleSolver
             $variables
         );
 
-        $varOrder = $this->orderVariables($domains, $pairConstraints);
+        $varOrder = $this->orderVariables($domains, $variables, $pairConstraints);
 
         // ── 4. Backtracking search.
         $assignment = [];  // vkey => timeslot index
@@ -423,7 +426,7 @@ class ScheduleSolver
         return true;
     }
 
-    private function orderVariables(array $domains, array $pairConstraints): array
+    private function orderVariables(array $domains, array $variables, array $pairConstraints): array
     {
         $keys = array_keys($domains);
 
@@ -433,10 +436,15 @@ class ScheduleSolver
             $pairSet[$pc['b']] = true;
         }
 
-        usort($keys, function ($a, $b) use ($domains, $pairSet) {
-            $pa = isset($pairSet[$a]) ? 0 : 1;
-            $pb = isset($pairSet[$b]) ? 0 : 1;
-            if ($pa !== $pb) return $pa <=> $pb;
+        // Tier 0: pair-required variables — hardest constraints, seat first.
+        // Tier 1: required-field variables.
+        // Tier 2: non-required-field variables — fill only leftover slots so
+        //         they cannot displace a required event from its capacity or a
+        //         participating student's interval.
+        usort($keys, function ($a, $b) use ($domains, $variables, $pairSet) {
+            $ta = isset($pairSet[$a]) ? 0 : (!empty($variables[$a]['required']) ? 1 : 2);
+            $tb = isset($pairSet[$b]) ? 0 : (!empty($variables[$b]['required']) ? 1 : 2);
+            if ($ta !== $tb) return $ta <=> $tb;
             $da = count($domains[$a]);
             $db = count($domains[$b]);
             if ($da !== $db) return $da <=> $db;

@@ -109,6 +109,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'passingTime' => $passing,
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
+                'required' => !empty($sf->required),
             ];
             $eventFieldIds[$eventKey] = (int) $sf->id;
         }
