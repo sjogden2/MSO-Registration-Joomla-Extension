@@ -54,6 +54,21 @@ class FormdefinitionTable extends Table
             $this->code = OutputFilter::stringURLSafe($this->code);
         }
 
+        // Form codes key [[form-code:field]] placeholders and email blocks, so they must be unique per tournament
+        $db = $this->getDbo();
+        $clash = (int) $db->setQuery(
+            $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('tournament_id') . ' = ' . (int) $this->tournament_id)
+                ->where($db->quoteName('code') . ' = ' . $db->quote($this->code))
+                ->where($db->quoteName('id') . ' != ' . (int) $this->id)
+        )->loadResult();
+        if ($clash) {
+            $this->setError('Another form in this tournament already uses the code "' . $this->code . '". Form codes must be unique within a tournament.');
+            return false;
+        }
+
         return true;
     }
 

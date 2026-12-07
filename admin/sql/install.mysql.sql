@@ -133,18 +133,14 @@ CREATE TABLE IF NOT EXISTS `#__regforms_submission_values` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
--- Table: Form Templates
--- Reusable form configurations for quick tournament setup.
+-- Table: Throttle
+-- Fixed-window request counters for public endpoints (rate limiting by IP / submission).
 --
-CREATE TABLE IF NOT EXISTS `#__regforms_form_templates` (
-    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `title` VARCHAR(255) NOT NULL DEFAULT '',
-    `description` TEXT,
-    `relationship_type` ENUM('root', 'sub_form', 'linked') NOT NULL DEFAULT 'root',
-    `fields` JSON NOT NULL COMMENT 'Snapshot of field definitions',
-    `email_templates` JSON DEFAULT NULL COMMENT 'Snapshot of email templates',
-    `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    `created_by` INT UNSIGNED NOT NULL DEFAULT 0,
-    PRIMARY KEY (`id`)
+CREATE TABLE IF NOT EXISTS `#__regforms_throttle` (
+    `bucket` VARCHAR(32) NOT NULL,
+    `ident` CHAR(64) NOT NULL COMMENT 'SHA-256 of the limited key (IP address or submission UUID)',
+    `hits` INT UNSIGNED NOT NULL DEFAULT 0,
+    `window_start` DATETIME NOT NULL,
+    PRIMARY KEY (`bucket`, `ident`),
+    KEY `idx_window_start` (`window_start`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

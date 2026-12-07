@@ -226,7 +226,7 @@ if (!empty($this->item->field_config)) {
                 <div class="mb-3">
                     <label class="form-label">Timeslots</label>
                     <p class="small text-muted mb-1">
-                        Capacity is only used for "Single Timeslot Selection" variant. Default capacity is 1.
+                        Capacity is only used for "Single Timeslot Selection" variant. Default capacity is 1; 0 means unlimited.
                     </p>
                     <div id="schedTimeslotList">
                         <?php if (!empty($existingScheduleConfig['timeslots'])) : ?>
@@ -237,7 +237,7 @@ if (!empty($this->item->field_config)) {
                             ?>
                             <div class="timeslot-row d-flex align-items-center gap-2 mb-1">
                                 <input type="time" class="form-control form-control-sm ts-time" value="<?php echo $this->escape($tsTime); ?>" style="width:140px;">
-                                <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" value="<?php echo $tsCap; ?>" min="1" style="width:100px;">
+                                <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" value="<?php echo $tsCap; ?>" min="0" style="width:100px;">
                                 <input type="text" class="form-control form-control-sm ts-day" placeholder="Day (optional)" value="<?php echo $this->escape($tsDay); ?>" style="width:120px;">
                                 <button type="button" class="btn btn-sm btn-outline-danger remove-sched-ts-btn" title="Remove">&times;</button>
                             </div>
@@ -300,7 +300,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const configTextarea = document.getElementById('jform_field_config');
 
     // Existing option limits from PHP
-    const existingOptionLimits = <?php echo json_encode($existingOptionLimits); ?>;
+    const existingOptionLimits = <?php echo json_encode($existingOptionLimits, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
@@ -594,7 +594,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (existing) config = JSON.parse(existing);
             } catch(e) { config = {}; }
 
-            if (Object.keys(limits).length > 0) {
+            // A ranking always contains every option, so capacity limits do not apply to RANK
+            if (Object.keys(limits).length > 0 && type !== 'RANK') {
                 config.optionLimits = limits;
             } else {
                 delete config.optionLimits;
@@ -647,7 +648,8 @@ document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('#schedTimeslotList .timeslot-row').forEach(function(row) {
                 const day = row.querySelector('.ts-day')?.value?.trim() || '';
                 const time = row.querySelector('.ts-time')?.value?.trim() || '';
-                const capacity = parseInt(row.querySelector('.ts-capacity')?.value) || 1;
+                const capRaw = parseInt(row.querySelector('.ts-capacity')?.value, 10);
+                const capacity = Number.isNaN(capRaw) || capRaw < 0 ? 1 : capRaw;
                 if (time) {
                     timeslots.push({
                         day: day,
@@ -669,10 +671,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const row = document.createElement('div');
         row.className = 'timeslot-row d-flex align-items-center gap-2 mb-1';
         row.innerHTML = `
-            <input type="time" class="form-control form-control-sm ts-time" value="${time || ''}" style="width:140px;">
-            <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" value="${capacity || 1}" min="1" style="width:100px;">
-            <input type="text" class="form-control form-control-sm ts-day" placeholder="Day (optional)" value="${day || ''}" style="width:120px;">
+            <input type="time" class="form-control form-control-sm ts-time" style="width:140px;">
+            <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" min="0" style="width:100px;">
+            <input type="text" class="form-control form-control-sm ts-day" placeholder="Day (optional)" style="width:120px;">
             <button type="button" class="btn btn-sm btn-outline-danger remove-sched-ts-btn" title="Remove">&times;</button>`;
+        // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
+        row.querySelector('.ts-time').value = time || '';
+        const cap = parseInt(capacity, 10);
+        row.querySelector('.ts-capacity').value = Number.isNaN(cap) || cap < 0 ? 1 : cap;
+        row.querySelector('.ts-day').value = day || '';
         return row;
     }
 
@@ -692,7 +699,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 cols = [parts[0], parts[1] || '', parts.slice(2).join(' ')];
             }
             const time = (cols[0] || '').trim();
-            const capacity = parseInt((cols[1] || '').trim()) || 1;
+            const capRaw = parseInt((cols[1] || '').trim(), 10);
+            const capacity = Number.isNaN(capRaw) ? 1 : capRaw;
             const day = (cols[2] || '').trim();
             list.appendChild(createSchedTimeslotRow(day, time, capacity));
         });

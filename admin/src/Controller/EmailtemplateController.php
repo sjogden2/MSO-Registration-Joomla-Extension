@@ -6,6 +6,8 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 
 class EmailtemplateController extends FormController
@@ -52,6 +54,12 @@ class EmailtemplateController extends FormController
     {
         $this->checkToken();
 
+        if (!Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
+
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $templateId = $app->getInput()->getInt('template_id', 0);
@@ -75,6 +83,12 @@ class EmailtemplateController extends FormController
     public function duplicateTemplate(): void
     {
         $this->checkToken();
+
+        if (!Factory::getApplication()->getIdentity()->authorise('core.create', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');

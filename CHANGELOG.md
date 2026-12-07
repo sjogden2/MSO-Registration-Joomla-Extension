@@ -2,6 +2,56 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.9.0] - 2026-12-07
+
+Security and correctness fixes from the December 2026 audit. The access model these changes
+enforce is documented in `tech_docs/SECURITY.md`.
+
+### Security
+- **Child links no longer reveal their parent.** `?edit_form=<uuid>` pages no longer put the parent submission's UUID in `RegFormsConfig`; the schedule widget sends `edit_uuid` and the server resolves the parent. Previously a permission-slip link could be used to reach (view, edit, delete) the whole team registration.
+- **Server checks that IDs in a request belong together**: form ∈ tournament, each answered field ∈ that form, parent submission ∈ the form's parent form (same tournament). Submissions into draft/closed tournaments via another tournament's ID, answers to foreign fields, and attaching entries to arbitrary submissions are rejected.
+- Submission UUIDs must be RFC 4122 UUIDs (blocks stored XSS via client-chosen UUIDs); server-generated UUIDs now use `random_bytes()` instead of `mt_rand()`.
+- Edits require an `open` tournament (were allowed in `draft`); public delete is limited to sub-form entries.
+- Draft tournaments return 404 on the public site (except for users with `core.manage`); closed tournaments show a "registration is closed" notice instead of the form (summaries stay readable).
+- Linked-form pages (`?linked_to=…&form=…`) only accept a form that is a child of the linked submission's form.
+- Removed the unused `form.getStructure` endpoint (exposed any form's parent-chain values).
+- Database-backed rate limits (`#__regforms_throttle`): 60 submit/update/delete per IP per hour, 20 resends per IP per hour, one resend per submission per 60 s (replaces the session-based 2 s cooldown, which did not limit clients without cookies). Write endpoints are POST-only.
+- Optional captcha for new registrations (Options → Captcha; any Joomla captcha provider plugin). A configured-but-missing plugin shows "temporarily unavailable" and is logged.
+- Unexpected errors return a generic message with a log reference (`administrator/logs/com_regforms.php`) instead of SQL/exception text.
+- CSV export neutralises spreadsheet formulas (`=`, `@`, and `+`/`-` unless a plain number/phone).
+- Escaped remaining unescaped admin output (submission detail view, tournaments list, submissions list); inline JSON in `<script>` uses `JSON_HEX_*` flags; schedule timeslot rows in the field editor no longer build HTML from pasted text.
+- Added `access.xml` / `config.xml` (component permissions + Options); admin AJAX actions check `core.create` / `core.edit` / `core.delete`.
+
+### Fixes
+- **Single-select schedule capacity is enforced** (slot usage counted under `Mon 09:00:selected` never matched) — cherry-picked `e835a7c` from `schedule-limit-fix`.
+- **Availability schedules ignore capacity** (a slot marked by one team, in any state, used to block every other team). Selections are validated per variant (allowed states; single-select = one slot). Timeslot capacity `0` now means unlimited, as documented.
+- **Option limits apply on edit**, excluding the edited submission's own answer.
+- **Capacity checks cannot be raced**: option and timeslot limits are checked and written under a per-tournament `GET_LOCK` (24 concurrent submissions previously stored 5 entries against a limit of 1).
+- **GRID / CHECKBOX_GRID submissions work**: each row was sent as a separate answer for the same field and the insert failed on the `(submission_id, field_id)` unique key. Grids now send one value (`Row: Column | Row: Column`) and are pre-filled on edit.
+- Server-side validation: required fields, email/phone/number(min/max)/date/time formats, choices, grid rows/columns, 10,000-char cap; sub-form `max_instances` and one linked submission per parent are enforced.
+- Email failures are reported: submit/edit succeed with a `warnings` dialog; resend fails with the reason (send error or no valid recipient) instead of "Email sent successfully."; invalid recipient addresses are skipped and logged.
+- **Tournament Duplicate button works** (the `tournament.duplicate` task did not exist; the click silently reloaded the page). Duplicate and import remap `schedule_config.fieldRefs` to the copied fields and run in one transaction; export format v2 carries field refs (v1 imports warn). Import defaults fixed (`max_instances` 1, `show_in_results` 1, `enabled` 1).
+- Deleting a field with saved answers requires a second confirmation stating how many answers will be permanently deleted (the old prompt said they would be "orphaned").
+- Field codes must be unique per form and form codes per tournament; tournament slugs are sanitised and must be unique.
+- `schedule-mobiscroll.js`: fixed `=` vs `===` in `restoreSelection()`, removed debug `console.log`.
+- Prefill no longer keys answers by field label (labels could collide with field codes).
+
+### Fixes from the independent review of this release
+- **Email placeholder injection**: submitted values echoed by `[[#each]]`/`[[#table]]`/`[[#list]]` were re-scanned for `[[placeholders]]`, so a child-link holder could have ancestor fields (e.g. `[[coach-email]]`) sent to their own address. Values now have `[`/`]` encoded.
+- Sub-form entries added on a `?linked_to=` page are attached to the submission being created (were attached to the linked-to parent; with the new ownership checks such forms could not be submitted at all).
+- Edits re-validate capacity only for newly added options/timeslots, so a holder of an overfilled option (limit lowered by an admin) can still edit other answers.
+- Schedule data is not served for draft tournaments; digits-only tournament slugs are rejected and only digits-only values are treated as IDs (`/registration/2.0` used to load tournament 2); NUMBER inputs use `step="any"` with float min/max, matching the server; sub-form titles are set with `textContent`; a failing `RELEASE_LOCK` no longer masks the original error.
+- `[[#list:ParentCode]]` shows the parent form's own values (showed the child's value when both forms had a field with the same code).
+- Option capacity limits apply to MULTIPLE_CHOICE / CHECKBOX / LIST only; the field editor no longer saves limits for RANK (a ranking contains every option, so limits never applied).
+
+### Maintenance
+- Manifest version aligned to 1.9.0 (was 1.1.0); schema update `sql/updates/mysql/1.9.0.sql`.
+- Removed unused `media/js/schedule.js`; moved DayPilot sources to `vendor/daypilot/` (with README on the local modification); `media/js/daypilot-scheduler.min.js` is now actually minified (`scripts/build-daypilot.sh`, 249 KB → 104 KB).
+- Added `scripts/package.php`, `.gitignore`, removed committed `.DS_Store` files.
+- Removed the unused `#__regforms_form_templates` table (dropped by the 1.9.0 schema update; nothing read or wrote it).
+- Added tests: PHPUnit unit tests, HTTP integration tests and Playwright browser tests (`tests/README.md`).
+- Docs: new `tech_docs/SECURITY.md`; updated endpoint table, schema (7 tables), data flow, admin and maintenance docs.
+
 ## [1.8.3] - 2026-04-14
 
 ### Fix CSV export error and surface child submission timestamps

@@ -23,7 +23,7 @@ $existingAnswer = $question['answer'] ?? '';
     </div>
 
     <div class="schedule-container" style="display:none;">
-        <!-- Populated by schedule.js after AJAX load -->
+        <!-- Populated by schedule-mobiscroll.js after AJAX load -->
     </div>
 
     <div class="schedule-empty-state" style="display:none;">

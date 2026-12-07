@@ -41,7 +41,10 @@ $jsConfig = [
     'ajaxUrl' => Uri::base() . 'index.php?option=com_regforms&format=json',
     'subForms' => $subForms,
     'returnTo' => $this->returnTo,
+    'hasCaptcha' => $this->captchaHtml !== '',
 ];
+// Flags keep '<', '&' and quotes out of the inline <script> (user data can appear in config)
+$jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 
 <div class="com-regforms">
@@ -52,6 +55,11 @@ $jsConfig = [
     <?php endif; ?>
 </div>
 
+<?php if ($this->isClosed) : ?>
+<p class="regforms-closed-notice"><?= $this->unavailableMessage !== ''
+    ? $this->escape($this->unavailableMessage)
+    : 'This registration is closed. New submissions and changes are no longer accepted.' ?></p>
+<?php else : ?>
 <form id="regForm" novalidate onsubmit="event.preventDefault();">
     <div id="primaryQuestions"
          data-form-definition-id="<?= (int) $primaryFormData['formDefinitionId'] ?>"
@@ -87,6 +95,10 @@ $jsConfig = [
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+
+    <?php if ($this->captchaHtml !== '') : ?>
+        <div id="regformsCaptchaContainer" class="question regforms-captcha"><?= $this->captchaHtml ?></div>
+    <?php endif; ?>
 </form>
 
 <div class="formActions">
@@ -104,6 +116,7 @@ $jsConfig = [
 </div>
 
 <script>
-    window.RegFormsConfig = <?= json_encode($jsConfig) ?>;
+    window.RegFormsConfig = <?= json_encode($jsConfig, $jsonFlags) ?>;
 </script>
+<?php endif; ?>
 </div>

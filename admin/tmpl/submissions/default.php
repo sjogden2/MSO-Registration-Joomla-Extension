@@ -42,7 +42,7 @@ use Joomla\CMS\Router\Route;
                                         default => 'bg-warning',
                                     };
                                     ?>
-                                    <span class="badge <?php echo $statusClass; ?>"><?php echo ucfirst($item->status); ?></span>
+                                    <span class="badge <?php echo $statusClass; ?>"><?php echo $this->escape(ucfirst($item->status)); ?></span>
                                 </td>
                                 <td class="text-center">
                                     <?php echo (int) $item->root_submission_count; ?>

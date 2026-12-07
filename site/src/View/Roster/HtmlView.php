@@ -6,6 +6,8 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Router\Exception\RouteNotFoundException;
+use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 
 class HtmlView extends BaseHtmlView
 {
@@ -26,8 +28,12 @@ class HtmlView extends BaseHtmlView
         $model = $this->getModel('Form');
 
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
-        if (!$this->tournament) {
-            throw new \RuntimeException('Tournament not found.', 404);
+        if (!$this->tournament
+            || ($this->tournament->status === 'draft' && !$app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
+            throw new RouteNotFoundException('Tournament not found.');
+        }
+        if (!SubmissionValidator::isUuid($this->teamUuid)) {
+            throw new RouteNotFoundException('Submission not found.');
         }
 
         $this->rosterData = $model->getRosterData($this->tournament->id, $this->teamUuid);

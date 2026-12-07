@@ -28,6 +28,12 @@ class TournamentsController extends AdminController
         $app = Factory::getApplication();
         $redirect = Route::_('index.php?option=com_regforms&view=tournaments', false);
 
+        if (!$app->getIdentity()->authorise('core.create', 'com_regforms')) {
+            $app->enqueueMessage(\Joomla\CMS\Language\Text::_('JERROR_ALERTNOAUTHOR'), 'error');
+            $this->setRedirect($redirect);
+            return;
+        }
+
         $file = $app->getInput()->files->get('import_file');
 
         if (empty($file) || empty($file['tmp_name']) || $file['error'] !== UPLOAD_ERR_OK) {
@@ -54,6 +60,9 @@ class TournamentsController extends AdminController
             return;
         }
 
+        foreach ($model->importWarnings as $warning) {
+            $app->enqueueMessage($warning, 'warning');
+        }
         $app->enqueueMessage('Tournament imported successfully.', 'message');
         $this->setRedirect(Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $newId, false));
     }

@@ -54,8 +54,12 @@ class TournamentModel extends AdminModel
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
+    /** Warnings produced by the last import (shown to the admin). */
+    public array $importWarnings = [];
+
     /**
      * Duplicate a tournament with all its form definitions, fields, and email templates.
+     * Field IDs referenced from schedule_config are remapped to the copied fields.
      */
     public function duplicate(int $tournamentId): int|bool
     {
@@ -68,82 +72,127 @@ class TournamentModel extends AdminModel
             return false;
         }
 
-        // Insert new tournament
-        $table = $this->getTable();
-        $table->id = null;
-        $table->title = $tournament->title . ' (Copy)';
-        $table->slug = $tournament->slug . '-copy-' . time();
-        $table->description = $tournament->description;
-        $table->status = 'draft';
-        $table->bcc_emails = $tournament->bcc_emails;
-        $table->created_by = Factory::getApplication()->getIdentity()->id;
+        $db->transactionStart();
 
-        if (!$table->store()) {
-            $this->setError($table->getError());
+        try {
+            // Insert new tournament
+            $table = $this->getTable();
+            $table->id = null;
+            $table->title = $tournament->title . ' (Copy)';
+            $table->slug = $tournament->slug . '-copy-' . time();
+            $table->description = $tournament->description;
+            $table->status = 'draft';
+            $table->bcc_emails = $tournament->bcc_emails;
+            $table->created_by = Factory::getApplication()->getIdentity()->id;
+
+            if (!$table->store()) {
+                throw new \RuntimeException($table->getError());
+            }
+
+            $newTournamentId = $table->id;
+
+            // Duplicate form definitions (two passes: insert, then remap parent_form_id and field refs)
+            $formDefs = $this->getFormDefinitions($tournamentId);
+            $idMap = [];      // old form def ID => new form def ID
+            $fieldIdMap = []; // old field ID => new field ID
+
+            foreach ($formDefs as $formDef) {
+                $oldFormDefId = $formDef->id;
+
+                $newFormDef = clone $formDef;
+                $newFormDef->id = null;
+                $newFormDef->tournament_id = $newTournamentId;
+                $newFormDef->parent_form_id = null; // remapped in second pass
+
+                $db->insertObject('#__regforms_form_definitions', $newFormDef);
+                $newFormDefId = $db->insertid();
+                $idMap[$oldFormDefId] = $newFormDefId;
+
+                $query = $db->getQuery(true)
+                    ->select('*')
+                    ->from($db->quoteName('#__regforms_form_fields'))
+                    ->where($db->quoteName('form_definition_id') . ' = ' . (int) $oldFormDefId)
+                    ->order($db->quoteName('sort_order') . ' ASC');
+                $fields = $db->setQuery($query)->loadObjectList();
+
+                foreach ($fields as $field) {
+                    $oldFieldId = (int) $field->id;
+                    $field->id = null;
+                    $field->form_definition_id = $newFormDefId;
+                    $db->insertObject('#__regforms_form_fields', $field);
+                    $fieldIdMap[$oldFieldId] = (int) $db->insertid();
+                }
+
+                $query = $db->getQuery(true)
+                    ->select('*')
+                    ->from($db->quoteName('#__regforms_email_templates'))
+                    ->where($db->quoteName('form_definition_id') . ' = ' . (int) $oldFormDefId);
+                $emails = $db->setQuery($query)->loadObjectList();
+
+                foreach ($emails as $email) {
+                    $email->id = null;
+                    $email->form_definition_id = $newFormDefId;
+                    $db->insertObject('#__regforms_email_templates', $email);
+                }
+            }
+
+            // Second pass: remap parent_form_id and schedule_config field references
+            foreach ($formDefs as $formDef) {
+                $newId = $idMap[$formDef->id];
+                $query = $db->getQuery(true)
+                    ->update($db->quoteName('#__regforms_form_definitions'))
+                    ->where($db->quoteName('id') . ' = ' . (int) $newId);
+                $changed = false;
+
+                if (!empty($formDef->parent_form_id) && isset($idMap[$formDef->parent_form_id])) {
+                    $query->set($db->quoteName('parent_form_id') . ' = ' . (int) $idMap[$formDef->parent_form_id]);
+                    $changed = true;
+                }
+
+                if (!empty($formDef->schedule_config)) {
+                    [$config] = self::remapScheduleFieldRefs(json_decode($formDef->schedule_config, true) ?: [], $fieldIdMap);
+                    $query->set($db->quoteName('schedule_config') . ' = ' . $db->quote(json_encode($config)));
+                    $changed = true;
+                }
+
+                if ($changed) {
+                    $db->setQuery($query)->execute();
+                }
+            }
+
+            $db->transactionCommit();
+        } catch (\Throwable $e) {
+            $db->transactionRollback();
+            $this->setError('Duplicate failed: ' . $e->getMessage());
             return false;
         }
 
-        $newTournamentId = $table->id;
-
-        // Duplicate form definitions (two passes: insert, then remap parent_form_id)
-        $formDefs = $this->getFormDefinitions($tournamentId);
-        $idMap = []; // old ID => new ID
-
-        // First pass: insert all form definitions
-        foreach ($formDefs as $formDef) {
-            $oldFormDefId = $formDef->id;
-
-            $newFormDef = clone $formDef;
-            $newFormDef->id = null;
-            $newFormDef->tournament_id = $newTournamentId;
-            $newFormDef->parent_form_id = null; // will remap in second pass
-
-            $db->insertObject('#__regforms_form_definitions', $newFormDef);
-            $newFormDefId = $db->insertid();
-            $idMap[$oldFormDefId] = $newFormDefId;
-
-            // Duplicate fields
-            $query = $db->getQuery(true)
-                ->select('*')
-                ->from($db->quoteName('#__regforms_form_fields'))
-                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $oldFormDefId)
-                ->order($db->quoteName('sort_order') . ' ASC');
-            $fields = $db->setQuery($query)->loadObjectList();
-
-            foreach ($fields as $field) {
-                $field->id = null;
-                $field->form_definition_id = $newFormDefId;
-                $db->insertObject('#__regforms_form_fields', $field);
-            }
-
-            // Duplicate email templates
-            $query = $db->getQuery(true)
-                ->select('*')
-                ->from($db->quoteName('#__regforms_email_templates'))
-                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $oldFormDefId);
-            $emails = $db->setQuery($query)->loadObjectList();
-
-            foreach ($emails as $email) {
-                $email->id = null;
-                $email->form_definition_id = $newFormDefId;
-                $db->insertObject('#__regforms_email_templates', $email);
-            }
-        }
-
-        // Second pass: remap parent_form_id references
-        foreach ($formDefs as $formDef) {
-            if (!empty($formDef->parent_form_id) && isset($idMap[$formDef->parent_form_id])) {
-                $newId = $idMap[$formDef->id];
-                $newParentId = $idMap[$formDef->parent_form_id];
-                $query = $db->getQuery(true)
-                    ->update($db->quoteName('#__regforms_form_definitions'))
-                    ->set($db->quoteName('parent_form_id') . ' = ' . (int) $newParentId)
-                    ->where($db->quoteName('id') . ' = ' . (int) $newId);
-                $db->setQuery($query)->execute();
-            }
-        }
-
         return $newTournamentId;
+    }
+
+    /**
+     * Rewrite schedule_config.fieldRefs (*FieldId keys) through an old => new field ID map.
+     * References that cannot be mapped are set to 0.
+     *
+     * @return array{0: array, 1: int} [config, number of references that could not be mapped]
+     */
+    public static function remapScheduleFieldRefs(array $config, array $fieldIdMap): array
+    {
+        $unmapped = 0;
+
+        foreach (($config['fieldRefs'] ?? []) as $key => $oldId) {
+            if (!(int) $oldId) {
+                continue;
+            }
+            if (isset($fieldIdMap[(int) $oldId])) {
+                $config['fieldRefs'][$key] = $fieldIdMap[(int) $oldId];
+            } else {
+                $config['fieldRefs'][$key] = 0;
+                $unmapped++;
+            }
+        }
+
+        return [$config, $unmapped];
     }
 
     /**
@@ -163,7 +212,8 @@ class TournamentModel extends AdminModel
 
         $export = [
             'format' => 'com_regforms_tournament',
-            'version' => '1',
+            // v2: each field carries 'ref' (its source ID) so schedule_config.fieldRefs can be remapped on import
+            'version' => '2',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -210,6 +260,7 @@ class TournamentModel extends AdminModel
 
             foreach ($fields as $field) {
                 $formDefExport['fields'][] = [
+                    'ref' => (int) $field->id,
                     'field_type' => $field->field_type,
                     'label' => $field->label,
                     'name' => $field->name,
@@ -248,23 +299,27 @@ class TournamentModel extends AdminModel
 
     /**
      * Import a tournament definition from a JSON array (as produced by exportToJson).
-     * Creates a new tournament with all form definitions, fields, and email templates.
+     * Creates a new draft tournament with all form definitions, fields, and email templates,
+     * in one transaction. Warnings (e.g. unmappable schedule field references) go to $importWarnings.
      */
     public function importFromJson(array $data): int|bool
     {
+        $this->importWarnings = [];
+
         // Validate format
         if (empty($data['format']) || $data['format'] !== 'com_regforms_tournament') {
             $this->setError('Invalid file format. Expected a com_regforms tournament export.');
             return false;
         }
 
-        if (empty($data['tournament']) || empty($data['form_definitions'])) {
+        if (empty($data['tournament']) || empty($data['form_definitions']) || !is_array($data['form_definitions'])) {
             $this->setError('Invalid export data: missing tournament or form_definitions.');
             return false;
         }
 
         $db = $this->getDatabase();
         $tournamentData = $data['tournament'];
+        $now = (new \DateTime())->format('Y-m-d H:i:s');
 
         // Ensure unique slug
         $baseSlug = $tournamentData['slug'] ?? 'imported';
@@ -275,48 +330,46 @@ class TournamentModel extends AdminModel
             $counter++;
         }
 
-        // Insert tournament
-        $table = $this->getTable();
-        $table->id = null;
-        $table->title = ($tournamentData['title'] ?? 'Imported Tournament') . ' (Import)';
-        $table->slug = $slug;
-        $table->description = $tournamentData['description'] ?? '';
-        $table->status = 'draft'; // Always import as draft
-        $table->bcc_emails = $tournamentData['bcc_emails'] ?? '';
-        $table->created_by = Factory::getApplication()->getIdentity()->id;
+        $db->transactionStart();
 
-        if (!$table->store()) {
-            $this->setError($table->getError());
-            return false;
-        }
+        try {
+            $table = $this->getTable();
+            $table->id = null;
+            $table->title = ($tournamentData['title'] ?? 'Imported Tournament') . ' (Import)';
+            $table->slug = $slug;
+            $table->description = $tournamentData['description'] ?? '';
+            $table->status = 'draft'; // Always import as draft
+            $table->bcc_emails = $tournamentData['bcc_emails'] ?? '';
+            $table->created_by = Factory::getApplication()->getIdentity()->id;
 
-        $newTournamentId = $table->id;
+            if (!$table->store()) {
+                throw new \RuntimeException($table->getError());
+            }
 
-        // Insert form definitions (two passes: insert, then remap parent_form_id)
-        $indexToNewId = [];
+            $newTournamentId = $table->id;
+            $indexToNewId = [];
+            $fieldIdMap = []; // exported field ref => new field ID
 
-        foreach ($data['form_definitions'] as $index => $fdData) {
-            $fdObj = (object) [
-                'tournament_id' => $newTournamentId,
-                'parent_form_id' => null, // remap in second pass
-                'relationship_type' => $fdData['relationship_type'] ?? 'root',
-                'title' => $fdData['title'] ?? '',
-                'code' => $fdData['code'] ?? '',
-                'description' => $fdData['description'] ?? '',
-                'sort_order' => $fdData['sort_order'] ?? 0,
-                'max_instances' => $fdData['max_instances'] ?? 0,
-                'schedule_config' => !empty($fdData['schedule_config']) ? json_encode($fdData['schedule_config']) : null,
-                'created' => (new \DateTime())->format('Y-m-d H:i:s'),
-                'modified' => (new \DateTime())->format('Y-m-d H:i:s'),
-            ];
+            foreach ($data['form_definitions'] as $index => $fdData) {
+                $fdObj = (object) [
+                    'tournament_id' => $newTournamentId,
+                    'parent_form_id' => null, // remapped in second pass
+                    'relationship_type' => $fdData['relationship_type'] ?? 'root',
+                    'title' => $fdData['title'] ?? '',
+                    'code' => $fdData['code'] ?? '',
+                    'description' => $fdData['description'] ?? '',
+                    'sort_order' => $fdData['sort_order'] ?? 0,
+                    'max_instances' => $fdData['max_instances'] ?? 1,
+                    'schedule_config' => null, // remapped in second pass
+                    'created' => $now,
+                    'modified' => $now,
+                ];
 
-            $db->insertObject('#__regforms_form_definitions', $fdObj);
-            $newFormDefId = $db->insertid();
-            $indexToNewId[$index] = $newFormDefId;
+                $db->insertObject('#__regforms_form_definitions', $fdObj);
+                $newFormDefId = $db->insertid();
+                $indexToNewId[$index] = $newFormDefId;
 
-            // Insert fields
-            if (!empty($fdData['fields'])) {
-                foreach ($fdData['fields'] as $fieldData) {
+                foreach (($fdData['fields'] ?? []) as $fieldData) {
                     $fieldObj = (object) [
                         'form_definition_id' => $newFormDefId,
                         'field_type' => $fieldData['field_type'] ?? 'TEXT',
@@ -328,45 +381,65 @@ class TournamentModel extends AdminModel
                         'validation_rules' => !empty($fieldData['validation_rules']) ? json_encode($fieldData['validation_rules']) : null,
                         'field_config' => !empty($fieldData['field_config']) ? json_encode($fieldData['field_config']) : null,
                         'sort_order' => $fieldData['sort_order'] ?? 0,
-                        'show_in_results' => $fieldData['show_in_results'] ?? 0,
-                        'created' => (new \DateTime())->format('Y-m-d H:i:s'),
-                        'modified' => (new \DateTime())->format('Y-m-d H:i:s'),
+                        'show_in_results' => $fieldData['show_in_results'] ?? 1,
+                        'created' => $now,
+                        'modified' => $now,
                     ];
 
                     $db->insertObject('#__regforms_form_fields', $fieldObj);
+                    if (isset($fieldData['ref'])) {
+                        $fieldIdMap[(int) $fieldData['ref']] = (int) $db->insertid();
+                    }
                 }
-            }
 
-            // Insert email templates
-            if (!empty($fdData['email_templates'])) {
-                foreach ($fdData['email_templates'] as $emailData) {
+                foreach (($fdData['email_templates'] ?? []) as $emailData) {
                     $emailObj = (object) [
                         'form_definition_id' => $newFormDefId,
                         'event' => $emailData['event'] ?? 'on_submit',
                         'subject' => $emailData['subject'] ?? '',
                         'body' => $emailData['body'] ?? '',
                         'recipient_fields' => !empty($emailData['recipient_fields']) ? json_encode($emailData['recipient_fields']) : null,
-                        'enabled' => $emailData['enabled'] ?? 0,
-                        'created' => (new \DateTime())->format('Y-m-d H:i:s'),
-                        'modified' => (new \DateTime())->format('Y-m-d H:i:s'),
+                        'enabled' => $emailData['enabled'] ?? 1,
+                        'created' => $now,
+                        'modified' => $now,
                     ];
 
                     $db->insertObject('#__regforms_email_templates', $emailObj);
                 }
             }
-        }
 
-        // Second pass: remap parent_form_id references
-        foreach ($data['form_definitions'] as $index => $fdData) {
-            if (isset($fdData['parent_index']) && $fdData['parent_index'] !== null && isset($indexToNewId[$fdData['parent_index']])) {
-                $newId = $indexToNewId[$index];
-                $newParentId = $indexToNewId[$fdData['parent_index']];
+            // Second pass: remap parent_form_id and schedule_config field references
+            foreach ($data['form_definitions'] as $index => $fdData) {
                 $query = $db->getQuery(true)
                     ->update($db->quoteName('#__regforms_form_definitions'))
-                    ->set($db->quoteName('parent_form_id') . ' = ' . (int) $newParentId)
-                    ->where($db->quoteName('id') . ' = ' . (int) $newId);
-                $db->setQuery($query)->execute();
+                    ->where($db->quoteName('id') . ' = ' . (int) $indexToNewId[$index]);
+                $changed = false;
+
+                if (isset($fdData['parent_index']) && isset($indexToNewId[$fdData['parent_index']])) {
+                    $query->set($db->quoteName('parent_form_id') . ' = ' . (int) $indexToNewId[$fdData['parent_index']]);
+                    $changed = true;
+                }
+
+                if (!empty($fdData['schedule_config']) && is_array($fdData['schedule_config'])) {
+                    [$config, $unmapped] = self::remapScheduleFieldRefs($fdData['schedule_config'], $fieldIdMap);
+                    if ($unmapped) {
+                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": ' . $unmapped
+                            . ' schedule field reference(s) could not be mapped (file exported before v2). Re-select them in the form\'s schedule settings.';
+                    }
+                    $query->set($db->quoteName('schedule_config') . ' = ' . $db->quote(json_encode($config)));
+                    $changed = true;
+                }
+
+                if ($changed) {
+                    $db->setQuery($query)->execute();
+                }
             }
+
+            $db->transactionCommit();
+        } catch (\Throwable $e) {
+            $db->transactionRollback();
+            $this->setError('Import failed: ' . $e->getMessage());
+            return false;
         }
 
         return $newTournamentId;

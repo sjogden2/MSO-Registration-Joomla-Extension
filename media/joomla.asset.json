@@ -1,7 +1,7 @@
 {
     "$schema": "https://developer.joomla.org/schemas/json-schema/web_assets.json",
     "name": "com_regforms",
-    "version": "1.1.0",
+    "version": "1.9.0",
     "description": "Registration Forms Component Assets",
     "license": "GPL-2.0-or-later",
     "assets": [
@@ -78,17 +78,6 @@
                 "com_regforms.dialogs",
                 "com_regforms.submit-responses",
                 "com_regforms.validation"
-            ],
-            "attributes": {
-                "defer": true
-            }
-        },
-        {
-            "name": "com_regforms.schedule",
-            "type": "script",
-            "uri": "com_regforms/schedule.js",
-            "dependencies": [
-                "com_regforms.form-app"
             ],
             "attributes": {
                 "defer": true

@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
 class EmailService
@@ -17,93 +18,120 @@ class EmailService
         $this->db = $db;
     }
 
+    /** Outcome of sending one template. */
+    private const SENT = 'sent';
+    private const NO_RECIPIENT = 'no_recipient';
+    private const FAILED = 'failed';
+
     /**
-     * Send emails after submission (on_submit and invitation events).
+     * Send emails after submission (on_submit event).
+     *
+     * @return string[] User-facing warnings for emails that failed to send (empty when all went out)
      */
-    public function sendSubmissionEmails(int $tournamentId, array $submissions): void
+    public function sendSubmissionEmails(int $tournamentId, array $submissions): array
     {
-        $db = $this->db;
+        $warnings = [];
 
         foreach ($submissions as $sub) {
-            $submissionId = $sub['submission_id'];
-
-            $query = $db->getQuery(true)
-                ->select('form_definition_id')
-                ->from($db->quoteName('#__regforms_submissions'))
-                ->where($db->quoteName('id') . ' = ' . (int) $submissionId);
-            $formDefId = $db->setQuery($query)->loadResult();
-
-            if (!$formDefId) continue;
-
-            $query = $db->getQuery(true)
-                ->select('*')
-                ->from($db->quoteName('#__regforms_email_templates'))
-                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefId)
-                ->where($db->quoteName('event') . ' = ' . $db->quote('on_submit'))
-                ->where($db->quoteName('enabled') . ' = 1');
-            $templates = $db->setQuery($query)->loadObjectList() ?: [];
-
-            foreach ($templates as $template) {
-                $this->sendTemplatedEmail($template, $submissionId, $tournamentId);
+            $submissionId = (int) $sub['submission_id'];
+            foreach ($this->getTemplates((int) $sub['form_definition_id'], 'on_submit') as $template) {
+                $result = $this->sendTemplatedEmail($template, $submissionId, $tournamentId);
+                if ($result['status'] === self::FAILED) {
+                    $warnings[] = $result['message'];
+                }
             }
         }
+
+        return array_values(array_unique($warnings));
     }
 
     /**
      * Send emails after an edit.
+     *
+     * @return string[] User-facing warnings for emails that failed to send
      */
-    public function sendEditEmails(object $submission): void
+    public function sendEditEmails(object $submission): array
     {
-        $db = $this->db;
+        $warnings = [];
 
-        $query = $db->getQuery(true)
-            ->select('*')
-            ->from($db->quoteName('#__regforms_email_templates'))
-            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $submission->form_definition_id)
-            ->where($db->quoteName('event') . ' = ' . $db->quote('on_edit'))
-            ->where($db->quoteName('enabled') . ' = 1');
-        $templates = $db->setQuery($query)->loadObjectList() ?: [];
-
-        foreach ($templates as $template) {
-            $this->sendTemplatedEmail($template, $submission->id, $submission->tournament_id);
+        foreach ($this->getTemplates((int) $submission->form_definition_id, 'on_edit') as $template) {
+            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id);
+            if ($result['status'] === self::FAILED) {
+                $warnings[] = $result['message'];
+            }
         }
+
+        return array_values(array_unique($warnings));
     }
 
     /**
      * Resend on_submit emails for a submission.
+     *
+     * @return int Number of emails sent
+     * @throws ValidationException when nothing could be sent, with the reason
      */
-    public function resendSubmissionEmail(string $submissionUuid): void
+    public function resendSubmissionEmail(int $submissionId): int
     {
         $db = $this->db;
 
-        $query = $db->getQuery(true)
-            ->select('s.*, fd.id AS form_def_id')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($submissionUuid));
-        $submission = $db->setQuery($query)->loadObject();
+        $submission = $db->setQuery(
+            $db->getQuery(true)
+                ->select(['id', 'form_definition_id', 'tournament_id'])
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('id') . ' = ' . (int) $submissionId)
+        )->loadObject();
 
         if (!$submission) {
-            throw new \RuntimeException('Submission not found.');
+            throw new ValidationException('Submission not found.');
         }
 
-        $query = $db->getQuery(true)
-            ->select('*')
-            ->from($db->quoteName('#__regforms_email_templates'))
-            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $submission->form_def_id)
-            ->where($db->quoteName('event') . ' = ' . $db->quote('on_submit'))
-            ->where($db->quoteName('enabled') . ' = 1');
-        $templates = $db->setQuery($query)->loadObjectList() ?: [];
+        $templates = $this->getTemplates((int) $submission->form_definition_id, 'on_submit');
+        if (!$templates) {
+            throw new ValidationException('No email is configured for this form.');
+        }
 
+        $sent = 0;
+        $failures = [];
+        $noRecipient = 0;
         foreach ($templates as $template) {
-            $this->sendTemplatedEmail($template, $submission->id, $submission->tournament_id);
+            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id);
+            match ($result['status']) {
+                self::SENT => $sent++,
+                self::NO_RECIPIENT => $noRecipient++,
+                default => $failures[] = $result['message'],
+            };
         }
+
+        if ($failures) {
+            throw new ValidationException(implode(' ', array_unique($failures)));
+        }
+        if ($sent === 0) {
+            throw new ValidationException('No email was sent: this submission has no valid recipient email address.');
+        }
+
+        return $sent;
+    }
+
+    private function getTemplates(int $formDefId, string $event): array
+    {
+        $db = $this->db;
+
+        return $db->setQuery(
+            $db->getQuery(true)
+                ->select('*')
+                ->from($db->quoteName('#__regforms_email_templates'))
+                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefId)
+                ->where($db->quoteName('event') . ' = ' . $db->quote($event))
+                ->where($db->quoteName('enabled') . ' = 1')
+        )->loadObjectList() ?: [];
     }
 
     /**
      * Send a single email from a template, replacing [[placeholder]] tokens with submission data.
+     *
+     * @return array{status: string, message: string}
      */
-    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId): void
+    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId): array
     {
         $db = $this->db;
 
@@ -126,60 +154,72 @@ class EmailService
             $replacements['baseURL'] = rtrim(Uri::root(), '/');
         }
 
-        // Process body block placeholders before simple replacement
-        $body = $template->body;
-        $body = $this->resolveEachBlocks($body, $submissionId);
-        $body = $this->resolveTablePlaceholders($body, $submissionId);
-        $body = $this->resolveListPlaceholders($body, $submissionId, $replacements);
-        $body = $this->resolveLinkedFormUrlPlaceholders($body, $submissionId, $subInfo);
-
-        // Replace simple placeholders in subject and body
-        $subject = $this->replacePlaceholders($template->subject, $replacements);
-        $body = $this->replacePlaceholders($body, $replacements, true);
-
-        // Resolve recipient addresses
-        $recipientFields = json_decode($template->recipient_fields, true) ?: [];
+        // Resolve recipient addresses; invalid addresses are dropped, not passed to the mailer
+        $recipientFields = json_decode($template->recipient_fields ?? '', true) ?: [];
         $toAddresses = [];
         foreach ($recipientFields as $rf) {
-            $fieldName = $rf['field_name'] ?? '';
-            if (!empty($replacements[$fieldName])) {
-                $toAddresses[] = $replacements[$fieldName];
+            $address = trim((string) ($replacements[$rf['field_name'] ?? ''] ?? ''));
+            if ($address === '') {
+                continue;
             }
+            if (!filter_var($address, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $address)) {
+                ErrorLog::warning('Template ' . (int) $template->id . ': skipped invalid recipient address on submission ' . $submissionId);
+                continue;
+            }
+            $toAddresses[] = $address;
         }
 
         if (empty($toAddresses)) {
-            return;
+            ErrorLog::warning('Template ' . (int) $template->id . ': no recipient address for submission ' . $submissionId . '; email not sent');
+            return ['status' => self::NO_RECIPIENT, 'message' => ''];
         }
 
-        // Get BCC from tournament
-        $query = $db->getQuery(true)
-            ->select('bcc_emails')
-            ->from($db->quoteName('#__regforms_tournaments'))
-            ->where($db->quoteName('id') . ' = ' . (int) $tournamentId);
-        $bccEmails = $db->setQuery($query)->loadResult();
-
-        // Send via Joomla mailer
-        $mailer = Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
-        $mailer->addRecipient($toAddresses);
-
-        if (!empty($bccEmails)) {
-            $bccList = array_map('trim', explode(',', $bccEmails));
-            foreach ($bccList as $bcc) {
-                if ($bcc !== '' && filter_var($bcc, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $bcc)) {
-                    $mailer->addBcc($bcc);
-                }
-            }
-        }
-
-        $mailer->setSubject($subject);
-        $mailer->setBody($body);
-        $mailer->isHtml(true);
+        $failMessage = 'The email "' . $template->subject . '" could not be sent. Please contact the organisers.';
 
         try {
-            $mailer->send();
-        } catch (\Exception $e) {
-            Factory::getApplication()->enqueueMessage('Email send failed: ' . $e->getMessage(), 'warning');
+            // Process body block placeholders before simple replacement
+            $body = $template->body;
+            $body = $this->resolveEachBlocks($body, $submissionId);
+            $body = $this->resolveTablePlaceholders($body, $submissionId);
+            $body = $this->resolveListPlaceholders($body, $submissionId, $replacements);
+            $body = $this->resolveLinkedFormUrlPlaceholders($body, $submissionId, $subInfo);
+
+            // Replace simple placeholders in subject and body
+            $subject = $this->replacePlaceholders($template->subject, $replacements);
+            $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
+            $body = $this->replacePlaceholders($body, $replacements, true);
+
+            // Get BCC from tournament
+            $query = $db->getQuery(true)
+                ->select('bcc_emails')
+                ->from($db->quoteName('#__regforms_tournaments'))
+                ->where($db->quoteName('id') . ' = ' . (int) $tournamentId);
+            $bccEmails = $db->setQuery($query)->loadResult();
+
+            $mailer = Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
+            $mailer->addRecipient($toAddresses);
+
+            if (!empty($bccEmails)) {
+                foreach (array_map('trim', explode(',', $bccEmails)) as $bcc) {
+                    if ($bcc !== '' && filter_var($bcc, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $bcc)) {
+                        $mailer->addBcc($bcc);
+                    }
+                }
+            }
+
+            $mailer->setSubject($subject);
+            $mailer->setBody($body);
+            $mailer->isHtml(true);
+
+            if ($mailer->send() !== true) {
+                throw new \RuntimeException('Mailer returned failure');
+            }
+        } catch (\Throwable $e) {
+            $ref = ErrorLog::error('Template ' . (int) $template->id . ' send failed for submission ' . $submissionId, $e);
+            return ['status' => self::FAILED, 'message' => $failMessage . ' (ref ' . $ref . ')'];
         }
+
+        return ['status' => self::SENT, 'message' => ''];
     }
 
     /**
@@ -211,14 +251,27 @@ class EmailService
     }
 
     /**
+     * HTML-escape a submitted value for the email body. Square brackets are encoded too, so a value
+     * can never form a [[placeholder]] for a later expansion pass (that would let a submitter pull
+     * other submissions' fields into an email sent to an address they control).
+     */
+    private static function escapeValue(?string $value): string
+    {
+        return str_replace(['[', ']'], ['&#91;', '&#93;'], htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'));
+    }
+
+    /**
      * Replace [[placeholder]] tokens in a string.
      */
     private function replacePlaceholders(string $text, array $replacements, bool $escapeHtml = false): string
     {
         return preg_replace_callback('/\[\[([^#\/][^\]]*?)\]\]/', function ($matches) use ($replacements, $escapeHtml) {
             $key = trim($matches[1]);
-            $value = $replacements[$key] ?? $matches[0];
-            return $escapeHtml ? htmlspecialchars($value, ENT_QUOTES, 'UTF-8') : $value;
+            if (!array_key_exists($key, $replacements)) {
+                return $matches[0];
+            }
+            $value = (string) $replacements[$key];
+            return $escapeHtml ? self::escapeValue($value) : $value;
         }, $text);
     }
 
@@ -277,7 +330,7 @@ class EmailService
                 $html = '<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;">';
                 $html .= '<thead><tr>';
                 foreach ($fields as $field) {
-                    $html .= '<th>' . htmlspecialchars($field->label) . '</th>';
+                    $html .= '<th>' . self::escapeValue($field->label) . '</th>';
                 }
                 $html .= '</tr></thead><tbody>';
 
@@ -285,7 +338,7 @@ class EmailService
                     $values = $this->getSubmissionValuesMapById($childSub->id);
                     $html .= '<tr>';
                     foreach ($fields as $field) {
-                        $html .= '<td>' . htmlspecialchars($values[$field->name] ?? '') . '</td>';
+                        $html .= '<td>' . self::escapeValue($values[$field->name] ?? '') . '</td>';
                     }
                     $html .= '</tr>';
                 }
@@ -346,10 +399,12 @@ class EmailService
                     ->order($db->quoteName('ff.sort_order') . ' ASC');
                 $fields = $db->setQuery($query)->loadObjectList() ?: [];
 
+                // Read the target form's own values via the form-code-prefixed key. The bare key is
+                // filled child-first, so for a parent form it can hold the child's same-named value.
                 $html = '';
                 foreach ($fields as $field) {
-                    $value = $replacements[$field->name] ?? '';
-                    $html .= '<strong>' . htmlspecialchars($field->label) . ':</strong> ' . htmlspecialchars($value) . '<br>';
+                    $value = $replacements[$formCode . ':' . $field->name] ?? '';
+                    $html .= '<strong>' . self::escapeValue($field->label) . ':</strong> ' . self::escapeValue($value) . '<br>';
                 }
 
                 return $html;

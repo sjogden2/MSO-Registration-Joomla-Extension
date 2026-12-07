@@ -200,7 +200,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 </div>
 
 <script>
-    const SummaryConfig = <?= json_encode($jsConfig) ?>;
+    const SummaryConfig = <?= json_encode($jsConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 </script>
 
 <script>

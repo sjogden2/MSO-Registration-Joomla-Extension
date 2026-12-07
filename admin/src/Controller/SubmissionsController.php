@@ -136,22 +136,43 @@ class SubmissionsController extends AdminController
                     $formNameRow[] = '';
                 }
             }
-            fputcsv($output, $formNameRow);
+            fputcsv($output, array_map([self::class, 'csvSafe'], $formNameRow));
 
             // Row 2: field labels
             $fieldLabelRow = [];
             foreach ($columns as $col) {
                 $fieldLabelRow[] = $col['fieldLabel'];
             }
-            fputcsv($output, $fieldLabelRow);
+            fputcsv($output, array_map([self::class, 'csvSafe'], $fieldLabelRow));
 
             // Data rows
             foreach ($rows as $row) {
-                fputcsv($output, $row);
+                fputcsv($output, array_map([self::class, 'csvSafe'], $row));
             }
         }
 
         fclose($output);
         $app->close();
+    }
+
+    /**
+     * Neutralise spreadsheet formulas: a cell starting with = @ tab or CR, or with + / - followed by
+     * anything other than a plain number or phone number, is prefixed with an apostrophe so
+     * Excel/Sheets show it as text instead of evaluating submitted data.
+     */
+    public static function csvSafe(mixed $value): string
+    {
+        $value = (string) $value;
+        if ($value === '') {
+            return $value;
+        }
+
+        $first = $value[0];
+        if (in_array($first, ['=', '@', "\t", "\r"], true)
+            || (in_array($first, ['+', '-'], true) && !preg_match('/^[+-][\d\s().-]*$/', $value))) {
+            return "'" . $value;
+        }
+
+        return $value;
     }
 }

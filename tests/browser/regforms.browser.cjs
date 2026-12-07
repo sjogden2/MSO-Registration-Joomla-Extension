@@ -1,0 +1,206 @@
+/**
+ * Browser tests (Playwright, headless Chromium) for com_regforms on a running dev site.
+ *
+ * Env: SITE_URL, ADMIN_USER, ADMIN_PASS, plus everything tests/integration/run.php needs (it seeds fixtures).
+ *      CAPTCHA_PLUGIN (optional): name of an enabled captcha plugin whose correct answer is "pass".
+ * Usage: node tests/browser/regforms.browser.cjs
+ */
+const { chromium } = require('playwright');
+const { execFileSync } = require('child_process');
+const path = require('path');
+
+const SITE = (process.env.SITE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+const fixture = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--seed']).toString());
+
+const results = [];
+async function test(name, fn) {
+    try {
+        await fn();
+        results.push(['PASS', name]);
+        console.log('PASS  ' + name);
+    } catch (e) {
+        results.push(['FAIL', name]);
+        console.log('FAIL  ' + name + '\n      ' + (e && e.message ? e.message.split('\n')[0] : e));
+    }
+}
+function assert(cond, msg) { if (!cond) throw new Error(msg); }
+
+async function confirmDialog(page, buttonText = 'Submit') {
+    const btn = page.locator('dialog[open] button', { hasText: buttonText });
+    await btn.waitFor({ timeout: 10000 });
+    await btn.click();
+}
+
+function collectErrors(page, sink) {
+    page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
+}
+
+(async () => {
+    const browser = await chromium.launch();
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const jsErrors = [];
+    collectErrors(page, jsErrors);
+    const f = fixture;
+    let rootUuid = null;
+
+    await test('new registration with sub-form entries and GRID answers', async () => {
+        await page.goto(SITE + '/registration/it-open');
+        rootUuid = await page.inputValue('#primaryQuestions input[name="uuid"]');
+        await page.fill('#primary-q0', '900');
+        await page.fill('#primary-q1', 'browser-coach@example.org');
+        await page.check('input[name="primary-q3-r0"][value="Yes"]');
+        await page.check('input[name="primary-q3-r1"][value="No"]');
+        await page.fill('#primary-q5', 'note to delete later');
+        // NUMBER with only min=0.5: whole numbers must be valid in the browser (server accepts them)
+        await page.fill('#primary-q6', '2');
+        assert(await page.$eval('#primary-q6', (el) => el.checkValidity()), 'NUMBER 2 rejected by browser with min=0.5');
+        for (let i = 1; i <= 2; i++) {
+            await page.click('#addSubFormBtn_' + f.student);
+            await page.fill(`#sf${f.student}_${i}-q0`, 'Browser Student ' + i);
+            await page.check(`input[name="sf${f.student}_${i}-q1"][value="Oral Argument"]`);
+        }
+        if (process.env.CAPTCHA_PLUGIN) await page.fill('#regformsCaptchaContainer input', 'pass');
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+
+        await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
+        const html = await page.content();
+        assert(html.includes('Morning: Yes | Afternoon: No'), 'grid answer not shown on summary');
+        assert(html.includes('Browser Student 2'), 'students not on summary');
+    });
+
+    await test('edit a student from the summary; parent UUID not exposed', async () => {
+        await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
+        const editHref = await page.locator('table a.btn-edit').first().getAttribute('href');
+        const studentUuid = new URL(editHref, SITE).searchParams.get('edit_form');
+        // A link holder who only has the student's UUID (no return_to) must not learn the team's UUID
+        await page.goto(SITE + '/registration/it-open?edit_form=' + studentUuid);
+        await page.waitForSelector('#regForm');
+        assert(!(await page.content()).includes(rootUuid), 'root UUID present on child edit page');
+        // The coach's own path (from the summary, with return_to) edits and returns to the summary
+        await page.goto(new URL(editHref, SITE).toString());
+        await page.waitForSelector('#regForm');
+        await page.fill(`#primary-q0`, 'Renamed Student');
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        await page.waitForURL(/edit=/, { timeout: 15000 });
+        assert((await page.content()).includes('Renamed Student'), 'edit not saved');
+    });
+
+    await test('self-schedule: widget loads, slot selection submits', async () => {
+        await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.sched}`);
+        await page.waitForSelector('.schedule-container', { state: 'visible', timeout: 15000 });
+        const events = page.locator('.schedule-container .scheduler_white_event');
+        await events.first().waitFor({ timeout: 15000 });
+        assert((await events.count()) >= 3, 'expected >=3 timeslot events, got ' + (await events.count()));
+        await events.nth(1).click();
+        const value = await page.inputValue('.schedule-value');
+        assert(/^Mon 09:\d\d:selected$/.test(value), 'unexpected hidden value: ' + value);
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+    });
+
+    await test('self-schedule edit: widget loads via edit_uuid and restores the selection', async () => {
+        // revisiting the linked URL redirects to the submitted linked form's summary
+        await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.sched}`);
+        await page.waitForURL(/edit=/, { timeout: 15000 });
+        const editHref = await page.locator('a.btn-edit').first().getAttribute('href');
+        await page.goto(new URL(editHref, SITE).toString());
+        await page.waitForSelector('.schedule-container', { state: 'visible', timeout: 15000 });
+        await page.locator('.schedule-container .scheduler_white_event').first().waitFor({ timeout: 15000 });
+        await page.waitForFunction(() => /:selected$/.test(document.querySelector('.schedule-value').value), null, { timeout: 10000 });
+        assert(!(await page.content()).includes(rootUuid), 'team UUID present on schedule edit page');
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        // the edit link carries return_to, so a successful save returns to the summary
+        await page.waitForURL((u) => u.searchParams.has('edit'), { timeout: 15000 });
+        assert((await page.content()).includes('Mon 09:'), 'saved selection not on summary');
+    });
+
+    await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
+        await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.travel}`);
+        await page.fill('#primary-q0', 'Browser Bus Co');
+        await page.click('#addSubFormBtn_' + f.traveler);
+        await page.fill(`#sf${f.traveler}_1-q0`, 'Traveler One');
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+    });
+
+    await test('resend email from the summary page', async () => {
+        await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
+        await page.locator('.summary-actions .btn-resend').first().click();
+        await confirmDialog(page);
+        await page.waitForSelector('dialog[open] >> text=Email sent successfully.', { timeout: 15000 });
+        await page.locator('dialog[open] button', { hasText: 'Close' }).click();
+        // immediate second resend hits the per-submission cooldown
+        await page.locator('.summary-actions .btn-resend').first().click();
+        await confirmDialog(page);
+        await page.waitForSelector('dialog[open] >> text=Too many requests', { timeout: 15000 });
+    });
+
+    if (process.env.CAPTCHA_PLUGIN) {
+        await test('captcha: wrong answer rejected, correct answer accepted', async () => {
+            await page.goto(SITE + '/registration/it-open');
+            await page.waitForSelector('#regformsCaptchaContainer input');
+            await page.fill('#primary-q0', '901');
+            await page.fill('#primary-q1', 'captcha@example.org');
+            await page.click('#addSubFormBtn_' + f.student);
+            await page.fill(`#sf${f.student}_1-q0`, 'Captcha Student');
+            await page.fill('#regformsCaptchaContainer input', 'wrong');
+            await page.click('#submitBtn');
+            await confirmDialog(page);
+            await page.waitForSelector('dialog[open] >> text=CAPTCHA', { timeout: 15000 });
+            await page.locator('dialog[open] button', { hasText: 'Close' }).click();
+            await page.fill('#regformsCaptchaContainer input', 'pass');
+            await page.click('#submitBtn');
+            await confirmDialog(page);
+            await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        });
+    }
+
+    // ── admin ──
+    const admin = await ctx.newPage();
+    collectErrors(admin, jsErrors);
+    await test('admin: login', async () => {
+        await admin.goto(SITE + '/administrator/');
+        await admin.fill('#mod-login-username', process.env.ADMIN_USER);
+        await admin.fill('#mod-login-password', process.env.ADMIN_PASS);
+        await Promise.all([admin.waitForNavigation(), admin.click('#btn-login-submit')]);
+        assert(await admin.locator('#mod-login-username').count() === 0, 'still on the login form');
+    });
+
+    await test('admin: Duplicate toolbar button creates a draft copy', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t}`);
+        await admin.locator('#toolbar-copy button, button.button-copy').first().click();
+        await admin.waitForSelector('text=Tournament duplicated as a draft.', { timeout: 20000 });
+        await admin.locator('#toolbar-cancel button, button.button-cancel').first().click();
+    });
+
+    await test('admin: deleting a field with saved answers asks twice', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.team}`);
+        const prompts = [];
+        admin.on('dialog', async (d) => { prompts.push(d.message()); await d.accept(); });
+        const row = admin.locator(`.field-row[data-field-id="${f.f_notes}"]`);
+        await row.locator('.field-delete-btn').click();
+        await row.waitFor({ state: 'detached', timeout: 15000 });
+        assert(prompts.length === 2, 'expected 2 confirmations, got ' + prompts.length + ': ' + JSON.stringify(prompts));
+        assert(/PERMANENTLY DELETES/.test(prompts[1]) && /1 saved answer/.test(prompts[1]), 'second prompt wrong: ' + prompts[1]);
+        await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
+    });
+
+    await test('no JavaScript errors on any page', async () => {
+        // the captcha test's deliberate rejection is logged by form-app.js
+        const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));
+        assert(relevant.length === 0, relevant.join(' | '));
+    });
+
+    await browser.close();
+    const failed = results.filter((r) => r[0] === 'FAIL').length;
+    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+})();

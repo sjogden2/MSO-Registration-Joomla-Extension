@@ -8,7 +8,7 @@
     const isEdit = config.isEdit;
 
     const { validateField, validateFieldOnlyClear, scrollToFirstInvalid } = RegForms.Validation;
-    const { constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
+    const { constructDialog, constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
     const { collectResponses, setLoading } = RegForms.Responses;
 
     const titleSection = document.getElementById('titleSection');
@@ -77,16 +77,18 @@
         entry.dataset.formDefinitionId = template.dataset.formDefinitionId;
         entry.dataset.entityType = template.dataset.entityType;
 
-        entry.innerHTML = entry.innerHTML
-            .replaceAll('__PREFIX__', prefix)
-            .replaceAll('__TITLE__', st.title + ' ' + st.count);
+        entry.innerHTML = entry.innerHTML.replaceAll('__PREFIX__', prefix);
+        const titleEl = entry.querySelector('.subFormTitle');
+        if (titleEl) titleEl.textContent = st.title + ' ' + st.count;
 
         const uuidInput = entry.querySelector('input[name="uuid"]');
         if (uuidInput && !uuidInput.value) uuidInput.value = crypto.randomUUID();
 
+        // Sub-form entries always belong to the submission being created on this page (the primary
+        // section) — on a ?linked_to= page, config.fkValue is the primary section's own parent.
         const fkInput = entry.querySelector('input[name="parent_uuid"]');
         if (fkInput && !fkInput.value) {
-            fkInput.value = config.fkValue || document.querySelector('#primaryQuestions input[name="uuid"]')?.value || '';
+            fkInput.value = document.querySelector('#primaryQuestions input[name="uuid"]')?.value || '';
         }
 
         wireValidationListeners(entry);
@@ -187,6 +189,7 @@
 
             const task = isEdit ? 'form.update' : 'form.submit';
             if (isEdit) payload.submission_uuid = config.submissionUuid;
+            if (config.hasCaptcha) payload.captcha = getCaptchaResponse();
 
             const resp = await fetch(config.ajaxUrl + '&task=' + task, {
                 method: 'POST',
@@ -200,6 +203,7 @@
 
             if (json.success && json.data?.status === 'OK') {
                 setLoading(false);
+                const warnings = json.data.warnings || [];
 
                 if (config.returnTo) {
                     const returnUrl = new URL(window.location.href);
@@ -208,7 +212,7 @@
                     returnUrl.searchParams.delete('form');
                     returnUrl.searchParams.delete('return_to');
                     returnUrl.searchParams.set('edit', config.returnTo);
-                    window.location.href = returnUrl.toString();
+                    showWarnings(warnings, () => { window.location.href = returnUrl.toString(); });
                     return;
                 }
 
@@ -221,13 +225,53 @@
                 message.textContent = isEdit
                     ? 'Your changes have been saved. You may now close this page.'
                     : 'Thank you for your submission. Your response has been recorded. You may now close this page.';
+                showWarnings(warnings);
             } else {
+                resetCaptcha();
                 throw new Error(json.message || 'Submission failed.');
             }
         } catch (err) {
             console.error(err);
             setLoading(false);
             openErrorDialog('Submission failed: ' + err.message, err.stack || JSON.stringify(err));
+        }
+    }
+
+    // --- Email warnings (submission saved, but an email could not be sent) ---
+
+    function showWarnings(warnings, onClose) {
+        if (!warnings.length) {
+            if (onClose) onClose();
+            return;
+        }
+        const { dialog, header, body, actions } = constructDialog();
+        const title = document.createElement('h2');
+        title.textContent = 'Saved — but an email could not be sent';
+        header.append(title);
+        warnings.forEach(w => {
+            const p = document.createElement('p');
+            p.textContent = w;
+            body.append(p);
+        });
+        const closeBtn = document.createElement('button');
+        closeBtn.textContent = 'OK';
+        closeBtn.onclick = () => dialog.close();
+        dialog.addEventListener('close', () => { if (onClose) onClose(); });
+        actions.append(closeBtn);
+        dialog.showModal();
+    }
+
+    // --- Captcha (rendered by the Joomla captcha plugin configured for the component) ---
+
+    function getCaptchaResponse() {
+        const container = document.getElementById('regformsCaptchaContainer');
+        const input = container?.querySelector('textarea[name], input[name]:not([type="button"])');
+        return input?.value || '';
+    }
+
+    function resetCaptcha() {
+        if (config.hasCaptcha && window.grecaptcha?.reset) {
+            try { window.grecaptcha.reset(); } catch (e) { /* widget not rendered */ }
         }
     }
 

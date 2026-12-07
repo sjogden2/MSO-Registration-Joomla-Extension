@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="component" method="upgrade">
     <name>COM_REGFORMS</name>
-    <creationDate>2026-04-01</creationDate>
+    <creationDate>2026-12-07</creationDate>
     <author>Stephen Ogden</author>
     <authorEmail>registration@macombso.org</authorEmail>
-    <version>1.1.0</version>
+    <version>1.9.0</version>
     <description>COM_REGFORMS_DESCRIPTION</description>
 
     <namespace path="src">Joomla\Component\Regforms</namespace>
@@ -45,6 +45,8 @@
             <menu link="option=com_regforms&amp;view=submissions">COM_REGFORMS_SUBMISSIONS</menu>
         </submenu>
         <files folder="admin">
+            <filename>access.xml</filename>
+            <filename>config.xml</filename>
             <folder>forms</folder>
             <folder>language</folder>
             <folder>services</folder>

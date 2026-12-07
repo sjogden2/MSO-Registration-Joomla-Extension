@@ -1,6 +1,6 @@
 # com_regforms — Overview
 
-**Version:** 1.8.3
+**Version:** 1.9.0
 **Author:** Stephen Ogden (registration@macombso.org)
 **Platform:** Joomla 5+
 **Namespace:** `Joomla\Component\Regforms`
@@ -23,6 +23,7 @@ com_regforms is a Joomla 5 component for building dynamic, hierarchical registra
 - **Tournament export/import** — Export a full tournament definition (settings, form definitions, fields, email templates) as JSON. Import creates a new draft tournament with the full structure reconstructed.
 - **Light/dark mode** — Full light and dark mode support via CSS custom properties (`vars.css`), respecting `prefers-color-scheme` and Joomla Atum's `[data-bs-theme="dark"]`.
 - **Linked form redirect** — When a user visits a linked form URL that has already been submitted, they are automatically redirected to the linked form's submission summary page.
+- **Access by link** — No accounts for coaches/parents: each emailed link grants access to one submission and its descendants only. All answers are re-validated server-side; public endpoints are rate-limited and new registrations can require a captcha. See [SECURITY.md](SECURITY.md).
 
 ### Typical workflow
 

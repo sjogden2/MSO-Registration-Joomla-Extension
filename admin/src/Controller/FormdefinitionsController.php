@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Response\JsonResponse;
 
 class FormdefinitionsController extends BaseController
@@ -16,6 +17,12 @@ class FormdefinitionsController extends BaseController
     public function reorder(): void
     {
         $this->checkToken();
+
+        if (!Factory::getApplication()->getIdentity()->authorise('core.edit', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');

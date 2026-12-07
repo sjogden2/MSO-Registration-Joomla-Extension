@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Response\JsonResponse;
 
 class FormfieldsController extends BaseController
@@ -16,6 +17,12 @@ class FormfieldsController extends BaseController
     public function reorder(): void
     {
         $this->checkToken();
+
+        if (!Factory::getApplication()->getIdentity()->authorise('core.edit', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -43,6 +50,12 @@ class FormfieldsController extends BaseController
     {
         $this->checkToken();
 
+        if (!Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
+
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $fieldId = $app->getInput()->getInt('field_id', 0);
@@ -53,10 +66,31 @@ class FormfieldsController extends BaseController
             return;
         }
 
-        $table = $this->getModel('Formfield')->getTable();
-        $table->delete($fieldId);
+        // Deleting a field cascades to every saved answer for it; require explicit confirmation
+        $db = Factory::getContainer()->get('DatabaseDriver');
+        $answerCount = (int) $db->setQuery(
+            $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__regforms_submission_values'))
+                ->where($db->quoteName('field_id') . ' = ' . $fieldId)
+                ->where($db->quoteName('value') . ' != ' . $db->quote(''))
+        )->loadResult();
 
-        echo new JsonResponse(null, 'Field deleted.');
+        if ($answerCount > 0 && !$app->getInput()->getBool('confirm_data_loss', false)) {
+            echo new JsonResponse(['answerCount' => $answerCount, 'needsConfirmation' => true],
+                'This field has ' . $answerCount . ' saved answer(s). Deleting it permanently deletes them.', true);
+            $app->close();
+            return;
+        }
+
+        $table = $this->getModel('Formfield')->getTable();
+        if (!$table->delete($fieldId)) {
+            echo new JsonResponse(null, 'Delete failed: ' . $table->getError(), true);
+            $app->close();
+            return;
+        }
+
+        echo new JsonResponse(['answersDeleted' => $answerCount], 'Field deleted.');
         $app->close();
     }
 
@@ -66,6 +100,12 @@ class FormfieldsController extends BaseController
     public function saveField(): void
     {
         $this->checkToken();
+
+        if (!Factory::getApplication()->getIdentity()->authorise('core.edit', 'com_regforms')) {
+            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
+            Factory::getApplication()->close();
+            return;
+        }
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');

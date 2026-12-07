@@ -40,6 +40,21 @@ class FormfieldTable extends Table
             $this->name = OutputFilter::stringURLSafe($this->name);
         }
 
+        // Field codes key email placeholders and linked-form auto-fill, so they must be unique per form
+        $db = $this->getDbo();
+        $clash = (int) $db->setQuery(
+            $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__regforms_form_fields'))
+                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $this->form_definition_id)
+                ->where($db->quoteName('name') . ' = ' . $db->quote($this->name))
+                ->where($db->quoteName('id') . ' != ' . (int) $this->id)
+        )->loadResult();
+        if ($clash) {
+            $this->setError('Another field in this form already uses the code "' . $this->name . '". Field codes must be unique within a form.');
+            return false;
+        }
+
         return true;
     }
 

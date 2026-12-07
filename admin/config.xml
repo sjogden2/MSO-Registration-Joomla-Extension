@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<config>
+    <fieldset name="registration" label="COM_REGFORMS_CONFIG_REGISTRATION_LABEL">
+        <field
+            name="captcha"
+            type="plugins"
+            folder="captcha"
+            label="COM_REGFORMS_CONFIG_CAPTCHA_LABEL"
+            description="COM_REGFORMS_CONFIG_CAPTCHA_DESC"
+            default=""
+            filter="cmd"
+            >
+            <option value="">JOPTION_USE_DEFAULT</option>
+            <option value="0">JOPTION_DO_NOT_USE</option>
+        </field>
+    </fieldset>
+    <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
+        <field
+            name="rules"
+            type="rules"
+            label="JCONFIG_PERMISSIONS_LABEL"
+            filter="rules"
+            validate="rules"
+            component="com_regforms"
+            section="component"
+        />
+    </fieldset>
+</config>

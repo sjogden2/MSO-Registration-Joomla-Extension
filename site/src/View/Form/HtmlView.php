@@ -7,6 +7,8 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 
 class HtmlView extends BaseHtmlView
 {
@@ -22,6 +24,12 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
+    /** True when the tournament is closed: forms are replaced by a notice, summaries stay readable. */
+    public $isClosed = false;
+    /** Rendered captcha widget for new registrations ('' when no captcha is configured). */
+    public $captchaHtml = '';
+    /** Replaces the "registration is closed" notice when the form cannot be offered for another reason. */
+    public $unavailableMessage = '';
 
     public function display($tpl = null): void
     {
@@ -32,6 +40,9 @@ class HtmlView extends BaseHtmlView
         $tournamentId = $input->getInt('tournament_id', 0);
         $this->fkValue = $input->getString('linked_to', '') ?: $input->getString('fk', '');
         $this->returnTo = $input->getString('return_to', '');
+        if (!SubmissionValidator::isUuid($this->returnTo)) {
+            $this->returnTo = '';
+        }
 
         // Determine mode: summary (?edit=UUID) vs edit (?edit_form=UUID) vs new submission
         $summaryUuid = $input->getString('edit', '');
@@ -44,14 +55,19 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\Component\Regforms\Site\Model\FormModel $model */
         $model = $this->getModel();
 
-        // Resolve tournament
+        // Resolve tournament. Drafts are visible only to users who manage the component.
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
-        if (!$this->tournament) {
+        if (!$this->tournament
+            || ($this->tournament->status === 'draft' && !$app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
             throw new RouteNotFoundException('Tournament not found.');
         }
+        $this->isClosed = $this->tournament->status === 'closed';
 
         // Summary mode — show submission overview
         if ($this->isSummary) {
+            if (!SubmissionValidator::isUuid($summaryUuid)) {
+                throw new RouteNotFoundException('Submission not found.');
+            }
             $this->summaryData = $model->getSummaryData($this->tournament->id, $summaryUuid);
             if (empty($this->summaryData)) {
                 throw new RouteNotFoundException('Submission not found.');
@@ -74,39 +90,34 @@ class HtmlView extends BaseHtmlView
 
         // Determine which form definition to show
         if ($this->isEdit) {
-            // Editing — resolve form_definition_id and parent UUID from the submission
-            $db = Factory::getContainer()->get('DatabaseDriver');
-            $query = $db->getQuery(true)
-                ->select(['s.form_definition_id', 'ps.uuid AS parent_uuid'])
-                ->from($db->quoteName('#__regforms_submissions', 's'))
-                ->leftJoin(
-                    $db->quoteName('#__regforms_submissions', 'ps')
-                    . ' ON ' . $db->quoteName('ps.id') . ' = ' . $db->quoteName('s.parent_submission_id')
-                )
-                ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($this->submissionUuid));
-            $row = $db->setQuery($query)->loadObject();
-            $this->formDefinitionId = (int) ($row->form_definition_id ?? 0);
-
-            // Populate fkValue from parent submission so schedule fields can load
-            if (empty($this->fkValue) && !empty($row->parent_uuid)) {
-                $this->fkValue = $row->parent_uuid;
+            // Editing — the submission must belong to this tournament. The parent UUID is
+            // deliberately not exposed: a link to a child entry must not reveal its ancestors.
+            $submission = $model->getSubmissionByUuid($this->submissionUuid);
+            if (!$submission || (int) $submission->tournament_id !== (int) $this->tournament->id) {
+                throw new RouteNotFoundException('Submission not found.');
             }
+            $this->formDefinitionId = (int) $submission->form_definition_id;
+            $this->fkValue = '';
         } elseif (!empty($this->fkValue)) {
-            // Linked form — form_definition_id must be specified
+            // Linked form or added sub-form entry — form must be a child of the parent's form
             $this->formDefinitionId = $input->getInt('form', 0);
-            if (!$this->formDefinitionId) {
-                throw new \RuntimeException('Missing form parameter for linked form.', 400);
-            }
-
-            // If this is a linked form that has already been submitted, redirect to its summary page
-            $isLinkedForm = false;
+            $parent = $model->getSubmissionByUuid($this->fkValue);
+            $childDef = null;
             foreach ($this->formDefinitions as $def) {
-                if ((int) $def->id === $this->formDefinitionId && $def->relationship_type === 'linked') {
-                    $isLinkedForm = true;
+                if ((int) $def->id === $this->formDefinitionId) {
+                    $childDef = $def;
                     break;
                 }
             }
-            if ($isLinkedForm) {
+
+            if (!$parent || (int) $parent->tournament_id !== (int) $this->tournament->id
+                || !$childDef || $childDef->relationship_type === 'root'
+                || (int) $childDef->parent_form_id !== (int) $parent->form_definition_id) {
+                throw new RouteNotFoundException('Form not found.');
+            }
+
+            // A linked form that has already been submitted redirects to its summary page
+            if ($childDef->relationship_type === 'linked') {
                 $existingUuid = $model->getExistingLinkedSubmissionUuid($this->fkValue, $this->formDefinitionId);
                 if ($existingUuid) {
                     $slug = $this->tournament->slug;
@@ -121,6 +132,20 @@ class HtmlView extends BaseHtmlView
             // Default — show root form
             $rootDef = $model->getRootFormDefinition($this->tournament->id);
             $this->formDefinitionId = $rootDef ? (int) $rootDef->id : 0;
+            if (!$rootDef) {
+                throw new RouteNotFoundException('Form not found.');
+            }
+
+            if (!$this->isClosed) {
+                try {
+                    $captcha = $model->getCaptcha();
+                    $this->captchaHtml = $captcha ? (string) $captcha->display('regforms_captcha', 'regformsCaptcha', '') : '';
+                } catch (ValidationException $e) {
+                    // Misconfigured captcha: show the notice instead of a form that cannot be submitted
+                    $this->unavailableMessage = $e->getMessage();
+                    $this->isClosed = true;
+                }
+            }
         }
 
         // Fetch form structures server-side for injection into JS config
@@ -150,6 +175,10 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\CMS\WebAsset\WebAssetManager $wa */
         $wa = $app->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.form');
+        if ($this->isClosed) {
+            parent::display($tpl);
+            return;
+        }
         $wa->useScript('com_regforms.form-app');
 
         // Load schedule script if this form has SCHEDULE fields
