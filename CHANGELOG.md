@@ -48,8 +48,9 @@ enforce is documented in `tech_docs/SECURITY.md`.
 - Manifest version aligned to 1.9.0 (was 1.1.0); schema update `sql/updates/mysql/1.9.0.sql`.
 - Removed unused `media/js/schedule.js`; moved DayPilot sources to `vendor/daypilot/` (with README on the local modification); `media/js/daypilot-scheduler.min.js` is now actually minified (`scripts/build-daypilot.sh`, 249 KB → 104 KB).
 - Added `scripts/package.php`, `.gitignore`, removed committed `.DS_Store` files.
+- Removed the unused `#__regforms_form_templates` table (dropped by the 1.9.0 schema update; nothing read or wrote it).
 - Added tests: PHPUnit unit tests, HTTP integration tests and Playwright browser tests (`tests/README.md`).
-- Docs: new `tech_docs/SECURITY.md`; updated endpoint table, schema (8 tables), data flow, admin and maintenance docs.
+- Docs: new `tech_docs/SECURITY.md`; updated endpoint table, schema (7 tables), data flow, admin and maintenance docs.
 
 ## [1.8.3] - 2026-04-14
 

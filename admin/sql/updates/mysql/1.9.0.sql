@@ -10,3 +10,8 @@ CREATE TABLE IF NOT EXISTS `#__regforms_throttle` (
     PRIMARY KEY (`bucket`, `ident`),
     KEY `idx_window_start` (`window_start`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Removed: the unused form_templates table (never read or written by the component).
+--
+DROP TABLE IF EXISTS `#__regforms_form_templates`;

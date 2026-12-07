@@ -1,6 +1,6 @@
 # Database Schema & Field Types
 
-All 8 tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
+All 7 tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
 
 ---
 
@@ -112,10 +112,6 @@ Email templates tied to a form definition, triggered by events.
 | `recipient_fields` | JSON | Array of `{"field_name": "..."}` identifying EMAIL fields for To: |
 | `enabled` | TINYINT(1) | |
 | `created` / `modified` | DATETIME | |
-
-### `#__regforms_form_templates`
-
-Reusable form configurations (future feature). Stores JSON snapshots of field definitions and email templates for quick tournament setup.
 
 ### `#__regforms_throttle`
 

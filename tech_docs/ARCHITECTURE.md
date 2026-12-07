@@ -26,7 +26,7 @@ com_regforms/
 │   │   ├── com_regforms.ini             # Admin language strings (~90 keys)
 │   │   └── com_regforms.sys.ini         # System strings (menu labels)
 │   ├── sql/
-│   │   ├── install.mysql.sql            # Schema: 8 tables
+│   │   ├── install.mysql.sql            # Schema: 7 tables
 │   │   ├── updates/mysql/               # Schema updates by version (1.1.0, 1.9.0)
 │   │   └── uninstall.mysql.sql
 │   ├── services/

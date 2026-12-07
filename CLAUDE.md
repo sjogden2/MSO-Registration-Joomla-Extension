@@ -6,7 +6,7 @@ All documentation lives in the `tech_docs/` folder. Reference the appropriate fi
 
 - **`tech_docs/OVERVIEW.md`** — General project description, capabilities, and typical workflow. Start here for high-level context.
 - **`tech_docs/ARCHITECTURE.md`** — Directory structure, file layout, and key model methods. Reference when navigating the codebase or understanding how components connect.
-- **`tech_docs/DATABASE.md`** — Database schema (all 8 tables) and field type definitions. Reference when working with data, queries, or form fields.
+- **`tech_docs/DATABASE.md`** — Database schema (all 7 tables) and field type definitions. Reference when working with data, queries, or form fields.
 - **`tech_docs/EMAIL_SYSTEM.md`** — Email template placeholder syntax, replacement resolution, and event triggers. Reference when working on email-related features.
 - **`tech_docs/FRONTEND.md`** — Site routing, URL patterns, AJAX endpoints, and JavaScript architecture. Reference when working on the public-facing form renderer or submission flow.
 - **`tech_docs/ADMIN.md`** — Admin interface views and editors. Reference when working on backend/admin UI.
