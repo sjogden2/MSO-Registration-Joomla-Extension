@@ -118,6 +118,19 @@ class ScheduleValidatorTest extends TestCase
         );
     }
 
+    public function testHeldSlotNotRecheckedOnEdit(): void
+    {
+        // Slot overfilled (e.g. legacy data); the edited submission already holds it
+        $this->validator(['Mon 09:00' => 3])->validateScheduleSelection(
+            [5 => 'Mon 09:00:selected'],
+            $this->formDef('single_select'),
+            $this->field([['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 1]]),
+            7,
+            [5 => 'Mon 09:00:selected']
+        );
+        $this->addToAssertionCount(1);
+    }
+
     public function testNotParticipatingAccepted(): void
     {
         $this->validator([])->validateScheduleSelection(

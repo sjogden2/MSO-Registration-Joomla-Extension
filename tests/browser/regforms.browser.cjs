@@ -118,6 +118,16 @@ function collectErrors(page, sink) {
         assert((await page.content()).includes('Mon 09:'), 'saved selection not on summary');
     });
 
+    await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
+        await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.travel}`);
+        await page.fill('#primary-q0', 'Browser Bus Co');
+        await page.click('#addSubFormBtn_' + f.traveler);
+        await page.fill(`#sf${f.traveler}_1-q0`, 'Traveler One');
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+    });
+
     await test('resend email from the summary page', async () => {
         await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
         await page.locator('.summary-actions .btn-resend').first().click();

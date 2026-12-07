@@ -197,6 +197,12 @@ function seed(): array
     $f['student'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $f['f_student_name'] = $ff($f['student'], 'TEXT', 'Student Name', 'student-name', 0, true);
     $f['f_events'] = $ff($f['student'], 'CHECKBOX', 'Events', 'events', 1, false, ['Oral Argument', 'Written Advocacy']);
+    $f['f_student_email'] = $ff($f['student'], 'EMAIL', 'Student Email', 'student-email', 2, false);
+
+    $f['travel'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Travel', 'code' => 'travel', 'sort_order' => 5, 'max_instances' => 1]);
+    $f['f_bus'] = $ff($f['travel'], 'TEXT', 'Bus Company', 'bus', 0, true);
+    $f['traveler'] = $fd(['parent_form_id' => $f['travel'], 'relationship_type' => 'sub_form', 'title' => 'Traveler', 'code' => 'traveler', 'sort_order' => 6, 'max_instances' => 3]);
+    $f['f_traveler'] = $ff($f['traveler'], 'TEXT', 'Traveler Name', 'traveler-name', 0, true);
 
     $f['permission'] = $fd(['parent_form_id' => $f['student'], 'relationship_type' => 'linked', 'title' => 'Permission Slip', 'code' => 'permission', 'sort_order' => 2, 'max_instances' => 1]);
     $f['f_guardian'] = $ff($f['permission'], 'TEXT', 'Guardian Name', 'guardian-name', 0, true);
@@ -218,6 +224,7 @@ function seed(): array
     $tpl($f['team'], 'on_submit', 'Registered [[team-number]]', '<p>Edit: [[editURL]]</p><p>Schedule: [[#linkedFormURL:self-schedule]]</p>[[#table:student]]', 'coach-email');
     $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
     $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
+    $tpl($f['student'], 'on_edit', 'Student updated', '<p>Your entry:</p>[[#list:student]]', 'student-email');
 
     // Draft tournament
     $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
@@ -626,6 +633,68 @@ $T('schedule data on edit resolves parent server-side', function () use ($f) {
     $slot = array_values(array_filter($ctx['data']['timeslots'], fn ($s) => $s['startTime'] === 'Mon 09:20'))[0];
     check($slot['usedCount'] === 0, 'own selection should be excluded while editing');
     ok(api('form.update', ['submission_uuid' => $sched, 'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]), 'keep own slot on edit');
+});
+
+
+$T('[R1] user values are not re-expanded as email placeholders', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '801', [], 1, 'secret-coach@example.org');
+    ok($r);
+    $before = mailFiles();
+    ok(api('form.update', ['submission_uuid' => $students[0], 'fields' => answers([
+        $f['f_student_name'] => 'Eve [[coach-email]] [[team:team-number]] [[#table:student]]',
+        $f['f_student_email'] => 'eve@example.org',
+    ])]), 'student edit');
+    $mails = newMail($before);
+    check(count($mails) === 1, 'expected 1 email, got ' . count($mails));
+    check(str_contains($mails[0], 'eve@example.org'), 'not sent to student email');
+    check(!str_contains($mails[0], 'secret-coach@example.org'), 'ancestor field leaked into email');
+    check(!str_contains($mails[0], '>801<') && !preg_match('/\b801\b/', explode("\n\n", $mails[0], 2)[1] ?? ''), 'team number leaked into email');
+});
+
+$T('[R2] nested sub-form under a linked form is attached to the new linked submission', function () use ($f) {
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, '802');
+    ok($r);
+    $travel = uuid();
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [
+        ['form_definition_id' => $f['travel'], 'uuid' => $travel, 'parent_uuid' => $root, 'fields' => answers([$f['f_bus'] => 'Acme Bus'])],
+        ['form_definition_id' => $f['traveler'], 'uuid' => uuid(), 'parent_uuid' => $travel, 'fields' => answers([$f['f_traveler'] => 'T1'])],
+    ]]);
+    ok($r, 'travel + traveler');
+    $row = one("SELECT p.uuid FROM jos_regforms_submissions s JOIN jos_regforms_submissions p ON p.id = s.parent_submission_id WHERE s.form_definition_id = {$f['traveler']} ORDER BY s.id DESC LIMIT 1");
+    check(($row['uuid'] ?? '') === $travel, 'traveler parent wrong');
+});
+
+$T('[R3] an edit keeping an already-held selection is allowed when the limit is overfilled', function () use ($f) {
+    resetThrottle();
+    [$a, , $r] = submitTeam($f, '803', [$f['f_lottery'] => 'Ticket']);
+    $holder = ($r['json']['success'] ?? false) ? $a : null;
+    if (!$holder) {
+        // Ticket (limit 1) already taken by an earlier test: use that holder
+        $holder = one("SELECT s.uuid FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE v.field_id={$f['f_lottery']} AND v.value='Ticket' LIMIT 1")['uuid'];
+    }
+    // Overfill: a legacy row holding the same option (e.g. limit lowered by an admin)
+    submitTeam($f, '803b');
+    $other = one("SELECT id FROM jos_regforms_submissions WHERE tournament_id={$f['t']} AND form_definition_id={$f['team']} AND uuid != '$holder' LIMIT 1");
+    q("INSERT INTO jos_regforms_submission_values (submission_id, field_id, value) VALUES ({$other['id']}, {$f['f_lottery']}, 'Ticket') ON DUPLICATE KEY UPDATE value='Ticket'");
+    $num = one("SELECT v.value FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE s.uuid='$holder' AND v.field_id={$f['f_team_number']}")['value'];
+    ok(api('form.update', ['submission_uuid' => $holder, 'fields' => answers([
+        $f['f_team_number'] => $num, $f['f_coach_email'] => 'coach@example.org', $f['f_lottery'] => 'Ticket', $f['f_notes'] => 'phone changed',
+    ])]), 'holder edits unrelated field');
+
+    // Same for a schedule slot
+    [$t1] = submitTeam($f, '804');
+    $s1 = uuid();
+    $res = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['sched'], 'uuid' => $s1, 'parent_uuid' => $t1,
+        'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]]]);
+    if (!($res['json']['success'] ?? false)) {
+        // 09:20 (capacity 1) already taken by an earlier test: use that holder
+        $s1 = one("SELECT s.uuid FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE v.field_id={$f['f_oral']} AND v.value='Mon 09:20:selected' LIMIT 1")['uuid'];
+    }
+    q("INSERT INTO jos_regforms_submission_values (submission_id, field_id, value) VALUES ({$other['id']}, {$f['f_oral']}, 'Mon 09:20:selected') ON DUPLICATE KEY UPDATE value='Mon 09:20:selected'");
+    ok(api('form.update', ['submission_uuid' => $s1, 'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]), 'slot holder re-saves');
+    q("DELETE FROM jos_regforms_submission_values WHERE submission_id={$other['id']} AND field_id IN ({$f['f_lottery']}, {$f['f_oral']})");
 });
 
 // ───────────────────────────── runner ─────────────────────────────
