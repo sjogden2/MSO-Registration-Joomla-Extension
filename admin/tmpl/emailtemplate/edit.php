@@ -245,12 +245,12 @@ foreach ($placeholders['children'] ?? [] as $child) {
 document.addEventListener('DOMContentLoaded', function() {
     const recipientRows = document.getElementById('recipientRows');
     const recipientTextarea = document.getElementById('jform_recipient_fields');
-    const availableEmailFields = <?php echo json_encode($emailFields); ?>;
+    const availableEmailFields = <?php echo json_encode($emailFields, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
     // Valid placeholders for validation
-    const validSimplePlaceholders = new Set(<?php echo json_encode(array_values(array_unique($validSimple))); ?>);
-    const validBlockPlaceholders = new Set(<?php echo json_encode(array_values(array_unique($validBlock))); ?>);
-    const eachChildCodes = <?php echo json_encode($eachChildCodes); ?>;
+    const validSimplePlaceholders = new Set(<?php echo json_encode(array_values(array_unique($validSimple)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+    const validBlockPlaceholders = new Set(<?php echo json_encode(array_values(array_unique($validBlock)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>);
+    const eachChildCodes = <?php echo json_encode($eachChildCodes, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
     window.addRecipientRow = function(entityType, fieldName) {
         const tr = document.createElement('tr');

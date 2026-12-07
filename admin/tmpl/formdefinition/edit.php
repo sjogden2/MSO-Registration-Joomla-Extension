@@ -249,7 +249,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                 <div id="formFieldsList" class="form-builder-fields"
                      data-form-definition-id="<?php echo (int) $this->item->id; ?>"
                      data-token="<?php echo \Joomla\CMS\Session\Session::getFormToken(); ?>"
-                     data-field-types='<?php echo json_encode($this->fieldTypes); ?>'>
+                     data-field-types="<?php echo $this->escape(json_encode($this->fieldTypes)); ?>">
 
                     <?php foreach ($this->fields as $field) : ?>
                         <div class="field-row card mb-2" data-field-id="<?php echo $field->id; ?>">

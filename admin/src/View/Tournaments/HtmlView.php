@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 
 class HtmlView extends BaseHtmlView
@@ -31,5 +32,9 @@ class HtmlView extends BaseHtmlView
         ToolbarHelper::addNew('tournament.add');
         ToolbarHelper::custom('tournaments.importJson', 'upload', '', 'COM_REGFORMS_IMPORT_JSON', false);
         ToolbarHelper::deleteList('JGLOBAL_CONFIRM_DELETE', 'tournaments.delete');
+
+        if (Factory::getApplication()->getIdentity()->authorise('core.options', 'com_regforms')) {
+            ToolbarHelper::preferences('com_regforms');
+        }
     }
 }

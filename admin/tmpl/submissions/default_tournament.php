@@ -68,7 +68,7 @@ $jsConfig = [
                                 <?php endforeach; ?>
                                 <td class="text-center">
                                     <?php if ($sub['subFormCount'] > 0) : ?>
-                                        <?php echo $sub['subFormCount']; ?>
+                                        <?php echo (int) $sub['subFormCount']; ?>
                                     <?php else : ?>
                                         <span class="text-muted">0</span>
                                     <?php endif; ?>
@@ -81,7 +81,7 @@ $jsConfig = [
                                         $mismatch = $lc < $le;
                                     ?>
                                         <span class="badge <?php echo $mismatch ? 'bg-warning text-dark' : 'bg-success'; ?>">
-                                            <?php echo $lc . '/' . $le; ?>
+                                            <?php echo (int) $lc . '/' . (int) $le; ?>
                                         </span>
                                     <?php else : ?>
                                         <span class="text-muted">&mdash;</span>
@@ -90,7 +90,7 @@ $jsConfig = [
                                 <td class="small submissions-date"><?php echo HTMLHelper::_('date', $sub['created'], Text::_('DATE_FORMAT_LC5')); ?></td>
                                 <td class="small submissions-date"><?php echo HTMLHelper::_('date', $sub['modified'], Text::_('DATE_FORMAT_LC5')); ?></td>
                                 <td class="text-center">
-                                    <a href="<?php echo $siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid']); ?>"
+                                    <a href="<?php echo $this->escape($siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid'])); ?>"
                                        target="_blank" class="btn btn-sm btn-outline-primary" title="View Summary">
                                         <span class="icon-external-link" aria-hidden="true"></span>
                                     </a>
@@ -138,5 +138,5 @@ $jsConfig = [
 </dialog>
 
 <script>
-    window.SubmissionsConfig = <?php echo json_encode($jsConfig); ?>;
+    window.SubmissionsConfig = <?php echo json_encode($jsConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 </script>

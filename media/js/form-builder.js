@@ -83,18 +83,35 @@ document.addEventListener('DOMContentLoaded', () => {
         fieldsList.querySelectorAll('.field-delete-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const fieldId = btn.dataset.fieldId;
-                if (!confirm('Are you sure you want to delete this field? Existing submission data for this field will be orphaned.')) return;
+                if (!confirm('Are you sure you want to delete this field?')) return;
 
-                const formData = new URLSearchParams();
-                formData.append('field_id', fieldId);
-                formData.append(token, 1);
+                // First attempt without confirm_data_loss: the server refuses if answers exist and
+                // reports how many, so the admin confirms the data loss explicitly.
+                const sendDelete = (confirmDataLoss) => {
+                    const formData = new URLSearchParams();
+                    formData.append('field_id', fieldId);
+                    formData.append(token, 1);
+                    if (confirmDataLoss) formData.append('confirm_data_loss', '1');
 
-                fetch(baseUrl + '&task=formfields.deleteField&format=json', {
-                    method: 'POST',
-                    body: formData,
-                })
-                .then(r => r.json())
+                    return fetch(baseUrl + '&task=formfields.deleteField&format=json', {
+                        method: 'POST',
+                        body: formData,
+                    }).then(r => r.json());
+                };
+
+                sendDelete(false)
                 .then(json => {
+                    if (!json.success && json.data?.needsConfirmation) {
+                        const n = json.data.answerCount;
+                        if (!confirm('This field has ' + n + ' saved answer(s) in existing submissions.\n\nDeleting the field PERMANENTLY DELETES those answers. Continue?')) {
+                            return null;
+                        }
+                        return sendDelete(true);
+                    }
+                    return json;
+                })
+                .then(json => {
+                    if (!json) return;
                     if (json.success) {
                         btn.closest('.field-row').remove();
                     } else {

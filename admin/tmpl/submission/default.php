@@ -18,12 +18,12 @@ $item = $this->item;
     <div class="col-lg-8">
         <div class="card mb-3">
             <div class="card-header">
-                <h4>Submission: <code><?php echo $item->uuid; ?></code></h4>
+                <h4>Submission: <code><?php echo $this->escape($item->uuid); ?></code></h4>
             </div>
             <div class="card-body">
                 <dl class="row">
                     <dt class="col-sm-3">Status</dt>
-                    <dd class="col-sm-9"><span class="badge bg-success"><?php echo ucfirst($item->status); ?></span></dd>
+                    <dd class="col-sm-9"><span class="badge bg-success"><?php echo $this->escape(ucfirst($item->status)); ?></span></dd>
                     <dt class="col-sm-3">Created</dt>
                     <dd class="col-sm-9"><?php echo HTMLHelper::_('date', $item->created, Text::_('DATE_FORMAT_LC2')); ?></dd>
                     <dt class="col-sm-3">Modified</dt>
@@ -45,7 +45,7 @@ $item = $this->item;
                         <?php foreach ($item->values as $val) : ?>
                             <tr>
                                 <td><strong><?php echo $this->escape($val->label); ?></strong></td>
-                                <td><span class="badge bg-secondary"><?php echo $val->field_type; ?></span></td>
+                                <td><span class="badge bg-secondary"><?php echo $this->escape($val->field_type); ?></span></td>
                                 <td><?php echo $this->escape($val->value); ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -63,13 +63,13 @@ $item = $this->item;
             </div>
             <div class="list-group list-group-flush">
                 <?php foreach ($item->children as $child) : ?>
-                    <a href="<?php echo Route::_('index.php?option=com_regforms&view=submission&id=' . $child->id); ?>"
+                    <a href="<?php echo Route::_('index.php?option=com_regforms&view=submission&id=' . (int) $child->id); ?>"
                        class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between">
                             <span class="badge bg-info"><?php echo $this->escape($child->form_title ?? $child->relationship_type); ?></span>
-                            <code><?php echo substr($child->uuid, 0, 8); ?>...</code>
+                            <code><?php echo $this->escape(substr($child->uuid, 0, 8)); ?>...</code>
                         </div>
-                        <small class="text-muted"><?php echo $child->form_title; ?></small>
+                        <small class="text-muted"><?php echo $this->escape($child->form_title); ?></small>
                     </a>
                 <?php endforeach; ?>
             </div>

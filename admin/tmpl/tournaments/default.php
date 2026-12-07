@@ -59,7 +59,7 @@ HTMLHelper::_('behavior.multiselect');
                                         <a href="<?php echo Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $item->id); ?>">
                                             <?php echo $this->escape($item->title); ?>
                                         </a>
-                                        <?php $frontendUrl = rtrim(Uri::root(), '/') . '/registration/' . $this->escape($item->slug); ?>
+                                        <?php $frontendUrl = $this->escape(rtrim(Uri::root(), '/') . '/registration/' . $item->slug); ?>
                                         <div class="small text-muted d-flex align-items-center gap-1">
                                             <span><?php echo $frontendUrl; ?></span>
                                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 copy-url-btn"
@@ -77,7 +77,7 @@ HTMLHelper::_('behavior.multiselect');
                                             default => 'badge bg-warning',
                                         };
                                         ?>
-                                        <span class="<?php echo $statusClass; ?>"><?php echo ucfirst($item->status); ?></span>
+                                        <span class="<?php echo $statusClass; ?>"><?php echo $this->escape(ucfirst($item->status)); ?></span>
                                     </td>
                                     <td class="text-center">
                                         <?php echo (int) $item->form_count; ?>
