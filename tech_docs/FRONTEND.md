@@ -37,15 +37,15 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 
 | Task | Method | Description |
 |------|--------|-------------|
-| `form.getStructure` | GET | Returns form JSON (fields, options, pre-filled values) |
-| `form.submit` | POST | Creates new submissions. Payload: `{ tournament_id, sections: [...] }` |
-| `form.update` | POST | Updates existing submission. Payload: `{ submission_uuid, fields: [...] }` |
-| `form.resendEmail` | POST | Resends `on_submit` emails for a submission UUID |
-| `form.deleteSubmission` | POST | Deletes a sub-form entry and all its descendants. Params: `uuid` |
-| `form.getScheduleData` | GET | Returns schedule context for a SCHEDULE field. Params: `field_id`, `parent_uuid`, optional `edit_uuid` |
-| `form.exportCsv` | POST | Exports submission CSV. Requires POST CSRF token |
+| `form.submit` | POST | Creates new submissions. Payload: `{ tournament_id, captcha?, sections: [...] }`. Response `data`: `{ status, submissions[], warnings[] }` |
+| `form.update` | POST | Updates existing submission. Payload: `{ submission_uuid, fields: [...] }`. Response `data`: `{ status, uuid, warnings[] }` |
+| `form.resendEmail` | POST | Resends `on_submit` emails. Params: `submission_uuid`. Fails with the reason when nothing was sent |
+| `form.delete` | POST | Deletes a sub-form entry and all its descendants. Params: `submission_uuid`. Root registrations and linked forms cannot be deleted |
+| `form.getScheduleData` | GET | Returns schedule context for a SCHEDULE field. Params: `field_id` and either `parent_uuid` (new linked form) or `edit_uuid` (editing; parent resolved server-side) |
 
-**Note:** Public frontend endpoints (`form.submit`, `form.update`, `form.deleteSubmission`, `form.resendEmail`) do not require CSRF tokens. This prevents "Unexpected token '<'" JSON parse errors when users submit after their session expires. Admin AJAX endpoints still require CSRF tokens.
+All responses are Joomla `JsonResponse` objects. `warnings` lists emails that could not be sent although the data was saved; the form shows them in a dialog.
+
+Access rules, rate limits, captcha and the deliberate absence of CSRF tokens on these endpoints are described in [SECURITY.md](SECURITY.md). The CSV export is an admin task (`submissions.exportCsv`).
 
 **Submission payload structure:**
 ```json
@@ -107,7 +107,7 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 
 - `collectResponses()` — Walks the DOM, extracts answers using `data-field-type` and `data-field-id` attributes.
 - Type-aware value extraction (handles checkboxes as arrays, grids as objects, rank as ordered list, etc.).
-- Multi-value fields (CHECKBOX, grids, RANK) are converted to pipe-delimited strings before sending.
+- Multi-value fields (CHECKBOX, RANK) are converted to pipe-delimited strings before sending. GRID / CHECKBOX_GRID send one answer per field: `Row: Column | Row: Column` (checkbox grid: `Row: A, B`).
 - Auto-generates TIMESTAMP values.
 - Returns array of section objects matching the submission payload format.
 
@@ -136,12 +136,8 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
 - **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page (availability variant still shows raw text).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
-- Reads `RegFormsConfig.fkValue` for the parent UUID and `RegFormsConfig.submissionUuid` for edit mode.
+- New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.
 - Styled via `schedule-mobiscroll.css`.
-
-### schedule.js (original — preserved but not actively used)
-
-- Original CSS Grid timeline implementation. Preserved in codebase but `HtmlView.php` redirects to the DayPilot version.
 
 ### form-builder.js (Admin)
 

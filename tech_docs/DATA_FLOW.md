@@ -9,18 +9,25 @@ Browser                          FormController              FormModel          
   │                                   │                          │                           │
   ├─ collectResponses() ──────────────┤                          │                           │
   │  POST form.submit (JSON)          │                          │                           │
+  │                                   ├─ throttle (per IP) ──────┤                           │
   │                                   ├─ submitForm($data) ──────┤                           │
   │                                   │                          ├─ verify tournament=open ──┤
+  │                                   │                          ├─ captcha (root forms) ────┤
+  │                                   │                          ├─ GET_LOCK(tournament) ────┤
   │                                   │                          ├─ BEGIN TRANSACTION ───────┤
   │                                   │                          │  foreach section:          │
-  │                                   │                          │    resolve parent UUID→ID  │
+  │                                   │                          │    form ∈ tournament       │
+  │                                   │                          │    parent ∈ parent form    │
+  │                                   │                          │    linked once / max inst. │
+  │                                   │                          │    validate answers        │
+  │                                   │                          │    option + slot capacity  │
   │                                   │                          │    INSERT submission ──────┤
   │                                   │                          │    INSERT values ──────────┤
-  │                                   │                          ├─ COMMIT ─────────────────→┤
+  │                                   │                          ├─ COMMIT, RELEASE_LOCK ───→┤
   │                                   │                          ├─ sendSubmissionEmails() ──┤
   │                                   │                          │    on_submit templates     │
   │                                   │                          │    → Joomla mailer         │
-  │← JSON { status, submissions[] } ──┤                          │                           │
+  │← JSON { status, submissions[], warnings[] } ──┤              │                           │
 ```
 
 ## Edit Submission
@@ -30,14 +37,17 @@ Browser                          FormController              FormModel          
   │                                   │                          │                           │
   ├─ POST form.update (JSON) ─────────┤                          │                           │
   │                                   ├─ updateSubmission() ─────┤                           │
-  │                                   │                          ├─ verify tournament≠closed ┤
-  │                                   │                          ├─ BEGIN TRANSACTION ───────┤
+  │                                   │                          ├─ verify tournament=open ──┤
+  │                                   │                          ├─ GET_LOCK, BEGIN ─────────┤
+  │                                   │                          │  validate answers (fields  │
+  │                                   │                          │  of this form only),       │
+  │                                   │                          │  capacity excl. self       │
   │                                   │                          │  foreach field:            │
   │                                   │                          │    UPSERT value ───────────┤
   │                                   │                          │  UPDATE status=edited ─────┤
   │                                   │                          ├─ COMMIT ─────────────────→┤
   │                                   │                          ├─ sendEditEmails() ────────┤
-  │← JSON { status, uuid } ───────────┤                          │                           │
+  │← JSON { status, uuid, warnings[] } ┤                         │                           │
 ```
 
 ## Delete Sub-form Entry
@@ -45,9 +55,10 @@ Browser                          FormController              FormModel          
 ```
 Browser (summary page)           FormController              FormModel                    Database
   │                                   │                          │                           │
-  ├─ POST form.deleteSubmission ──────┤                          │                           │
-  │  (uuid)                           ├─ deleteSubmission() ─────┤                           │
+  ├─ POST form.delete ────────────────┤                          │                           │
+  │  (submission_uuid)                ├─ deleteSubmission() ─────┤                           │
   │                                   │                          ├─ verify tournament=open ──┤
+  │                                   │                          ├─ verify sub_form entry ───┤
   │                                   │                          ├─ DELETE submission ────────┤
   │                                   │                          │  (CASCADE deletes values   │
   │                                   │                          │   and child submissions)   │

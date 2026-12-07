@@ -38,7 +38,7 @@
 
 ## Email Sending
 
-Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email. Sending failures are enqueued as Joomla warnings (non-fatal).
+Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email. Sending failures are logged to `administrator/logs/com_regforms.php` and reported back: a submit/edit still succeeds but its response carries a `warnings` entry (shown to the user); a resend returns an error. Invalid recipient addresses are skipped and logged; a template with no recipient is logged and skipped.
 
 URLs in email templates use the actual frontend SEF URLs (e.g. `yoursite.com/registration/slug?edit=uuid`).
 
@@ -48,7 +48,7 @@ URLs in email templates use the actual frontend SEF URLs (e.g. `yoursite.com/reg
 
 - **HTML-escaping** — User-submitted data in email placeholder replacement is HTML-escaped to prevent XSS in emails.
 - **BCC validation** — BCC email addresses are validated with `filter_var` and rejected if they contain newlines.
-- **Rate limiting** — The resend email endpoint (`form.resendEmail`) has a 60-second rate limit per submission.
+- **Rate limiting** — `form.resendEmail` allows one resend per submission per 60 seconds and 20 per client IP per hour; submissions are limited per IP as well (database-backed, see [SECURITY.md](SECURITY.md#abuse-limits)).
 
 ---
 

@@ -1,6 +1,6 @@
 # Database Schema & Field Types
 
-All tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
+All 8 tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
 
 ---
 
@@ -22,10 +22,10 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `modified` | DATETIME | Auto-updated |
 | `created_by` | INT UNSIGNED | Joomla user ID |
 
-**Status behavior:**
-- `draft` — No public submissions allowed. Forms visible in admin only.
+**Status behavior** (see [SECURITY.md](SECURITY.md#tournament-status)):
+- `draft` — Public pages return 404 (except for users with `core.manage`); no submissions or edits.
 - `open` — Accepts new submissions and edits.
-- `closed` — No new submissions, no edits.
+- `closed` — No new submissions, no edits; forms show a "closed" notice, summaries stay readable.
 
 ### `#__regforms_form_definitions`
 
@@ -38,10 +38,10 @@ Defines the structure of a form. Forms are organized in a tree via `parent_form_
 | `parent_form_id` | INT UNSIGNED, FK, NULL | Self-referencing. NULL = root form. CASCADE delete |
 | `relationship_type` | ENUM(`root`, `sub_form`, `linked`) | See below |
 | `title` | VARCHAR(255) | |
-| `code` | VARCHAR(100) | URL-safe identifier for email block placeholders. Auto-generated from title |
+| `code` | VARCHAR(100) | URL-safe identifier for email block placeholders. Auto-generated from title. Unique within a tournament |
 | `description` | TEXT | Instructions shown above form fields |
 | `sort_order` | INT | Display order among siblings |
-| `max_instances` | INT UNSIGNED | Max entries allowed (relevant for `sub_form`) |
+| `max_instances` | INT UNSIGNED | Max entries per parent submission (`sub_form`; enforced server-side). A `linked` form can be submitted once per parent |
 | `schedule_config` | JSON, NULL | Schedule configuration for self-schedule linked forms. See [Schedule Config](#schedule_config-json-structure) |
 | `created` / `modified` | DATETIME | |
 
@@ -60,7 +60,7 @@ Individual fields on a form. Uses JSON columns for flexible per-type configurati
 | `form_definition_id` | INT UNSIGNED, FK | CASCADE delete |
 | `field_type` | VARCHAR(30) | See field types below |
 | `label` | VARCHAR(255) | Display label |
-| `name` | VARCHAR(100) | Field code — URL-safe identifier (auto-generated from label via `OutputFilter::stringURLSafe`). Used in email placeholders |
+| `name` | VARCHAR(100) | Field code — URL-safe identifier (auto-generated from label via `OutputFilter::stringURLSafe`). Unique within a form. Used in email placeholders and linked-form auto-fill |
 | `help_text` | TEXT | Shown below the field |
 | `required` | TINYINT(1) | |
 | `options` | JSON | Array of string options (for choice fields) |
@@ -94,7 +94,7 @@ EAV body. One row per field answer per submission.
 | `id` | INT UNSIGNED, PK | |
 | `submission_id` | INT UNSIGNED, FK | CASCADE delete |
 | `field_id` | INT UNSIGNED, FK | References `form_fields.id`. CASCADE delete |
-| `value` | TEXT | String value. Arrays stored pipe-delimited (`a | b | c`) |
+| `value` | TEXT | String value (max 10,000 characters). Arrays stored pipe-delimited (`a | b | c`); grids as `Row: Column | Row: Column` |
 
 **Unique constraint:** `(submission_id, field_id)` — one value per field per submission. Used for upsert on edit.
 
@@ -117,6 +117,17 @@ Email templates tied to a form definition, triggered by events.
 
 Reusable form configurations (future feature). Stores JSON snapshots of field definitions and email templates for quick tournament setup.
 
+### `#__regforms_throttle`
+
+Fixed-window request counters for the public endpoints (rate limiting; see [SECURITY.md](SECURITY.md#abuse-limits)). Added in 1.9.0.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `bucket` | VARCHAR(32), PK | Limit name (`write`, `resend-ip`, `resend-submission`) |
+| `ident` | CHAR(64), PK | SHA-256 of the limited key (client IP or submission UUID) |
+| `hits` | INT UNSIGNED | Requests in the current window |
+| `window_start` | DATETIME | UTC start of the current window; rows older than a day are purged opportunistically |
+
 ---
 
 ## Field Types
@@ -131,8 +142,8 @@ Reusable form configurations (future feature). Stores JSON snapshots of field de
 | `MULTIPLE_CHOICE` | Radio buttons | String array | — | Select one |
 | `CHECKBOX` | Checkboxes | String array | — | Select multiple. Stored pipe-delimited |
 | `LIST` | `<select>` | String array | — | Dropdown, select one |
-| `GRID` | Radio grid table | — | `rows` (array), `columns` (array) | Matrix with radio per row |
-| `CHECKBOX_GRID` | Checkbox grid table | — | `rows`, `columns` | Matrix with checkboxes |
+| `GRID` | Radio grid table | — | `rows` (array), `columns` (array) | Matrix with radio per row. Stored `Row: Column | Row: Column` |
+| `CHECKBOX_GRID` | Checkbox grid table | — | `rows`, `columns` | Matrix with checkboxes. Stored `Row: A, B | Row: C` |
 | `SCALE` | Radio scale | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Linear scale |
 | `RATING` | Icon rating | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Star-style rating |
 | `DATE` | `<input type="date">` | — | — | |
@@ -150,7 +161,7 @@ Reusable form configurations (future feature). Stores JSON snapshots of field de
 - Choice fields (`MULTIPLE_CHOICE`, `CHECKBOX`, `LIST`) support per-option capacity limits via `field_config.optionLimits`.
 - `optionLimits` is an object keyed by option text, with integer values representing the max number of times that option can be selected across all submissions. `0` = unlimited.
 - When a limit is reached, the option is disabled in the form. Remaining capacity is shown inline (e.g. "(3 left)" or "(Full)").
-- Server-side validation prevents submissions that exceed option limits (race condition protection).
+- Server-side validation prevents submissions (and edits) that exceed option limits. The check and the insert run under a per-tournament lock, so concurrent submissions cannot overfill a limit.
 
 **System-generated fields (not user-created):**
 - `UUID-FK` — Hidden field injected automatically on non-root forms. Contains the parent submission UUID.
@@ -207,7 +218,7 @@ Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
 ```
 
 - **`fullName`**: Must match the checkbox option text in the student events field.
-- **`capacity`**: Max teams per timeslot. `0` = unlimited. Ignored for `availability` variant (set to 0 internally).
+- **`capacity`**: Max teams per timeslot (default 1). `0` = unlimited. Ignored for the `availability` variant. Enforced server-side under the same lock as option limits.
 - **`day`**: Optional abbreviated weekday (Mon, Tue, Wed, Thu, Fri, Sat, Sun). Omit or set to empty string if not applicable.
 - **`startTime`** format: `HH:MM` (24-hour time).
 

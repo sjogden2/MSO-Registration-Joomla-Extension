@@ -9,7 +9,14 @@
 ```
 com_regforms/
 ├── regforms.xml                         # Component manifest
+├── scripts/
+│   ├── package.php                      # Builds build/com_regforms-<version>.zip
+│   └── build-daypilot.sh                # Minifies the modified DayPilot scheduler
+├── tests/                               # Unit (PHPUnit), integration (HTTP) and browser (Playwright) tests — see tests/README.md
+├── vendor/daypilot/                     # DayPilot sources (scheduler locally modified; see README there)
 ├── admin/
+│   ├── access.xml                       # ACL actions (core.admin/options/manage/create/edit/delete)
+│   ├── config.xml                       # Component Options: captcha, permissions
 │   ├── forms/                           # Joomla form XML definitions
 │   │   ├── tournament.xml
 │   │   ├── formdefinition.xml
@@ -19,7 +26,8 @@ com_regforms/
 │   │   ├── com_regforms.ini             # Admin language strings (~90 keys)
 │   │   └── com_regforms.sys.ini         # System strings (menu labels)
 │   ├── sql/
-│   │   ├── install.mysql.sql            # Schema: 7 tables
+│   │   ├── install.mysql.sql            # Schema: 8 tables
+│   │   ├── updates/mysql/               # Schema updates by version (1.1.0, 1.9.0)
 │   │   └── uninstall.mysql.sql
 │   ├── services/
 │   │   └── provider.php                 # Joomla DI service provider (registers MVCFactory, DispatcherFactory, RouterFactory)
@@ -70,13 +78,18 @@ com_regforms/
 │   ├── src/
 │   │   ├── Controller/
 │   │   │   ├── DisplayController.php
-│   │   │   └── FormController.php       # AJAX endpoints (submit, update, getStructure, resendEmail, getScheduleData, deleteSubmission)
+│   │   │   └── FormController.php       # Public AJAX endpoints (submit, update, delete, resendEmail, getScheduleData); POST-only writes, rate limits, error handling
+│   │   ├── Exception/
+│   │   │   └── ValidationException.php  # Errors whose message is safe to show the public user
 │   │   ├── Model/
 │   │   │   └── FormModel.php            # Core submission logic (~970 lines), delegates email and schedule to services
 │   │   ├── Service/
 │   │   │   ├── Router.php               # SEF URL routing
 │   │   │   ├── EmailService.php         # Email template sending, placeholder resolution, replacement maps
-│   │   │   └── ScheduleValidator.php    # Schedule field validation (timeslot existence, capacity, availability format)
+│   │   │   ├── ScheduleValidator.php    # Schedule field validation (timeslot existence, per-variant states, capacity)
+│   │   │   ├── SubmissionValidator.php  # UUID checks, form/field ownership, required fields, answer formats
+│   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
+│   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       ├── Form/HtmlView.php
 │   │       └── Roster/HtmlView.php
@@ -98,13 +111,15 @@ com_regforms/
 │           └── default.xml              # Menu item type metadata
 └── media/
     ├── js/
-    │   ├── form-app.js                  # Frontend form orchestration (template cloning, validation wiring, submission)
+    │   ├── form-app.js                  # Frontend form orchestration (template cloning, validation wiring, submission, email warnings, captcha)
     │   ├── submit-responses.js          # Response collection from DOM attributes and AJAX submission
-    │   ├── fetch-utils.js              # RegForms.fetch() wrapper with AbortController-based timeouts
-    │   ├── schedule.js                  # Original SCHEDULE field timeline UI (preserved but not actively used)
-    │   ├── schedule-mobiscroll.js       # DayPilot-based SCHEDULE field timeline UI (active)
-    │   ├── form-builder.js              # Admin drag-and-drop form builder + email template AJAX actions
+    │   ├── fetch-utils.js               # RegForms.fetch() wrapper with AbortController-based timeouts
+    │   ├── schedule-mobiscroll.js       # DayPilot-based SCHEDULE field timeline UI
+    │   ├── daypilot-common.min.js       # DayPilot Lite (vendor)
+    │   ├── daypilot-scheduler.min.js    # Built from vendor/daypilot/daypilot-scheduler.src.js (locally modified)
+    │   ├── form-builder.js              # Admin drag-and-drop form builder + field/email template AJAX actions
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
+    │   ├── admin-submissions.js         # Admin submissions accordion + CSV export dialog
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)
     ├── css/
@@ -113,13 +128,8 @@ com_regforms/
     │   ├── form-builder.css             # Admin builder styles
     │   ├── roster.css                   # Roster display styles
     │   ├── admin-submissions.css        # Admin submissions view styles
-    │   └── schedule-mobiscroll.css      # DayPilot schedule style overrides
-    ├── vendor/
-    │   └── daypilot/                    # DayPilot Lite Scheduler vendor files
-    │       ├── daypilot-common.min.js
-    │       ├── daypilot-scheduler.min.js
-    │       ├── daypilot-scheduler.src.js  # Modified: showNonBusiness support for hiding non-business hours
-    │       └── scheduler_white.css
+    │   ├── schedule-mobiscroll.css      # DayPilot schedule style overrides
+    │   └── scheduler_white.css          # DayPilot theme
     └── joomla.asset.json                # Joomla WebAsset manifest
 ```
 
@@ -135,13 +145,15 @@ Core submission logic (~970 lines). Delegates email sending to `EmailService` an
 |--------|-------------|
 | `getTournament($slugOrId)` | Loads tournament by slug or numeric ID |
 | `getFormStructure($formDefId, $fkValue, $submissionUuid)` | Builds JSON for frontend renderer. Injects UUID-FK and TIMESTAMP fields. Pre-fills from existing submission when editing |
-| `submitForm($data)` | Inserts submissions + values in a transaction. Resolves parent UUIDs to IDs. Captures submitter email. Triggers `sendSubmissionEmails()` |
-| `updateSubmission($data)` | Upserts field values. Sets status to `edited`. Triggers `sendEditEmails()` |
+| `submitForm($data)` | Validates every section (form ∈ tournament, fields ∈ form, parent ∈ parent form, answers, limits, captcha for root forms) and inserts submissions + values under a per-tournament lock in one transaction. Returns email `warnings` |
+| `updateSubmission($data)` | Validates and upserts field values (open tournaments only). Sets status to `edited`. Triggers `sendEditEmails()` |
 | `getRosterData($tournamentId, $rootUuid)` | Recursively builds submission tree for roster view |
-| `resendSubmissionEmail($uuid)` | Re-sends `on_submit` templates for a submission |
-| `getChildSubmissionStructures($formDefId, $parentSubmissionId)` | Loads pre-filled sub-form data for edit mode |
-| `getScheduleData($fieldId, $parentUuid, $editUuid)` | Returns schedule context (timelines, conflicts, capacity) for a SCHEDULE field |
-| `deleteSubmission($uuid)` | Deletes a submission and all its descendants |
+| `resendSubmissionEmail($uuid)` | Re-sends `on_submit` templates; throws with the reason when nothing was sent |
+| `getChildSubmissionStructures($parentUuid)` | Loads pre-filled sub-form data for edit mode |
+| `getScheduleContext($fieldId, $parentUuid, $editUuid)` | Returns schedule context (timelines, conflicts, capacity) for a SCHEDULE field |
+| `deleteSubmission($uuid)` | Deletes a sub-form entry and all its descendants (open tournaments only) |
+| `getSubmissionByUuid($uuid)` | Loads a submission header with tournament status and relationship type |
+| `getCaptcha()` | Captcha configured for new registrations; throws (logged) when misconfigured |
 | `getSummaryData($uuid)` | Loads submission with all field values, sub-form entries, and linked form status for the summary page |
 | `getExistingLinkedSubmissionUuid($parentUuid, $formDefId)` | Checks if a linked form has already been submitted for a parent; used for already-submitted redirect |
 
@@ -151,7 +163,7 @@ Extracted from `FormModel` (~400 lines). Handles all email template sending and 
 
 | Method | Description |
 |--------|-------------|
-| `sendTemplatedEmail($template, $submissionId, $tournamentId)` | Core email sender. Builds replacement map, resolves all placeholder types, sends via Joomla mailer. HTML-escapes user-submitted data |
+| `sendTemplatedEmail($template, $submissionId, $tournamentId)` | Core email sender. Builds replacement map, resolves all placeholder types, sends via Joomla mailer. HTML-escapes user-submitted data. Returns sent / no-recipient / failed |
 | `buildReplacementMap($submissionId)` | Recursively collects field values from submission + parent chain |
 | `resolveEachBlocks($body, $submissionId)` | Processes `[[#each]]` loops |
 | `resolveTablePlaceholders($body, $submissionId)` | Processes `[[#table]]` blocks |
@@ -164,7 +176,8 @@ Extracted from `FormModel` (~400 lines). Handles schedule field validation.
 
 | Method | Description |
 |--------|-------------|
-| `validateScheduleSelection($fieldConfig, $scheduleConfig, $value, $fieldId)` | Validates timeslot existence, capacity (race-condition safe), and availability format |
+| `validateScheduleSelection($values, $formDef, $fieldDefs, $excludeSubmissionId)` | Validates timeslot existence, per-variant states and (single-select) capacity |
+| `tallySlotValues($values)` | Counts timeslot usage from stored values (strips the `:state` suffix) |
 | `fullStartTime($timeslot)` | Constructs full time string from separate `day` and `startTime` fields |
 
 ### `SubmissionsModel` (admin) — `admin/src/Model/SubmissionsModel.php`
@@ -180,6 +193,6 @@ Extracted from `FormModel` (~400 lines). Handles schedule field validation.
 
 | Method | Description |
 |--------|-------------|
-| `duplicate()` | Deep-copies a tournament including all form definitions, fields, and email templates |
-| `exportTournament($id)` | Exports full tournament definition (settings, form definitions, fields, email templates) as JSON. Preserves form tree hierarchy via index references |
-| `importTournament($json)` | Creates a new draft tournament from exported JSON. Reconstructs all form definitions, fields, and email templates. Auto-appends "(Import)" to title, ensures unique slug |
+| `duplicate($id)` | Deep-copies a tournament including all form definitions, fields, and email templates; remaps schedule field refs; one transaction |
+| `exportToJson($id)` | Exports full tournament definition (format v2) as JSON. Preserves form tree hierarchy via index references and field `ref`s |
+| `importFromJson($data)` | Creates a new draft tournament from exported JSON in one transaction; remaps parent forms and schedule field refs. Auto-appends "(Import)" to title, ensures unique slug |

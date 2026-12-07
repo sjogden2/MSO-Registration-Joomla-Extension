@@ -4,29 +4,34 @@
 
 ### Tournaments List (`view=tournaments`)
 
-List of all tournaments with status badges. Links to edit, view submissions, and duplicate. Shows the full frontend registration URL for each tournament with a copy-to-clipboard button.
+List of all tournaments with status badges. Links to edit and view submissions. Shows the full frontend registration URL for each tournament with a copy-to-clipboard button.
+
+**Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too) and the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits).
 
 ### Tournament Editor (`view=tournament&layout=edit`)
 
-- Title, slug (auto-generated), status, description, BCC emails.
+- Title, slug (auto-generated; must be unique, invalid characters are converted), status, description, BCC emails.
 - Shows the form definition tree for this tournament.
 - Inline buttons to add root/sub/linked forms.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file. Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 2). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
-- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed. Auto-appends "(Import)" to the title and ensures a unique slug.
+- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references are remapped; files exported before version 2 cannot be remapped — the import shows a warning and those references must be re-selected.
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
 - Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
 - **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. Day field is at the end of timeslot rows; paste from spreadsheet expects columns in order: Time, Teams/Capacity, Day.
-- Embedded field list with drag-and-drop reorder.
+- Code must be unique within the tournament.
+- Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list with delete and duplicate buttons per template (both use AJAX, not nested forms).
 
 ### Form Field Editor (`view=formfield&layout=edit`)
 
-- Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase), help text, required toggle.
+- Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
+- SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
 - Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config).
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.

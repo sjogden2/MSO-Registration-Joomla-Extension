@@ -7,9 +7,10 @@
 1. Add the type string to `field_type` usage (no ENUM constraint in DB — it's a VARCHAR).
 2. Create a PHP template partial in `site/tmpl/form/fields/` (e.g. `mytype.php`).
 3. Add a case for the new type in `site/tmpl/form/fields/_render.php`.
-4. Add value extraction in `media/js/submit-responses.js` → `getAnswer()`.
-5. Add validation rules in `media/js/validation.js` if needed.
+4. Add value extraction in `media/js/submit-responses.js` → `extractAnswer()`. Send **one** answer per field.
+5. Add client validation in `media/js/validation.js` if needed, and the matching **server** check in `SubmissionValidator::validateValue()` (the server is authoritative).
 6. Update the field type dropdown in `admin/forms/formfield.xml`.
+7. Display-only types (no answer) must be added to `SubmissionValidator::DISPLAY_ONLY_TYPES`.
 
 ## Adding a new email event
 
@@ -19,11 +20,11 @@
 
 ## Multi-value storage
 
-Checkbox, grid, and rank field values are stored as pipe-delimited strings (`a | b | c`) in `submission_values.value`. When reading these values back, split on ` | `. This is handled in `submit-responses.js` on the frontend. For RANK fields, the pipe-delimited order represents the user's preference ranking (first = highest).
+Checkbox and rank field values are stored as pipe-delimited strings (`a | b | c`) in `submission_values.value`. When reading these values back, split on ` | `. For RANK fields, the pipe-delimited order represents the user's preference ranking (first = highest). Grids are stored as `Row: Column | Row: Column` (checkbox grid `Row: A, B`); parse with `SubmissionValidator::parseGridAnswer()`.
 
 ## Option capacity limits
 
-Choice fields (MULTIPLE_CHOICE, CHECKBOX, LIST) can have per-option capacity limits stored in `field_config.optionLimits`. This is an object keyed by option text with integer max counts (0 = unlimited). Capacity is checked server-side during submission to prevent race conditions. The frontend shows remaining counts and disables full options.
+Choice fields (MULTIPLE_CHOICE, CHECKBOX, LIST) can have per-option capacity limits stored in `field_config.optionLimits`. This is an object keyed by option text with integer max counts (0 = unlimited). Capacity is checked server-side on submit and edit, under a per-tournament `GET_LOCK` so concurrent submissions cannot exceed it. The frontend shows remaining counts and disables full options.
 
 ## Parent chain resolution
 
@@ -37,13 +38,13 @@ Choice fields (MULTIPLE_CHOICE, CHECKBOX, LIST) can have per-option capacity lim
 - All form fields
 - All email templates
 
-It remaps `parent_form_id` references to the newly created form definition IDs.
+It remaps `parent_form_id` references to the newly created form definition IDs and `schedule_config.fieldRefs` to the copied field IDs, in one transaction. Triggered by the tournament editor's **Duplicate** toolbar button (`TournamentController::duplicate()`).
 
 ## Tournament export/import
 
-**Export** (`TournamentModel::exportTournament()`): Downloads the full tournament definition as JSON — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references. Submissions are not included.
+**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `2`) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` can be remapped. Submissions are not included.
 
-**Import** (`TournamentModel::importTournament()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status. Reconstructs all form definitions (remapping parent-child relationships), fields, and email templates. Auto-appends "(Import)" to the title and ensures a unique slug.
+**Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Auto-appends "(Import)" to the title and ensures a unique slug.
 
 ## Linked form auto-fill
 
@@ -53,11 +54,11 @@ Linked forms auto-fill fields whose field codes (`name` column) match fields in 
 
 `SubmissionsModel::getExportData()` exports selected forms from the submission hierarchy. The admin export dialog shows a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive). Parent data is repeated on every row for self-contained rows.
 
-## CSRF protection
+## CSRF protection and access control
 
-Admin AJAX POST endpoints require Joomla's CSRF token. The token field name is dynamic per Joomla's `Session::getFormToken()`.
+Admin AJAX POST endpoints require Joomla's CSRF token (field name from `Session::getFormToken()`) and an ACL check (`core.create` / `core.edit` / `core.delete` on `com_regforms`).
 
-Public frontend endpoints (`form.submit`, `form.update`, `form.deleteSubmission`, `form.resendEmail`) do **not** require CSRF tokens. This was removed in v1.7.2 to prevent "Unexpected token '<'" JSON parse errors when users submit after their session expires. The CSV export endpoint uses POST with a CSRF token (switched from GET in v1.4.0 for security).
+Public frontend endpoints do **not** use CSRF tokens; the access model (capability UUIDs, status gates, rate limits, captcha) is described in [SECURITY.md](SECURITY.md). Any change to a site controller or view must keep those rules — in particular, never print an ancestor submission's UUID on a page reached with a child's UUID.
 
 ## Setting up a self-schedule form
 
@@ -93,7 +94,7 @@ For any action that isn't a standard FormController save/cancel, use the AJAX pa
    ```
 
 2. **Controller method** — add a public method to the relevant `FormController`. It should:
-   - Call `$this->checkToken()` for CSRF protection.
+   - Call `$this->checkToken()` for CSRF protection, then check the user's permission (`authorise('core.edit', 'com_regforms')` etc.).
    - Read parameters from input.
    - Return a `JsonResponse` (both success and error cases).
    - Call `$app->close()` to prevent Joomla from rendering HTML.
@@ -123,8 +124,19 @@ See `EmailTemplateController::deleteTemplate()` and `duplicateTemplate()` for wo
 
 `FormModel` creates these services on first use and passes them the database connection and any needed context. To add a new service, follow this pattern: create a class in `site/src/Service/`, instantiate it lazily in `FormModel`, and delegate the relevant method calls.
 
+## Errors
+
+Throw `ValidationException` (`site/src/Exception/`) for anything the public user should read. Any other exception reaching a site controller is logged via `ErrorLog` to `administrator/logs/com_regforms.php` and the user gets a generic message with the log reference.
+
 ## Assets
 
 JavaScript and CSS are registered in `media/joomla.asset.json` and loaded via Joomla's WebAssetManager. Admin and site views declare their dependencies in their respective `HtmlView` classes.
 
-All stylesheets depend on `vars.css` for CSS custom properties (colour tokens, light/dark mode). DayPilot vendor assets are registered separately and loaded only when SCHEDULE fields are present.
+All stylesheets depend on `vars.css` for CSS custom properties (colour tokens, light/dark mode). DayPilot vendor assets are registered separately and loaded only when SCHEDULE fields are present. The scheduler is a locally modified DayPilot build: edit `vendor/daypilot/daypilot-scheduler.src.js` and regenerate the shipped file with `scripts/build-daypilot.sh` (see `vendor/daypilot/README.md`).
+
+## Building and testing
+
+- `php scripts/package.php` → `build/com_regforms-<version>.zip` (installable package).
+- Unit tests: `JOOMLA_ROOT=/path/to/joomla5 php phpunit.phar` (PHPUnit 11; `tests/Unit`).
+- Integration and browser tests run against a live Joomla site with the component installed — see `tests/README.md`.
+- A schema change needs both `admin/sql/install.mysql.sql` and a new `admin/sql/updates/mysql/<version>.sql`, plus the manifest `<version>` bump.
