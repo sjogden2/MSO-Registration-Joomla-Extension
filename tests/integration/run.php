@@ -717,6 +717,25 @@ $T('[R4] [[#list:parent]] shows the parent form\'s own values', function () use 
     check(!str_contains($mail, 'CHILDVAL'), 'child value shown under parent label');
 });
 
+$T('[R4b] [[#list:parent]] shows blank, not the child value, when the parent has no stored value', function () use ($f) {
+    resetThrottle();
+    $root = uuid();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [
+        ['form_definition_id' => $f['team'], 'uuid' => $root, 'parent_uuid' => null,
+            'fields' => answers([$f['f_team_number'] => '806', $f['f_coach_email'] => 'coach@example.org'])],
+    ]]), 'team');
+    // Field added to the parent form after it was submitted: no stored row
+    q("DELETE v FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE s.uuid='$root' AND v.field_id={$f['f_team_number']}");
+    $before = mailFiles();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [
+        ['form_definition_id' => $f['student'], 'uuid' => uuid(), 'parent_uuid' => $root,
+            'fields' => answers([$f['f_student_name'] => 'Kid2', $f['f_student_email'] => 'kid2@example.org', $f['f_student_teamnum'] => 'CHILDVAL2'])],
+    ]]), 'student added later');
+    $mail = implode('', array_filter(newMail($before), fn ($m) => str_contains($m, 'Student registered')));
+    check($mail !== '', 'student on_submit email not sent');
+    check(!str_contains($mail, 'CHILDVAL2'), 'child value shown under parent label');
+});
+
 $T('[R5] a numeric-looking slug is a slug, not an ID', function () use ($f) {
     global $P;
     $now = date('Y-m-d H:i:s');
