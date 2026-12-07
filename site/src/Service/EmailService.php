@@ -399,9 +399,11 @@ class EmailService
                     ->order($db->quoteName('ff.sort_order') . ' ASC');
                 $fields = $db->setQuery($query)->loadObjectList() ?: [];
 
+                // Prefer the target form's own value (form-code-prefixed key): the bare key holds the
+                // child's value when the child form has a field with the same code
                 $html = '';
                 foreach ($fields as $field) {
-                    $value = $replacements[$field->name] ?? '';
+                    $value = $replacements[$formCode . ':' . $field->name] ?? $replacements[$field->name] ?? '';
                     $html .= '<strong>' . self::escapeValue($field->label) . ':</strong> ' . self::escapeValue($value) . '<br>';
                 }
 

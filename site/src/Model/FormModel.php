@@ -65,7 +65,8 @@ class FormModel extends BaseDatabaseModel
             ->select('*')
             ->from($db->quoteName('#__regforms_tournaments'));
 
-        if (is_numeric($slugOrId)) {
+        // Only an int (or a digits-only string) is an ID; anything else is a slug (e.g. "2.0", "1e3")
+        if (is_int($slugOrId) || ctype_digit($slugOrId)) {
             $query->where($db->quoteName('id') . ' = ' . (int) $slugOrId);
         } else {
             $query->where($db->quoteName('slug') . ' = ' . $db->quote($slugOrId));
@@ -202,7 +203,9 @@ class FormModel extends BaseDatabaseModel
         foreach ($values as $fieldId => $answer) {
             $fieldDef = $fieldDefs[$fieldId] ?? null;
             $limits = $fieldDef->config['optionLimits'] ?? [];
-            if (!$fieldDef || empty($limits) || trim($answer) === '') {
+            // Limits apply to choice fields; a RANK answer always contains every option
+            if (!$fieldDef || empty($limits) || trim($answer) === ''
+                || !in_array($fieldDef->field_type, ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'DROPDOWN'], true)) {
                 continue;
             }
 

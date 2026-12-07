@@ -594,7 +594,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (existing) config = JSON.parse(existing);
             } catch(e) { config = {}; }
 
-            if (Object.keys(limits).length > 0) {
+            // A ranking always contains every option, so capacity limits do not apply to RANK
+            if (Object.keys(limits).length > 0 && type !== 'RANK') {
                 config.optionLimits = limits;
             } else {
                 delete config.optionLimits;
