@@ -1,0 +1,41 @@
+# Lint + unit tests on every push/PR. Integration/browser tests need a live Joomla site (tests/README.md).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-and-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, intl, zip, gd
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: PHP lint
+        run: |
+          find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: JS syntax
+        run: for f in media/js/*.js; do node --check "$f"; done
+
+      - name: Joomla 5 libraries for unit tests
+        run: |
+          curl -sSL -o joomla.zip https://github.com/joomla/joomla-cms/releases/download/5.4.0/Joomla_5.4.0-Stable-Full_Package.zip
+          mkdir -p /tmp/joomla && unzip -q joomla.zip -d /tmp/joomla
+
+      - name: Unit tests
+        run: |
+          curl -sSLo phpunit.phar https://phar.phpunit.de/phpunit-11.phar
+          JOOMLA_ROOT=/tmp/joomla php phpunit.phar
+
+      - name: Package
+        run: php scripts/package.php
