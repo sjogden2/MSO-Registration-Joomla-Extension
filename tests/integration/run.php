@@ -1,0 +1,648 @@
+<?php
+/**
+ * End-to-end HTTP tests against a running Joomla site with com_regforms installed.
+ *
+ * Env: SITE_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS, DB_PREFIX, MAIL_DIR,
+ *      ADMIN_USER, ADMIN_PASS (admin tests), SMTP_STOP_CMD / SMTP_START_CMD (optional, email-failure test)
+ * Usage: php tests/integration/run.php [filter-substring]
+ *        php tests/integration/run.php --seed   (seed only; prints fixture IDs as JSON)
+ *
+ * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
+ * the audit finding it covers.
+ */
+
+$cfg = [
+    'site' => rtrim(getenv('SITE_URL') ?: 'http://127.0.0.1:8080', '/'),
+    'prefix' => getenv('DB_PREFIX') ?: 'jos_',
+    'mail' => getenv('MAIL_DIR') ?: '',
+];
+$filter = $argv[1] ?? '';
+
+$db = new mysqli(getenv('DB_HOST') ?: '127.0.0.1', getenv('DB_USER'), getenv('DB_PASS'), getenv('DB_NAME') ?: 'joomla', (int) (getenv('DB_PORT') ?: 3306));
+$db->set_charset('utf8mb4');
+$P = $cfg['prefix'];
+
+// ───────────────────────────── helpers ─────────────────────────────
+
+function q(string $sql): mysqli_result|bool
+{
+    global $db, $P;
+    // Test SQL is written with the default jos_ prefix
+    return $db->query(str_replace('jos_', $P, $sql));
+}
+
+function one(string $sql): ?array
+{
+    $r = q($sql);
+    return $r instanceof mysqli_result ? ($r->fetch_assoc() ?: null) : null;
+}
+
+function ins(string $table, array $row): int
+{
+    global $db, $P;
+    $cols = implode(',', array_map(fn ($c) => "`$c`", array_keys($row)));
+    $vals = implode(',', array_map(fn ($v) => $v === null ? 'NULL' : "'" . $db->real_escape_string(is_array($v) ? json_encode($v) : (string) $v) . "'", $row));
+    q("INSERT INTO `{$P}{$table}` ($cols) VALUES ($vals)");
+    return (int) $db->insert_id;
+}
+
+function http(string $method, string $url, mixed $body = null, array $headers = [], ?string $jar = null): array
+{
+    global $cfg;
+    $ch = curl_init(str_starts_with($url, 'http') ? $url : $cfg['site'] . $url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_HEADER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 60,
+    ]);
+    if ($jar) {
+        curl_setopt($ch, CURLOPT_COOKIEJAR, $jar);
+        curl_setopt($ch, CURLOPT_COOKIEFILE, $jar);
+    }
+    if (is_array($body) && ($headers['Content-Type'] ?? '') === 'application/json') {
+        $body = json_encode($body);
+    } elseif (is_array($body)) {
+        $body = http_build_query($body);
+    }
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $h = [];
+    foreach ($headers as $k => $v) {
+        $h[] = "$k: $v";
+    }
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $h);
+    $raw = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $hsize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    curl_close($ch);
+    $text = substr((string) $raw, $hsize);
+    return ['status' => $status, 'headers' => substr((string) $raw, 0, $hsize), 'body' => $text, 'json' => json_decode($text, true)];
+}
+
+function api(string $task, mixed $body = null, string $method = 'POST', string $query = ''): array
+{
+    $url = '/index.php?option=com_regforms&format=json&task=' . $task . $query;
+    $isJson = in_array($task, ['form.submit', 'form.update'], true);
+    return http($method, $url, $body, $isJson ? ['Content-Type' => 'application/json'] : []);
+}
+
+function uuid(): string
+{
+    $b = random_bytes(16);
+    $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+    $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+}
+
+function answers(array $map): array
+{
+    $out = [];
+    foreach ($map as $fieldId => $answer) {
+        $out[] = ['fieldId' => $fieldId, 'answer' => $answer];
+    }
+    return $out;
+}
+
+function resetThrottle(): void
+{
+    global $P;
+    try {
+        q("DELETE FROM `{$P}regforms_throttle`");
+    } catch (mysqli_sql_exception $e) {
+        // table absent before 1.9.0
+    }
+}
+
+function mailFiles(): array
+{
+    global $cfg;
+    return $cfg['mail'] ? (glob($cfg['mail'] . '/*.eml') ?: []) : [];
+}
+
+function newMail(array $before): array
+{
+    $out = [];
+    foreach (array_diff(mailFiles(), $before) as $f) {
+        $raw = file_get_contents($f);
+        // Decode the body only when the message declares a transfer encoding
+        if (preg_match('/Content-Transfer-Encoding:\s*quoted-printable/i', $raw)) {
+            $raw = quoted_printable_decode($raw);
+        } elseif (preg_match('/Content-Transfer-Encoding:\s*base64\r?\n\r?\n(.+?)(\r?\n\r?\n|$)/is', $raw, $m)) {
+            $raw .= "\n" . base64_decode(preg_replace('/\s+/', '', $m[1]));
+        }
+        $out[] = $raw;
+    }
+    return $out;
+}
+
+class Fail extends Exception
+{
+}
+
+function check(bool $cond, string $msg): void
+{
+    if (!$cond) {
+        throw new Fail($msg);
+    }
+}
+
+function ok(array $r, string $ctx = ''): array
+{
+    check(($r['json']['success'] ?? false) === true, "$ctx expected success, got HTTP {$r['status']}: " . substr($r['body'], 0, 400));
+    return $r['json'];
+}
+
+function rejected(array $r, string $msgPart = '', string $ctx = ''): array
+{
+    check(is_array($r['json']), "$ctx expected JSON error, got HTTP {$r['status']}: " . substr($r['body'], 0, 300));
+    check(($r['json']['success'] ?? true) === false, "$ctx expected rejection, got success: " . substr($r['body'], 0, 300));
+    if ($msgPart !== '') {
+        check(stripos($r['json']['message'] ?? '', $msgPart) !== false, "$ctx expected message containing '$msgPart', got: " . ($r['json']['message'] ?? ''));
+    }
+    return $r['json'];
+}
+
+// ───────────────────────────── fixture ─────────────────────────────
+
+function seed(): array
+{
+    global $P;
+    $old = q("SELECT id FROM `{$P}regforms_tournaments` WHERE slug LIKE 'it-%'");
+    foreach ($old->fetch_all(MYSQLI_ASSOC) as $row) {
+        q("DELETE FROM `{$P}regforms_submissions` WHERE tournament_id = " . (int) $row['id']);
+        q("DELETE FROM `{$P}regforms_tournaments` WHERE id = " . (int) $row['id']);
+    }
+    resetThrottle();
+
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Open', 'slug' => 'it-open', 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $f = ['t' => $t];
+
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null, ?array $config = null)
+        => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '',
+            'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+
+    $f['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team Registration', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['f_team_number'] = $ff($f['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
+    $f['f_coach_email'] = $ff($f['team'], 'EMAIL', 'Coach Email', 'coach-email', 1, true);
+    $f['f_shirt'] = $ff($f['team'], 'MULTIPLE_CHOICE', 'Shirt', 'shirt', 2, false, ['S', 'M', 'L'], ['optionLimits' => ['S' => 1]]);
+    $f['f_grid'] = $ff($f['team'], 'GRID', 'Availability Grid', 'grid', 3, false, null, ['rows' => ['Morning', 'Afternoon'], 'columns' => ['Yes', 'No']]);
+    $f['f_lottery'] = $ff($f['team'], 'MULTIPLE_CHOICE', 'Lottery', 'lottery', 4, false, ['Ticket', 'None'], ['optionLimits' => ['Ticket' => 1]]);
+    $f['f_notes'] = $ff($f['team'], 'TEXT', 'Notes', 'notes', 5, false);
+
+    $f['student'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $f['f_student_name'] = $ff($f['student'], 'TEXT', 'Student Name', 'student-name', 0, true);
+    $f['f_events'] = $ff($f['student'], 'CHECKBOX', 'Events', 'events', 1, false, ['Oral Argument', 'Written Advocacy']);
+
+    $f['permission'] = $fd(['parent_form_id' => $f['student'], 'relationship_type' => 'linked', 'title' => 'Permission Slip', 'code' => 'permission', 'sort_order' => 2, 'max_instances' => 1]);
+    $f['f_guardian'] = $ff($f['permission'], 'TEXT', 'Guardian Name', 'guardian-name', 0, true);
+    $f['f_guardian_email'] = $ff($f['permission'], 'EMAIL', 'Guardian Email', 'guardian-email', 1, false);
+
+    $slots = [['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 1], ['day' => 'Mon', 'startTime' => '09:20', 'capacity' => 1], ['day' => 'Mon', 'startTime' => '09:40', 'capacity' => 0]];
+    $refs = ['teamNumberFieldId' => $f['f_team_number'], 'studentNameFieldId' => $f['f_student_name'], 'studentEventsFieldId' => $f['f_events']];
+    $f['sched'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Self Schedule', 'code' => 'self-schedule', 'sort_order' => 3, 'max_instances' => 1,
+        'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 5, 'timeslots' => [['day' => 'Mon', 'startTime' => '10:00', 'teams' => '101']]]]]]);
+    $f['f_oral'] = $ff($f['sched'], 'SCHEDULE', 'Oral Argument', 'oral', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5, 'timeslots' => $slots]);
+
+    $f['avail'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Availability', 'code' => 'availability', 'sort_order' => 4, 'max_instances' => 1,
+        'schedule_config' => ['variant' => 'availability', 'fieldRefs' => $refs, 'blockEvents' => []]]);
+    $f['f_avail'] = $ff($f['avail'], 'SCHEDULE', 'Oral Availability', 'oral-avail', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5, 'timeslots' => $slots]);
+
+    $tpl = fn (int $form, string $event, string $subject, string $body, string $to) => ins('regforms_email_templates', [
+        'form_definition_id' => $form, 'event' => $event, 'subject' => $subject, 'body' => $body,
+        'recipient_fields' => [['field_name' => $to]], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $tpl($f['team'], 'on_submit', 'Registered [[team-number]]', '<p>Edit: [[editURL]]</p><p>Schedule: [[#linkedFormURL:self-schedule]]</p>[[#table:student]]', 'coach-email');
+    $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
+    $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
+
+    // Draft tournament
+    $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $f['draft_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_draft'], 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Draft Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $f['f_draft_name'] = $ff($f['draft_team'], 'TEXT', 'Name', 'name', 0, true);
+
+    // Closed tournament with one existing submission
+    $f['t_closed'] = ins('regforms_tournaments', ['title' => 'IT Closed', 'slug' => 'it-closed', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $f['closed_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Closed Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $f['f_closed_name'] = $ff($f['closed_team'], 'TEXT', 'Name', 'name', 0, true);
+    $f['closed_uuid'] = uuid();
+    $sid = ins('regforms_submissions', ['uuid' => $f['closed_uuid'], 'tournament_id' => $f['t_closed'], 'form_definition_id' => $f['closed_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_closed_name'], 'value' => 'Closed Co']);
+
+    return $f;
+}
+
+/** Submit a new team (root + students) and return [root uuid, student uuids, response]. */
+function submitTeam(array $f, string $teamNumber, array $extra = [], int $students = 2, string $email = 'coach@example.org'): array
+{
+    $root = uuid();
+    $sections = [[
+        'form_definition_id' => $f['team'], 'uuid' => $root, 'parent_uuid' => null,
+        'fields' => answers([$f['f_team_number'] => $teamNumber, $f['f_coach_email'] => $email] + $extra),
+    ]];
+    $studentUuids = [];
+    for ($i = 1; $i <= $students; $i++) {
+        $studentUuids[] = $s = uuid();
+        $sections[] = ['form_definition_id' => $f['student'], 'uuid' => $s, 'parent_uuid' => $root,
+            'fields' => answers([$f['f_student_name'] => "Student $i of $teamNumber", $f['f_events'] => 'Oral Argument'])];
+    }
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => $sections]);
+    return [$root, $studentUuids, $r];
+}
+
+function submissionCount(string $where): int
+{
+    global $P;
+    return (int) one("SELECT COUNT(*) c FROM `{$P}regforms_submissions` WHERE $where")['c'];
+}
+
+function adminSession(): array
+{
+    global $cfg;
+    $jar = tempnam(sys_get_temp_dir(), 'itjar');
+    $page = http('GET', '/administrator/index.php', null, [], $jar)['body'];
+    preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m);
+    check(!empty($m[1]), 'admin login token not found');
+    $r = http('POST', '/administrator/index.php', ['username' => getenv('ADMIN_USER'), 'passwd' => getenv('ADMIN_PASS'),
+        'option' => 'com_login', 'task' => 'login', 'return' => base64_encode('index.php'), $m[1] => 1], [], $jar);
+    $page = http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
+    preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m2);
+    check(!empty($m2[1]), 'admin login failed (no token on component page)');
+    return [$jar, $m2[1]];
+}
+
+// ───────────────────────────── tests ─────────────────────────────
+
+$f = seed();
+if ($filter === '--seed') {
+    // Fixture for the browser tests
+    echo json_encode($f), "\n";
+    exit(0);
+}
+$tests = [];
+$T = function (string $name, callable $fn) use (&$tests) {
+    $tests[$name] = $fn;
+};
+
+$T('happy path: team + students saved, coach email sent with links', function () use ($f) {
+    $before = mailFiles();
+    [$root, $students, $r] = submitTeam($f, '101', [$f['f_grid'] => 'Morning: Yes | Afternoon: No']);
+    ok($r, 'submit');
+    check(submissionCount("uuid = '$root'") === 1, 'root not stored');
+    check(submissionCount("parent_submission_id = (SELECT id FROM (SELECT id FROM jos_regforms_submissions WHERE uuid='$root') x)") === 2, 'students not stored');
+    $mails = newMail($before);
+    check(count($mails) === 1, 'expected 1 email, got ' . count($mails));
+    check(str_contains($mails[0], 'coach@example.org') && str_contains($mails[0], 'Registered 101'), 'email to/subject wrong');
+    check(str_contains($mails[0], '?edit=' . $root), 'email lacks edit link');
+});
+
+$T('[GRID] grid answers stored as one value and prefilled on edit', function () use ($f) {
+    [$root, , $r] = submitTeam($f, '102', [$f['f_grid'] => 'Morning: Yes | Afternoon: No']);
+    ok($r, 'submit with grid');
+    $v = one("SELECT value FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE s.uuid='$root' AND v.field_id={$f['f_grid']}");
+    check(($v['value'] ?? '') === 'Morning: Yes | Afternoon: No', 'grid value wrong: ' . json_encode($v));
+    $page = http('GET', "/registration/it-open?edit_form=$root")['body'];
+    check(preg_match('/value="Yes" checked/', $page) === 1, 'grid not prefilled on edit page');
+});
+
+$T('[S1] edit page of a child entry does not reveal the parent UUID', function () use ($f) {
+    [$root, $students, $r] = submitTeam($f, '103');
+    ok($r);
+    $page = http('GET', "/registration/it-open?edit_form={$students[0]}")['body'];
+    check(str_contains($page, 'regForm'), 'edit page did not render');
+    check(!str_contains($page, $root), 'parent (team) UUID leaked in child edit page');
+});
+
+$T('[S2] form from another tournament is rejected', function () use ($f) {
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [[
+        'form_definition_id' => $f['draft_team'], 'uuid' => uuid(), 'parent_uuid' => null, 'fields' => answers([$f['f_draft_name'] => 'x'])]]]);
+    rejected($r, 'does not belong');
+    check(submissionCount("tournament_id = {$f['t']} AND form_definition_id = {$f['draft_team']}") === 0, 'cross-tournament submission stored');
+});
+
+$T('[S2] field from another form is rejected', function () use ($f) {
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [[
+        'form_definition_id' => $f['team'], 'uuid' => uuid(), 'parent_uuid' => null,
+        'fields' => answers([$f['f_team_number'] => '1', $f['f_coach_email'] => 'a@example.org', $f['f_closed_name'] => 'x'])]]]);
+    rejected($r, 'form has changed');
+});
+
+$T('[S2] parent from another form / unknown parent is rejected', function () use ($f) {
+    // student attached to the closed tournament's submission
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [[
+        'form_definition_id' => $f['student'], 'uuid' => uuid(), 'parent_uuid' => $f['closed_uuid'],
+        'fields' => answers([$f['f_student_name'] => 'x'])]]]);
+    rejected($r, '', 'foreign parent');
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [[
+        'form_definition_id' => $f['student'], 'uuid' => uuid(), 'parent_uuid' => uuid(),
+        'fields' => answers([$f['f_student_name'] => 'x'])]]]);
+    rejected($r, '', 'unknown parent');
+    check(submissionCount("tournament_id = {$f['t']} AND form_definition_id = {$f['student']} AND parent_submission_id IS NULL") === 0, 'orphan student stored');
+});
+
+$T('[S2] edits are refused unless the tournament is open', function () use ($f) {
+    $r = api('form.update', ['submission_uuid' => $f['closed_uuid'], 'fields' => answers([$f['f_closed_name'] => 'changed'])]);
+    rejected($r);
+    q("UPDATE jos_regforms_tournaments SET status='draft' WHERE id={$f['t_closed']}");
+    $r = api('form.update', ['submission_uuid' => $f['closed_uuid'], 'fields' => answers([$f['f_closed_name'] => 'changed'])]);
+    q("UPDATE jos_regforms_tournaments SET status='closed' WHERE id={$f['t_closed']}");
+    rejected($r, '', 'draft');
+});
+
+$T('[S3] malicious client UUID is rejected', function () use ($f) {
+    $r = api('form.submit', ['tournament_id' => $f['t'], 'sections' => [[
+        'form_definition_id' => $f['team'], 'uuid' => '<script src=//ab.cd></script>', 'parent_uuid' => null,
+        'fields' => answers([$f['f_team_number'] => '1', $f['f_coach_email'] => 'a@example.org'])]]]);
+    rejected($r, 'identifier');
+    check(submissionCount("uuid LIKE '<script%'") === 0, 'script UUID stored');
+});
+
+$T('[S3] admin submission view escapes legacy data', function () use ($f) {
+    [$jar] = adminSession();
+    $now = date('Y-m-d H:i:s');
+    $evil = '<img src=x onerror=alert(1)>';
+    $id = ins('regforms_submissions', ['uuid' => substr($evil, 0, 36), 'tournament_id' => $f['t'], 'form_definition_id' => $f['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    $page = http('GET', "/administrator/index.php?option=com_regforms&view=submission&id=$id", null, [], $jar)['body'];
+    q("DELETE FROM jos_regforms_submissions WHERE id=$id");
+    check(str_contains($page, '&lt;img src=x'), 'escaped UUID not found in admin view');
+    check(!str_contains($page, '<img src=x'), 'raw markup rendered in admin view');
+});
+
+$T('[S4] resend: per-submission cooldown and success response', function () use ($f) {
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, '104');
+    ok($r);
+    $before = mailFiles();
+    $r1 = ok(api('form.resendEmail', ['submission_uuid' => $root]), 'first resend');
+    check(($r1['data']['sent'] ?? 0) === 1, 'expected sent=1');
+    check(count(newMail($before)) === 1, 'resend did not send');
+    rejected(api('form.resendEmail', ['submission_uuid' => $root]), 'Too many requests', 'second resend');
+});
+
+$T('[S4] per-IP write limit applies without cookies', function () use ($f) {
+    resetThrottle();
+    $last = null;
+    for ($i = 0; $i < 61; $i++) {
+        $last = api('form.submit', ['tournament_id' => $f['t'], 'sections' => []]);
+    }
+    rejected($last, 'Too many requests');
+    resetThrottle();
+});
+
+$T('[S5] CSV export neutralises formulas', function () use ($f) {
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, '=HYPERLINK("http://evil","x")');
+    ok($r);
+    [$jar, $token] = adminSession();
+    $tree = http('GET', "/administrator/index.php?option=com_regforms&task=submissions.getFormTree&format=json&tournament_id={$f['t']}&$token=1", null, [], $jar);
+    $csv = http('POST', '/administrator/index.php?option=com_regforms&task=submissions.exportCsv', ['tournament_id' => $f['t'], 'form_ids' => json_encode([$f['team']]), $token => 1], [], $jar)['body'];
+    check(str_contains($csv, "'=HYPERLINK"), 'formula not neutralised in CSV: ' . substr($csv, 0, 300));
+});
+
+$T('[S6] unexpected errors return a generic message with a log reference', function () use ($f) {
+    resetThrottle();
+    q('RENAME TABLE jos_regforms_submission_values TO jos_regforms_submission_values_x');
+    try {
+        [, , $r] = submitTeam($f, '105');
+    } finally {
+        q('RENAME TABLE jos_regforms_submission_values_x TO jos_regforms_submission_values');
+    }
+    $j = rejected($r, 'reference');
+    check(!str_contains($j['message'], 'jos_'), 'table name leaked: ' . $j['message']);
+});
+
+$T('[S8] server-generated primary UUID is a valid v4 UUID', function () {
+    $page = http('GET', '/registration/it-open')['body'];
+    preg_match('/name="uuid" value="([^"]+)"/', $page, $m);
+    check(!empty($m[1]) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $m[1]) === 1, 'bad uuid: ' . ($m[1] ?? 'none'));
+});
+
+$T('[B1] single-select schedule capacity is enforced', function () use ($f) {
+    resetThrottle();
+    [$t1] = submitTeam($f, '201');
+    [$t2] = submitTeam($f, '202');
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['sched'], 'uuid' => uuid(), 'parent_uuid' => $t1,
+        'fields' => answers([$f['f_oral'] => 'Mon 09:00:selected'])]]]), 'first team takes slot');
+    $ctx = ok(api('form.getScheduleData', null, 'GET', "&field_id={$f['f_oral']}&parent_uuid=$t2"), 'schedule data');
+    $slot = array_values(array_filter($ctx['data']['timeslots'], fn ($s) => $s['startTime'] === 'Mon 09:00'))[0];
+    check($slot['usedCount'] === 1, 'usedCount should be 1, got ' . $slot['usedCount']);
+    rejected(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['sched'], 'uuid' => uuid(), 'parent_uuid' => $t2,
+        'fields' => answers([$f['f_oral'] => 'Mon 09:00:selected'])]]]), 'capacity', 'second team same slot');
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['sched'], 'uuid' => uuid(), 'parent_uuid' => $t2,
+        'fields' => answers([$f['f_oral'] => 'Mon 09:40:selected'])]]]), 'capacity 0 = unlimited');
+});
+
+$T('[B2] availability variant ignores capacity', function () use ($f) {
+    resetThrottle();
+    [$t1] = submitTeam($f, '211');
+    [$t2] = submitTeam($f, '212');
+    foreach ([$t1, $t2] as $team) {
+        ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['avail'], 'uuid' => uuid(), 'parent_uuid' => $team,
+            'fields' => answers([$f['f_avail'] => 'Mon 09:00:preferred | Mon 09:20:not_available'])]]]), 'availability submit');
+    }
+});
+
+$T('[B3] option limits apply on edit (excluding the edited submission itself)', function () use ($f) {
+    resetThrottle();
+    [$a, , $r] = submitTeam($f, '301', [$f['f_shirt'] => 'S']);
+    ok($r, 'first takes S');
+    [$b, , $r] = submitTeam($f, '302', [$f['f_shirt'] => 'M']);
+    ok($r, 'second takes M');
+    ok(api('form.update', ['submission_uuid' => $a, 'fields' => answers([$f['f_team_number'] => '301', $f['f_coach_email'] => 'coach@example.org', $f['f_shirt'] => 'S'])]), 'A keeps S');
+    rejected(api('form.update', ['submission_uuid' => $b, 'fields' => answers([$f['f_team_number'] => '302', $f['f_coach_email'] => 'coach@example.org', $f['f_shirt'] => 'S'])]), 'capacity', 'B switches to S');
+});
+
+$T('[B4] concurrent submits cannot exceed an option limit', function () use ($f) {
+    resetThrottle();
+    $mh = curl_multi_init();
+    $handles = [];
+    for ($i = 0; $i < 24; $i++) {
+        $payload = json_encode(['tournament_id' => $f['t'], 'sections' => [[
+            'form_definition_id' => $f['team'], 'uuid' => uuid(), 'parent_uuid' => null,
+            'fields' => answers([$f['f_team_number'] => "R$i", $f['f_coach_email'] => 'race@example.org', $f['f_lottery'] => 'Ticket'])]]]);
+        $ch = curl_init($GLOBALS['cfg']['site'] . '/index.php?option=com_regforms&format=json&task=form.submit');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload, CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_TIMEOUT => 60]);
+        curl_multi_add_handle($mh, $ch);
+        $handles[] = $ch;
+    }
+    do {
+        curl_multi_exec($mh, $running);
+        curl_multi_select($mh);
+    } while ($running);
+    $wins = 0;
+    foreach ($handles as $ch) {
+        $wins += (json_decode(curl_multi_getcontent($ch), true)['success'] ?? false) ? 1 : 0;
+    }
+    $stored = (int) one("SELECT COUNT(*) c FROM jos_regforms_submission_values WHERE field_id={$f['f_lottery']} AND value='Ticket'")['c'];
+    check($stored === 1, "limit 1 but $stored stored ($wins successful responses)");
+});
+
+$T('[B5] tournament export v2 / import / duplicate remap schedule field refs', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
+    $data = json_decode($export['body'], true);
+    check(($data['version'] ?? '') === '2', 'export not v2');
+    $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
+    file_put_contents($tmp, $export['body']);
+    $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar,
+        CURLOPT_POSTFIELDS => ['import_file' => new CURLFile($tmp, 'application/json', 'it.json'), $token => 1]]);
+    curl_exec($ch);
+    curl_close($ch);
+    $imported = one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-%' ORDER BY id DESC LIMIT 1");
+    check($imported !== null, 'import did not create a tournament');
+    $checkRefs = function (int $tid, string $what) {
+        $fd = one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE tournament_id=$tid AND code='self-schedule'");
+        $refs = json_decode($fd['schedule_config'], true)['fieldRefs'];
+        $team = one("SELECT f.id FROM jos_regforms_form_fields f JOIN jos_regforms_form_definitions d ON d.id=f.form_definition_id WHERE d.tournament_id=$tid AND f.name='team-number'");
+        check((int) $refs['teamNumberFieldId'] === (int) $team['id'], "$what: teamNumberFieldId not remapped (" . json_encode($refs) . ')');
+    };
+    $checkRefs((int) $imported['id'], 'import');
+
+    // duplicate (toolbar task)
+    $r = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $f['t'], [$token => 1, 'jform' => ['id' => $f['t']]], [], $jar);
+    check($r['status'] === 303 || $r['status'] === 302, 'duplicate did not redirect (HTTP ' . $r['status'] . ')');
+    $dup = one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-copy-%' ORDER BY id DESC LIMIT 1");
+    check($dup !== null, 'duplicate did not create a tournament');
+    $checkRefs((int) $dup['id'], 'duplicate');
+    foreach ([$imported['id'], $dup['id']] as $id) {
+        q("UPDATE jos_regforms_tournaments SET slug=CONCAT('it-x-', id) WHERE id=" . (int) $id);
+    }
+});
+
+$T('[B6] email failure is reported, not swallowed', function () use ($f) {
+    $stop = getenv('SMTP_STOP_CMD');
+    $start = getenv('SMTP_START_CMD');
+    check($stop && $start, 'SMTP_STOP_CMD/SMTP_START_CMD not set');
+    resetThrottle();
+    exec($stop);
+    try {
+        [$root, , $r] = submitTeam($f, '401');
+        $resend = api('form.resendEmail', ['submission_uuid' => $root]);
+    } finally {
+        exec($start);
+    }
+    $j = ok($r, 'submit still succeeds');
+    check(!empty($j['data']['warnings']) && str_contains($j['data']['warnings'][0], 'could not be sent'), 'no warning: ' . json_encode($j['data']));
+    rejected($resend, 'could not be sent', 'resend');
+});
+
+$T('[B6] resend with no recipient is an error', function () use ($f) {
+    resetThrottle();
+    [, $students, $r] = submitTeam($f, '402');
+    ok($r);
+    // permission slip with no guardian email
+    $perm = uuid();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['permission'], 'uuid' => $perm, 'parent_uuid' => $students[0],
+        'fields' => answers([$f['f_guardian'] => 'G'])]]]), 'permission without email');
+    rejected(api('form.resendEmail', ['submission_uuid' => $perm]), 'no valid recipient');
+});
+
+$T('[B7] deleting a field with answers needs explicit confirmation', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $now = date('Y-m-d H:i:s');
+    $fid = ins('regforms_form_fields', ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Temp', 'name' => 'temp', 'help_text' => '', 'required' => 0, 'sort_order' => 99, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $sub = one("SELECT id FROM jos_regforms_submissions WHERE tournament_id={$f['t']} AND form_definition_id={$f['team']} LIMIT 1");
+    ins('regforms_submission_values', ['submission_id' => $sub['id'], 'field_id' => $fid, 'value' => 'answer']);
+    $r = http('POST', '/administrator/index.php?option=com_regforms&task=formfields.deleteField&format=json', ['field_id' => $fid, $token => 1], [], $jar);
+    $j = json_decode($r['body'], true);
+    check(($j['success'] ?? true) === false && ($j['data']['answerCount'] ?? 0) === 1, 'expected confirmation request: ' . $r['body']);
+    check(one("SELECT id FROM jos_regforms_form_fields WHERE id=$fid") !== null, 'field deleted without confirmation');
+    $r = http('POST', '/administrator/index.php?option=com_regforms&task=formfields.deleteField&format=json', ['field_id' => $fid, 'confirm_data_loss' => 1, $token => 1], [], $jar);
+    check((json_decode($r['body'], true)['success'] ?? false) === true, 'confirmed delete failed: ' . $r['body']);
+});
+
+$T('[B8] required fields and max_instances enforced server-side', function () use ($f) {
+    resetThrottle();
+    rejected(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['team'], 'uuid' => uuid(), 'parent_uuid' => null,
+        'fields' => answers([$f['f_coach_email'] => 'a@example.org'])]]]), 'required');
+    [, , $r] = submitTeam($f, '501', [], 4);
+    rejected($r, 'No more than 3');
+});
+
+$T('[B8] linked form can only be submitted once per parent', function () use ($f) {
+    resetThrottle();
+    [, $students, $r] = submitTeam($f, '502');
+    ok($r);
+    $mk = fn () => api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['permission'], 'uuid' => uuid(), 'parent_uuid' => $students[0],
+        'fields' => answers([$f['f_guardian'] => 'G', $f['f_guardian_email'] => 'g@example.org'])]]]);
+    ok($mk(), 'first permission slip');
+    rejected($mk(), 'already been submitted', 'second permission slip');
+});
+
+$T('[B9] draft tournaments are not public; closed shows notice, summary still readable', function () use ($f) {
+    $r = http('GET', '/registration/it-draft');
+    check($r['status'] === 404, 'draft page HTTP ' . $r['status']);
+    $r = http('GET', '/registration/it-closed');
+    check($r['status'] === 200 && str_contains($r['body'], 'registration is closed') && !str_contains($r['body'], 'id="regForm"'), 'closed page wrong');
+    $r = http('GET', '/registration/it-closed?edit=' . $f['closed_uuid']);
+    check($r['status'] === 200 && str_contains($r['body'], 'Closed Co'), 'closed summary not readable');
+});
+
+$T('[B9] linked-form page rejects forms that are not children of the parent', function () use ($f) {
+    [$root, , $r] = submitTeam($f, '503');
+    $r = http('GET', "/registration/it-open?linked_to=$root&form={$f['draft_team']}");
+    check($r['status'] === 404, 'foreign form HTTP ' . $r['status']);
+    $r = http('GET', "/registration/it-open?linked_to=$root&form={$f['permission']}");
+    check($r['status'] === 404, 'grandchild form HTTP ' . $r['status']);
+    $r = http('GET', "/registration/it-open?linked_to=$root&form={$f['sched']}");
+    check($r['status'] === 200, 'valid linked form HTTP ' . $r['status']);
+});
+
+$T('[B9] field and form codes must be unique', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $r = http('POST', '/administrator/index.php?option=com_regforms&task=formfields.saveField&format=json', [
+        'jform' => ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Dup', 'name' => 'team-number'], $token => 1], [], $jar);
+    $j = json_decode($r['body'], true);
+    check(($j['success'] ?? true) === false && str_contains($j['message'] ?? '', 'already uses the code'), 'duplicate field code accepted: ' . $r['body']);
+});
+
+$T('public delete: sub-form entry yes, registration root no', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '601');
+    ok($r);
+    rejected(api('form.delete', ['submission_uuid' => $root]), 'Only individual entries');
+    ok(api('form.delete', ['submission_uuid' => $students[0]]), 'delete student');
+    check(submissionCount("uuid = '{$students[0]}'") === 0, 'student not deleted');
+    rejected(api('form.delete', ['submission_uuid' => $students[1]], 'GET'), 'POST', 'GET delete');
+});
+
+$T('removed form.getStructure endpoint is gone', function () use ($f) {
+    $r = api('form.getStructure', null, 'GET', '&form_definition_id=' . $f['team']);
+    check(!(($r['json']['success'] ?? false) === true), 'getStructure still answers');
+});
+
+$T('schedule data on edit resolves parent server-side', function () use ($f) {
+    resetThrottle();
+    [$team] = submitTeam($f, '701');
+    $sched = uuid();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['sched'], 'uuid' => $sched, 'parent_uuid' => $team,
+        'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]]]));
+    $ctx = ok(api('form.getScheduleData', null, 'GET', "&field_id={$f['f_oral']}&edit_uuid=$sched"), 'edit schedule data');
+    check(count($ctx['data']['students']) === 2, 'students not resolved from edit submission');
+    $slot = array_values(array_filter($ctx['data']['timeslots'], fn ($s) => $s['startTime'] === 'Mon 09:20'))[0];
+    check($slot['usedCount'] === 0, 'own selection should be excluded while editing');
+    ok(api('form.update', ['submission_uuid' => $sched, 'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]), 'keep own slot on edit');
+});
+
+// ───────────────────────────── runner ─────────────────────────────
+
+$pass = $fail = 0;
+foreach ($tests as $name => $fn) {
+    if ($filter !== '' && stripos($name, $filter) === false) {
+        continue;
+    }
+    try {
+        $fn();
+        echo "PASS  $name\n";
+        $pass++;
+    } catch (Throwable $e) {
+        echo "FAIL  $name\n      " . $e->getMessage() . "\n";
+        $fail++;
+    }
+}
+echo "\n$pass passed, $fail failed\n";
+exit($fail ? 1 : 0);
