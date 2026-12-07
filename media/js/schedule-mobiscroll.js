@@ -23,7 +23,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var config = window.RegFormsConfig || {};
     var ajaxBase = config.ajaxUrl || 'index.php?option=com_regforms&format=json';
-    var parentUuid = config.fkValue || '';
+    // Edit pages send edit_uuid only; the server resolves the parent (it is not exposed to the page)
+    var parentUuid = config.isEdit ? '' : (config.fkValue || '');
     var editUuid = config.isEdit ? config.submissionUuid : '';
 
     // Day abbreviation helpers — identical to schedule.js
@@ -638,7 +639,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function restoreSelection(widget, value) {
-        if (widget.hiddenInput.value = 'Will not participate') widget.hiddenInput.value = '';
+        if (widget.hiddenInput.value === 'Will not participate') widget.hiddenInput.value = '';
         if (!value) return;
         value.split('|').map((s) => s.trim()).forEach(function (part) {
             const colonPos = part.lastIndexOf(':');
@@ -652,7 +653,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // Initialize all schedule fields on the page
     const proms = Array.from(document.querySelectorAll('.schedule-question')).map(initScheduleField);
     Promise.all(proms).then((restoreVals) => {
-        console.log(restoreVals);
         restoreVals.filter((r) => !!r).forEach(({ widget, value }) => restoreSelection(widget, value));
     });
 });

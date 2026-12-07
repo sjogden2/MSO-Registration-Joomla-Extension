@@ -4,17 +4,27 @@ namespace Joomla\Component\Regforms\Site\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Captcha\Captcha;
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Factory;
-use Joomla\CMS\Uri\Uri;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 
 class FormModel extends BaseDatabaseModel
 {
     private ?EmailService $emailService = null;
     private ?ScheduleValidator $scheduleValidator = null;
+    private ?SubmissionValidator $submissionValidator = null;
     private array $cache = [];
+
+    /** Upper bounds on a single public request. */
+    private const MAX_SECTIONS = 100;
+    private const MAX_FIELDS_PER_SECTION = 500;
 
     private function getEmailService(): EmailService
     {
@@ -22,6 +32,14 @@ class FormModel extends BaseDatabaseModel
             $this->emailService = new EmailService($this->getDatabase());
         }
         return $this->emailService;
+    }
+
+    private function getSubmissionValidator(): SubmissionValidator
+    {
+        if (!$this->submissionValidator) {
+            $this->submissionValidator = new SubmissionValidator($this->getDatabase());
+        }
+        return $this->submissionValidator;
     }
 
     private function getScheduleValidator(): ScheduleValidator
@@ -136,7 +154,7 @@ class FormModel extends BaseDatabaseModel
     /**
      * Count how many times each option has been selected across all submissions for a field.
      */
-    public function getOptionUsageCounts(int $fieldId, string $fieldType): array
+    public function getOptionUsageCounts(int $fieldId, string $fieldType, ?int $excludeSubmissionId = null): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -144,6 +162,9 @@ class FormModel extends BaseDatabaseModel
             ->from($db->quoteName('#__regforms_submission_values'))
             ->where($db->quoteName('field_id') . ' = ' . (int) $fieldId)
             ->where($db->quoteName('value') . ' != ' . $db->quote(''));
+        if ($excludeSubmissionId) {
+            $query->where($db->quoteName('submission_id') . ' != ' . (int) $excludeSubmissionId);
+        }
         $values = $db->setQuery($query)->loadColumn();
 
         $counts = [];
@@ -166,48 +187,112 @@ class FormModel extends BaseDatabaseModel
     }
 
     /**
-     * Validate that selected options haven't exceeded their capacity limits.
-     * Throws RuntimeException if any option is over capacity.
+     * Reject selections of options that have reached their capacity limit.
+     *
+     * @param array    $values              fieldId => normalised value
+     * @param array    $fieldDefs           fieldId => field definition (from SubmissionValidator::getFields)
+     * @param int|null $excludeSubmissionId Submission being edited (its current answer is not counted)
      */
-    private function validateOptionLimits($db, array $fields): void
+    private function validateOptionLimits(array $values, array $fieldDefs, ?int $excludeSubmissionId = null): void
     {
-        foreach ($fields as $field) {
-            $fieldId = (int) ($field['fieldId'] ?? 0);
-            if (!$fieldId || empty($field['answer'])) continue;
-
-            // Load field definition to check for option limits
-            $query = $db->getQuery(true)
-                ->select([$db->quoteName('field_type'), $db->quoteName('field_config')])
-                ->from($db->quoteName('#__regforms_form_fields'))
-                ->where($db->quoteName('id') . ' = ' . $fieldId);
-            $fieldDef = $db->setQuery($query)->loadObject();
-            if (!$fieldDef) continue;
-
-            $config = $fieldDef->field_config ? json_decode($fieldDef->field_config, true) : [];
-            if (empty($config['optionLimits'])) continue;
-
-            $limits = $config['optionLimits'];
-            $counts = $this->getOptionUsageCounts($fieldId, $fieldDef->field_type);
-
-            // Parse selected options from the answer
-            $answer = $field['answer'];
-            if ($fieldDef->field_type === 'CHECKBOX') {
-                $selected = array_map('trim', explode('|', $answer));
-            } else {
-                $selected = [trim($answer)];
+        foreach ($values as $fieldId => $answer) {
+            $fieldDef = $fieldDefs[$fieldId] ?? null;
+            $limits = $fieldDef->config['optionLimits'] ?? [];
+            if (!$fieldDef || empty($limits) || trim($answer) === '') {
+                continue;
             }
+
+            $counts = $this->getOptionUsageCounts((int) $fieldId, $fieldDef->field_type, $excludeSubmissionId);
+            $selected = $fieldDef->field_type === 'CHECKBOX'
+                ? array_map('trim', explode('|', $answer))
+                : [trim($answer)];
 
             foreach ($selected as $opt) {
                 if ($opt === '') continue;
-                if (isset($limits[$opt]) && $limits[$opt] > 0) {
-                    $currentCount = $counts[$opt] ?? 0;
-                    if ($currentCount >= $limits[$opt]) {
-                        throw new \RuntimeException(
-                            'The option "' . $opt . '" has reached its capacity limit and can no longer be selected.'
-                        );
-                    }
+                if (isset($limits[$opt]) && (int) $limits[$opt] > 0 && ($counts[$opt] ?? 0) >= (int) $limits[$opt]) {
+                    throw new ValidationException(
+                        'The option "' . $opt . '" has reached its capacity limit and can no longer be selected.'
+                    );
                 }
             }
+        }
+    }
+
+    /**
+     * Run $fn while holding a per-tournament named lock, so capacity checks and the inserts that
+     * depend on them cannot interleave between concurrent requests. The lock is taken before the
+     * transaction starts, so the transaction's reads see every previously committed submission.
+     */
+    private function withTournamentLock(int $tournamentId, callable $fn): mixed
+    {
+        $db = $this->getDatabase();
+        $lockName = $db->quote(substr('regforms_' . $db->getPrefix() . 't' . $tournamentId, 0, 64));
+
+        if ((int) $db->setQuery('SELECT GET_LOCK(' . $lockName . ', 15)')->loadResult() !== 1) {
+            throw new ValidationException('The registration system is busy. Please try again in a moment.');
+        }
+
+        try {
+            return $fn();
+        } finally {
+            $db->setQuery('SELECT RELEASE_LOCK(' . $lockName . ')')->execute();
+        }
+    }
+
+    /**
+     * The captcha plugin configured for new registrations ('' when none):
+     * component option, falling back to Global Configuration → Default Captcha.
+     */
+    public function getCaptchaPlugin(): string
+    {
+        $plugin = (string) ComponentHelper::getParams('com_regforms')->get('captcha', '');
+        if ($plugin === '') {
+            $plugin = (string) Factory::getApplication()->get('captcha', '0');
+        }
+
+        return $plugin === '0' ? '' : $plugin;
+    }
+
+    /**
+     * The Captcha object for new registrations, or null when no captcha is configured.
+     * A configured but missing/disabled plugin is a misconfiguration: logged and refused loudly.
+     */
+    public function getCaptcha(): ?Captcha
+    {
+        $plugin = $this->getCaptchaPlugin();
+        if ($plugin === '') {
+            return null;
+        }
+
+        try {
+            if (!PluginHelper::isEnabled('captcha', $plugin)) {
+                throw new \RuntimeException('Captcha plugin is not installed or not enabled');
+            }
+            $captcha = Captcha::getInstance($plugin, ['namespace' => 'com_regforms']);
+        } catch (\RuntimeException $e) {
+            $ref = ErrorLog::error('Captcha plugin "' . $plugin . '" could not be loaded', $e);
+            throw new ValidationException('Registration is temporarily unavailable. Please contact the organisers (reference ' . $ref . ').');
+        }
+
+        return $captcha;
+    }
+
+    private function verifyCaptcha(mixed $response): void
+    {
+        $captcha = $this->getCaptcha();
+        if ($captcha === null) {
+            return;
+        }
+
+        try {
+            $ok = $captcha && $captcha->checkAnswer(is_string($response) ? $response : '');
+        } catch (\RuntimeException $e) {
+            // Plugins throw for a missing/garbled answer
+            $ok = false;
+        }
+
+        if (!$ok) {
+            throw new ValidationException('Please complete the CAPTCHA check and try again.');
         }
     }
 
@@ -380,152 +465,238 @@ class FormModel extends BaseDatabaseModel
     /**
      * Submit form data — insert new submissions and values.
      *
-     * @param array $data Payload: { tournament_id, sections: [{ form_definition_id, uuid, parent_uuid, fields: [{ fieldId, question, answer }] }] }
-     * @return array Result with status and submission UUIDs
+     * Every section is checked against the tournament's form tree: the form must belong to the
+     * tournament, each answer to a field of that form, and the parent submission to the form's parent
+     * form in the same tournament.
+     *
+     * @param array $data Payload: { tournament_id, captcha?, sections: [{ form_definition_id, uuid, parent_uuid, fields: [{ fieldId, answer }] }] }
+     * @return array Result with status, submission UUIDs and email warnings
      */
     public function submitForm(array $data): array
     {
-        $db = $this->getDatabase();
         $tournamentId = (int) ($data['tournament_id'] ?? 0);
 
         if (!$tournamentId) {
-            throw new \RuntimeException('Missing tournament_id.');
+            throw new ValidationException('Missing tournament_id.');
         }
 
         // Verify tournament is open
         $tournament = $this->getTournament($tournamentId);
         if (!$tournament || $tournament->status !== 'open') {
-            throw new \RuntimeException('Tournament is not currently accepting submissions.');
+            throw new ValidationException('This registration is not currently accepting submissions.');
         }
 
         $sections = $data['sections'] ?? [];
-        if (empty($sections)) {
-            throw new \RuntimeException('No form sections provided.');
+        if (empty($sections) || !is_array($sections) || count($sections) > self::MAX_SECTIONS) {
+            throw new ValidationException('No form sections provided.');
         }
 
-        $createdSubmissions = [];
-        // Map UUIDs to submission IDs for parent linking
-        $uuidToId = [];
+        $validator = $this->getSubmissionValidator();
 
-        $db->transactionStart();
+        // A new registration (root form) is the public entry point and the one gated by captcha
+        foreach ($sections as $section) {
+            $formDef = $validator->getFormDefinition($tournamentId, (int) ($section['form_definition_id'] ?? 0));
+            if ($formDef->relationship_type === 'root') {
+                $this->verifyCaptcha($data['captcha'] ?? '');
+                break;
+            }
+        }
 
-        try {
-            foreach ($sections as $section) {
-                $formDefId = (int) ($section['form_definition_id'] ?? 0);
-                $uuid = $section['uuid'] ?? '';
-                $parentUuid = $section['parent_uuid'] ?? null;
-                $fields = $section['fields'] ?? [];
+        $createdSubmissions = $this->withTournamentLock($tournamentId, function () use ($tournamentId, $sections, $validator) {
+            $db = $this->getDatabase();
+            $created = [];
+            $uuidToId = [];          // uuid => submission id (this request)
+            $uuidToFormDef = [];     // uuid => form definition id (this request)
+            $pendingChildren = [];   // "parentId:formDefId" => count added in this request
 
-                if (!$formDefId || !$uuid) {
-                    throw new \RuntimeException('Missing form_definition_id or uuid in section.');
-                }
+            $db->transactionStart();
 
-                // Resolve parent submission ID
-                $parentSubmissionId = null;
-                if ($parentUuid && isset($uuidToId[$parentUuid])) {
-                    $parentSubmissionId = $uuidToId[$parentUuid];
-                } elseif ($parentUuid) {
-                    // Look up existing parent submission by UUID
-                    $query = $db->getQuery(true)
-                        ->select('id')
-                        ->from($db->quoteName('#__regforms_submissions'))
-                        ->where($db->quoteName('uuid') . ' = ' . $db->quote($parentUuid));
-                    $parentSubmissionId = $db->setQuery($query)->loadResult();
-                }
-
-                // Detect submitter email from email fields
-                $submitterEmail = null;
-                foreach ($fields as $field) {
-                    if (!empty($field['isEmailField']) && !empty($field['answer'])) {
-                        $submitterEmail = $field['answer'];
-                        break;
-                    }
-                }
-
-                // Validate option limits for choice fields
-                $this->validateOptionLimits($db, $fields);
-
-                // Validate schedule field selections
-                $this->getScheduleValidator()->validateScheduleSelection($db, $fields, $formDefId, null, [$this, 'getFormDefinitionById']);
-
-                // Insert submission header
-                $submission = (object) [
-                    'uuid' => $uuid,
-                    'tournament_id' => $tournamentId,
-                    'form_definition_id' => $formDefId,
-                    'parent_submission_id' => $parentSubmissionId,
-                    'status' => 'submitted',
-                    'submitted_by_email' => $submitterEmail,
-                    'created' => Factory::getDate()->toSql(),
-                    'modified' => Factory::getDate()->toSql(),
-                ];
-
-                $db->insertObject('#__regforms_submissions', $submission);
-                $submissionId = $db->insertid();
-                $uuidToId[$uuid] = $submissionId;
-
-                // Insert field values
-                foreach ($fields as $field) {
-                    $fieldId = (int) ($field['fieldId'] ?? 0);
-                    if (!$fieldId) continue;
-
-                    $value = $field['answer'] ?? '';
-                    if (is_array($value)) {
-                        $value = implode(' | ', $value);
+            try {
+                foreach ($sections as $section) {
+                    if (!is_array($section)) {
+                        throw new ValidationException('Malformed form data.');
                     }
 
-                    $valueObj = (object) [
-                        'submission_id' => $submissionId,
-                        'field_id' => $fieldId,
-                        'value' => $value,
+                    $formDef = $validator->getFormDefinition($tournamentId, (int) ($section['form_definition_id'] ?? 0));
+                    $uuid = SubmissionValidator::assertUuid($section['uuid'] ?? '');
+                    $fields = $section['fields'] ?? [];
+                    if (!is_array($fields) || count($fields) > self::MAX_FIELDS_PER_SECTION) {
+                        throw new ValidationException('Malformed form data.');
+                    }
+
+                    if (isset($uuidToId[$uuid]) || $this->getSubmissionIdByUuid($uuid)) {
+                        throw new ValidationException('This form has already been submitted.');
+                    }
+
+                    $parentSubmissionId = $this->resolveParentForNewSection(
+                        $formDef,
+                        $section['parent_uuid'] ?? null,
+                        $tournamentId,
+                        $uuidToId,
+                        $uuidToFormDef
+                    );
+
+                    if ($formDef->relationship_type === 'linked'
+                        && $this->getLinkedSubmission((int) $parentSubmissionId, (int) $formDef->id)) {
+                        throw new ValidationException('"' . $formDef->title . '" has already been submitted for this registration.');
+                    }
+
+                    if ($formDef->relationship_type === 'sub_form') {
+                        $key = $parentSubmissionId . ':' . $formDef->id;
+                        $pendingChildren[$key] = ($pendingChildren[$key] ?? 0) + 1;
+                        $existing = isset($uuidToId[$section['parent_uuid']])
+                            ? 0
+                            : count($this->getChildSubmissionsByFormDef((int) $parentSubmissionId, (int) $formDef->id));
+                        if ($existing + $pendingChildren[$key] > (int) $formDef->max_instances) {
+                            throw new ValidationException('No more than ' . (int) $formDef->max_instances . ' "' . $formDef->title . '" entries are allowed.');
+                        }
+                    }
+
+                    $values = $validator->normaliseAnswers($formDef, $fields);
+                    $fieldDefs = $validator->getFields((int) $formDef->id);
+
+                    $this->validateOptionLimits($values, $fieldDefs);
+                    $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, null);
+
+                    $now = Factory::getDate()->toSql();
+                    $submission = (object) [
+                        'uuid' => $uuid,
+                        'tournament_id' => $tournamentId,
+                        'form_definition_id' => (int) $formDef->id,
+                        'parent_submission_id' => $parentSubmissionId,
+                        'status' => 'submitted',
+                        'submitted_by_email' => $validator->findSubmitterEmail((int) $formDef->id, $values),
+                        'created' => $now,
+                        'modified' => $now,
                     ];
 
-                    $db->insertObject('#__regforms_submission_values', $valueObj);
+                    $db->insertObject('#__regforms_submissions', $submission);
+                    $submissionId = (int) $db->insertid();
+                    $uuidToId[$uuid] = $submissionId;
+                    $uuidToFormDef[$uuid] = (int) $formDef->id;
+
+                    foreach ($values as $fieldId => $value) {
+                        $valueRow = (object) [
+                            'submission_id' => $submissionId,
+                            'field_id' => (int) $fieldId,
+                            'value' => $value,
+                        ];
+                        $db->insertObject('#__regforms_submission_values', $valueRow);
+                    }
+
+                    $created[] = [
+                        'uuid' => $uuid,
+                        'form_definition_id' => (int) $formDef->id,
+                        'submission_id' => $submissionId,
+                    ];
                 }
 
-                $createdSubmissions[] = [
-                    'uuid' => $uuid,
-                    'form_definition_id' => $formDefId,
-                    'submission_id' => $submissionId,
-                ];
+                $db->transactionCommit();
+            } catch (\Throwable $e) {
+                $db->transactionRollback();
+                throw $e;
             }
 
-            $db->transactionCommit();
-        } catch (\Exception $e) {
-            $db->transactionRollback();
-            throw $e;
-        }
+            return $created;
+        });
 
         // Send emails after successful commit
-        $this->getEmailService()->sendSubmissionEmails($tournamentId, $createdSubmissions);
+        $warnings = $this->getEmailService()->sendSubmissionEmails($tournamentId, $createdSubmissions);
 
         return [
             'status' => 'OK',
             'submissions' => $createdSubmissions,
+            'warnings' => $warnings,
         ];
     }
 
     /**
-     * Delete a submission and all its descendant submissions (children, grandchildren, etc.).
-     * Submission values are cascade-deleted by the database.
+     * Resolve and check the parent of a new section.
+     *
+     * Root forms take no parent. Sub-forms and linked forms need a parent submission of their
+     * parent form, either created earlier in this request or already stored in this tournament.
+     */
+    private function resolveParentForNewSection(object $formDef, mixed $parentUuid, int $tournamentId, array $uuidToId, array $uuidToFormDef): ?int
+    {
+        if ($formDef->relationship_type === 'root') {
+            if (!empty($parentUuid)) {
+                throw new ValidationException('Malformed form data.');
+            }
+            return null;
+        }
+
+        $parentUuid = SubmissionValidator::assertUuid($parentUuid ?? '');
+
+        if (isset($uuidToId[$parentUuid])) {
+            $parentFormDefId = $uuidToFormDef[$parentUuid];
+            $parentId = $uuidToId[$parentUuid];
+        } else {
+            $parent = $this->getSubmissionByUuid($parentUuid);
+            if (!$parent || (int) $parent->tournament_id !== $tournamentId) {
+                throw new ValidationException('The registration this form belongs to was not found.');
+            }
+            $parentFormDefId = (int) $parent->form_definition_id;
+            $parentId = (int) $parent->id;
+        }
+
+        if ($parentFormDefId !== (int) $formDef->parent_form_id) {
+            throw new ValidationException('This form does not belong to that registration.');
+        }
+
+        return $parentId;
+    }
+
+    private function getSubmissionIdByUuid(string $uuid): int
+    {
+        $db = $this->getDatabase();
+
+        return (int) $db->setQuery(
+            $db->getQuery(true)
+                ->select('id')
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('uuid') . ' = ' . $db->quote($uuid))
+        )->loadResult();
+    }
+
+    /**
+     * Load a submission header (with its tournament status and relationship type) by UUID.
+     */
+    public function getSubmissionByUuid(string $uuid): ?object
+    {
+        if (!SubmissionValidator::isUuid($uuid)) {
+            return null;
+        }
+
+        $db = $this->getDatabase();
+
+        return $db->setQuery(
+            $db->getQuery(true)
+                ->select('s.*, t.status AS tournament_status, fd.relationship_type, fd.parent_form_id')
+                ->from($db->quoteName('#__regforms_submissions', 's'))
+                ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('s.tournament_id'))
+                ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
+                ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($uuid))
+        )->loadObject() ?: null;
+    }
+
+    /**
+     * Delete a sub-form entry and all its descendant submissions (children, grandchildren, etc.).
+     * Submission values are cascade-deleted by the database. Root registrations and linked forms
+     * cannot be deleted from the public site.
      */
     public function deleteSubmission(string $uuid): void
     {
         $db = $this->getDatabase();
 
-        // Look up the submission and verify the tournament is open
-        $query = $db->getQuery(true)
-            ->select('s.id, s.tournament_id, t.status AS tournament_status')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('s.tournament_id'))
-            ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($uuid));
-        $submission = $db->setQuery($query)->loadObject();
-
+        $submission = $this->getSubmissionByUuid($uuid);
         if (!$submission) {
-            throw new \RuntimeException('Submission not found.');
+            throw new ValidationException('Submission not found.');
         }
         if ($submission->tournament_status !== 'open') {
-            throw new \RuntimeException('Tournament is not currently accepting changes.');
+            throw new ValidationException('This registration is not currently accepting changes.');
+        }
+        if ($submission->relationship_type !== 'sub_form') {
+            throw new ValidationException('Only individual entries can be deleted.');
         }
 
         // Collect all descendant submission IDs (parent_submission_id uses SET NULL,
@@ -544,7 +715,7 @@ class FormModel extends BaseDatabaseModel
                 $db->setQuery($query)->execute();
             }
             $db->transactionCommit();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $db->transactionRollback();
             throw $e;
         }
@@ -572,91 +743,72 @@ class FormModel extends BaseDatabaseModel
      */
     public function updateSubmission(array $data): array
     {
-        $db = $this->getDatabase();
-        $uuid = $data['submission_uuid'];
+        $uuid = SubmissionValidator::assertUuid($data['submission_uuid'] ?? '');
         $fields = $data['fields'] ?? [];
 
         // Support sections-based payload (fields nested inside sections array)
-        if (empty($fields) && !empty($data['sections'])) {
+        if (empty($fields) && !empty($data['sections']) && is_array($data['sections'])) {
             foreach ($data['sections'] as $section) {
-                $fields = array_merge($fields, $section['fields'] ?? []);
+                $fields = array_merge($fields, is_array($section['fields'] ?? null) ? $section['fields'] : []);
             }
         }
+        if (!is_array($fields) || count($fields) > self::MAX_FIELDS_PER_SECTION) {
+            throw new ValidationException('Malformed form data.');
+        }
 
-        // Find submission
-        $query = $db->getQuery(true)
-            ->select('s.*, t.status AS tournament_status')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('s.tournament_id'))
-            ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($uuid));
-        $submission = $db->setQuery($query)->loadObject();
-
+        $submission = $this->getSubmissionByUuid($uuid);
         if (!$submission) {
-            throw new \RuntimeException('Submission not found.');
+            throw new ValidationException('Submission not found.');
+        }
+        if ($submission->tournament_status !== 'open') {
+            throw new ValidationException('This registration is no longer accepting edits.');
         }
 
-        if ($submission->tournament_status === 'closed') {
-            throw new \RuntimeException('This tournament is no longer accepting edits.');
-        }
+        $validator = $this->getSubmissionValidator();
+        $formDef = $validator->getFormDefinition((int) $submission->tournament_id, (int) $submission->form_definition_id);
 
-        $db->transactionStart();
+        $this->withTournamentLock((int) $submission->tournament_id, function () use ($submission, $formDef, $fields, $validator) {
+            $db = $this->getDatabase();
+            $db->transactionStart();
 
-        try {
-            // Validate schedule field selections (exclude current submission from counts)
-            $this->getScheduleValidator()->validateScheduleSelection($db, $fields, (int) $submission->form_definition_id, (int) $submission->id, [$this, 'getFormDefinitionById']);
+            try {
+                $values = $validator->normaliseAnswers($formDef, $fields);
+                $fieldDefs = $validator->getFields((int) $formDef->id);
 
-            // Upsert values
-            foreach ($fields as $field) {
-                $fieldId = (int) ($field['fieldId'] ?? 0);
-                if (!$fieldId) continue;
+                $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id);
+                $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id);
 
-                $value = $field['answer'] ?? '';
-                if (is_array($value)) {
-                    $value = implode(' | ', $value);
+                foreach ($values as $fieldId => $value) {
+                    $db->setQuery(
+                        'INSERT INTO ' . $db->quoteName('#__regforms_submission_values')
+                        . ' (' . $db->quoteName('submission_id') . ', ' . $db->quoteName('field_id') . ', ' . $db->quoteName('value') . ')'
+                        . ' VALUES (' . (int) $submission->id . ', ' . (int) $fieldId . ', ' . $db->quote($value) . ')'
+                        . ' ON DUPLICATE KEY UPDATE ' . $db->quoteName('value') . ' = VALUES(' . $db->quoteName('value') . ')'
+                    )->execute();
                 }
 
-                // Check if value exists
                 $query = $db->getQuery(true)
-                    ->select('id')
-                    ->from($db->quoteName('#__regforms_submission_values'))
-                    ->where($db->quoteName('submission_id') . ' = ' . (int) $submission->id)
-                    ->where($db->quoteName('field_id') . ' = ' . $fieldId);
-                $existingId = $db->setQuery($query)->loadResult();
-
-                if ($existingId) {
-                    $query = $db->getQuery(true)
-                        ->update($db->quoteName('#__regforms_submission_values'))
-                        ->set($db->quoteName('value') . ' = ' . $db->quote($value))
-                        ->where($db->quoteName('id') . ' = ' . (int) $existingId);
-                    $db->setQuery($query)->execute();
-                } else {
-                    $valueObj = (object) [
-                        'submission_id' => $submission->id,
-                        'field_id' => $fieldId,
-                        'value' => $value,
-                    ];
-                    $db->insertObject('#__regforms_submission_values', $valueObj);
+                    ->update($db->quoteName('#__regforms_submissions'))
+                    ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
+                    ->set($db->quoteName('modified') . ' = ' . $db->quote(Factory::getDate()->toSql()))
+                    ->where($db->quoteName('id') . ' = ' . (int) $submission->id);
+                $email = $validator->findSubmitterEmail((int) $formDef->id, $values);
+                if ($email !== null) {
+                    $query->set($db->quoteName('submitted_by_email') . ' = ' . $db->quote($email));
                 }
+                $db->setQuery($query)->execute();
+
+                $db->transactionCommit();
+            } catch (\Throwable $e) {
+                $db->transactionRollback();
+                throw $e;
             }
-
-            // Update submission status and timestamp
-            $query = $db->getQuery(true)
-                ->update($db->quoteName('#__regforms_submissions'))
-                ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
-                ->set($db->quoteName('modified') . ' = ' . $db->quote(Factory::getDate()->toSql()))
-                ->where($db->quoteName('id') . ' = ' . (int) $submission->id);
-            $db->setQuery($query)->execute();
-
-            $db->transactionCommit();
-        } catch (\Exception $e) {
-            $db->transactionRollback();
-            throw $e;
-        }
+        });
 
         // Send edit-notification emails
-        $this->getEmailService()->sendEditEmails($submission);
+        $warnings = $this->getEmailService()->sendEditEmails($submission);
 
-        return ['status' => 'OK', 'uuid' => $uuid];
+        return ['status' => 'OK', 'uuid' => $uuid, 'warnings' => $warnings];
     }
 
     /**
@@ -667,7 +819,7 @@ class FormModel extends BaseDatabaseModel
         $db = $this->getDatabase();
 
         $query = $db->getQuery(true)
-            ->select('ff.name, ff.label, sv.value')
+            ->select('ff.name, sv.value')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->join('INNER', $db->quoteName('#__regforms_submission_values', 'sv') . ' ON ' . $db->quoteName('sv.submission_id') . ' = ' . $db->quoteName('s.id'))
             ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
@@ -677,7 +829,6 @@ class FormModel extends BaseDatabaseModel
         $map = [];
         foreach ($rows as $row) {
             $map[$row->name] = $row->value;
-            $map[$row->label] = $row->value; // Allow lookup by label too
         }
 
         return $map;
@@ -945,9 +1096,17 @@ class FormModel extends BaseDatabaseModel
     /**
      * Resend on_submit emails for a submission.
      */
-    public function resendSubmissionEmail(string $submissionUuid): void
+    public function resendSubmissionEmail(string $submissionUuid): int
     {
-        $this->getEmailService()->resendSubmissionEmail($submissionUuid);
+        $submission = $this->getSubmissionByUuid($submissionUuid);
+        if (!$submission) {
+            throw new ValidationException('Submission not found.');
+        }
+        if ($submission->tournament_status === 'draft') {
+            throw new ValidationException('This registration is not open.');
+        }
+
+        return $this->getEmailService()->resendSubmissionEmail((int) $submission->id);
     }
 
 

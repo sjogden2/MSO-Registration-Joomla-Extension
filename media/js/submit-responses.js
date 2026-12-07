@@ -70,21 +70,25 @@ RegForms.Responses = (function () {
             }
             case 'GRID':
             case 'CHECKBOX_GRID': {
-                return Array.from(qEl.querySelectorAll('tr[id]')).map(tr => {
-                    const rowLabel = tr.querySelector('td')?.textContent || '';
-                    const els = Array.from(tr.querySelectorAll('input'));
-                    return {
-                        question: label + ' [' + rowLabel + ']',
-                        answer: els.filter(e => e.checked).map(e => e.value).join(' | '),
-                        required,
-                        key: els[0]?.name || '',
-                        fieldId,
-                        isEmailField: false,
-                        valid: validateField(els[0], qEl, fieldType === 'CHECKBOX_GRID' ? els : []),
-                        questionContainer: qEl,
-                        element: els[0],
-                    };
+                // One answer per field: "Row: Column | Row: Column" (checkbox grid: "Row: A, B")
+                const rows = Array.from(qEl.querySelectorAll('tr[data-row]'));
+                const parts = [];
+                rows.forEach(tr => {
+                    const checked = Array.from(tr.querySelectorAll('input')).filter(e => e.checked).map(e => e.value);
+                    if (checked.length) parts.push(tr.dataset.row + ': ' + checked.join(', '));
                 });
+                const firstInput = qEl.querySelector('input');
+                return {
+                    question: label,
+                    answer: parts.join(' | '),
+                    required,
+                    key: firstInput?.name || '',
+                    fieldId,
+                    isEmailField: false,
+                    valid: validateField(firstInput, qEl),
+                    questionContainer: qEl,
+                    element: firstInput,
+                };
             }
             case 'SCHEDULE': {
                 const input = qEl.querySelector('input[type="text"].schedule-value');

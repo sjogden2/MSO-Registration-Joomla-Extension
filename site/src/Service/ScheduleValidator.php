@@ -4,10 +4,19 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
 class ScheduleValidator
 {
+    /** Selection states a stored value may carry, per schedule variant (mirrors schedule-mobiscroll.js). */
+    public const VARIANT_STATES = [
+        'single_select' => ['selected'],
+        'availability' => ['preferred', 'available', 'if_needed', 'not_available'],
+    ];
+
+    public const NOT_PARTICIPATING = 'Will not participate';
+
     private DatabaseInterface $db;
 
     public function __construct(DatabaseInterface $db)
@@ -79,19 +88,23 @@ class ScheduleValidator
             $query->where($db->quoteName('sv.submission_id') . ' != ' . (int) $excludeSubmissionId);
         }
 
-        $values = $db->setQuery($query)->loadColumn();
+        return self::tallySlotValues($db->setQuery($query)->loadColumn() ?: []);
+    }
 
+    /**
+     * Count timeslot usage from stored SCHEDULE values.
+     * Values look like "Mon 09:00:selected" or "Mon 09:00:preferred | Mon 09:20:if_needed";
+     * a trailing ":state" is stripped, a bare "HH:MM" is kept as is.
+     */
+    public static function tallySlotValues(array $values): array
+    {
         $counts = [];
         foreach ($values as $value) {
-            $value = trim($value);
+            $value = trim((string) $value);
             if ($value === '') continue;
 
-            $parts = array_map('trim', explode('|', $value));
-            foreach ($parts as $part) {
+            foreach (array_map('trim', explode('|', $value)) as $part) {
                 if ($part === '') continue;
-                // Strip a trailing ":state" suffix (e.g. ":selected", ":preferred",
-                // ":if_needed"). Leave bare "HH:MM" alone by only stripping when the
-                // segment after the last colon is non-numeric.
                 $colonPos = strrpos($part, ':');
                 $slot = ($colonPos !== false && !ctype_digit(substr($part, $colonPos + 1)))
                     ? trim(substr($part, 0, $colonPos))
@@ -106,7 +119,24 @@ class ScheduleValidator
     }
 
     /**
+     * Read a form definition's schedule_config as an array.
+     */
+    public static function scheduleConfigOf(?object $formDef): array
+    {
+        if (!$formDef || empty($formDef->schedule_config)) {
+            return [];
+        }
+
+        return is_string($formDef->schedule_config)
+            ? (json_decode($formDef->schedule_config, true) ?: [])
+            : (array) $formDef->schedule_config;
+    }
+
+    /**
      * Get the full schedule context needed by the frontend to render a SCHEDULE field.
+     *
+     * The parent (team) submission is taken from the submission being edited when $editSubmissionUuid
+     * is given, so edit pages never need to expose the parent's UUID to the browser.
      */
     public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById): array
     {
@@ -120,7 +150,7 @@ class ScheduleValidator
         $fieldDef = $db->setQuery($query)->loadObject();
 
         if (!$fieldDef || $fieldDef->field_type !== 'SCHEDULE') {
-            throw new \RuntimeException('Invalid schedule field.');
+            throw new ValidationException('Invalid schedule field.');
         }
 
         $fieldConfig = $fieldDef->field_config ? json_decode($fieldDef->field_config, true) : [];
@@ -128,12 +158,10 @@ class ScheduleValidator
         // 2. Load the form definition and its schedule_config
         $formDef = $getFormDefinitionById((int) $fieldDef->form_definition_id);
         if (!$formDef) {
-            throw new \RuntimeException('Form definition not found.');
+            throw new ValidationException('Form definition not found.');
         }
 
-        $schedConfig = !empty($formDef->schedule_config)
-            ? (is_string($formDef->schedule_config) ? json_decode($formDef->schedule_config, true) : (array) $formDef->schedule_config)
-            : [];
+        $schedConfig = self::scheduleConfigOf($formDef);
 
         $variant = $schedConfig['variant'] ?? 'single_select';
         $fieldRefs = $schedConfig['fieldRefs'] ?? [];
@@ -143,15 +171,25 @@ class ScheduleValidator
         $studentNameFieldId = (int) ($fieldRefs['studentNameFieldId'] ?? 0);
         $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
 
-        // 3. Resolve parent submission
-        $query = $db->getQuery(true)
-            ->select('id')
-            ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('uuid') . ' = ' . $db->quote($parentSubmissionUuid));
-        $parentSubmissionId = (int) $db->setQuery($query)->loadResult();
+        // 3. Resolve the parent submission and check it is a parent of this field's form
+        $excludeSubId = null;
+        if ($editSubmissionUuid) {
+            $edit = $this->loadSubmission(SubmissionValidator::assertUuid($editSubmissionUuid));
+            if (!$edit || (int) $edit->form_definition_id !== (int) $formDef->id) {
+                throw new ValidationException('Submission not found.');
+            }
+            $excludeSubId = (int) $edit->id;
+            $parentSubmissionId = (int) $edit->parent_submission_id;
+        } else {
+            $parent = $this->loadSubmission(SubmissionValidator::assertUuid($parentSubmissionUuid));
+            if (!$parent || (int) $parent->form_definition_id !== (int) $formDef->parent_form_id) {
+                throw new ValidationException('Parent submission not found.');
+            }
+            $parentSubmissionId = (int) $parent->id;
+        }
 
         if (!$parentSubmissionId) {
-            throw new \RuntimeException('Parent submission not found.');
+            throw new ValidationException('Parent submission not found.');
         }
 
         // 4. Read team number from parent submission
@@ -266,26 +304,14 @@ class ScheduleValidator
             ];
         }
 
-        // 9. Compute timeslot usage counts
-        $excludeSubId = null;
-        if ($editSubmissionUuid) {
-            $query = $db->getQuery(true)
-                ->select('id')
-                ->from($db->quoteName('#__regforms_submissions'))
-                ->where($db->quoteName('uuid') . ' = ' . $db->quote($editSubmissionUuid));
-            $excludeSubId = (int) $db->setQuery($query)->loadResult() ?: null;
-        }
-
+        // 9. Compute timeslot usage counts (excluding the submission being edited)
         $usageCounts = $this->getScheduleSlotUsageCounts($fieldId, $excludeSubId);
 
         // 10. Build timeslot data with usage
         $timeslots = [];
         foreach (($fieldConfig['timeslots'] ?? []) as $ts) {
             $startTime = $this->fullStartTime($ts);
-            $capacity = (int) ($ts['capacity'] ?? 1);
-            if ($variant === 'availability') {
-                $capacity = 0;
-            }
+            $capacity = $variant === 'availability' ? 0 : (int) ($ts['capacity'] ?? 1);
             $timeslots[] = [
                 'startTime' => $startTime,
                 'capacity' => $capacity,
@@ -305,53 +331,79 @@ class ScheduleValidator
     }
 
     /**
-     * Validate a schedule field selection during submission.
+     * Validate SCHEDULE answers of one section.
+     *
+     * single_select: at most one slot, state "selected", per-slot capacity enforced (0 = unlimited).
+     * availability:  any number of slots with an availability state; capacity does not apply.
+     *
+     * @param array    $values               fieldId => stored value (already normalised)
+     * @param object   $formDef              The section's form definition (carries schedule_config)
+     * @param int|null $excludeSubmissionId  Submission being edited (its own selection is not counted)
      */
-    public function validateScheduleSelection(DatabaseInterface $db, array $fields, int $formDefId, ?int $excludeSubmissionId, callable $getFormDefinitionById): void
+    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId): void
     {
-        foreach ($fields as $field) {
-            $fieldId = (int) ($field['fieldId'] ?? 0);
-            if (!$fieldId || empty($field['answer'])) continue;
+        $variant = self::scheduleConfigOf($formDef)['variant'] ?? 'single_select';
+        $allowedStates = self::VARIANT_STATES[$variant] ?? self::VARIANT_STATES['single_select'];
 
-            $query = $db->getQuery(true)
-                ->select([$db->quoteName('field_type'), $db->quoteName('field_config')])
-                ->from($db->quoteName('#__regforms_form_fields'))
-                ->where($db->quoteName('id') . ' = ' . $fieldId);
-            $fieldDef = $db->setQuery($query)->loadObject();
-
-            if (!$fieldDef || $fieldDef->field_type !== 'SCHEDULE') continue;
-
-            $config = $fieldDef->field_config ? json_decode($fieldDef->field_config, true) : [];
-            $timeslotMap = [];
-            foreach (($config['timeslots'] ?? []) as $ts) {
-                $timeslotMap[$this->fullStartTime($ts)] = (int) ($ts['capacity'] ?? 1);
+        foreach ($values as $fieldId => $answer) {
+            $fieldDef = $fieldDefs[$fieldId] ?? null;
+            if (!$fieldDef || $fieldDef->field_type !== 'SCHEDULE') {
+                continue;
             }
 
-            $answer = trim($field['answer']);
+            $answer = trim($answer);
+            if ($answer === '' || $answer === self::NOT_PARTICIPATING) {
+                continue;
+            }
+
+            $timeslotCapacity = [];
+            foreach (($fieldDef->config['timeslots'] ?? []) as $ts) {
+                $timeslotCapacity[$this->fullStartTime($ts)] = (int) ($ts['capacity'] ?? 1);
+            }
+
             $parts = array_map('trim', explode('|', $answer));
+            if ($variant === 'single_select' && count($parts) > 1) {
+                throw new ValidationException('"' . $fieldDef->label . '": choose only one timeslot.');
+            }
+
+            $counts = null;
             foreach ($parts as $part) {
-                if ($part === 'Will not participate') continue;
                 $colonPos = strrpos($part, ':');
                 if ($colonPos === false) {
-                    throw new \RuntimeException('Invalid availability format.');
+                    throw new ValidationException('"' . $fieldDef->label . '": invalid timeslot selection.');
                 }
                 $slot = trim(substr($part, 0, $colonPos));
-                // $pref = trim(substr($part, $colonPos + 1));
+                $state = trim(substr($part, $colonPos + 1));
 
-                if (!isset($timeslotMap[$slot])) {
-                    throw new \RuntimeException('Invalid timeslot: ' . $slot);
+                if (!isset($timeslotCapacity[$slot])) {
+                    throw new ValidationException('"' . $fieldDef->label . '": invalid timeslot ' . $slot . '.');
                 }
-                $capacity = $timeslotMap[$slot];
+                if (!in_array($state, $allowedStates, true)) {
+                    throw new ValidationException('"' . $fieldDef->label . '": invalid selection for ' . $slot . '.');
+                }
+
+                $capacity = $variant === 'availability' ? 0 : $timeslotCapacity[$slot];
                 if ($capacity > 0) {
-                    $counts = $this->getScheduleSlotUsageCounts($fieldId, $excludeSubmissionId);
-                    $used = $counts[$slot] ?? 0;
-                    if ($used >= $capacity) {
-                        throw new \RuntimeException(
+                    $counts ??= $this->getScheduleSlotUsageCounts((int) $fieldId, $excludeSubmissionId);
+                    if (($counts[$slot] ?? 0) >= $capacity) {
+                        throw new ValidationException(
                             'The timeslot "' . $slot . '" has reached its capacity and can no longer be selected.'
                         );
                     }
                 }
             }
         }
+    }
+
+    private function loadSubmission(string $uuid): ?object
+    {
+        $db = $this->db;
+
+        return $db->setQuery(
+            $db->getQuery(true)
+                ->select(['id', 'form_definition_id', 'parent_submission_id', 'tournament_id'])
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('uuid') . ' = ' . $db->quote($uuid))
+        )->loadObject() ?: null;
     }
 }

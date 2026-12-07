@@ -1,0 +1,343 @@
+<?php
+
+namespace Joomla\Component\Regforms\Site\Service;
+
+defined('_JEXEC') or die;
+
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Database\DatabaseInterface;
+
+/**
+ * Server-side checks for public submissions: identifiers, form/field ownership,
+ * required fields and per-type answer formats.
+ */
+class SubmissionValidator
+{
+    /** Lower-case RFC 4122 UUID (any version), as produced by crypto.randomUUID() and the server. */
+    public const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/';
+
+    public const DISPLAY_ONLY_TYPES = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
+
+    public const MAX_VALUE_LENGTH = 10000;
+
+    private array $formDefCache = [];
+    private array $fieldCache = [];
+
+    public function __construct(private DatabaseInterface $db)
+    {
+    }
+
+    public static function isUuid(?string $value): bool
+    {
+        return is_string($value) && preg_match(self::UUID_PATTERN, $value) === 1;
+    }
+
+    /**
+     * Generate a random (version 4) UUID from a CSPRNG.
+     */
+    public static function newUuid(): string
+    {
+        $b = random_bytes(16);
+        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
+
+    public static function assertUuid(mixed $value): string
+    {
+        if (!is_string($value) || !self::isUuid($value)) {
+            throw new ValidationException('Invalid submission identifier.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * Load a form definition and require that it belongs to the tournament.
+     */
+    public function getFormDefinition(int $tournamentId, int $formDefId): object
+    {
+        if (!isset($this->formDefCache[$formDefId])) {
+            $db = $this->db;
+            $this->formDefCache[$formDefId] = $db->setQuery(
+                $db->getQuery(true)
+                    ->select('*')
+                    ->from($db->quoteName('#__regforms_form_definitions'))
+                    ->where($db->quoteName('id') . ' = ' . (int) $formDefId)
+            )->loadObject() ?: null;
+        }
+
+        $formDef = $this->formDefCache[$formDefId];
+        if (!$formDef || (int) $formDef->tournament_id !== $tournamentId) {
+            throw new ValidationException('This form does not belong to this registration.');
+        }
+
+        return $formDef;
+    }
+
+    /**
+     * Fields of a form definition keyed by field ID, with options/field_config decoded.
+     */
+    public function getFields(int $formDefId): array
+    {
+        if (!isset($this->fieldCache[$formDefId])) {
+            $db = $this->db;
+            $rows = $db->setQuery(
+                $db->getQuery(true)
+                    ->select('*')
+                    ->from($db->quoteName('#__regforms_form_fields'))
+                    ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefId)
+                    ->order($db->quoteName('sort_order') . ' ASC')
+            )->loadObjectList() ?: [];
+
+            $fields = [];
+            foreach ($rows as $row) {
+                $row->optionsList = $row->options ? (json_decode($row->options, true) ?: []) : [];
+                $row->config = $row->field_config ? (json_decode($row->field_config, true) ?: []) : [];
+                $fields[(int) $row->id] = $row;
+            }
+            $this->fieldCache[$formDefId] = $fields;
+        }
+
+        return $this->fieldCache[$formDefId];
+    }
+
+    /**
+     * Validate one section's answers against its form definition.
+     *
+     * @param  object $formDef        The section's form definition
+     * @param  array  $payloadFields  [{fieldId, answer, ...}, ...] as sent by the browser
+     * @return array  fieldId => normalised string value (only fields of this form)
+     */
+    public function normaliseAnswers(object $formDef, array $payloadFields): array
+    {
+        $fields = $this->getFields((int) $formDef->id);
+        $values = [];
+
+        foreach ($payloadFields as $entry) {
+            if (!is_array($entry)) {
+                throw new ValidationException('Malformed form data.');
+            }
+
+            $fieldId = (int) ($entry['fieldId'] ?? 0);
+            if (!$fieldId) {
+                // System entries (e.g. TIMESTAMP) carry no field ID and are not stored
+                continue;
+            }
+
+            $field = $fields[$fieldId] ?? null;
+            if (!$field) {
+                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+            }
+            if (in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true)) {
+                throw new ValidationException('Malformed form data.');
+            }
+            if (array_key_exists($fieldId, $values)) {
+                throw new ValidationException('Duplicate answer for "' . $field->label . '".');
+            }
+
+            $answer = $entry['answer'] ?? '';
+            if (is_array($answer)) {
+                $answer = implode(' | ', array_map('strval', $answer));
+            }
+            if (!is_scalar($answer)) {
+                throw new ValidationException('Malformed answer for "' . $field->label . '".');
+            }
+            $answer = (string) $answer;
+
+            if (mb_strlen($answer) > self::MAX_VALUE_LENGTH) {
+                throw new ValidationException('The answer for "' . $field->label . '" is too long.');
+            }
+
+            if (trim($answer) !== '') {
+                $this->validateValue($field, $answer);
+            }
+
+            $values[$fieldId] = $answer;
+        }
+
+        foreach ($fields as $fieldId => $field) {
+            if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true)) {
+                continue;
+            }
+            if (trim($values[$fieldId] ?? '') === '') {
+                throw new ValidationException('"' . $field->label . '" is required.');
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * First non-empty EMAIL answer in a normalised value map.
+     */
+    public function findSubmitterEmail(int $formDefId, array $values): ?string
+    {
+        foreach ($this->getFields($formDefId) as $fieldId => $field) {
+            if ($field->field_type === 'EMAIL' && trim($values[$fieldId] ?? '') !== '') {
+                return trim($values[$fieldId]);
+            }
+        }
+
+        return null;
+    }
+
+    private function validateValue(object $field, string $answer): void
+    {
+        $label = '"' . $field->label . '"';
+        $options = array_map('strval', $field->optionsList);
+        $config = $field->config;
+
+        switch ($field->field_type) {
+            case 'EMAIL':
+                if (!filter_var(trim($answer), FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $answer)) {
+                    throw new ValidationException($label . ' must be a valid email address.');
+                }
+                break;
+
+            case 'NUMBER':
+                if (!is_numeric(trim($answer))) {
+                    throw new ValidationException($label . ' must be a number.');
+                }
+                $num = (float) $answer;
+                if (isset($config['min']) && $config['min'] !== '' && $num < (float) $config['min']) {
+                    throw new ValidationException($label . ' must be at least ' . $config['min'] . '.');
+                }
+                if (isset($config['max']) && $config['max'] !== '' && $num > (float) $config['max']) {
+                    throw new ValidationException($label . ' must be at most ' . $config['max'] . '.');
+                }
+                break;
+
+            case 'PHONE':
+                if (!preg_match('/^\+?[\d\s\-\(\)]{7,20}$/', trim($answer))) {
+                    throw new ValidationException($label . ' must be a valid phone number.');
+                }
+                break;
+
+            case 'DATE':
+                if (!$this->matchesDate($answer, ['!Y-m-d'])) {
+                    throw new ValidationException($label . ' must be a valid date.');
+                }
+                break;
+
+            case 'DATETIME':
+                if (!$this->matchesDate($answer, ['!Y-m-d\TH:i', '!Y-m-d\TH:i:s'])) {
+                    throw new ValidationException($label . ' must be a valid date and time.');
+                }
+                break;
+
+            case 'TIME':
+            case 'DURATION':
+                if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $answer)) {
+                    throw new ValidationException($label . ' must be a valid time.');
+                }
+                break;
+
+            case 'MULTIPLE_CHOICE':
+            case 'LIST':
+            case 'DROPDOWN':
+                if (!in_array($answer, $options, true)) {
+                    throw new ValidationException($label . ': "' . $answer . '" is not one of the choices.');
+                }
+                break;
+
+            case 'CHECKBOX':
+            case 'RANK':
+                $parts = array_map('trim', explode('|', $answer));
+                foreach ($parts as $part) {
+                    if (!in_array($part, $options, true)) {
+                        throw new ValidationException($label . ': "' . $part . '" is not one of the choices.');
+                    }
+                }
+                if (count($parts) !== count(array_unique($parts))) {
+                    throw new ValidationException($label . ' contains a duplicate choice.');
+                }
+                break;
+
+            case 'SCALE':
+            case 'RATING':
+                $min = (int) ($config['min'] ?? 1);
+                $max = (int) ($config['max'] ?? 5);
+                if (!ctype_digit($answer) || (int) $answer < $min || (int) $answer > $max) {
+                    throw new ValidationException($label . ' must be between ' . $min . ' and ' . $max . '.');
+                }
+                break;
+
+            case 'GRID':
+            case 'CHECKBOX_GRID':
+                $this->validateGrid($field, $answer);
+                break;
+        }
+    }
+
+    /**
+     * Grid answers are stored as "Row: Column | Row: Column" (checkbox grids: "Row: A, B").
+     */
+    private function validateGrid(object $field, string $answer): void
+    {
+        $rows = array_map('strval', $field->config['rows'] ?? []);
+        $columns = array_map('strval', $field->config['columns'] ?? []);
+        $isCheckbox = $field->field_type === 'CHECKBOX_GRID';
+
+        $seen = [];
+        foreach (self::parseGridAnswer($answer, $rows, $isCheckbox) as [$row, $cols]) {
+            if ($row === null) {
+                throw new ValidationException('"' . $field->label . '" contains an unknown row.');
+            }
+            if (isset($seen[$row])) {
+                throw new ValidationException('"' . $field->label . '" answers a row twice.');
+            }
+            $seen[$row] = true;
+            foreach ($cols as $col) {
+                if (!in_array($col, $columns, true)) {
+                    throw new ValidationException('"' . $field->label . '": "' . $col . '" is not one of the choices.');
+                }
+            }
+        }
+    }
+
+    /**
+     * Parse a stored grid answer into a list of [rowLabel|null, [columns...]], matching row labels
+     * exactly (null = segment matches no known row). Checkbox-grid columns are split on ", ".
+     */
+    public static function parseGridAnswer(string $answer, array $rows, bool $isCheckbox): array
+    {
+        $result = [];
+        // Longest labels first so a row label that prefixes another cannot steal its segment
+        usort($rows, fn ($a, $b) => strlen($b) <=> strlen($a));
+
+        foreach (explode(' | ', $answer) as $segment) {
+            if ($segment === '') {
+                continue;
+            }
+            $matched = null;
+            foreach ($rows as $row) {
+                if (str_starts_with($segment, $row . ': ')) {
+                    $matched = $row;
+                    break;
+                }
+            }
+            if ($matched === null) {
+                $result[] = [null, [$segment]];
+                continue;
+            }
+            $rest = substr($segment, strlen($matched) + 2);
+            $result[] = [$matched, $isCheckbox ? explode(', ', $rest) : [$rest]];
+        }
+
+        return $result;
+    }
+
+    private function matchesDate(string $value, array $formats): bool
+    {
+        foreach ($formats as $format) {
+            $d = \DateTime::createFromFormat($format, $value);
+            if ($d && $d->format(ltrim($format, '!')) === $value) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
