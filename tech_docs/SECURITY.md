@@ -35,6 +35,16 @@ Rules that keep a link from granting more than its subtree:
 - A linked form can be submitted **once** per parent submission; sub-form entries are capped at
   the form's `max_instances`.
 
+**Intentional, limited exposure of ancestor/sibling data** (features depend on it):
+
+- *Linked-form auto-fill*: a new linked form pre-fills fields whose code matches a field anywhere in
+  its parent chain, so the holder of a child link sees those matching ancestor values (and only those).
+  Give fields distinct codes if a value must not flow down.
+- *Schedule data*: `form.getScheduleData` returns the team number and the names/event lists of the
+  team's students to anyone holding the self-schedule link (needed to draw conflicts).
+- Student conflict blocking (block events, cross-event overlaps) is enforced in the browser only; the
+  server enforces timeslot existence, allowed states and capacity.
+
 ## Tournament status
 
 | Status | Public pages | Submit / edit / delete | Resend email |
@@ -85,6 +95,26 @@ Validation failures return their message to the user (`ValidationException`). An
 logged to `administrator/logs/com_regforms.php` with a short reference, and the user sees a generic
 message quoting that reference — no SQL or file paths reach the browser.
 Email sending failures are reported back (submission saved, warning shown; resend returns an error).
+
+## Email placeholders
+
+Submitted values are inserted into the email body HTML-escaped **with `[` and `]` encoded**
+(`EmailService::escapeValue()`), so a value can never become a `[[placeholder]]` for a later expansion
+pass. Without this, a child-link holder could type `[[coach-email]]` into a field echoed by a block
+placeholder and receive ancestor data at an address they control.
+
+## Capacity on edit
+
+Option limits and timeslot capacity are checked only for selections an edit **adds**. A selection the
+submission already holds stays valid even if an admin later lowers the limit below the current count,
+so holders can still edit their other answers.
+
+## Known limitations
+
+- Answers are stored as delimited strings: CHECKBOX/RANK options must not contain `|`, CHECKBOX_GRID
+  columns must not contain `, `, grid rows must not contain ` | ` (such answers are rejected).
+- Some third-party captcha plugins read their token from the request instead of the value passed to
+  `checkAnswer()`; with the JSON submit body that can fail. Test a captcha plugin before enabling it.
 
 ## Output
 

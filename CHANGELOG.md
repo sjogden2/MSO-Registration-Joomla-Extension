@@ -36,6 +36,12 @@ enforce is documented in `tech_docs/SECURITY.md`.
 - `schedule-mobiscroll.js`: fixed `=` vs `===` in `restoreSelection()`, removed debug `console.log`.
 - Prefill no longer keys answers by field label (labels could collide with field codes).
 
+### Fixes from the independent review of this release
+- **Email placeholder injection**: submitted values echoed by `[[#each]]`/`[[#table]]`/`[[#list]]` were re-scanned for `[[placeholders]]`, so a child-link holder could have ancestor fields (e.g. `[[coach-email]]`) sent to their own address. Values now have `[`/`]` encoded.
+- Sub-form entries added on a `?linked_to=` page are attached to the submission being created (were attached to the linked-to parent; with the new ownership checks such forms could not be submitted at all).
+- Edits re-validate capacity only for newly added options/timeslots, so a holder of an overfilled option (limit lowered by an admin) can still edit other answers.
+- Schedule data is not served for draft tournaments; digits-only tournament slugs are rejected (they were read as IDs); NUMBER min/max allow fractions consistently with the server; sub-form titles are set with `textContent`; a failing `RELEASE_LOCK` no longer masks the original error.
+
 ### Maintenance
 - Manifest version aligned to 1.9.0 (was 1.1.0); schema update `sql/updates/mysql/1.9.0.sql`.
 - Removed unused `media/js/schedule.js`; moved DayPilot sources to `vendor/daypilot/` (with README on the local modification); `media/js/daypilot-scheduler.min.js` is now actually minified (`scripts/build-daypilot.sh`, 249 KB → 104 KB).
