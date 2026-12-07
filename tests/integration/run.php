@@ -193,11 +193,14 @@ function seed(): array
     $f['f_grid'] = $ff($f['team'], 'GRID', 'Availability Grid', 'grid', 3, false, null, ['rows' => ['Morning', 'Afternoon'], 'columns' => ['Yes', 'No']]);
     $f['f_lottery'] = $ff($f['team'], 'MULTIPLE_CHOICE', 'Lottery', 'lottery', 4, false, ['Ticket', 'None'], ['optionLimits' => ['Ticket' => 1]]);
     $f['f_notes'] = $ff($f['team'], 'TEXT', 'Notes', 'notes', 5, false);
+    $f['f_budget'] = $ff($f['team'], 'NUMBER', 'Budget', 'budget', 6, false, null, ['min' => 0.5]);
 
     $f['student'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $f['f_student_name'] = $ff($f['student'], 'TEXT', 'Student Name', 'student-name', 0, true);
     $f['f_events'] = $ff($f['student'], 'CHECKBOX', 'Events', 'events', 1, false, ['Oral Argument', 'Written Advocacy']);
     $f['f_student_email'] = $ff($f['student'], 'EMAIL', 'Student Email', 'student-email', 2, false);
+    // Same code as a team field: [[#list:team]] in a student email must show the TEAM's value
+    $f['f_student_teamnum'] = $ff($f['student'], 'TEXT', 'Student Team Number', 'team-number', 3, false);
 
     $f['travel'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Travel', 'code' => 'travel', 'sort_order' => 5, 'max_instances' => 1]);
     $f['f_bus'] = $ff($f['travel'], 'TEXT', 'Bus Company', 'bus', 0, true);
@@ -225,6 +228,7 @@ function seed(): array
     $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
     $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
     $tpl($f['student'], 'on_edit', 'Student updated', '<p>Your entry:</p>[[#list:student]]', 'student-email');
+    $tpl($f['student'], 'on_submit', 'Student registered', '<p>Team:</p>[[#list:team]]', 'student-email');
 
     // Draft tournament
     $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
@@ -695,6 +699,36 @@ $T('[R3] an edit keeping an already-held selection is allowed when the limit is 
     q("INSERT INTO jos_regforms_submission_values (submission_id, field_id, value) VALUES ({$other['id']}, {$f['f_oral']}, 'Mon 09:20:selected') ON DUPLICATE KEY UPDATE value='Mon 09:20:selected'");
     ok(api('form.update', ['submission_uuid' => $s1, 'fields' => answers([$f['f_oral'] => 'Mon 09:20:selected'])]), 'slot holder re-saves');
     q("DELETE FROM jos_regforms_submission_values WHERE submission_id={$other['id']} AND field_id IN ({$f['f_lottery']}, {$f['f_oral']})");
+});
+
+$T('[R4] [[#list:parent]] shows the parent form\'s own values', function () use ($f) {
+    resetThrottle();
+    $root = uuid();
+    $before = mailFiles();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [
+        ['form_definition_id' => $f['team'], 'uuid' => $root, 'parent_uuid' => null,
+            'fields' => answers([$f['f_team_number'] => '805', $f['f_coach_email'] => 'coach@example.org'])],
+        ['form_definition_id' => $f['student'], 'uuid' => uuid(), 'parent_uuid' => $root,
+            'fields' => answers([$f['f_student_name'] => 'Kid', $f['f_student_email'] => 'kid@example.org', $f['f_student_teamnum'] => 'CHILDVAL'])],
+    ]]), 'submit');
+    $mail = implode('', array_filter(newMail($before), fn ($m) => str_contains($m, 'Student registered')));
+    check($mail !== '', 'student on_submit email not sent');
+    check(str_contains($mail, 'Team Number:</strong> 805'), 'parent value missing from #list');
+    check(!str_contains($mail, 'CHILDVAL'), 'child value shown under parent label');
+});
+
+$T('[R5] a numeric-looking slug is a slug, not an ID', function () use ($f) {
+    global $P;
+    $now = date('Y-m-d H:i:s');
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = '2.0'");
+    $t = ins('regforms_tournaments', ['title' => 'Numeric Slug', 'slug' => '2.0', 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    ins('regforms_form_definitions', ['tournament_id' => $t, 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Numeric Slug Form', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    try {
+        $r = http('GET', '/registration/2.0');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
+    }
+    check(str_contains($r['body'], 'Numeric Slug Form'), 'slug 2.0 did not load its own tournament (HTTP ' . $r['status'] . ')');
 });
 
 // ───────────────────────────── runner ─────────────────────────────

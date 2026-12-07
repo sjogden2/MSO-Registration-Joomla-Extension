@@ -53,6 +53,9 @@ function collectErrors(page, sink) {
         await page.check('input[name="primary-q3-r0"][value="Yes"]');
         await page.check('input[name="primary-q3-r1"][value="No"]');
         await page.fill('#primary-q5', 'note to delete later');
+        // NUMBER with only min=0.5: whole numbers must be valid in the browser (server accepts them)
+        await page.fill('#primary-q6', '2');
+        assert(await page.$eval('#primary-q6', (el) => el.checkValidity()), 'NUMBER 2 rejected by browser with min=0.5');
         for (let i = 1; i <= 2; i++) {
             await page.click('#addSubFormBtn_' + f.student);
             await page.fill(`#sf${f.student}_${i}-q0`, 'Browser Student ' + i);
