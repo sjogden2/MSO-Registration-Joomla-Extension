@@ -189,11 +189,15 @@ class FormModel extends BaseDatabaseModel
     /**
      * Reject selections of options that have reached their capacity limit.
      *
+     * On edit only newly added options are checked: an option the submission already holds stays
+     * valid even if its limit has since been lowered or overfilled.
+     *
      * @param array    $values              fieldId => normalised value
      * @param array    $fieldDefs           fieldId => field definition (from SubmissionValidator::getFields)
      * @param int|null $excludeSubmissionId Submission being edited (its current answer is not counted)
+     * @param array    $previousValues      fieldId => value currently stored for the edited submission
      */
-    private function validateOptionLimits(array $values, array $fieldDefs, ?int $excludeSubmissionId = null): void
+    private function validateOptionLimits(array $values, array $fieldDefs, ?int $excludeSubmissionId = null, array $previousValues = []): void
     {
         foreach ($values as $fieldId => $answer) {
             $fieldDef = $fieldDefs[$fieldId] ?? null;
@@ -203,12 +207,11 @@ class FormModel extends BaseDatabaseModel
             }
 
             $counts = $this->getOptionUsageCounts((int) $fieldId, $fieldDef->field_type, $excludeSubmissionId);
-            $selected = $fieldDef->field_type === 'CHECKBOX'
-                ? array_map('trim', explode('|', $answer))
-                : [trim($answer)];
+            $split = fn (string $v) => $fieldDef->field_type === 'CHECKBOX' ? array_map('trim', explode('|', $v)) : [trim($v)];
+            $alreadyHeld = $split((string) ($previousValues[$fieldId] ?? ''));
 
-            foreach ($selected as $opt) {
-                if ($opt === '') continue;
+            foreach ($split($answer) as $opt) {
+                if ($opt === '' || in_array($opt, $alreadyHeld, true)) continue;
                 if (isset($limits[$opt]) && (int) $limits[$opt] > 0 && ($counts[$opt] ?? 0) >= (int) $limits[$opt]) {
                     throw new ValidationException(
                         'The option "' . $opt . '" has reached its capacity limit and can no longer be selected.'
@@ -235,7 +238,12 @@ class FormModel extends BaseDatabaseModel
         try {
             return $fn();
         } finally {
-            $db->setQuery('SELECT RELEASE_LOCK(' . $lockName . ')')->execute();
+            try {
+                $db->setQuery('SELECT RELEASE_LOCK(' . $lockName . ')')->execute();
+            } catch (\Throwable $e) {
+                // Never mask the original exception; the lock is released with the connection anyway
+                ErrorLog::error('RELEASE_LOCK failed for ' . $lockName, $e);
+            }
         }
     }
 
@@ -646,6 +654,21 @@ class FormModel extends BaseDatabaseModel
         return $parentId;
     }
 
+    /**
+     * fieldId => value currently stored for a submission.
+     */
+    private function getStoredValues(int $submissionId): array
+    {
+        $db = $this->getDatabase();
+
+        return $db->setQuery(
+            $db->getQuery(true)
+                ->select([$db->quoteName('field_id'), $db->quoteName('value')])
+                ->from($db->quoteName('#__regforms_submission_values'))
+                ->where($db->quoteName('submission_id') . ' = ' . (int) $submissionId)
+        )->loadAssocList('field_id', 'value') ?: [];
+    }
+
     private function getSubmissionIdByUuid(string $uuid): int
     {
         $db = $this->getDatabase();
@@ -775,8 +798,9 @@ class FormModel extends BaseDatabaseModel
                 $values = $validator->normaliseAnswers($formDef, $fields);
                 $fieldDefs = $validator->getFields((int) $formDef->id);
 
-                $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id);
-                $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id);
+                $previous = $this->getStoredValues((int) $submission->id);
+                $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id, $previous);
+                $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id, $previous);
 
                 foreach ($values as $fieldId => $value) {
                     $db->setQuery(

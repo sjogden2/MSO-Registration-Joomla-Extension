@@ -161,6 +161,17 @@ class ScheduleValidator
             throw new ValidationException('Form definition not found.');
         }
 
+        // Draft tournaments are not public
+        $status = (string) $db->setQuery(
+            $db->getQuery(true)
+                ->select($db->quoteName('status'))
+                ->from($db->quoteName('#__regforms_tournaments'))
+                ->where($db->quoteName('id') . ' = ' . (int) $formDef->tournament_id)
+        )->loadResult();
+        if ($status === '' || $status === 'draft') {
+            throw new ValidationException('Invalid schedule field.');
+        }
+
         $schedConfig = self::scheduleConfigOf($formDef);
 
         $variant = $schedConfig['variant'] ?? 'single_select';
@@ -339,8 +350,10 @@ class ScheduleValidator
      * @param array    $values               fieldId => stored value (already normalised)
      * @param object   $formDef              The section's form definition (carries schedule_config)
      * @param int|null $excludeSubmissionId  Submission being edited (its own selection is not counted)
+     * @param array    $previousValues       fieldId => value stored for the edited submission; slots it
+     *                                       already holds are not re-checked against capacity
      */
-    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId): void
+    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId, array $previousValues = []): void
     {
         $variant = self::scheduleConfigOf($formDef)['variant'] ?? 'single_select';
         $allowedStates = self::VARIANT_STATES[$variant] ?? self::VARIANT_STATES['single_select'];
@@ -366,6 +379,8 @@ class ScheduleValidator
                 throw new ValidationException('"' . $fieldDef->label . '": choose only one timeslot.');
             }
 
+            $alreadyHeld = array_keys(self::tallySlotValues([(string) ($previousValues[$fieldId] ?? '')]));
+
             $counts = null;
             foreach ($parts as $part) {
                 $colonPos = strrpos($part, ':');
@@ -383,7 +398,7 @@ class ScheduleValidator
                 }
 
                 $capacity = $variant === 'availability' ? 0 : $timeslotCapacity[$slot];
-                if ($capacity > 0) {
+                if ($capacity > 0 && !in_array($slot, $alreadyHeld, true)) {
                     $counts ??= $this->getScheduleSlotUsageCounts((int) $fieldId, $excludeSubmissionId);
                     if (($counts[$slot] ?? 0) >= $capacity) {
                         throw new ValidationException(

@@ -77,16 +77,18 @@
         entry.dataset.formDefinitionId = template.dataset.formDefinitionId;
         entry.dataset.entityType = template.dataset.entityType;
 
-        entry.innerHTML = entry.innerHTML
-            .replaceAll('__PREFIX__', prefix)
-            .replaceAll('__TITLE__', st.title + ' ' + st.count);
+        entry.innerHTML = entry.innerHTML.replaceAll('__PREFIX__', prefix);
+        const titleEl = entry.querySelector('.subFormTitle');
+        if (titleEl) titleEl.textContent = st.title + ' ' + st.count;
 
         const uuidInput = entry.querySelector('input[name="uuid"]');
         if (uuidInput && !uuidInput.value) uuidInput.value = crypto.randomUUID();
 
+        // Sub-form entries always belong to the submission being created on this page (the primary
+        // section) — on a ?linked_to= page, config.fkValue is the primary section's own parent.
         const fkInput = entry.querySelector('input[name="parent_uuid"]');
         if (fkInput && !fkInput.value) {
-            fkInput.value = config.fkValue || document.querySelector('#primaryQuestions input[name="uuid"]')?.value || '';
+            fkInput.value = document.querySelector('#primaryQuestions input[name="uuid"]')?.value || '';
         }
 
         wireValidationListeners(entry);

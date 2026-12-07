@@ -251,14 +251,27 @@ class EmailService
     }
 
     /**
+     * HTML-escape a submitted value for the email body. Square brackets are encoded too, so a value
+     * can never form a [[placeholder]] for a later expansion pass (that would let a submitter pull
+     * other submissions' fields into an email sent to an address they control).
+     */
+    private static function escapeValue(?string $value): string
+    {
+        return str_replace(['[', ']'], ['&#91;', '&#93;'], htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'));
+    }
+
+    /**
      * Replace [[placeholder]] tokens in a string.
      */
     private function replacePlaceholders(string $text, array $replacements, bool $escapeHtml = false): string
     {
         return preg_replace_callback('/\[\[([^#\/][^\]]*?)\]\]/', function ($matches) use ($replacements, $escapeHtml) {
             $key = trim($matches[1]);
-            $value = (string) ($replacements[$key] ?? $matches[0]);
-            return $escapeHtml ? htmlspecialchars($value, ENT_QUOTES, 'UTF-8') : $value;
+            if (!array_key_exists($key, $replacements)) {
+                return $matches[0];
+            }
+            $value = (string) $replacements[$key];
+            return $escapeHtml ? self::escapeValue($value) : $value;
         }, $text);
     }
 
@@ -317,7 +330,7 @@ class EmailService
                 $html = '<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;">';
                 $html .= '<thead><tr>';
                 foreach ($fields as $field) {
-                    $html .= '<th>' . htmlspecialchars($field->label) . '</th>';
+                    $html .= '<th>' . self::escapeValue($field->label) . '</th>';
                 }
                 $html .= '</tr></thead><tbody>';
 
@@ -325,7 +338,7 @@ class EmailService
                     $values = $this->getSubmissionValuesMapById($childSub->id);
                     $html .= '<tr>';
                     foreach ($fields as $field) {
-                        $html .= '<td>' . htmlspecialchars($values[$field->name] ?? '') . '</td>';
+                        $html .= '<td>' . self::escapeValue($values[$field->name] ?? '') . '</td>';
                     }
                     $html .= '</tr>';
                 }
@@ -389,7 +402,7 @@ class EmailService
                 $html = '';
                 foreach ($fields as $field) {
                     $value = $replacements[$field->name] ?? '';
-                    $html .= '<strong>' . htmlspecialchars($field->label) . ':</strong> ' . htmlspecialchars($value) . '<br>';
+                    $html .= '<strong>' . self::escapeValue($field->label) . ':</strong> ' . self::escapeValue($value) . '<br>';
                 }
 
                 return $html;

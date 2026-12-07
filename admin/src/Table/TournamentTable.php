@@ -29,6 +29,12 @@ class TournamentTable extends Table
             $this->slug = OutputFilter::stringURLSafe($this->slug ?: $this->title);
         }
 
+        // A digits-only slug would be read as a tournament ID by the site (FormModel::getTournament)
+        if (ctype_digit($this->slug)) {
+            $this->setError('The URL slug cannot consist of digits only.');
+            return false;
+        }
+
         $db = $this->getDbo();
         $clash = (int) $db->setQuery(
             $db->getQuery(true)
