@@ -239,7 +239,7 @@ function seed(): array
         'form_definition_id' => $form, 'event' => $event, 'subject' => $subject, 'body' => $body,
         'recipient_fields' => [['field_name' => $to]], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $tpl($f['team'], 'on_submit', 'Registered [[team-number]]', '<p>Edit: [[editURL]]</p><p>Schedule: [[#linkedFormURL:self-schedule]]</p>[[#table:student]]', 'coach-email');
-    $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
+    $f['tpl_team_edit'] = $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
     $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
     $tpl($f['student'], 'on_edit', 'Student updated', '<p>Your entry:</p>[[#list:student]]', 'student-email');
     $tpl($f['student'], 'on_submit', 'Student registered', '<p>Team:</p>[[#list:team]]', 'student-email');

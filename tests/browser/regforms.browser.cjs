@@ -280,6 +280,33 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: field and email template Close discard a rejected save (standard cancel runs)', async () => {
+        const cases = [
+            { name: 'field', ctrl: 'formfield', id: f.f_shirt, input: '#jform_label', stored: 'Shirt',
+              reject: () => admin.fill('#jform_name', 'team-number') },          // duplicate code
+            { name: 'template', ctrl: 'emailtemplate', id: f.tpl_team_edit, input: '#jform_subject', stored: 'Updated [[team-number]]',
+              reject: () => admin.fill('#jform_subject', 'REJECTED [[#editURL]]') }, // block tag in subject
+        ];
+        for (const c of cases) {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&task=${c.ctrl}.edit&id=${c.id}&form_definition_id=${f.team}`;
+            await admin.goto(url);
+            if (c.name === 'field') await admin.fill(c.input, 'REJECTED label');
+            await c.reject();
+            // submitform skips the editor's client-side checks, so the server rejects the save
+            await Promise.all([admin.waitForNavigation(), admin.evaluate((t) => Joomla.submitform(t, document.getElementById('adminForm')), c.ctrl + '.apply')]);
+            assert(/REJECTED/.test(await admin.inputValue(c.input)), `${c.name}: save was not rejected (precondition)`);
+            await toolbar(c.ctrl + '.cancel');
+            assert(/view=formdefinition/.test(admin.url()), `${c.name}: Close landed on ${admin.url()}`);
+            // Reopen by the editor's page URL (what browser Back or a reload uses); the Edit task
+            // clears saved input itself, so it would hide the leftover
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=${c.ctrl}&layout=edit&id=${c.id}&form_definition_id=${f.team}`);
+            const shown = await admin.inputValue(c.input);
+            assert(shown === c.stored, `${c.name}: reopened editor shows "${shown}", stored value is "${c.stored}"`);
+            await admin.goto(url);
+            await toolbar(c.ctrl + '.cancel');
+        }
+    });
+
     await test('admin: tournaments list Submissions link opens that tournament\'s submissions', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
         const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });

@@ -112,17 +112,24 @@ class EmailtemplateController extends FormController
         $app->close();
     }
 
+    /**
+     * Close returns to the form definition editor, after Joomla's standard cancel.
+     */
     public function cancel($key = null)
     {
+        // Token check, edit-id release and clearing the rejected-save input
+        if (!parent::cancel($key)) {
+            return false;
+        }
+
         $formDefId = Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
 
         if ($formDefId) {
             $this->setRedirect(
                 Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . $formDefId, false)
             );
-            return true;
         }
 
-        return parent::cancel($key);
+        return true;
     }
 }
