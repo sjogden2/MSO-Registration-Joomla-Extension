@@ -249,6 +249,15 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: tournaments list Submissions link opens that tournament\'s submissions', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
+        await Promise.all([admin.waitForNavigation(), row.locator('a[href*="view=submissions"]').click()]);
+        await admin.waitForSelector('#btnExportCsv', { timeout: 10000 });
+        const title = await admin.locator('.page-title').innerText();
+        assert(title.includes('IT Open'), 'page title does not name the tournament: ' + title);
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));

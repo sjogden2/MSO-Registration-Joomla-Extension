@@ -11,6 +11,7 @@ Fixes and small admin changes from the working-notes backlog.
 - **Passing-time overlaps are shown in the self-schedule widget** (notes #73). A slot overlapping a student's block-event passing time was tagged `warning`, a state the widget does not define, so neither the "Overlapping Passing-time" colour nor its tooltip ever appeared. Such slots now use the `passing` state, and selecting one shows a text warning under the widget ("Selected time 9:40 AM overlaps passing time for: <student> (<event>)"). The slot stays selectable.
 - **Form definition Close returns to its tournament** (notes #10). Close/Cancel read `tournament_id` only from the URL, which edit links do not carry, so it always landed on the Tournaments list. It now falls back to the form's own tournament, and runs Joomla's standard cancel (token check, edit-session cleanup) first.
 - **Field editor no longer jumps to the last option on load** (notes #36). Every option row took focus as it was created, so opening a choice field scrolled to its last option. Only the Add Option button focuses the new row now.
+- **Tournaments list: the Submissions count opens that tournament's submissions** (N5). The link passed `filter[tournament_id]`, which the Submissions view does not read (and the router dropped), so it opened the tournament picker.
 
 ## [1.9.0] - 2026-12-07
 

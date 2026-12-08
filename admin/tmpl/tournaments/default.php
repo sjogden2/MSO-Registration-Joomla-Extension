@@ -83,7 +83,7 @@ HTMLHelper::_('behavior.multiselect');
                                         <?php echo (int) $item->form_count; ?>
                                     </td>
                                     <td class="text-center">
-                                        <a href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&filter[tournament_id]=' . $item->id); ?>">
+                                        <a href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $item->id); ?>">
                                             <?php echo (int) $item->submission_count; ?>
                                         </a>
                                     </td>
