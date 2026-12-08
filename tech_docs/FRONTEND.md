@@ -23,9 +23,8 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 **SEF URL patterns** (require menu item with alias `registration`):
 - `/registration/{slug}` — New submission for root form.
 - `/registration/{slug}?edit={uuid}` — Submission summary page (field values, sub-form tables, linked form status, View/Edit and resend actions).
-- `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (root or sub-form entry). Optional `&return_to={root-uuid}` redirects back to summary after saving.
+- `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (root or sub-form entry). Optional `&return_to={root-uuid}` redirects back to summary after saving. Without `return_to`, a successful save opens the saved entry's own summary (`?edit={its uuid}`; for a linked form that is the linked form's summary, not its parent's).
 - `/registration/{slug}?linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission. Fields matching parent field codes are auto-filled. If the linked form has already been submitted, automatically redirects to the linked form's submission summary page.
-- `/registration/{slug}/roster?team={root-uuid}` — Roster view.
 
 **Non-SEF URL patterns:**
 - `index.php?option=com_regforms&slug={tournament-slug}` — New submission for root form.
@@ -73,14 +72,6 @@ Sections are ordered parent-first so that parent UUIDs resolve correctly during 
 
 ---
 
-## Roster View
-
-**URL:** `index.php?option=com_regforms&view=roster&slug={slug}&view_team={root-uuid}`
-
-Displays a root submission and all descendant submissions recursively, grouped by form type, as read-only HTML tables.
-
----
-
 ## Form Rendering
 
 Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation is needed for the initial form display.
@@ -118,6 +109,8 @@ All frontend JS modules are wrapped in the `RegForms` namespace (IIFE pattern) t
 
 Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only in the `live` and `test` display modes.
 
+After a successful save it goes to a summary page: the parent's when the page was opened from there (`return_to`), otherwise the saved entry's own — the new root registration, or the linked form's own summary. If the server reports that an email could not be sent, a dialog explains it first and the redirect follows when it is closed; otherwise the page navigates at once (the loading overlay stays up until the new page loads, and is cleared if the browser restores this page from its back/forward cache).
+
 ### submit-responses.js
 
 - `collectResponses()` — Walks the DOM, extracts answers using `data-field-type` and `data-field-id` attributes.
@@ -128,8 +121,8 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 
 ### fetch-utils.js
 
-- `RegForms.fetch()` wrapper supporting AbortController-based timeouts.
-- Used by all frontend AJAX calls.
+- `RegForms.parseJsonResponse(response)` — reads the body once as text and parses it. A non-JSON reply (an HTML error page, a login redirect) or an HTTP error status throws an `Error` that names the status and the page `<title>` (`HTTP 500: Server Hiccup`, `Expected a JSON response but received: …`) instead of a raw `Unexpected token <`. Every `fetch(...)` in the public and admin JavaScript goes through it (`form-app.js`, `schedule-timeline.js`, the summary page, `form-builder.js`, `admin-submissions.js`), so a failing request always surfaces a readable message (the submit and summary dialogs show it). The assets that call it declare `com_regforms.fetch-utils` as a dependency.
+- `RegForms.fetch()` wrapper supporting AbortController-based timeouts (unused at the moment).
 
 ### validation.js
 
@@ -153,6 +146,8 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - Updates a hidden `<input>` with the selected value(s) for form submission.
 - **Read-only**: when `RegFormsConfig.displayMode === 'locked'` (closed tournament) slot clicks are disabled; the stored selection is still shown.
 - New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.
+- **Colours** come from `vars.css` tokens (`--accent`, `--schedule-*`, …), mapped per slot state in `SLOT_CONFIG`; `readTheme()` resolves them with `getComputedStyle` when a widget is built, so light and dark mode need no code and a missing token throws instead of falling back to default colours. DayPilot's own theme variables (grid, header, lines) are pointed at the same tokens in `schedule-timeline.css`. No colour literals in the JS.
+- **Height**: DayPilot's `Auto` height ignores the horizontal scrollbar and the full height of stacked events, so a vertical bar would appear and the last lane be cut off. `fitHeight()` measures the overflow after rendering (and again when the container width changes) and grows the grid by that amount.
 - Styled via `schedule-timeline.css`.
 
 ### form-builder.js (Admin)
@@ -169,7 +164,7 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 
 ### dialogs.js
 
-- Namespaced under `RegForms.Dialogs`. Summary and roster pages destructure `RegForms.Dialogs` to access `constructSubmitDialog`, `openErrorDialog`, `loadingScreen`.
+- Namespaced under `RegForms.Dialogs`. The summary page destructures `RegForms.Dialogs` to access `constructSubmitDialog`, `openErrorDialog`, `loadingScreen`.
 - `constructDialog(options)` — General-purpose dialog constructor, exported for use by summary page's `showSuccessDialog`.
 - `showLoading(text)` — Modal loading spinner.
 - `showSuccess(message)` — Success confirmation.
@@ -181,10 +176,11 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 
 ### vars.css
 
-Centralized CSS custom properties and colour tokens. All stylesheets (`form.css`, `roster.css`, `admin-submissions.css`, `form-builder.css`) reference these variables instead of hard-coded colour values.
+Centralized CSS custom properties and colour tokens. All stylesheets (`form.css`, `summary.css`, `admin-submissions.css`, `form-builder.css`, `schedule-timeline.css`) and the schedule widget's JavaScript reference these variables instead of hard-coded colour values. New colours are added as tokens (with a dark value) rather than as literals.
 
 - Registered in `joomla.asset.json` as a dependency for all style assets.
-- Full light/dark mode support via `prefers-color-scheme` media query and Joomla Atum's `[data-bs-theme="dark"]` attribute.
+- Dark mode follows Joomla's `[data-bs-theme="dark"]` attribute on `<html>`. (The `prefers-color-scheme` block at the end of the file is commented out.)
+- `summary.css` styles the submission summary page (`.com-regforms-summary`): table headers use `--accent`, rows alternate with `--surface`. The loading overlay (`.loadingBackdrop`, in `form.css`) uses `--backdrop`, `--bg` and `--text`.
 
 ---
 

@@ -93,42 +93,39 @@ com_regforms/
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
-│   │       ├── Form/HtmlView.php
-│   │       └── Roster/HtmlView.php
+│   │       └── Form/HtmlView.php
 │   └── tmpl/
-│       ├── form/
-│       │   ├── default.php              # Frontend form renderer
-│       │   ├── default.xml              # Menu item type metadata (required for Joomla routing)
-│       │   └── fields/                  # Server-rendered field templates (19 PHP partials)
-│       │       ├── _render.php          # Dispatcher — routes to type-specific partial
-│       │       ├── _input.php            # Shared partial for simple input types (text, email, phone, number, date, etc.)
-│       │       ├── text.php, email.php, phone.php, number.php, paragraph_text.php
-│       │       ├── multiple_choice.php, checkbox.php, list.php
-│       │       ├── grid.php, checkbox_grid.php, scale.php, rating.php
-│       │       ├── date.php, datetime.php, time.php, duration.php
-│       │       ├── rank.php, schedule.php
-│       │       └── section_header.php, image.php, video.php
-│       └── roster/
-│           ├── default.php              # Roster review page
-│           └── default.xml              # Menu item type metadata
+│       └── form/
+│           ├── default.php              # Frontend form renderer
+│           ├── default.xml              # Menu item type metadata (required for Joomla routing)
+│           ├── default_summary.php      # Submission summary page (?edit=<uuid>)
+│           └── fields/                  # Server-rendered field templates (19 PHP partials)
+│               ├── _render.php          # Dispatcher — routes to type-specific partial
+│               ├── _input.php            # Shared partial for simple input types (text, email, phone, number, date, etc.)
+│               ├── text.php, email.php, phone.php, number.php, paragraph_text.php
+│               ├── multiple_choice.php, checkbox.php, list.php
+│               ├── grid.php, checkbox_grid.php, scale.php, rating.php
+│               ├── date.php, datetime.php, time.php, duration.php
+│               ├── rank.php, schedule.php
+│               └── section_header.php, image.php, video.php
 └── media/
     ├── js/
     │   ├── form-app.js                  # Frontend form orchestration (template cloning, validation wiring, submission, email warnings, captcha)
     │   ├── submit-responses.js          # Response collection from DOM attributes and AJAX submission
-    │   ├── fetch-utils.js               # RegForms.fetch() wrapper with AbortController-based timeouts
+    │   ├── fetch-utils.js               # RegForms.parseJsonResponse() (readable AJAX errors) and RegForms.fetch() wrapper with timeouts
     │   ├── schedule-timeline.js         # DayPilot-based SCHEDULE field timeline UI
     │   ├── daypilot-common.min.js       # DayPilot Lite (vendor)
     │   ├── daypilot-scheduler.min.js    # Built from vendor/daypilot/daypilot-scheduler.src.js (locally modified)
     │   ├── form-builder.js              # Admin drag-and-drop form builder + field/email template AJAX actions
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
-    │   ├── admin-submissions.js         # Admin submissions accordion + CSV export dialog
+    │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)
     ├── css/
     │   ├── vars.css                     # CSS custom properties and colour tokens (light/dark mode)
     │   ├── form.css                     # Frontend styles
     │   ├── form-builder.css             # Admin builder styles
-    │   ├── roster.css                   # Roster display styles
+    │   ├── summary.css                  # Submission summary page styles
     │   ├── admin-submissions.css        # Admin submissions view styles
     │   ├── schedule-timeline.css        # DayPilot schedule style overrides
     │   └── scheduler_white.css          # DayPilot theme
@@ -149,7 +146,6 @@ Core submission logic (~970 lines). Delegates email sending to `EmailService` an
 | `getFormStructure($formDefId, $fkValue, $submissionUuid)` | Builds JSON for frontend renderer. Injects UUID-FK and TIMESTAMP fields. Pre-fills from existing submission when editing |
 | `submitForm($data)` | Validates every section (form ∈ tournament, fields ∈ form, parent ∈ parent form, answers, limits, captcha for root forms) and inserts submissions + values under a per-tournament lock in one transaction. Returns email `warnings` |
 | `updateSubmission($data)` | Validates and upserts field values (open tournaments only). Sets status to `edited`. Triggers `sendEditEmails()` |
-| `getRosterData($tournamentId, $rootUuid)` | Recursively builds submission tree for roster view |
 | `resendSubmissionEmail($uuid)` | Re-sends `on_submit` templates; throws with the reason when nothing was sent |
 | `getChildSubmissionStructures($parentUuid)` | Loads pre-filled sub-form data for edit mode |
 | `getScheduleContext($fieldId, $parentUuid, $editUuid)` | Returns schedule context (timelines, conflicts, capacity) for a SCHEDULE field |

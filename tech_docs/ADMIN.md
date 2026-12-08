@@ -59,7 +59,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 - Event selector, subject, HTML body editor.
 - Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time).
-- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax.
+- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Clicking a placeholder inserts it at the cursor (subject or body); the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
 - **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
 - **Recipient validation** — cannot save without at least one recipient selected.
 - Enable/disable toggle.
@@ -67,7 +67,8 @@ List of all tournaments with status badges (hover a badge for what the status me
 ### Submissions View (`view=submissions`)
 
 - **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions.
-- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX).
+- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand toggle, **Linked** (completion badge, e.g. `1/2`), the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables.
+- **Sorting** — click a column header of the root table to sort ascending, again for descending, a third time for the original order (newest first). Numbers sort naturally (`9` before `10` before `100`), empty values always sort last, and Linked sorts by share completed (least complete first). An expanded row stays under its parent. The sort is client-side (every root row is on the page) and kept in the URL hash (`#sort=<column>.<asc|desc>`), so a reload or a copied link keeps it.
 - **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
 - **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
