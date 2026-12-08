@@ -6,6 +6,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Tournament\HtmlView $this */
 
@@ -67,6 +68,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
                 <?php echo $this->form->renderField('title'); ?>
                 <?php echo $this->form->renderField('slug'); ?>
                 <?php echo $this->form->renderField('description'); ?>
+                <?php $this->form->setFieldAttribute('status', 'description', RegformsHelper::getStatusHelpHtml()); ?>
                 <?php echo $this->form->renderField('status'); ?>
             </fieldset>
         </div>

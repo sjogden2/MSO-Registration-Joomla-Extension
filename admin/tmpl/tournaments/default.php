@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 
 HTMLHelper::_('behavior.multiselect');
 $statusLabels = RegformsHelper::getStatusLabels();
+$statusDescriptions = RegformsHelper::getStatusDescriptions();
 ?>
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&view=tournaments'); ?>" method="post" name="adminForm" id="adminForm">
@@ -72,7 +73,7 @@ $statusLabels = RegformsHelper::getStatusLabels();
                                         </div>
                                     </td>
                                     <td class="text-center">
-                                        <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
+                                        <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>" title="<?php echo $this->escape($statusDescriptions[$item->status] ?? ''); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
                                     </td>
                                     <td class="text-center">
                                         <?php echo (int) $item->form_count; ?>

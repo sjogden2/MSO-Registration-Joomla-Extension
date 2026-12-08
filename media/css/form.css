@@ -177,6 +177,11 @@
     min-width: 0;
 }
 
+.com-regforms .regforms-questions:disabled :is(input, textarea, select) {
+    background: var(--bg-overlay-strong);
+    cursor: not-allowed;
+}
+
 /* Form Actions */
 .com-regforms .formActions {
     display: flex;

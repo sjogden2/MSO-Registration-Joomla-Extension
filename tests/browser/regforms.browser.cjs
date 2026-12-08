@@ -387,6 +387,23 @@ function collectErrors(page, sink) {
         assert((await row.locator('.copy-url-btn').count()) === 1, 'copy button missing');
     });
 
+    await test('admin: status help lists every status; Hidden saves and its list badge explains it', async () => {
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_closed}`);
+            const help = admin.locator('#statusHelp li');
+            assert(await help.count() === 4, 'status help items: ' + await help.count());
+            assert(/Hidden.*Removed from the public site/.test(await help.nth(3).innerText()), 'Hidden help text wrong');
+            await admin.selectOption('#jform_status', 'hidden');
+            await Promise.all([admin.waitForNavigation(), admin.evaluate(() => Joomla.submitbutton('tournament.save'))]);
+            const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
+            const badge = row.locator('span.badge.bg-dark');
+            assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
+            assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
+        } finally {
+            setStatus('it-closed', 'closed');
+        }
+    });
+
     await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
         await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .toggle-expand`).click();

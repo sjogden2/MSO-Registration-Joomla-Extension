@@ -16,16 +16,17 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `title` | VARCHAR(255) | Tournament name |
 | `slug` | VARCHAR(255), UNIQUE | URL-safe identifier |
 | `description` | TEXT | |
-| `status` | ENUM(`draft`, `open`, `closed`) | Controls whether submissions are accepted |
+| `status` | ENUM(`draft`, `open`, `closed`, `hidden`) | Public visibility and whether submissions are accepted |
 | `bcc_emails` | TEXT | Comma-separated BCC addresses for all outgoing emails |
 | `created` | DATETIME | |
 | `modified` | DATETIME | Auto-updated |
 | `created_by` | INT UNSIGNED | Joomla user ID |
 
 **Status behavior** (see [SECURITY.md](SECURITY.md#tournament-status)):
-- `draft` — Public pages return 404 (except for users with `core.manage`); no submissions or edits.
+- `draft` — Public pages return 404 (managers get a preview that cannot submit); no submissions or edits.
 - `open` — Accepts new submissions and edits.
-- `closed` — No new submissions, no edits; forms show a "closed" notice, summaries stay readable.
+- `closed` — No new submissions, no edits; forms and summaries stay viewable, read-only.
+- `hidden` — Finished tournaments: 404 on the public site for everyone (added in 1.10.0).
 
 ### `#__regforms_form_definitions`
 

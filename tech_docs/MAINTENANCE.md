@@ -122,6 +122,12 @@ See `EmailTemplateController::deleteTemplate()` and `duplicateTemplate()` for wo
 - **`EmailService`** (`site/src/Service/EmailService.php`) — all email template sending, placeholder resolution, and replacement maps. Extracted ~400 lines from `FormModel`.
 - **`ScheduleValidator`** (`site/src/Service/ScheduleValidator.php`) — schedule field validation (timeslot existence, capacity, availability format). Extracted ~400 lines from `FormModel`.
 
+**`TournamentStatus`** (`site/src/Service/TournamentStatus.php`, static, no database) is the only place
+that interprets a tournament's status on the site. New status checks call it instead of comparing
+strings; a new status needs a value in `TournamentStatus::ALL`, the ENUM (install + update SQL), the
+admin form option, `COM_REGFORMS_STATUS_<X>` / `_DESC` language strings and a row in
+[SECURITY.md](SECURITY.md#tournament-status).
+
 `FormModel` creates these services on first use and passes them the database connection and any needed context. To add a new service, follow this pattern: create a class in `site/src/Service/`, instantiate it lazily in `FormModel`, and delegate the relevant method calls.
 
 ## Errors

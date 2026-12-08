@@ -73,6 +73,34 @@ class RegformsHelper
     }
 
     /**
+     * Tournament status => translated one-line description of what it means on the public site.
+     */
+    public static function getStatusDescriptions(): array
+    {
+        $descriptions = [];
+        foreach (TournamentStatus::ALL as $status) {
+            $descriptions[$status] = Text::_('COM_REGFORMS_STATUS_' . strtoupper($status) . '_DESC');
+        }
+
+        return $descriptions;
+    }
+
+    /**
+     * Status field help text: every status with its description, as an HTML list.
+     */
+    public static function getStatusHelpHtml(): string
+    {
+        $labels = self::getStatusLabels();
+        $items = '';
+        foreach (self::getStatusDescriptions() as $status => $description) {
+            $items .= '<li><strong>' . htmlspecialchars($labels[$status], ENT_QUOTES, 'UTF-8') . '</strong> — '
+                . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '</li>';
+        }
+
+        return '<ul class="mb-0 ps-3" id="statusHelp">' . $items . '</ul>';
+    }
+
+    /**
      * Bootstrap badge classes for a tournament status.
      */
     public static function getStatusBadgeClass(string $status): string

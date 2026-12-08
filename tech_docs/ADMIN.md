@@ -4,13 +4,23 @@
 
 ### Tournaments List (`view=tournaments`)
 
-List of all tournaments with status badges. The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
+List of all tournaments with status badges (hover a badge for what the status means on the public site). The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
 
 **Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too) and the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits).
 
 ### Tournament Editor (`view=tournament&layout=edit`)
 
 - Title, slug (auto-generated; must be unique, invalid characters are converted), status, description, BCC emails.
+- **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language strings `COM_REGFORMS_STATUS_*_DESC`):
+
+  | Status | Public site |
+  |--------|-------------|
+  | Draft | Not public (404). Logged-in managers see an interactive preview on the site; nothing can be submitted. |
+  | Open | Public. New registrations, edits, deletions and email resends are accepted. |
+  | Closed | Public and read-only. Forms show stored entries in disabled fields; nothing can be submitted or changed. |
+  | Hidden | Removed from the public site for everyone, managers included (404). For finished tournaments; the admin views still show everything. |
+
+  Full rules: [SECURITY.md](SECURITY.md#tournament-status).
 - Shows the form definition tree for this tournament.
 - Inline buttons to add root/sub/linked forms.
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.

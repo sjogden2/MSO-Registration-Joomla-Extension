@@ -47,11 +47,19 @@ Rules that keep a link from granting more than its subtree:
 
 ## Tournament status
 
-| Status | Public pages | Submit / edit / delete | Resend email |
-|--------|--------------|------------------------|--------------|
-| `draft` | 404, except for users with `core.manage` on com_regforms (logged in on the site) | refused | refused |
-| `open` | normal | allowed | allowed |
-| `closed` | forms replaced by a "registration is closed" notice; summaries stay readable | refused | allowed |
+All site status checks go through `site/src/Service/TournamentStatus.php` (unit-tested for every
+status × manager combination). *Manager* = a user logged in on the site with `core.manage` on
+com_regforms. An unknown status is treated as not visible, with no writes.
+
+| Status | Form pages (new / edit / linked) | Summary (`?edit=`) | Schedule data | Submit / edit / delete | Resend email |
+|--------|----------------------------------|--------------------|---------------|------------------------|--------------|
+| `draft` | 404. Managers: interactive preview with the notice "Draft — preview only, submissions are disabled"; no Submit, no captcha, the page never posts | 404. Managers: visible, same notice, **View** buttons only | refused; served to managers (preview) | refused (managers too) | refused |
+| `open` | normal | **View/Edit**, Resend, Delete, Add | served | allowed | allowed |
+| `closed` | notice "Registration is closed — entries can be viewed but not changed"; questions rendered disabled with stored values; schedule widget read-only; no Submit / Add / Remove | **View** buttons only (no Resend / Delete / Add) | served | refused | allowed by the endpoint (no button) |
+| `hidden` | 404 for everyone, managers included (finished tournaments; admins use the admin views) | 404 | refused | refused | refused |
+
+A closed form page shows the same stored values as the summary page for the same UUID, so the
+read-only rendering exposes nothing new.
 
 ## CSRF
 
