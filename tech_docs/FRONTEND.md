@@ -123,7 +123,7 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - Displays/clears error messages adjacent to fields.
 - `markInvalid()` / `clearInvalid()` toggle `aria-invalid` attribute for accessibility.
 
-### schedule-mobiscroll.js (DayPilot-based schedule — active)
+### schedule-timeline.js (DayPilot-based schedule — active)
 
 - Loaded only when the form contains SCHEDULE fields (registered in `joomla.asset.json`).
 - Uses DayPilot Lite Scheduler (timeline view) instead of the original custom DOM-based timeline.
@@ -132,12 +132,12 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - **Availability variant**: Click cycles through unselected → preferred (green) → if-needed (yellow) → unselected.
 - **Cross-event blocking**: Broadcasts `schedule:selectionChanged` custom DOM events. Other SCHEDULE widgets listen and disable overlapping timeslots. `cross_blocked` only applies to events with the same students, and checks all events from all same-student widgets (not just changed events) when updating state.
 - **Non-business hours**: Uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours (modified DayPilot source in `daypilot-scheduler.src.js`).
-- **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events.
+- **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events. A timeslot overlapping a student's passing time gets the `passing` (WARNING) state; it stays selectable, and while it is selected a `.schedule-warning` line under the widget names the students and block events (`Selected time 9:40 AM overlaps passing time for: <name> (<abbr>)`).
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
 - **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page (availability variant still shows raw text).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
 - New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.
-- Styled via `schedule-mobiscroll.css`.
+- Styled via `schedule-timeline.css`.
 
 ### form-builder.js (Admin)
 

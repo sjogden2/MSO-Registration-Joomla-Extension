@@ -15,6 +15,7 @@ Fixes and small admin changes from the working-notes backlog.
 - **Block-event paste panel shows the right column order** (notes #69). The hint and example said Day, Time, Teams; the parser reads Time, Teams, Day.
 
 ### Changes
+- **Schedule widget files renamed** (N6): `schedule-mobiscroll.js`/`.css` → `schedule-timeline.js`/`.css`, asset names `com_regforms.schedule-timeline`. The widget is built on DayPilot, not Mobiscroll.
 - **Schedule configuration is collapsible, collapsed by default** (N2) in the form definition editor. Enabling the schedule opens it; a field inside that fails browser validation opens it so the error is visible.
 - **Linked-form values dialog has a View/Edit button** (notes #46) in the admin Submissions view, opening the linked submission's public summary page (new tab), where it can be edited.
 - **Tournaments list: the public URL is a link** (notes #31, N1), opening the registration page in a new tab; the copy button stays.

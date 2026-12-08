@@ -114,7 +114,7 @@ com_regforms/
     │   ├── form-app.js                  # Frontend form orchestration (template cloning, validation wiring, submission, email warnings, captcha)
     │   ├── submit-responses.js          # Response collection from DOM attributes and AJAX submission
     │   ├── fetch-utils.js               # RegForms.fetch() wrapper with AbortController-based timeouts
-    │   ├── schedule-mobiscroll.js       # DayPilot-based SCHEDULE field timeline UI
+    │   ├── schedule-timeline.js         # DayPilot-based SCHEDULE field timeline UI
     │   ├── daypilot-common.min.js       # DayPilot Lite (vendor)
     │   ├── daypilot-scheduler.min.js    # Built from vendor/daypilot/daypilot-scheduler.src.js (locally modified)
     │   ├── form-builder.js              # Admin drag-and-drop form builder + field/email template AJAX actions
@@ -128,7 +128,7 @@ com_regforms/
     │   ├── form-builder.css             # Admin builder styles
     │   ├── roster.css                   # Roster display styles
     │   ├── admin-submissions.css        # Admin submissions view styles
-    │   ├── schedule-mobiscroll.css      # DayPilot schedule style overrides
+    │   ├── schedule-timeline.css        # DayPilot schedule style overrides
     │   └── scheduler_white.css          # DayPilot theme
     └── joomla.asset.json                # Joomla WebAsset manifest
 ```
