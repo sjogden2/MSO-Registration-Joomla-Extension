@@ -121,6 +121,25 @@ function collectErrors(page, sink) {
         assert((await page.content()).includes('Mon 09:'), 'saved selection not on summary');
     });
 
+    await test('self-schedule: slot overlapping passing time is marked and warns when selected', async () => {
+        await page.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
+        const slots = page.locator('.schedule-container .dp-evt-slot');
+        await slots.first().waitFor({ timeout: 15000 });
+        const passing = page.locator('.schedule-container .dp-evt-slot--passing');
+        assert((await passing.count()) === 1, 'expected 1 passing-time slot, got ' + (await passing.count()));
+        assert(/9:40/.test(await passing.innerText()), 'passing slot is not 9:40: ' + (await passing.innerText()));
+        const warning = page.locator('.schedule-warning');
+        assert(!(await warning.isVisible()), 'warning shown before any selection');
+        await passing.click();
+        assert(await page.inputValue('.schedule-value') === 'Mon 09:40:selected', 'passing slot not selectable');
+        await warning.waitFor({ state: 'visible', timeout: 5000 });
+        const text = await warning.innerText();
+        assert(text.includes('Pat Passing') && text.includes('(WA)'), 'warning text wrong: ' + text);
+        // choosing a clear slot removes the warning
+        await page.locator('.schedule-container .dp-evt-slot', { hasText: '9:00' }).click();
+        await warning.waitFor({ state: 'hidden', timeout: 5000 });
+    });
+
     await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
         await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.travel}`);
         await page.fill('#primary-q0', 'Browser Bus Co');

@@ -221,6 +221,20 @@ function seed(): array
         'schedule_config' => ['variant' => 'availability', 'fieldRefs' => $refs, 'blockEvents' => []]]);
     $f['f_avail'] = $ff($f['avail'], 'SCHEDULE', 'Oral Availability', 'oral-avail', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5, 'timeslots' => $slots]);
 
+    // Passing time: team 950's student is in WA at Mon 10:00 (+10 min passing either side);
+    // OA slot Mon 09:40 (15 min) overlaps only the passing time, Mon 09:00 is clear
+    $f['passing'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Passing Schedule', 'code' => 'passing-schedule', 'sort_order' => 7, 'max_instances' => 1,
+        'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 10, 'timeslots' => [['day' => 'Mon', 'startTime' => '10:00', 'teams' => '950']]]]]]);
+    $f['f_passing_oral'] = $ff($f['passing'], 'SCHEDULE', 'Oral Argument', 'oral-passing', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5,
+        'timeslots' => [['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 0], ['day' => 'Mon', 'startTime' => '09:40', 'capacity' => 0]]]);
+    $f['passing_team_uuid'] = uuid();
+    $pt = ins('regforms_submissions', ['uuid' => $f['passing_team_uuid'], 'tournament_id' => $t, 'form_definition_id' => $f['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_team_number'], 'value' => '950']);
+    ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_coach_email'], 'value' => 'passing@example.org']);
+    $ps = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $f['student'], 'parent_submission_id' => $pt, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $ps, 'field_id' => $f['f_student_name'], 'value' => 'Pat Passing']);
+    ins('regforms_submission_values', ['submission_id' => $ps, 'field_id' => $f['f_events'], 'value' => 'Oral Argument | Written Advocacy']);
+
     $tpl = fn (int $form, string $event, string $subject, string $body, string $to) => ins('regforms_email_templates', [
         'form_definition_id' => $form, 'event' => $event, 'subject' => $subject, 'body' => $body,
         'recipient_fields' => [['field_name' => $to]], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
