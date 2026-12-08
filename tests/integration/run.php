@@ -790,6 +790,12 @@ $T('[N-B3] edit page does not show the submission\'s own limited option as Full'
     check(str_contains($other, 'optionFull') && str_contains($other, 'disabled'), 'S not full for another team: ' . $other);
 });
 
+$T('[N-26] form pages do not ship option remaining counts in the source', function () {
+    $page = http('GET', '/registration/it-open')['body'];
+    check(str_contains($page, 'optionWrapper'), 'form did not render');
+    check(!str_contains($page, ' left)') && !str_contains($page, 'optionRemaining'), 'remaining-count markup present in page source');
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;

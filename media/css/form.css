@@ -362,21 +362,9 @@ body:has(.regforms-dialog[open]) {
 }
 
 /* Option capacity limits */
-.com-regforms .optionRemaining {
-    font-size: 0.8rem;
-    color: var(--muted);
-    margin-left: 4px;
-}
-
 .com-regforms .optionFull label {
     color: var(--disabled);
     text-decoration: line-through;
-}
-
-.com-regforms .optionFull .optionRemaining {
-    color: var(--error);
-    font-weight: 600;
-    text-decoration: none;
 }
 
 .com-regforms select option:disabled {
