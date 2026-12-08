@@ -482,6 +482,45 @@ $T('[S5] CSV export neutralises formulas', function () use ($f) {
     check(str_contains($csv, "'=HYPERLINK"), 'formula not neutralised in CSV: ' . substr($csv, 0, 300));
 });
 
+/** Parse an exported CSV into rows of cells. */
+function csvRows(string $csv): array
+{
+    $rows = [];
+    $h = fopen('php://memory', 'r+');
+    fwrite($h, $csv);
+    rewind($h);
+    while (($r = fgetcsv($h, null, ',', '"', '')) !== false) {
+        $rows[] = $r;
+    }
+    fclose($h);
+    return $rows;
+}
+
+$T('[test entries] CSV export has a Test entry column only when the export contains test entries', function () use ($f) {
+    resetThrottle();
+    [$jar, $token] = adminSession();
+    $export = fn (int $t, array $forms) => csvRows(http('POST', '/administrator/index.php?option=com_regforms&task=submissions.exportCsv',
+        ['tournament_id' => $t, 'form_ids' => json_encode($forms), $token => 1], [], $jar)['body']);
+
+    $open = $export($f['t'], [$f['team']]);
+    check(count($open) > 2 && !in_array('Test entry', $open[1], true), 'open export has a Test entry column: ' . json_encode($open[1] ?? null));
+
+    $mgr = siteManagerSession();
+    $ptoken = pageToken(http('GET', '/registration/it-draft', null, [], $mgr)['body']);
+    [, , $payload] = draftTeamPayload($f, 'CSV Test Team', 2);
+    ok(siteApi('form.submit', $payload, $mgr, $ptoken), 'draft test team');
+
+    $rows = $export($f['t_draft'], [$f['draft_team'], $f['draft_student']]);
+    check($rows[1][0] === 'Test entry' && $rows[0][0] === '', 'Test entry not the first column: ' . json_encode(array_slice($rows, 0, 2)));
+    $nameCol = array_search('Name', $rows[1], true);
+    $byName = [];
+    foreach (array_slice($rows, 2) as $r) {
+        $byName[$r[$nameCol]][] = $r[0];
+    }
+    check(($byName['CSV Test Team'] ?? []) === ['Yes', 'Yes'], 'test team rows not marked: ' . json_encode($byName));
+    check(($byName['Draft Co'] ?? []) === [''], 'real draft-seeded entry marked as test: ' . json_encode($byName));
+});
+
 $T('[S6] unexpected errors return a generic message with a log reference', function () use ($f) {
     resetThrottle();
     q('RENAME TABLE jos_regforms_submission_values TO jos_regforms_submission_values_x');

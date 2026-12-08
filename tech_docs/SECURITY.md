@@ -87,9 +87,15 @@ so descendants are deleted explicitly, never left as orphans).
 
 ## Abuse limits
 
-Database-backed (`#__regforms_throttle`), so clients without cookies are limited too. Limits count
-requests: one submission is one write however many sections and answers it carries (a team with
-18 students is 1). Users with `core.manage` are exempt from the write limit (testing drafts).
+Database-backed (`#__regforms_throttle`), so clients without cookies are limited too. Limits are
+**per client IP address** and count requests: one Submit / Save Changes / Delete click is one write
+however many sections and answers it carries (a team with 18 students is 1; each linked form,
+added entry, edit or delete submitted later is another). Users with `core.manage` are exempt from
+the write limit (testing drafts).
+
+The client IP is `REMOTE_ADDR` unless Global Configuration → Server → **Behind Load Balancer** is
+Yes (then `X-Forwarded-For`). Behind a reverse proxy or CDN with that setting off, every visitor
+shares the proxy's address and the limits apply to all visitors together.
 
 
 | Bucket | Limit |

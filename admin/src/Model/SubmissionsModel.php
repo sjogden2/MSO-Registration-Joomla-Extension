@@ -341,7 +341,7 @@ class SubmissionsModel extends ListModel
 
         // Load all submissions for this tournament
         $query = $db->getQuery(true)
-            ->select('s.id, s.uuid, s.status, s.created, s.modified, s.form_definition_id, s.parent_submission_id')
+            ->select('s.id, s.uuid, s.status, s.is_test, s.created, s.modified, s.form_definition_id, s.parent_submission_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.tournament_id') . ' = ' . (int) $tournamentId)
             ->order($db->quoteName('s.created') . ' ASC');
@@ -372,13 +372,22 @@ class SubmissionsModel extends ListModel
 
         // Walk from root submissions, building rows
         $rows = [];
+        $rowIsTest = [];
         $rootSubs = array_filter($submissions, fn($s) => empty($s->parent_submission_id));
 
         foreach ($rootSubs as $rootSub) {
             $this->buildExportRowsHierarchical(
                 $rootSub, [], $rows, $childrenOf, $valueMap,
-                $allFields, $formDefById, $childrenByParent, $columns, $selectedSet
+                $allFields, $formDefById, $childrenByParent, $columns, $selectedSet, false, $rowIsTest
             );
+        }
+
+        // Test entries (made in draft): a first "Test entry" column, only when the export has any
+        if (in_array(true, $rowIsTest, true)) {
+            array_unshift($columns, ['formDefId' => 0, 'fieldId' => 0, 'formTitle' => '', 'fieldLabel' => 'Test entry']);
+            foreach ($rows as $i => $row) {
+                array_unshift($rows[$i], $rowIsTest[$i] ? 'Yes' : '');
+            }
         }
 
         return ['columns' => $columns, 'rows' => $rows];
@@ -717,7 +726,9 @@ class SubmissionsModel extends ListModel
         array $formDefById,
         array $childrenByParent,
         array $columns,
-        ?array $selectedSet
+        ?array $selectedSet,
+        bool $ancestorIsTest,
+        array &$rowIsTest
     ): void {
         $formDefId = (int) $submission->form_definition_id;
         $fd = $formDefById[$formDefId] ?? null;
@@ -736,6 +747,9 @@ class SubmissionsModel extends ListModel
         foreach ($columns as $i => $col) {
             $colIndex[$col['formDefId'] . ':' . $col['fieldId']] = $i;
         }
+
+        // A row is a test row when any submission it is built from is a test entry
+        $isTest = $ancestorIsTest || !empty($submission->is_test);
 
         // Populate this submission's values
         $currentValues = $ancestorValues;
@@ -768,6 +782,7 @@ class SubmissionsModel extends ListModel
 
         // Merge linked form values into current row (linked forms are 1:1 with parent)
         foreach ($linkedChildren as $linkedChild) {
+            $isTest = $isTest || !empty($linkedChild->is_test);
             $linkedDefId = (int) $linkedChild->form_definition_id;
             $linkedFields = $allFields[$linkedDefId] ?? [];
             $linkedVals = $valueMap[(int) $linkedChild->id] ?? [];
@@ -784,7 +799,7 @@ class SubmissionsModel extends ListModel
             foreach ($subFormChildren as $subChild) {
                 $this->buildExportRowsHierarchical(
                     $subChild, $currentValues, $rows, $childrenOf, $valueMap,
-                    $allFields, $formDefById, $childrenByParent, $columns, $selectedSet
+                    $allFields, $formDefById, $childrenByParent, $columns, $selectedSet, $isTest, $rowIsTest
                 );
             }
         } else {
@@ -794,6 +809,7 @@ class SubmissionsModel extends ListModel
                 $row[$i] = $currentValues[$i] ?? '';
             }
             $rows[] = $row;
+            $rowIsTest[] = $isTest;
         }
     }
 
