@@ -7,8 +7,10 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
+use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 class HtmlView extends BaseHtmlView
 {
@@ -24,11 +26,15 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
-    /** True when the tournament is closed: forms are replaced by a notice, summaries stay readable. */
-    public $isClosed = false;
+    /** TournamentStatus::MODE_* — live, test (draft, managers) or locked (closed). */
+    public $displayMode = TournamentStatus::MODE_LIVE;
+    /** Whether this visitor's submit / edit / delete requests are accepted (summary buttons). */
+    public $canWrite = false;
+    /** Session CSRF token for test mode: manager writes to a draft must carry it ('' otherwise). */
+    public $csrfToken = '';
     /** Rendered captcha widget for new registrations ('' when no captcha is configured). */
     public $captchaHtml = '';
-    /** Replaces the "registration is closed" notice when the form cannot be offered for another reason. */
+    /** When set, the form cannot be offered at all (e.g. misconfigured captcha): only this notice is shown. */
     public $unavailableMessage = '';
 
     public function display($tpl = null): void
@@ -55,13 +61,17 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\Component\Regforms\Site\Model\FormModel $model */
         $model = $this->getModel();
 
-        // Resolve tournament. Drafts are visible only to users who manage the component.
+        // Resolve tournament; its status decides who may see it (TournamentStatus)
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
-        if (!$this->tournament
-            || ($this->tournament->status === 'draft' && !$app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
+        $isManager = (bool) $app->getIdentity()->authorise('core.manage', 'com_regforms');
+        if (!$this->tournament || !TournamentStatus::isPublic($this->tournament->status, $isManager)) {
             throw new RouteNotFoundException('Tournament not found.');
         }
-        $this->isClosed = $this->tournament->status === 'closed';
+        $this->displayMode = TournamentStatus::displayMode($this->tournament->status, $isManager);
+        $this->canWrite = TournamentStatus::acceptsWrites($this->tournament->status, $isManager);
+        if ($this->displayMode === TournamentStatus::MODE_TEST) {
+            $this->csrfToken = Session::getFormToken();
+        }
 
         // Summary mode — show submission overview
         if ($this->isSummary) {
@@ -136,14 +146,13 @@ class HtmlView extends BaseHtmlView
                 throw new RouteNotFoundException('Form not found.');
             }
 
-            if (!$this->isClosed) {
+            if ($this->canWrite) {
                 try {
                     $captcha = $model->getCaptcha();
                     $this->captchaHtml = $captcha ? (string) $captcha->display('regforms_captcha', 'regformsCaptcha', '') : '';
                 } catch (ValidationException $e) {
                     // Misconfigured captcha: show the notice instead of a form that cannot be submitted
                     $this->unavailableMessage = $e->getMessage();
-                    $this->isClosed = true;
                 }
             }
         }
@@ -175,7 +184,7 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\CMS\WebAsset\WebAssetManager $wa */
         $wa = $app->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.form');
-        if ($this->isClosed) {
+        if ($this->unavailableMessage !== '') {
             parent::display($tpl);
             return;
         }

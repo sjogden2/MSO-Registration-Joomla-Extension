@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\Throttle;
@@ -35,9 +36,9 @@ class FormController extends BaseController
     {
         $this->respond(function () {
             $this->requirePost();
-            $this->throttle('write', $this->clientIp(), self::WRITE_LIMIT, self::WRITE_WINDOW);
+            $this->throttleWrite();
 
-            return $this->getFormModel()->submitForm($this->jsonPayload());
+            return $this->getFormModel()->submitForm($this->jsonPayload(), $this->isManagerWrite());
         });
     }
 
@@ -49,9 +50,9 @@ class FormController extends BaseController
     {
         $this->respond(function () {
             $this->requirePost();
-            $this->throttle('write', $this->clientIp(), self::WRITE_LIMIT, self::WRITE_WINDOW);
+            $this->throttleWrite();
 
-            return $this->getFormModel()->updateSubmission($this->jsonPayload());
+            return $this->getFormModel()->updateSubmission($this->jsonPayload(), $this->isManagerWrite());
         });
     }
 
@@ -73,7 +74,8 @@ class FormController extends BaseController
                 throw new ValidationException('Missing field_id or parent_uuid.');
             }
 
-            return $this->getFormModel()->getScheduleContext($fieldId, $parentUuid, $editUuid ?: null);
+            // Managers also get draft tournaments' data (test mode); a read, so no token needed
+            return $this->getFormModel()->getScheduleContext($fieldId, $parentUuid, $editUuid ?: null, $this->isManager());
         });
     }
 
@@ -85,14 +87,14 @@ class FormController extends BaseController
     {
         $this->respond(function () {
             $this->requirePost();
-            $this->throttle('write', $this->clientIp(), self::WRITE_LIMIT, self::WRITE_WINDOW);
+            $this->throttleWrite();
 
             $uuid = Factory::getApplication()->getInput()->getString('submission_uuid', '');
             if ($uuid === '') {
                 throw new ValidationException('Missing submission UUID.');
             }
 
-            $this->getFormModel()->deleteSubmission($uuid);
+            $this->getFormModel()->deleteSubmission($uuid, $this->isManagerWrite());
 
             return ['status' => 'OK'];
         });
@@ -115,7 +117,7 @@ class FormController extends BaseController
             $this->throttle('resend-ip', $this->clientIp(), self::RESEND_IP_LIMIT, self::RESEND_IP_WINDOW);
             $this->throttle('resend-submission', $uuid, 1, self::RESEND_COOLDOWN_SECONDS);
 
-            $sent = $this->getFormModel()->resendSubmissionEmail($uuid);
+            $sent = $this->getFormModel()->resendSubmissionEmail($uuid, $this->isManagerWrite());
 
             return ['status' => 'OK', 'sent' => $sent];
         }, 'Email sent successfully.');
@@ -156,6 +158,29 @@ class FormController extends BaseController
     private function getFormModel()
     {
         return $this->getModel('Form');
+    }
+
+    /** The visitor has core.manage on com_regforms (sees draft tournaments in test mode). */
+    private function isManager(): bool
+    {
+        return (bool) Factory::getApplication()->getIdentity()->authorise('core.manage', 'com_regforms');
+    }
+
+    /**
+     * A manager write: core.manage AND the session's CSRF token (X-CSRF-Token header). Only these may
+     * write to draft tournaments; without the token, another site could make an admin's browser do it.
+     */
+    private function isManagerWrite(): bool
+    {
+        return $this->isManager() && Session::checkToken('post');
+    }
+
+    /** Per-IP write limit; managers are exempt (they test many submissions from one address). */
+    private function throttleWrite(): void
+    {
+        if (!$this->isManager()) {
+            $this->throttle('write', $this->clientIp(), self::WRITE_LIMIT, self::WRITE_WINDOW);
+        }
     }
 
     private function requirePost(): void

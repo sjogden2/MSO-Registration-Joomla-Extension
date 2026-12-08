@@ -7,7 +7,10 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Site\Service\SubmissionTree;
+use Joomla\Database\DatabaseInterface;
 
 class SubmissionsController extends AdminController
 {
@@ -57,6 +60,55 @@ class SubmissionsController extends AdminController
             $model = $this->getModel('Submissions');
             $data = $model->getSubmissionFieldValues($submissionId);
             echo new JsonResponse($data);
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
+        $app->close();
+    }
+
+    /**
+     * AJAX: What deleting a submission would remove ([form title => count], the entry included).
+     */
+    public function deleteEntryPreview(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+        $this->deleteEndpoint(fn (SubmissionTree $tree, int $id) => ['summary' => $tree->deletionSummary($id)]);
+    }
+
+    /**
+     * AJAX (POST): Delete a submission (root, sub-form entry or linked form) with everything under it.
+     */
+    public function deleteEntry(): void
+    {
+        Session::checkToken('post') or die('Invalid Token');
+        $this->deleteEndpoint(fn (SubmissionTree $tree, int $id) => ['deleted' => $tree->delete([$id])]);
+    }
+
+    /**
+     * Shared checks for the delete endpoints: core.delete, existing submission; JSON response.
+     */
+    private function deleteEndpoint(callable $action): void
+    {
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+
+        try {
+            if (!$app->getIdentity()->authorise('core.delete', 'com_regforms')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+            $id = $app->getInput()->getInt('submission_id', 0);
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $exists = (int) $db->setQuery(
+                $db->getQuery(true)
+                    ->select('COUNT(*)')
+                    ->from($db->quoteName('#__regforms_submissions'))
+                    ->where($db->quoteName('id') . ' = ' . $id)
+            )->loadResult();
+            if (!$exists) {
+                throw new \RuntimeException('Submission not found.');
+            }
+            echo new JsonResponse($action(new SubmissionTree($db), $id));
         } catch (\Exception $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         }

@@ -2,6 +2,7 @@
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
@@ -15,6 +16,7 @@ $slug = $this->slug;
 $siteRoot = $this->siteRoot;
 $tournamentId = $this->tournamentId;
 $totalCols = count($fields) + 5; // toggle + fields + sub-forms + linked + created + actions
+$canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms');
 
 $jsConfig = [
     'token' => Session::getFormToken(),
@@ -22,7 +24,9 @@ $jsConfig = [
     'slug' => $slug,
     'tournamentId' => $tournamentId,
     'formTree' => $this->formTree,
+    'canDelete' => $canDelete,
 ];
+$testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
 ?>
 
 <div class="row submissions-hierarchy-wrap">
@@ -52,7 +56,7 @@ $jsConfig = [
                             <th scope="col" class="text-center">Linked</th>
                             <th scope="col">Created</th>
                             <th scope="col">Modified</th>
-                            <th scope="col" class="text-center">View Summary</th>
+                            <th scope="col" class="text-center">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -62,6 +66,7 @@ $jsConfig = [
                                     <button type="button" class="btn btn-sm btn-link toggle-expand p-0" title="Expand">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
+                                    <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
                                 </td>
                                 <?php foreach ($fields as $field) : ?>
                                     <td><?php echo $this->escape($sub['values'][$field->label] ?? ''); ?></td>
@@ -94,6 +99,11 @@ $jsConfig = [
                                        target="_blank" class="btn btn-sm btn-outline-primary" title="View Summary">
                                         <span class="icon-external-link" aria-hidden="true"></span>
                                     </a>
+                                    <?php if ($canDelete) : ?>
+                                        <button type="button" class="btn btn-sm btn-outline-danger delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete">
+                                            <span class="icon-trash" aria-hidden="true"></span>
+                                        </button>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -119,6 +129,21 @@ $jsConfig = [
             <span class="icon-external-link" aria-hidden="true"></span> View/Edit
         </a>
         <button type="button" class="btn btn-secondary" id="valuesDialogCloseBtn">Close</button>
+    </div>
+</dialog>
+
+<!-- Delete Dialog -->
+<dialog id="deleteDialog" class="regforms-admin-dialog" closedby="any">
+    <div class="dialog-header">
+        <h5>Delete entry</h5>
+        <button type="button" class="btn-close" id="deleteDialogClose" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body" id="deleteDialogBody"></div>
+    <div class="dialog-footer">
+        <button type="button" class="btn btn-secondary" id="deleteDialogCancel">Cancel</button>
+        <button type="button" class="btn btn-danger" id="deleteDialogConfirm">
+            <span class="icon-trash" aria-hidden="true"></span> Delete permanently
+        </button>
     </div>
 </dialog>
 

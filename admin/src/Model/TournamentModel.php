@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 
 class TournamentModel extends AdminModel
 {
@@ -61,6 +62,41 @@ class TournamentModel extends AdminModel
      * Duplicate a tournament with all its form definitions, fields, and email templates.
      * Field IDs referenced from schedule_config are remapped to the copied fields.
      */
+    /**
+     * Number of test entries (made in draft, or under such an entry) in a tournament.
+     */
+    public function countTestEntries(int $tournamentId): int
+    {
+        $db = $this->getDatabase();
+
+        return (int) $db->setQuery(
+            $db->getQuery(true)
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
+                ->where($db->quoteName('is_test') . ' = 1')
+        )->loadResult();
+    }
+
+    /**
+     * Delete every test entry of a tournament, with everything under it.
+     *
+     * @return int Number of submissions deleted
+     */
+    public function deleteTestEntries(int $tournamentId): int
+    {
+        $db = $this->getDatabase();
+        $ids = $db->setQuery(
+            $db->getQuery(true)
+                ->select($db->quoteName('id'))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
+                ->where($db->quoteName('is_test') . ' = 1')
+        )->loadColumn() ?: [];
+
+        return (new SubmissionTree($db))->delete($ids);
+    }
+
     public function duplicate(int $tournamentId): int|bool
     {
         $db = $this->getDatabase();

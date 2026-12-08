@@ -47,11 +47,25 @@ Rules that keep a link from granting more than its subtree:
 
 ## Tournament status
 
-| Status | Public pages | Submit / edit / delete | Resend email |
-|--------|--------------|------------------------|--------------|
-| `draft` | 404, except for users with `core.manage` on com_regforms (logged in on the site) | refused | refused |
-| `open` | normal | allowed | allowed |
-| `closed` | forms replaced by a "registration is closed" notice; summaries stay readable | refused | allowed |
+All site status checks go through `site/src/Service/TournamentStatus.php` (unit-tested for every
+status × manager combination). *Manager* = a user logged in on the site with `core.manage` on
+com_regforms. An unknown status is treated as not visible, with no writes.
+
+| Status | Form pages (new / edit / linked) | Summary (`?edit=`) | Schedule data | Submit / edit / delete | Resend email |
+|--------|----------------------------------|--------------------|---------------|------------------------|--------------|
+| `draft` | 404. Managers: **test mode** — the live form with the notice "Draft — test mode: …"; submissions are stored as test entries and emails are sent (BCC list included) | 404. Managers: visible, same notice, **View/Edit**, Resend, Delete, Add | refused; served to managers | managers only, with the session token (below) | managers only, with the session token |
+| `open` | normal | **View/Edit**, Resend, Delete, Add | served | allowed | allowed |
+| `closed` | notice "Registration is closed — entries can be viewed but not changed"; questions rendered disabled with stored values; schedule widget read-only; no Submit / Add / Remove | **View** buttons only (no Resend / Delete / Add) | served | refused | allowed by the endpoint (no button) |
+| `hidden` | 404 for everyone, managers included (finished tournaments; admins use the admin views) | 404 | refused | refused | refused |
+
+A closed form page shows the same stored values as the summary page for the same UUID, so the
+read-only rendering exposes nothing new.
+
+**Test entries.** Everything submitted in a draft is stored with `is_test = 1`, and anything later
+added under a test entry inherits the flag. Their links (sent in the test emails) keep working once
+the tournament opens, so: the admin Submissions view marks them **Test**, the tournament editor
+offers **Delete test entries (n)**, and saving the tournament with a non-draft status while test
+entries exist shows a warning.
 
 ## CSRF
 
@@ -60,9 +74,29 @@ Public endpoints (`form.submit`, `form.update`, `form.delete`, `form.resendEmail
 and the capability UUID in the request is what authorises the action. Admin endpoints always
 check the CSRF token and an ACL permission (`core.create` / `core.edit` / `core.delete`).
 
+Exception — **manager writes to a draft**: these rely on the logged-in session, so the same
+endpoints accept them only with the session's CSRF token in an `X-CSRF-Token` header
+(`FormController::isManagerWrite()`). Test-mode pages put the token in `RegFormsConfig.csrfToken`
+/ `SummaryConfig.csrfToken`; open tournaments' pages carry no token. Without it another site could
+make an admin's browser submit into a draft.
+
+**Admin delete** (`submissions.deleteEntryPreview` / `submissions.deleteEntry`, and the tournament's
+`tournament.deleteTestEntries`) needs `core.delete` and the token, and removes the entry with every
+descendant (`site/src/Service/SubmissionTree.php`; `parent_submission_id` is `ON DELETE SET NULL`,
+so descendants are deleted explicitly, never left as orphans).
+
 ## Abuse limits
 
-Database-backed (`#__regforms_throttle`), so clients without cookies are limited too:
+Database-backed (`#__regforms_throttle`), so clients without cookies are limited too. Limits are
+**per client IP address** and count requests: one Submit / Save Changes / Delete click is one write
+however many sections and answers it carries (a team with 18 students is 1; each linked form,
+added entry, edit or delete submitted later is another). Users with `core.manage` are exempt from
+the write limit (testing drafts).
+
+The client IP is `REMOTE_ADDR` unless Global Configuration → Server → **Behind Load Balancer** is
+Yes (then `X-Forwarded-For`). Behind a reverse proxy or CDN with that setting off, every visitor
+shares the proxy's address and the limits apply to all visitors together.
+
 
 | Bucket | Limit |
 |--------|-------|

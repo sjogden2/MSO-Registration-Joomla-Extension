@@ -137,8 +137,9 @@ class ScheduleValidator
      *
      * The parent (team) submission is taken from the submission being edited when $editSubmissionUuid
      * is given, so edit pages never need to expose the parent's UUID to the browser.
+     * $isManager: the visitor has core.manage (sees draft tournaments in test mode).
      */
-    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById): array
+    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById, bool $isManager = false): array
     {
         $db = $this->db;
 
@@ -161,14 +162,14 @@ class ScheduleValidator
             throw new ValidationException('Form definition not found.');
         }
 
-        // Draft tournaments are not public
+        // Schedule data is visible only where the tournament's pages are
         $status = (string) $db->setQuery(
             $db->getQuery(true)
                 ->select($db->quoteName('status'))
                 ->from($db->quoteName('#__regforms_tournaments'))
                 ->where($db->quoteName('id') . ' = ' . (int) $formDef->tournament_id)
         )->loadResult();
-        if ($status === '' || $status === 'draft') {
+        if (!TournamentStatus::isPublic($status, $isManager)) {
             throw new ValidationException('Invalid schedule field.');
         }
 

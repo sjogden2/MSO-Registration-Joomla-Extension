@@ -42,6 +42,11 @@ if (isset($question['answer']) && $question['answer'] !== '') {
 (function() {
     const list = document.getElementById('<?= $qId ?>-rankList');
     if (!list) return;
+    // Read-only page (closed tournament): the order is shown, not changeable
+    if (list.closest('fieldset[disabled]')) {
+        list.querySelectorAll('.rankItem').forEach((item) => { item.draggable = false; });
+        return;
+    }
     let dragged = null;
 
     list.addEventListener('dragstart', function(e) {

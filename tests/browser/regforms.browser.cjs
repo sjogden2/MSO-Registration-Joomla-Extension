@@ -31,6 +31,11 @@ async function confirmDialog(page, buttonText = 'Submit') {
     await btn.click();
 }
 
+/** Set a fixture tournament's status (via the integration runner, which has the DB connection). */
+function setStatus(slug, status) {
+    execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--status', slug, status]);
+}
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -44,6 +49,7 @@ function collectErrors(page, sink) {
     collectErrors(page, jsErrors);
     const f = fixture;
     let rootUuid = null;
+    let testTeamUuid = null;   // team submitted by a manager in draft test mode
 
     await test('new registration with sub-form entries and GRID answers', async () => {
         await page.goto(SITE + '/registration/it-open');
@@ -138,6 +144,80 @@ function collectErrors(page, sink) {
         // choosing a clear slot removes the warning
         await page.locator('.schedule-container .dp-evt-slot', { hasText: '9:00' }).click();
         await warning.waitFor({ state: 'hidden', timeout: 5000 });
+    });
+
+    await test('closed: pages show stored values read-only, schedule slots cannot be clicked', async () => {
+        setStatus('it-open', 'closed');
+        try {
+            await page.goto(SITE + '/registration/it-open');
+            await page.waitForSelector('.regforms-status-notice--locked');
+            assert(await page.locator('#submitBtn, [id^="addSubFormBtn_"]').count() === 0, 'write buttons on the closed root page');
+            assert(await page.locator('#primary-q0').isDisabled(), 'closed root page input enabled');
+
+            // RANK is reordered by drag (not a form control): the disabled fieldset alone does not stop it
+            await page.goto(`${SITE}/registration/it-closed?edit_form=${f.closed_uuid}`);
+            const ranks = page.locator('.rankList .rankItem');
+            assert((await ranks.allInnerTexts()).map((t) => t.replace(/\W+/g, '')).join(',') === 'Gamma,Alpha,Beta', 'closed RANK order not shown');
+            assert(await ranks.evaluateAll((els) => els.every((el) => !el.draggable)), 'closed RANK items still draggable');
+
+            // the team's self-schedule: linked URL redirects to its summary, whose uuid opens the edit page
+            await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.sched}`);
+            await page.waitForURL(/edit=/, { timeout: 15000 });
+            const schedUuid = new URL(page.url()).searchParams.get('edit');
+            await page.goto(`${SITE}/registration/it-open?edit_form=${schedUuid}`);
+            const events = page.locator('.schedule-container .scheduler_white_event');
+            await events.first().waitFor({ timeout: 15000 });
+            await page.waitForFunction(() => /:selected$/.test(document.querySelector('.schedule-value').value), null, { timeout: 10000 });
+            const before = await page.inputValue('.schedule-value');
+            for (let i = 0; i < await events.count(); i++) await events.nth(i).click({ force: true });
+            assert(await page.inputValue('.schedule-value') === before, 'clicking a slot changed the closed selection');
+            assert(await page.locator('#submitBtn').count() === 0 && await page.locator('#backBtn').count() === 1, 'closed edit page: expected Back and no Submit');
+        } finally {
+            setStatus('it-open', 'open');
+        }
+    });
+
+    await test('draft test mode (manager): submit a team, then its linked self-schedule built from the test team', async () => {
+        const mctx = await browser.newContext();
+        const mgr = await mctx.newPage();
+        collectErrors(mgr, jsErrors);
+        await mgr.goto(SITE + '/component/users/login');
+        await mgr.fill('#username', process.env.ADMIN_USER);
+        await mgr.fill('#password', process.env.ADMIN_PASS);
+        await Promise.all([mgr.waitForNavigation(), mgr.click('#com-users-login__form button[type="submit"]')]);
+        setStatus('it-open', 'draft');
+        try {
+            await mgr.goto(SITE + '/registration/it-open');
+            await mgr.waitForSelector('.regforms-status-notice--test');
+            testTeamUuid = await mgr.inputValue('#primaryQuestions input[name="uuid"]');
+            await mgr.fill('#primary-q0', '777');
+            await mgr.fill('#primary-q1', 'test-coach@example.org');
+            await mgr.click('#addSubFormBtn_' + f.student);
+            await mgr.fill(`#sf${f.student}_1-q0`, 'Test Student');
+            await mgr.check(`input[name="sf${f.student}_1-q1"][value="Oral Argument"]`);
+            if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+
+            // linked form: the schedule widget is built from the test team's students
+            await mgr.goto(`${SITE}/registration/it-open?linked_to=${testTeamUuid}&form=${f.sched}`);
+            await mgr.waitForSelector('.regforms-status-notice--test');
+            const events = mgr.locator('.schedule-container .scheduler_white_event');
+            await events.first().waitFor({ timeout: 15000 });
+            assert((await mgr.locator('.schedule-container').innerText()).includes('Test Student'), 'schedule widget does not list the test team\'s student');
+            await events.first().click();
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+
+            // summary: test mode keeps View/Edit and Resend
+            await mgr.goto(`${SITE}/registration/it-open?edit=${testTeamUuid}`);
+            assert(await mgr.locator('.summary-actions a.btn-edit', { hasText: 'View/Edit' }).count() >= 1, 'summary View/Edit missing in test mode');
+        } finally {
+            setStatus('it-open', 'open');
+            await mctx.close();
+        }
     });
 
     await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
@@ -323,6 +403,74 @@ function collectErrors(page, sink) {
         assert((await link.count()) === 1, 'public URL is not a link');
         assert(await link.getAttribute('target') === '_blank' && /noopener/.test(await link.getAttribute('rel') || ''), 'link must open a new tab with rel=noopener');
         assert((await row.locator('.copy-url-btn').count()) === 1, 'copy button missing');
+    });
+
+    await test('admin: status help lists every status; Hidden saves and its list badge explains it', async () => {
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_closed}`);
+            const help = admin.locator('#statusHelp li');
+            assert(await help.count() === 4, 'status help items: ' + await help.count());
+            assert(/Hidden.*Removed from the public site/.test(await help.nth(3).innerText()), 'Hidden help text wrong');
+            await admin.selectOption('#jform_status', 'hidden');
+            await Promise.all([admin.waitForNavigation(), admin.evaluate(() => Joomla.submitbutton('tournament.save'))]);
+            const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
+            const badge = row.locator('span.badge.bg-dark');
+            assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
+            assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
+        } finally {
+            setStatus('it-closed', 'closed');
+        }
+    });
+
+    await test('admin: test entries are flagged; Delete lists what goes and removes the whole tree', async () => {
+        assert(testTeamUuid, 'no test team from the draft test-mode test');
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
+        const row = admin.locator(`tr.submission-row[data-uuid="${testTeamUuid}"]`);
+        assert(await row.locator('.regforms-test-badge').count() === 1, 'Test badge missing on the test team');
+        assert(await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .regforms-test-badge`).count() === 0, 'real team flagged as test');
+        // expanded children carry the badge too
+        await row.locator('.toggle-expand').click();
+        const expanded = row.locator('xpath=following-sibling::tr[1]');
+        await expanded.locator('.regforms-test-badge').first().waitFor({ timeout: 10000 });
+
+        await row.locator('.delete-entry-btn').click();
+        const body = admin.locator('#deleteDialogBody .delete-summary');
+        await body.waitFor({ timeout: 10000 });
+        const summary = await body.innerText();
+        assert(/1 × Team Registration/.test(summary) && /1 × Student/.test(summary) && /1 × Self Schedule/.test(summary), 'delete summary: ' + summary);
+        await Promise.all([admin.waitForNavigation(), admin.click('#deleteDialogConfirm')]);
+        assert(await admin.locator(`tr.submission-row[data-uuid="${testTeamUuid}"]`).count() === 0, 'test team still listed after delete');
+    });
+
+    await test('admin: Delete test entries toolbar button removes a draft\'s test entries', async () => {
+        const mctx = await browser.newContext();
+        const mgr = await mctx.newPage();
+        collectErrors(mgr, jsErrors);
+        await mgr.goto(SITE + '/component/users/login');
+        await mgr.fill('#username', process.env.ADMIN_USER);
+        await mgr.fill('#password', process.env.ADMIN_PASS);
+        await Promise.all([mgr.waitForNavigation(), mgr.click('#com-users-login__form button[type="submit"]')]);
+        await mgr.goto(SITE + '/registration/it-draft');
+        await mgr.fill('#primary-q0', 'Toolbar Cleanup');
+        await mgr.click('#addSubFormBtn_' + f.draft_student);
+        await mgr.fill(`#sf${f.draft_student}_1-q0`, 'Cleanup Kid');
+        await mgr.click('#submitBtn');
+        await confirmDialog(mgr);
+        await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await mctx.close();
+
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_draft}`);
+        const btn = admin.locator('joomla-toolbar-button#toolbar-delete-test-entries button, #toolbar-delete-test-entries button').first();
+        assert(/Delete \d+ test entr/.test(await btn.innerText()), 'toolbar button: ' + await btn.innerText());
+        // Joomla 5 confirms in its own <joomla-dialog>, not window.confirm
+        await btn.click();
+        const yes = admin.locator('joomla-dialog.joomla-dialog-confirm [data-button-ok]');
+        await yes.waitFor({ timeout: 10000 });
+        assert(/Delete all \d+ test entries|Delete the 1 test entry/.test(await admin.locator('joomla-dialog .joomla-dialog-body').innerText()), 'confirm text wrong');
+        await Promise.all([admin.waitForNavigation(), yes.click()]);
+        assert(/test entr(y|ies) deleted/.test(await admin.locator('#system-message-container').innerText()), 'no deleted message');
+        assert(await admin.locator('#toolbar-delete-test-entries').count() === 0, 'button still shown with no test entries left');
+        await admin.locator('#toolbar-cancel button').click();
     });
 
     await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {

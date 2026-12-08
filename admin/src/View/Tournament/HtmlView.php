@@ -55,6 +55,16 @@ class HtmlView extends BaseHtmlView
         if (!$isNew) {
             ToolbarHelper::custom('tournament.duplicate', 'copy', '', 'COM_REGFORMS_DUPLICATE', false);
             ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_JSON', false);
+
+            $testEntries = $this->getModel()->countTestEntries((int) $this->item->id);
+            if ($testEntries > 0 && Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
+                $this->getDocument()->getToolbar()
+                    ->confirmButton('delete-test-entries', Text::plural('COM_REGFORMS_DELETE_TEST_ENTRIES', $testEntries), 'tournament.deleteTestEntries')
+                    ->icon('icon-delete')
+                    ->buttonClass('btn btn-danger')
+                    ->message(Text::plural('COM_REGFORMS_DELETE_TEST_ENTRIES_CONFIRM', $testEntries))
+                    ->listCheck(false);
+            }
         }
     }
 

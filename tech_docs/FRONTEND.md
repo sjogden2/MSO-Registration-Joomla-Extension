@@ -22,7 +22,7 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 
 **SEF URL patterns** (require menu item with alias `registration`):
 - `/registration/{slug}` — New submission for root form.
-- `/registration/{slug}?edit={uuid}` — Submission summary page (field values, sub-form tables, linked form status, edit/resend actions).
+- `/registration/{slug}?edit={uuid}` — Submission summary page (field values, sub-form tables, linked form status, View/Edit and resend actions).
 - `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (root or sub-form entry). Optional `&return_to={root-uuid}` redirects back to summary after saving.
 - `/registration/{slug}?linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission. Fields matching parent field codes are auto-filled. If the linked form has already been submitted, automatically redirects to the linked form's submission summary page.
 - `/registration/{slug}/roster?team={root-uuid}` — Roster view.
@@ -93,6 +93,21 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
 - Simple input field types (text, email, phone, number, date, datetime, time, duration, paragraph) share a common `_input.php` partial.
 - All field inputs include `aria-describedby` linking to help text and error messages.
 
+### Display modes (tournament status)
+
+`HtmlView::$displayMode` comes from `TournamentStatus::displayMode()` and is passed to JS as
+`RegFormsConfig.displayMode`. Who sees which mode is in [SECURITY.md](SECURITY.md#tournament-status).
+
+| Mode | When | Page |
+|------|------|------|
+| `live` | `open` | Normal form: Submit, Add/Remove entries, captcha on new registrations |
+| `test` | `draft`, managers only | Same as live (captcha included), with the notice "Draft — test mode: …". Writes carry the session token (`RegFormsConfig.csrfToken` → `X-CSRF-Token` header); what is stored is flagged as test entries |
+| `locked` | `closed` | Notice "Registration is closed — entries can be viewed but not changed". Questions sit in `<fieldset class="regforms-questions" disabled>` with their stored values (RANK, which reorders by drag rather than a form control, disables its own dragging inside it); the schedule widget shows the stored selection with clicks disabled; no Submit / Add / Remove; Back instead of Cancel |
+
+The summary page shows the same notice; its entry buttons say **View/Edit** when the tournament
+accepts writes (open, or a manager in test mode) and **View** otherwise, and Resend / Delete / Add
+appear only when it accepts writes.
+
 ---
 
 ## JavaScript Architecture
@@ -101,7 +116,7 @@ All frontend JS modules are wrapped in the `RegForms` namespace (IIFE pattern) t
 
 ### form-app.js
 
-Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones.
+Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only in the `live` and `test` display modes.
 
 ### submit-responses.js
 
@@ -136,6 +151,7 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
 - **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page (availability variant still shows raw text).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
+- **Read-only**: when `RegFormsConfig.displayMode === 'locked'` (closed tournament) slot clicks are disabled; the stored selection is still shown.
 - New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.
 - Styled via `schedule-timeline.css`.
 

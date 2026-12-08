@@ -4,6 +4,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /**
  * Unified form template — renders any form based on formDefinitionId.
@@ -20,6 +21,11 @@ $isEdit = $this->isEdit;
 $fkValue = $this->fkValue;
 $formDefinitionId = $this->formDefinitionId;
 $primaryFormData = $this->primaryFormData;
+// live / test (draft, managers): submittable; locked (closed): fields disabled, nothing to submit
+$displayMode = $this->displayMode;
+$isLive = $this->canWrite;
+$isLocked = $displayMode === TournamentStatus::MODE_LOCKED;
+$statusNotice = TournamentStatus::notice($displayMode);
 
 // Build sub-forms list from child definitions
 $subForms = [];
@@ -39,9 +45,11 @@ $jsConfig = [
     'submissionUuid' => $this->submissionUuid,
     'fkValue' => $fkValue,
     'ajaxUrl' => Uri::base() . 'index.php?option=com_regforms&format=json',
-    'subForms' => $subForms,
+    'subForms' => $isLocked ? [] : $subForms,
     'returnTo' => $this->returnTo,
     'hasCaptcha' => $this->captchaHtml !== '',
+    'displayMode' => $displayMode,
+    'csrfToken' => $this->csrfToken,
 ];
 // Flags keep '<', '&' and quotes out of the inline <script> (user data can appear in config)
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -55,12 +63,14 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <?php endif; ?>
 </div>
 
-<?php if ($this->isClosed) : ?>
-<p class="regforms-closed-notice"><?= $this->unavailableMessage !== ''
-    ? $this->escape($this->unavailableMessage)
-    : 'This registration is closed. New submissions and changes are no longer accepted.' ?></p>
+<?php if ($this->unavailableMessage !== '') : ?>
+<p class="regforms-status-notice" role="status"><?= $this->escape($this->unavailableMessage) ?></p>
 <?php else : ?>
+<?php if ($statusNotice !== '') : ?>
+<p class="regforms-status-notice regforms-status-notice--<?= $this->escape($displayMode) ?>" role="status"><?= $this->escape($statusNotice) ?></p>
+<?php endif; ?>
 <form id="regForm" novalidate onsubmit="event.preventDefault();">
+    <fieldset class="regforms-questions"<?= $isLocked ? ' disabled' : '' ?>>
     <div id="primaryQuestions"
          data-form-definition-id="<?= (int) $primaryFormData['formDefinitionId'] ?>"
          data-entity-type="<?= $this->escape($primaryFormData['relationshipType']) ?>">
@@ -70,6 +80,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <?php foreach ($subForms as $sf) :
         $sfStructure = $this->subFormStructures[$sf['id']];
     ?>
+        <?php if (!$isLocked) : ?>
         <template id="subFormTemplate_<?= $sf['id'] ?>"
                   data-form-definition-id="<?= $sf['id'] ?>"
                   data-entity-type="<?= $this->escape($sf['relationshipType']) ?>">
@@ -79,6 +90,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <button class="deleteStudentButton deleteBtn" type="button">Remove <?= $this->escape($sf['title']) ?></button>
             </div>
         </template>
+        <?php endif; ?>
         <div id="subFormList_<?= $sf['id'] ?>" class="sub-form-list">
             <?php if ($isEdit && !empty($this->existingSubFormEntries[$sf['id']])) : ?>
                 <?php foreach ($this->existingSubFormEntries[$sf['id']] as $idx => $entry) :
@@ -89,30 +101,41 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                          data-entity-type="<?= $this->escape($sf['relationshipType']) ?>">
                         <h2 class="subFormTitle"><?= $this->escape($sf['title']) ?> <?= $idx + 1 ?></h2>
                         <?= renderQuestions($entry['questions'], $entryPrefix) ?>
+                        <?php if (!$isLocked) : ?>
                         <button class="deleteStudentButton deleteBtn" type="button">Remove <?= $this->escape($sf['title']) ?></button>
+                        <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
     <?php endforeach; ?>
+    </fieldset>
 
-    <?php if ($this->captchaHtml !== '') : ?>
+    <?php if ($isLive && $this->captchaHtml !== '') : ?>
         <div id="regformsCaptchaContainer" class="question regforms-captcha"><?= $this->captchaHtml ?></div>
     <?php endif; ?>
 </form>
 
 <div class="formActions">
-    <?php foreach ($subForms as $sf) : ?>
-        <button id="addSubFormBtn_<?= $sf['id'] ?>" type="button" disabled>
-            Add <?= $this->escape($sf['title']) ?>
-        </button>
-    <?php endforeach; ?>
-    <?php if ($isEdit) : ?>
-        <button id="cancelBtn" type="button" class="cancelBtn">Cancel</button>
+    <?php if (!$isLocked) : ?>
+        <?php foreach ($subForms as $sf) : ?>
+            <button id="addSubFormBtn_<?= $sf['id'] ?>" type="button" disabled>
+                Add <?= $this->escape($sf['title']) ?>
+            </button>
+        <?php endforeach; ?>
     <?php endif; ?>
-    <button id="submitBtn" type="button" onclick="validateSubmission(event)" <?= !empty($subForms) ? 'disabled' : '' ?>>
-        <?= $isEdit ? 'Save Changes' : 'Submit' ?>
-    </button>
+    <?php if ($isEdit) : ?>
+        <?php if ($isLive) : ?>
+            <button id="cancelBtn" type="button" class="cancelBtn">Cancel</button>
+        <?php else : ?>
+            <button id="backBtn" type="button" class="cancelBtn">Back</button>
+        <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($isLive) : ?>
+        <button id="submitBtn" type="button" onclick="validateSubmission(event)" <?= !empty($subForms) ? 'disabled' : '' ?>>
+            <?= $isEdit ? 'Save Changes' : 'Submit' ?>
+        </button>
+    <?php endif; ?>
 </div>
 
 <script>
