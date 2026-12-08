@@ -212,6 +212,28 @@ function collectErrors(page, sink) {
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
     });
 
+    // Run a toolbar task and wait for the resulting page
+    const toolbar = (task) => Promise.all([admin.waitForNavigation(), admin.evaluate((t) => Joomla.submitbutton(t), task)]);
+    const onTournament = (url) => /view=tournament&layout=edit&id=/.test(url) && new URL(url).searchParams.get('id') === String(f.t);
+
+    await test('admin: form definition Close returns to its tournament (direct and after a field Save & Close)', async () => {
+        const openFromTournament = async () => {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t}`);
+            await Promise.all([admin.waitForNavigation(), admin.locator(`a[href*="task=formdefinition.edit&id=${f.team}"]`).first().click()]);
+        };
+        await openFromTournament();
+        await toolbar('formdefinition.cancel');
+        assert(onTournament(admin.url()), 'direct Close landed on ' + admin.url());
+
+        await openFromTournament();
+        await Promise.all([admin.waitForNavigation(), admin.locator(`a[href*="task=formfield.edit&id=${f.f_team_number}"]`).first().click()]);
+        await toolbar('formfield.save');
+        assert(/view=formdefinition/.test(admin.url()), 'field Save & Close landed on ' + admin.url());
+        await toolbar('formdefinition.cancel');
+        assert(onTournament(admin.url()), 'Close after field edit landed on ' + admin.url());
+        await toolbar('tournament.cancel');
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));

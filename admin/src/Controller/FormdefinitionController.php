@@ -57,19 +57,25 @@ class FormdefinitionController extends FormController
         }
     }
 
+    /**
+     * Close returns to the form's tournament. Edit URLs don't carry tournament_id, so fall back to
+     * the posted record value; with neither (new record opened without context) go to the list.
+     */
     public function cancel($key = null)
     {
-        $tournamentId = Factory::getApplication()->getInput()->getInt('tournament_id', 0);
-
-        if ($tournamentId) {
-            $this->setRedirect(
-                Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $tournamentId, false)
-            );
-            return true;
+        // Token check, edit-id release and session cleanup
+        if (!parent::cancel($key)) {
+            return false;
         }
 
-        // Fallback to tournaments list
-        $this->setRedirect(Route::_('index.php?option=com_regforms&view=tournaments', false));
+        $input = Factory::getApplication()->getInput();
+        $tournamentId = $input->getInt('tournament_id', 0)
+            ?: (int) ($input->get('jform', [], 'array')['tournament_id'] ?? 0);
+
+        $this->setRedirect(Route::_($tournamentId
+            ? 'index.php?option=com_regforms&task=tournament.edit&id=' . $tournamentId
+            : 'index.php?option=com_regforms&view=tournaments', false));
+
         return true;
     }
 }

@@ -9,6 +9,7 @@ Fixes and small admin changes from the working-notes backlog.
 ### Fixes
 - **Editing no longer shows your own limited option as Full** (notes #76). The edit page counted the edited submission's own answer against the option limit, so the holder of the last `S` saw it struck through. Counts now exclude the edited submission, matching the server-side check.
 - **Passing-time overlaps are shown in the self-schedule widget** (notes #73). A slot overlapping a student's block-event passing time was tagged `warning`, a state the widget does not define, so neither the "Overlapping Passing-time" colour nor its tooltip ever appeared. Such slots now use the `passing` state, and selecting one shows a text warning under the widget ("Selected time 9:40 AM overlaps passing time for: <student> (<event>)"). The slot stays selectable.
+- **Form definition Close returns to its tournament** (notes #10). Close/Cancel read `tournament_id` only from the URL, which edit links do not carry, so it always landed on the Tournaments list. It now falls back to the form's own tournament, and runs Joomla's standard cancel (token check, edit-session cleanup) first.
 
 ## [1.9.0] - 2026-12-07
 
