@@ -534,6 +534,34 @@ function collectErrors(page, sink) {
         await admin.locator('#valuesDialogCloseBtn').click();
     });
 
+    await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        const counts = await admin.evaluate(() => ({
+            insert: document.querySelectorAll('.placeholder-btn').length,
+            copy: document.querySelectorAll('.placeholder-copy-btn').length,
+            paired: document.querySelectorAll('.placeholder-group > .placeholder-btn + .placeholder-copy-btn').length,
+        }));
+        assert(counts.insert > 5 && counts.copy === counts.insert && counts.paired === counts.insert, 'copy buttons: ' + JSON.stringify(counts));
+        // a placeholder whose text has line breaks ([[#each:...]]) is copied intact
+        for (const sel of ['.placeholder-btn[data-placeholder="[[team-number]]"]', '.placeholder-btn[data-placeholder^="[[#each:"]']) {
+            const insertBtn = admin.locator(sel).first();
+            const want = await insertBtn.getAttribute('data-placeholder');
+            const copyBtn = insertBtn.locator('xpath=following-sibling::button[contains(@class,"placeholder-copy-btn")]');
+            await copyBtn.click();
+            const copied = await admin.evaluate(() => navigator.clipboard.readText());
+            assert(copied === want, `copied ${JSON.stringify(copied)}, expected ${JSON.stringify(want)}`);
+            assert(await copyBtn.locator('.icon-check').count() === 1 && (await copyBtn.getAttribute('title')) === 'Copied', 'no Copied state after copying');
+        }
+        // insert-on-click is unchanged
+        await admin.fill('#jform_subject', '');
+        await admin.click('#jform_subject');
+        await admin.locator('.placeholder-btn[data-placeholder="[[team-number]]"]').first().click();
+        assert((await admin.inputValue('#jform_subject')).includes('[[team-number]]'), 'placeholder not inserted into the subject');
+        await toolbar('emailtemplate.cancel');
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));
