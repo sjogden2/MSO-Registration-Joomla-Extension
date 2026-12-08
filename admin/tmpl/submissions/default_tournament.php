@@ -15,7 +15,6 @@ $submissions = $this->rootData['submissions'] ?? [];
 $slug = $this->slug;
 $siteRoot = $this->siteRoot;
 $tournamentId = $this->tournamentId;
-$totalCols = count($fields) + 5; // toggle + fields + sub-forms + linked + created + actions
 $canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms');
 
 $jsConfig = [
@@ -49,11 +48,11 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                     <thead>
                         <tr>
                             <th class="w-1"></th>
+                            <th scope="col" class="text-center">Linked</th>
                             <?php foreach ($fields as $field) : ?>
                                 <th scope="col"><?php echo $this->escape($field->label); ?></th>
                             <?php endforeach; ?>
                             <th scope="col" class="text-center">Sub-forms</th>
-                            <th scope="col" class="text-center">Linked</th>
                             <th scope="col">Created</th>
                             <th scope="col">Modified</th>
                             <th scope="col" class="text-center">Actions</th>
@@ -68,6 +67,21 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
                                 </td>
+                                <?php
+                                $lc = $sub['linkedCompleted'];
+                                $le = $sub['linkedExpected'];
+                                // Sort key: share completed (per mille); entries with no linked forms sort last when ascending
+                                $linkedSort = $le > 0 ? (int) round($lc / $le * 1000) : 2000;
+                                ?>
+                                <td class="text-center" data-sort="<?php echo $linkedSort; ?>">
+                                    <?php if ($le > 0) : ?>
+                                        <span class="badge <?php echo $lc < $le ? 'bg-warning text-dark' : 'bg-success'; ?>">
+                                            <?php echo (int) $lc . '/' . (int) $le; ?>
+                                        </span>
+                                    <?php else : ?>
+                                        <span class="text-muted">&mdash;</span>
+                                    <?php endif; ?>
+                                </td>
                                 <?php foreach ($fields as $field) : ?>
                                     <td><?php echo $this->escape($sub['values'][$field->label] ?? ''); ?></td>
                                 <?php endforeach; ?>
@@ -78,22 +92,8 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                                         <span class="text-muted">0</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-center">
-                                    <?php
-                                    $lc = $sub['linkedCompleted'];
-                                    $le = $sub['linkedExpected'];
-                                    if ($le > 0) :
-                                        $mismatch = $lc < $le;
-                                    ?>
-                                        <span class="badge <?php echo $mismatch ? 'bg-warning text-dark' : 'bg-success'; ?>">
-                                            <?php echo (int) $lc . '/' . (int) $le; ?>
-                                        </span>
-                                    <?php else : ?>
-                                        <span class="text-muted">&mdash;</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="small submissions-date"><?php echo HTMLHelper::_('date', $sub['created'], Text::_('DATE_FORMAT_LC5')); ?></td>
-                                <td class="small submissions-date"><?php echo HTMLHelper::_('date', $sub['modified'], Text::_('DATE_FORMAT_LC5')); ?></td>
+                                <td class="small submissions-date" data-sort="<?php echo $this->escape($sub['created']); ?>"><?php echo HTMLHelper::_('date', $sub['created'], Text::_('DATE_FORMAT_LC5')); ?></td>
+                                <td class="small submissions-date" data-sort="<?php echo $this->escape($sub['modified']); ?>"><?php echo HTMLHelper::_('date', $sub['modified'], Text::_('DATE_FORMAT_LC5')); ?></td>
                                 <td class="text-center">
                                     <a href="<?php echo $this->escape($siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid'])); ?>"
                                        target="_blank" class="btn btn-sm btn-outline-primary" title="View Summary">

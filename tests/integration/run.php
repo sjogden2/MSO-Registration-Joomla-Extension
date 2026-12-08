@@ -280,6 +280,31 @@ function seed(): array
     $f['closed_linked'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'linked', 'title' => 'Closed Travel', 'code' => 'travel', 'description' => '', 'sort_order' => 2, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $f['f_closed_bus'] = $ff($f['closed_linked'], 'TEXT', 'Bus Company', 'bus', 0, true);
 
+    // Sorting fixture (admin Submissions view): team numbers of different lengths plus a blank one,
+    // linked forms complete for two of the four roots, one student under team 10
+    $f['t_sort'] = ins('regforms_tournaments', ['title' => 'IT Sort', 'slug' => 'it-sort', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $sfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_sort'], 'description' => '', 'created' => $now, 'modified' => $now]);
+    $f['sort_team'] = $sfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Sort Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['f_sort_number'] = $ff($f['sort_team'], 'TEXT', 'Team Number', 'team-number', 0, false);
+    $f['sort_student'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'sub_form', 'title' => 'Sort Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $f['f_sort_student'] = $ff($f['sort_student'], 'TEXT', 'Student Name', 'student-name', 0, false);
+    $f['sort_linked'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'linked', 'title' => 'Sort Travel', 'code' => 'travel', 'sort_order' => 2, 'max_instances' => 1]);
+    $f['f_sort_bus'] = $ff($f['sort_linked'], 'TEXT', 'Bus Company', 'bus', 0, false);
+    $f['sort_numbers'] = ['10', '9', '100', ''];   // creation order = the view's original order
+    foreach ($f['sort_numbers'] as $i => $number) {
+        $rid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_team'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s', time() - 100 + $i), 'modified' => $now]);
+        if ($number !== '') {
+            ins('regforms_submission_values', ['submission_id' => $rid, 'field_id' => $f['f_sort_number'], 'value' => $number]);
+        }
+        if ($number === '10') {
+            $sid2 = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_student'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $sid2, 'field_id' => $f['f_sort_student'], 'value' => 'Sorted Kid']);
+        }
+        if ($number === '10' || $number === '100') {
+            ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_linked'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        }
+    }
+
     return $f;
 }
 

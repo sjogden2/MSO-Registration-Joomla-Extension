@@ -562,6 +562,54 @@ function collectErrors(page, sink) {
         await toolbar('emailtemplate.cancel');
     });
 
+    await test('admin: submissions table has Linked right after the toggle, in root and nested tables', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`);
+        const heads = (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
+        assert(heads[1] === 'Linked' && heads[2] === 'Team Number' && heads[3] === 'Sub-forms', 'root header order: ' + heads.join(' | '));
+        const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
+        assert(/1\/1/.test(await row.locator('td').nth(1).innerText()), 'Linked badge is not the first data cell');
+        await row.locator('.toggle-expand').click();
+        const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
+        await nested.waitFor({ timeout: 10000 });
+        const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert(nHeads[1] === 'Linked' && nHeads[2] === 'Student Name' && nHeads[3] === 'Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+    });
+
+    await test('admin: submissions root table sorts by header click (natural order, URL hash, expanded rows follow)', async () => {
+        const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`;
+        await admin.goto(url);
+        const teamCol = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').evaluateAll(
+            (rows) => rows.map((r) => r.cells[2].textContent.trim())));
+        const original = await teamCol();
+        assert(original.slice().sort().join() === ['', '10', '100', '9'].join(), 'unexpected rows: ' + original.join(','));
+        const th = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' });
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === '9,10,100,', 'ascending (natural, blank last): ' + (await teamCol()).join());
+        assert(await th.getAttribute('aria-sort') === 'ascending', 'aria-sort not ascending');
+        assert(new URL(admin.url()).hash === '#sort=2.asc', 'hash: ' + new URL(admin.url()).hash);
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === '100,10,9,', 'descending (blank still last): ' + (await teamCol()).join());
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === original.join() && new URL(admin.url()).hash === '', 'third click does not restore the original order');
+        // Linked: least complete first; equal rows keep their original order
+        await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Linked' }).locator('.sort-btn').click();
+        const incompleteFirst = (await teamCol());
+        assert(incompleteFirst.slice(0, 2).sort().join() === ',9' && incompleteFirst.slice(2).sort().join() === '10,100', 'Linked sort: ' + incompleteFirst.join(','));
+        // An expanded row moves with its parent
+        await th.locator('.sort-btn').click();   // Team Number ascending: 9, 10, 100, blank
+        await admin.locator('tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) }).locator('.toggle-expand').click();
+        await admin.locator('tr.expanded-row .nested-table').first().waitFor({ timeout: 10000 });
+        await th.locator('.sort-btn').click();   // descending: 100, 10, 9, blank
+        const order = await admin.locator('#rootSubmissionsTable > tbody > tr').evaluateAll(
+            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[2].textContent.trim()));
+        assert(order.join() === '100,10,expanded,9,', 'expanded row detached from its parent: ' + order.join());
+        // The hash survives a reload
+        await admin.goto(url + '#sort=2.desc');
+        await admin.reload();
+        assert((await teamCol()).join() === '100,10,9,', 'hash not applied on load: ' + (await teamCol()).join());
+        assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));
