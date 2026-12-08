@@ -234,6 +234,21 @@ function collectErrors(page, sink) {
         await toolbar('tournament.cancel');
     });
 
+    await test('admin: choice field editor does not focus an option on load; Add Option does', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.option-row .option-input');
+        await admin.waitForLoadState('load');
+        const state = await admin.evaluate(() => ({ focused: document.activeElement.classList.contains('option-input'), y: window.scrollY }));
+        assert(!state.focused && state.y === 0, 'on load: ' + JSON.stringify(state));
+        await admin.locator('button', { hasText: 'Add Option' }).click();
+        const addedFocused = await admin.evaluate(() => {
+            const inputs = document.querySelectorAll('.option-row .option-input');
+            return document.activeElement === inputs[inputs.length - 1];
+        });
+        assert(addedFocused, 'new option input not focused after Add Option');
+        await toolbar('formfield.cancel');
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));

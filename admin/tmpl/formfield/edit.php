@@ -70,7 +70,7 @@ if (!empty($this->item->field_config)) {
                 </div>
 
                 <div class="mt-2 d-flex gap-2 flex-wrap">
-                    <button type="button" class="btn btn-sm btn-success" onclick="addOptionRow()">
+                    <button type="button" class="btn btn-sm btn-success" onclick="addOptionRow('', 0, true)">
                         <span class="icon-plus" aria-hidden="true"></span> Add Option
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="sortOptionsAlphabetically()" title="Sort options alphabetically">
@@ -363,7 +363,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Options editor with drag-and-drop reordering ---
     let draggedOption = null;
 
-    window.addOptionRow = function(value, limit) {
+    // focus: only when the admin clicks Add Option (not when loading or pasting options)
+    window.addOptionRow = function(value, limit, focus = false) {
         const row = document.createElement('div');
         row.className = 'd-flex gap-2 mb-2 option-row align-items-center';
         row.draggable = true;
@@ -411,7 +412,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         optionsList.appendChild(row);
-        input.focus();
+        if (focus) input.focus();
     };
 
     optionsList.addEventListener('dragover', function(e) {
