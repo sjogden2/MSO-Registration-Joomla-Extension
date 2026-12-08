@@ -216,7 +216,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                                         </button>
                                     </div>
                                     <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
-                                        <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (tab or comma separated). Teams and Day are optional.</p>
+                                        <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
                                         <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                                         <div class="mt-1 d-flex gap-2">
                                             <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>

@@ -147,8 +147,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             </button>
                         </div>
                         <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
-                            <p class="small text-muted mb-1">Paste timeslots: columns are Day, Time, Teams (tab or comma separated).</p>
-                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="Mon&#9;09:00&#9;101,102,103"></textarea>
+                            <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
+                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                             <div class="mt-1 d-flex gap-2">
                                 <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
                                 <button type="button" class="btn btn-sm btn-outline-success be-paste-append-btn">Append</button>

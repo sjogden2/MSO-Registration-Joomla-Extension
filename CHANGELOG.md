@@ -12,6 +12,7 @@ Fixes and small admin changes from the working-notes backlog.
 - **Form definition Close returns to its tournament** (notes #10). Close/Cancel read `tournament_id` only from the URL, which edit links do not carry, so it always landed on the Tournaments list. It now falls back to the form's own tournament, and runs Joomla's standard cancel (token check, edit-session cleanup) first.
 - **Field editor no longer jumps to the last option on load** (notes #36). Every option row took focus as it was created, so opening a choice field scrolled to its last option. Only the Add Option button focuses the new row now.
 - **Tournaments list: the Submissions count opens that tournament's submissions** (N5). The link passed `filter[tournament_id]`, which the Submissions view does not read (and the router dropped), so it opened the tournament picker.
+- **Block-event paste panel shows the right column order** (notes #69). The hint and example said Day, Time, Teams; the parser reads Time, Teams, Day.
 
 ## [1.9.0] - 2026-12-07
 
