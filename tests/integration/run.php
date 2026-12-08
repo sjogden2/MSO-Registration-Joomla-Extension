@@ -228,6 +228,19 @@ function seed(): array
         'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 10, 'timeslots' => [['day' => 'Mon', 'startTime' => '10:00', 'teams' => '950']]]]]]);
     $f['f_passing_oral'] = $ff($f['passing'], 'SCHEDULE', 'Oral Argument', 'oral-passing', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5,
         'timeslots' => [['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 0], ['day' => 'Mon', 'startTime' => '09:40', 'capacity' => 0]]]);
+    // Dense: 30-minute events 6 minutes apart stack into several lanes (the timeline-height test).
+    // 'dense' (09:00-12:54) is wider than the page, so a horizontal scrollbar shows when the widget is built;
+    // 'dense_narrow' (09:00-10:54) only overflows on a phone-sized screen.
+    foreach (['dense' => 40, 'dense_narrow' => 20] as $key => $count) {
+        $f[$key] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => ucfirst(str_replace('_', ' ', $key)) . ' Schedule', 'code' => str_replace('_', '-', $key) . '-schedule', 'sort_order' => 8, 'max_instances' => 1,
+            'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => []]]);
+        $denseSlots = [];
+        for ($i = 0; $i < $count; $i++) {
+            $m = 540 + 6 * $i;
+            $denseSlots[] = ['day' => 'Mon', 'startTime' => sprintf('%02d:%02d', intdiv($m, 60), $m % 60), 'capacity' => 0];
+        }
+        $f['f_' . $key] = $ff($f[$key], 'SCHEDULE', 'Oral Argument', 'oral-' . str_replace('_', '-', $key), 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 30, 'passingTime' => 5, 'timeslots' => $denseSlots]);
+    }
     $f['passing_team_uuid'] = uuid();
     $pt = ins('regforms_submissions', ['uuid' => $f['passing_team_uuid'], 'tournament_id' => $t, 'form_definition_id' => $f['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_team_number'], 'value' => '950']);

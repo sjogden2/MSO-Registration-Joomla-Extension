@@ -534,6 +534,54 @@ function collectErrors(page, sink) {
         await admin.locator('#valuesDialogCloseBtn').click();
     });
 
+    await test('self-schedule timeline fits its content: no vertical scrollbar, last lane visible (real scrollbars)', async () => {
+        // Playwright hides scrollbars by default; the bug only exists with real ones.
+        // It shows when the widget is BUILT with a horizontal scrollbar present (a resize re-measures correctly).
+        const sb = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        const measure = (p) => p.evaluate(() => [...document.querySelectorAll('.schedule-container')].map((c) => {
+            const sc = c.querySelector('.scheduler_white_scrollable');
+            const slotBottom = Math.max(...[...c.querySelectorAll('.dp-evt-slot')].map((e) => e.getBoundingClientRect().bottom));
+            const r = sc.getBoundingClientRect();
+            const hBar = sc.offsetHeight - sc.clientHeight;
+            return {
+                overflow: sc.scrollHeight - sc.clientHeight,
+                vBar: sc.offsetWidth - sc.clientWidth,
+                hidden: Math.round(slotBottom - (r.bottom - hBar)),
+                hasHBar: sc.scrollWidth > sc.clientWidth,
+                slack: sc.offsetHeight - hBar - sc.scrollHeight,
+            };
+        }));
+        const check = (ms, what) => ms.forEach((m) => assert(m.overflow <= 0 && m.vBar === 0 && m.hidden <= 0, `${what}: ${JSON.stringify(m)}`));
+        try {
+            // [form, label, widths to resize through afterwards]
+            for (const [form, label, resizes] of [[f.dense, 'dense', [600]], [f.dense_narrow, 'dense-narrow', [1060, 390, 1060]], [f.sched, 'plain', []]]) {
+                for (const startWidth of [390, 1060]) {
+                    const sctx = await sb.newContext({ viewport: { width: startWidth, height: 900 } });
+                    const sp = await sctx.newPage();
+                    await sp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${form}`);
+                    await sp.locator('.schedule-container .dp-evt-slot').first().waitFor({ timeout: 15000 });
+                    await sp.waitForTimeout(400);
+                    const built = await measure(sp);
+                    if (label === 'dense' || (label === 'dense-narrow' && startWidth === 390)) {
+                        assert(built.some((m) => m.hasHBar), `${label} built at ${startWidth}px has no horizontal scrollbar (test would prove nothing)`);
+                    }
+                    check(built, `${label} built at ${startWidth}px`);
+                    // the scrollbar comes and goes with the width: no clipping, and no blank gap once it is gone
+                    for (const width of resizes) {
+                        await sp.setViewportSize({ width, height: 900 });
+                        await sp.waitForTimeout(500);
+                        const ms = await measure(sp);
+                        check(ms, `${label} resized from ${startWidth}px to ${width}px`);
+                        ms.forEach((m) => assert(m.hasHBar || m.slack <= 1, `${label} at ${width}px: gap under the grid ${JSON.stringify(m)}`));
+                    }
+                    await sctx.close();
+                }
+            }
+        } finally {
+            await sb.close();
+        }
+    });
+
     await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
         await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);

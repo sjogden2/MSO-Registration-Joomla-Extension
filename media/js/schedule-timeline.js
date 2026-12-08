@@ -576,12 +576,42 @@ document.addEventListener('DOMContentLoaded', function () {
         dp.events.list = events;
         dp.init();
         widget.dp = dp;
+        fitHeight(dp, dpEl);
+
+        // The horizontal scrollbar appears or goes away with the container width
+        if (window.ResizeObserver) {
+            var lastWidth = dpEl.clientWidth;
+            new ResizeObserver(function () {
+                if (dpEl.clientWidth === lastWidth) return;   // our own height changes do not count
+                lastWidth = dpEl.clientWidth;
+                fitHeight(dp, dpEl);
+            }).observe(dpEl);
+        }
 
         // ── Cross-event blocking listener ──
         document.addEventListener(CROSS_EVENT, function (e) {
             if (e.detail.sourceFieldId === widget.fieldId || !students.some((s) => e.detail.studentNames.includes(s.name))) return;
             updateCrossEventBlocking(widget, e.detail.changedSlots);
         });
+    }
+
+    /**
+     * Size the grid to its content. DayPilot's Auto height leaves the scroll area short (a
+     * horizontal scrollbar's height is measured as 0 and stacked events extend a few pixels past
+     * the rows), so a vertical bar appears and the last lane is cut off. Measure the overflow and
+     * grow the grid by exactly that much.
+     */
+    function fitHeight(dp, dpEl) {
+        var scroll = dpEl.querySelector('.scheduler_white_scrollable');
+        if (!scroll) return;
+        dp.heightSpec = 'Auto';
+        dp.update();
+        var over = scroll.scrollHeight - scroll.clientHeight;
+        if (over > 0) {
+            dp.heightSpec = 'Fixed';
+            dp.height = scroll.offsetHeight + over;
+            dp.update();
+        }
     }
 
     function handleStateChange(widget, evt, selected) {
