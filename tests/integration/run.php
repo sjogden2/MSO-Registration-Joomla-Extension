@@ -677,6 +677,34 @@ $T('[B8] draft preview for managers: notice, interactive questions, no Submit; w
     rejected($r, '', 'manager update in draft');
 });
 
+/** Labels of the summary page's edit links, and whether resend / delete / add actions are present. */
+function summaryActions(string $page): array
+{
+    preg_match_all('/<a href="[^"]*edit_form=[^"]*" class="btn btn-edit[^"]*">([^<]*)<\/a>/', $page, $m);
+    // class attributes only: the page's inline script also names these classes
+    return ['edit' => array_values(array_unique($m[1])), 'resend' => str_contains($page, 'class="btn btn-resend'),
+        'delete' => str_contains($page, 'class="btn btn-delete'), 'add' => str_contains($page, 'class="btn btn-add')];
+}
+
+$T('[#90] summary: View/Edit while open; View only (no resend/delete/add) when closed or in draft preview', function () use ($f) {
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, '904');
+    ok($r);
+    $a = summaryActions(http('GET', "/registration/it-open?edit=$root")['body']);
+    check($a['edit'] === ['View/Edit'] && $a['resend'] && $a['delete'] && $a['add'], 'open summary actions: ' . json_encode($a));
+
+    $page = http('GET', '/registration/it-closed?edit=' . $f['closed_uuid'])['body'];
+    $a = summaryActions($page);
+    check($a['edit'] === ['View'] && !$a['resend'] && !$a['delete'] && !$a['add'], 'closed summary actions: ' . json_encode($a));
+    check(str_contains($page, 'Registration is closed') && str_contains($page, 'Closed Kid'), 'closed summary: notice or entry missing');
+    check(preg_match_all('/edit_form=/', $page) === 2, 'closed summary: expected View links for the team and its entry');
+
+    $page = http('GET', '/registration/it-draft?edit=' . $f['draft_uuid'], null, [], siteManagerSession())['body'];
+    $a = summaryActions($page);
+    check($a['edit'] === ['View'] && !$a['resend'], 'draft preview summary actions: ' . json_encode($a));
+    check(str_contains($page, 'Draft — preview only'), 'draft preview summary: notice missing');
+});
+
 $T('[B8] schedule data in a draft tournament: managers get it (preview), the public does not', function () use ($f) {
     $jar = siteManagerSession();
     $qs = '&field_id=' . $f['f_passing_oral'] . '&parent_uuid=' . $f['passing_team_uuid'];

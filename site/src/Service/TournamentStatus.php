@@ -46,6 +46,18 @@ final class TournamentStatus
     }
 
     /**
+     * Notice shown above form and summary pages in this display mode ('' for live).
+     */
+    public static function notice(?string $mode): string
+    {
+        return match ($mode) {
+            self::MODE_PREVIEW => 'Draft — preview only, submissions are disabled.',
+            self::MODE_LOCKED => 'Registration is closed — entries can be viewed but not changed.',
+            default => '',
+        };
+    }
+
+    /**
      * Whether public submit / update / delete requests are accepted.
      */
     public static function acceptsWrites(string $status): bool

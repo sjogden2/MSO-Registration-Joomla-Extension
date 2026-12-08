@@ -25,10 +25,7 @@ $primaryFormData = $this->primaryFormData;
 $displayMode = $this->displayMode;
 $isLive = $displayMode === TournamentStatus::MODE_LIVE;
 $isLocked = $displayMode === TournamentStatus::MODE_LOCKED;
-$statusNotice = [
-    TournamentStatus::MODE_PREVIEW => 'Draft — preview only, submissions are disabled.',
-    TournamentStatus::MODE_LOCKED => 'Registration is closed — entries can be viewed but not changed.',
-][$displayMode] ?? '';
+$statusNotice = TournamentStatus::notice($displayMode);
 
 // Build sub-forms list from child definitions
 $subForms = [];

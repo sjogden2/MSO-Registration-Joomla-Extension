@@ -3,6 +3,7 @@
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Uri\Uri;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /* 
  * TODO: Refactor into a separate endpoint (can use existing 'roster' template).
@@ -21,12 +22,15 @@ $data = $this->summaryData;
 $slug = $tournament->slug;
 $baseUrl = Uri::root(true) . '/index.php?option=com_regforms&slug=' . urlencode($slug);
 $rootUuid = $data['uuid'];
+// Entries always link to their form page; it is read-only unless the tournament accepts writes
+$canWrite = TournamentStatus::acceptsWrites($tournament->status);
+$editLabel = $canWrite ? 'View/Edit' : 'View';
+$statusNotice = TournamentStatus::notice($this->displayMode);
 
 $jsConfig = [
     'ajaxUrl' => Uri::base() . 'index.php?option=com_regforms&format=json',
     'rootUuid' => $rootUuid,
     'baseUrl' => $baseUrl,
-    'tournamentOpen' => $tournament->status === 'open',
 ];
 
 /**
@@ -44,6 +48,10 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
     <h1><?= $this->escape($data['formTitle']) ?></h1>
 </div>
 
+<?php if ($statusNotice !== '') : ?>
+<p class="regforms-status-notice regforms-status-notice--<?= $this->escape($this->displayMode) ?>" role="status"><?= $this->escape($statusNotice) ?></p>
+<?php endif; ?>
+
 <!-- Root submission values -->
 <div class="summary-section">
     <h2><?= $this->escape($data['formTitle']) ?></h2>
@@ -56,9 +64,11 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
         </dl>
     <?php endif; ?>
 
-    <div class="summary-actions" <?= $tournament->status !== 'open' ? 'style="display:none"' : '' ?>>
-        <a href="<?= $this->escape(summaryEditUrl($baseUrl, $data['uuid'], $rootUuid)) ?>" class="btn btn-edit">Edit</a>
-        <button type="button" class="btn btn-resend" data-uuid="<?= $this->escape($data['uuid']) ?>">Resend Email</button>
+    <div class="summary-actions">
+        <a href="<?= $this->escape(summaryEditUrl($baseUrl, $data['uuid'], $rootUuid)) ?>" class="btn btn-edit"><?= $editLabel ?></a>
+        <?php if ($canWrite) : ?>
+            <button type="button" class="btn btn-resend" data-uuid="<?= $this->escape($data['uuid']) ?>">Resend Email</button>
+        <?php endif; ?>
     </div>
 
     <?php if (!empty($data['linkedForms'])) : ?>
@@ -115,9 +125,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                         <?php foreach ($linkedFormTitles as $lfTitle) : ?>
                             <th><?= $this->escape($lfTitle) ?></th>
                         <?php endforeach; ?>
-                        <?php if ($tournament->status === 'open') : ?>
-                            <th>Actions</th>
-                        <?php endif; ?>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -152,15 +160,15 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                                     <?php endif; ?>
                                 </td>
                             <?php endforeach; ?>
-                            <?php if ($tournament->status === 'open') : ?>
-                                <td>
-                                    <div class="actions-cell">
-                                        <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $rootUuid)) ?>" class="btn btn-edit btn-sm">Edit</a>
+                            <td>
+                                <div class="actions-cell">
+                                    <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $rootUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
+                                    <?php if ($canWrite) : ?>
                                         <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
                                         <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
-                                    </div>
-                                </td>
-                            <?php endif; ?>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
                         </tr>
 
                         <?php // Render nested sub-form groups for this entry (if any)
@@ -168,7 +176,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                             foreach ($entry['subFormGroups'] as $nestedGroup) :
                                 if (!empty($nestedGroup['entries'])) : ?>
                                     <tr class="nested-subform-row">
-                                        <td colspan="<?= count($headers) + count($linkedFormTitles) + ($tournament->status === 'open' ? 1 : 0) ?>">
+                                        <td colspan="<?= count($headers) + count($linkedFormTitles) + 1 ?>">
                                             <strong><?= $this->escape($nestedGroup['formTitle']) ?> (<?= count($nestedGroup['entries']) ?>)</strong>
                                             <ul class="nested-list">
                                                 <?php foreach ($nestedGroup['entries'] as $nested) :
@@ -189,7 +197,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
             <p>No entries yet.</p>
         <?php endif; ?>
 
-        <?php if ($tournament->status === 'open') : ?>
+        <?php if ($canWrite) : ?>
             <div class="summary-actions">
                 <a href="<?= $this->escape($baseUrl . '&form=' . (int) $group['formDefinitionId'] . '&linked_to=' . urlencode($data['uuid']) . '&return_to=' . urlencode($rootUuid)) ?>" class="btn btn-add">Add <?= $this->escape($group['formTitle']) ?></a>
             </div>
