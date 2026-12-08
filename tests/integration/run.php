@@ -6,6 +6,7 @@
  *      ADMIN_USER, ADMIN_PASS (admin tests), SMTP_STOP_CMD / SMTP_START_CMD (optional, email-failure test)
  * Usage: php tests/integration/run.php [filter-substring]
  *        php tests/integration/run.php --seed   (seed only; prints fixture IDs as JSON)
+ *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
  * the audit finding it covers.
@@ -248,6 +249,9 @@ function seed(): array
     $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $f['draft_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_draft'], 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Draft Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $f['f_draft_name'] = $ff($f['draft_team'], 'TEXT', 'Name', 'name', 0, true);
+    $f['draft_uuid'] = uuid();
+    $sid = ins('regforms_submissions', ['uuid' => $f['draft_uuid'], 'tournament_id' => $f['t_draft'], 'form_definition_id' => $f['draft_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_draft_name'], 'value' => 'Draft Co']);
 
     // Closed tournament with one existing submission
     $f['t_closed'] = ins('regforms_tournaments', ['title' => 'IT Closed', 'slug' => 'it-closed', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
@@ -256,6 +260,13 @@ function seed(): array
     $f['closed_uuid'] = uuid();
     $sid = ins('regforms_submissions', ['uuid' => $f['closed_uuid'], 'tournament_id' => $f['t_closed'], 'form_definition_id' => $f['closed_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_closed_name'], 'value' => 'Closed Co']);
+    $f['closed_student'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'sub_form', 'title' => 'Closed Student', 'code' => 'student', 'description' => '', 'sort_order' => 1, 'max_instances' => 3, 'created' => $now, 'modified' => $now]);
+    $f['f_closed_student'] = $ff($f['closed_student'], 'TEXT', 'Student Name', 'student-name', 0, true);
+    $f['closed_student_uuid'] = uuid();
+    $ssid = ins('regforms_submissions', ['uuid' => $f['closed_student_uuid'], 'tournament_id' => $f['t_closed'], 'form_definition_id' => $f['closed_student'], 'parent_submission_id' => $sid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $ssid, 'field_id' => $f['f_closed_student'], 'value' => 'Closed Kid']);
+    $f['closed_linked'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'linked', 'title' => 'Closed Travel', 'code' => 'travel', 'description' => '', 'sort_order' => 2, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $f['f_closed_bus'] = $ff($f['closed_linked'], 'TEXT', 'Bus Company', 'bus', 0, true);
 
     return $f;
 }
@@ -299,7 +310,39 @@ function adminSession(): array
     return [$jar, $m2[1]];
 }
 
+/** Log in on the public site as the admin user (core.manage); returns the cookie jar. */
+function siteManagerSession(): string
+{
+    $jar = tempnam(sys_get_temp_dir(), 'itsite');
+    $page = http('GET', '/component/users/login', null, [], $jar)['body'];
+    preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m);
+    check(!empty($m[1]), 'site login token not found');
+    $r = http('POST', '/index.php', ['username' => getenv('ADMIN_USER'), 'password' => getenv('ADMIN_PASS'),
+        'option' => 'com_users', 'task' => 'user.login', 'return' => '', $m[1] => 1], [], $jar);
+    check($r['status'] === 303 && str_contains($r['headers'], 'users/profile'), 'site login failed: HTTP ' . $r['status']);
+    return $jar;
+}
+
+/** Assert a form page renders its questions read-only: notice, disabled fieldset, no write buttons. */
+function assertLockedPage(array $r, string $ctx): void
+{
+    $b = $r['body'];
+    check($r['status'] === 200, "$ctx HTTP {$r['status']}");
+    check(str_contains($b, 'Registration is closed'), "$ctx: closed notice missing");
+    check(preg_match('/<fieldset[^>]*disabled[^>]*>\s*<div id="primaryQuestions"/', $b) === 1, "$ctx: questions not inside a disabled fieldset");
+    check(!str_contains($b, 'id="submitBtn"') && !str_contains($b, 'addSubFormBtn_') && !str_contains($b, 'deleteStudentButton'), "$ctx: write buttons present");
+    check(str_contains($b, '"displayMode":"locked"'), "$ctx: displayMode not locked");
+}
+
 // ───────────────────────────── tests ─────────────────────────────
+
+if ($filter === '--status') {
+    [$slug, $status] = [$argv[2] ?? '', $argv[3] ?? ''];
+    check(str_starts_with($slug, 'it-'), 'only it-* fixtures');
+    q("UPDATE jos_regforms_tournaments SET status='" . $db->real_escape_string($status) . "' WHERE slug='" . $db->real_escape_string($slug) . "'");
+    check($db->affected_rows === 1 || one("SELECT status FROM jos_regforms_tournaments WHERE slug='" . $db->real_escape_string($slug) . "'")['status'] === $status, "status of $slug not set to $status");
+    exit(0);
+}
 
 $f = seed();
 if ($filter === '--seed') {
@@ -598,13 +641,54 @@ $T('[B8] linked form can only be submitted once per parent', function () use ($f
     rejected($mk(), 'already been submitted', 'second permission slip');
 });
 
-$T('[B9] draft tournaments are not public; closed shows notice, summary still readable', function () use ($f) {
-    $r = http('GET', '/registration/it-draft');
-    check($r['status'] === 404, 'draft page HTTP ' . $r['status']);
-    $r = http('GET', '/registration/it-closed');
-    check($r['status'] === 200 && str_contains($r['body'], 'registration is closed') && !str_contains($r['body'], 'id="regForm"'), 'closed page wrong');
+$T('[B9] draft tournaments are not public; closed summary still readable', function () use ($f) {
+    foreach (['', '?edit=' . $f['draft_uuid'], '?edit_form=' . $f['draft_uuid']] as $qs) {
+        $r = http('GET', '/registration/it-draft' . $qs);
+        check($r['status'] === 404, "anonymous draft page '$qs' HTTP " . $r['status']);
+    }
     $r = http('GET', '/registration/it-closed?edit=' . $f['closed_uuid']);
     check($r['status'] === 200 && str_contains($r['body'], 'Closed Co'), 'closed summary not readable');
+});
+
+$T('[N3] closed root, edit and linked pages show the questions disabled, with a notice and no write buttons', function () use ($f) {
+    assertLockedPage(http('GET', '/registration/it-closed'), 'closed root');
+    $r = http('GET', '/registration/it-closed?edit_form=' . $f['closed_uuid']);
+    assertLockedPage($r, 'closed edit');
+    check(str_contains($r['body'], 'value="Closed Co"'), 'closed edit page does not show the stored value');
+    check(!str_contains($r['body'], 'id="cancelBtn"') && str_contains($r['body'], 'id="backBtn"'), 'closed edit page: Back button expected instead of Cancel');
+    assertLockedPage(http('GET', '/registration/it-closed?linked_to=' . $f['closed_uuid'] . '&form=' . $f['closed_linked']), 'closed linked');
+    check(!str_contains(http('GET', '/registration/it-closed')['body'], 'regformsCaptchaContainer'), 'closed root page loads a captcha');
+});
+
+$T('[B8] draft preview for managers: notice, interactive questions, no Submit; writes still rejected', function () use ($f) {
+    $jar = siteManagerSession();
+    foreach (['' => 'root', '?edit_form=' . $f['draft_uuid'] => 'edit'] as $qs => $ctx) {
+        $r = http('GET', '/registration/it-draft' . $qs, null, [], $jar);
+        $b = $r['body'];
+        check($r['status'] === 200, "manager draft $ctx HTTP {$r['status']}");
+        check(str_contains($b, 'Draft — preview only, submissions are disabled'), "manager draft $ctx: notice missing");
+        check(str_contains($b, 'id="primaryQuestions"') && !preg_match('/<fieldset[^>]*disabled/', $b), "manager draft $ctx: questions missing or disabled");
+        check(!str_contains($b, 'id="submitBtn"'), "manager draft $ctx: Submit button present");
+        check(str_contains($b, '"displayMode":"preview"'), "manager draft $ctx: displayMode not preview");
+    }
+    resetThrottle();
+    $r = http('POST', '/index.php?option=com_regforms&format=json&task=form.update', ['submission_uuid' => $f['draft_uuid'], 'fields' => answers([$f['f_draft_name'] => 'x'])],
+        ['Content-Type' => 'application/json'], $jar);
+    rejected($r, '', 'manager update in draft');
+});
+
+$T('[B8] schedule data in a draft tournament: managers get it (preview), the public does not', function () use ($f) {
+    $jar = siteManagerSession();
+    $qs = '&field_id=' . $f['f_passing_oral'] . '&parent_uuid=' . $f['passing_team_uuid'];
+    q("UPDATE jos_regforms_tournaments SET status='draft' WHERE id={$f['t']}");
+    try {
+        $anon = api('form.getScheduleData', null, 'GET', $qs);
+        $mgr = http('GET', '/index.php?option=com_regforms&format=json&task=form.getScheduleData' . $qs, null, [], $jar);
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status='open' WHERE id={$f['t']}");
+    }
+    rejected($anon, '', 'anonymous schedule data in draft');
+    ok($mgr, 'manager schedule data in draft');
 });
 
 $T('[B9] linked-form page rejects forms that are not children of the parent', function () use ($f) {

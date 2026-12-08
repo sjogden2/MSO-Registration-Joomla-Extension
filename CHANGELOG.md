@@ -8,6 +8,8 @@ Tournament status on the public site (notes N3, N4, B8, #90). The rules are in
 `tech_docs/SECURITY.md` ("Tournament status").
 
 ### Changes
+- **Closed tournaments show the form read-only** (N3). Root, edit and linked-form pages used to replace the form with a notice. They now show the notice ("Registration is closed — entries can be viewed but not changed") above the questions, rendered disabled with their stored values; the self-schedule widget shows the stored selection and its slots cannot be clicked. No Submit, Add or Remove buttons; edit pages get a Back button instead of Cancel.
+- **Draft preview for managers is clearly a preview** (B8). Logged-in users with `core.manage` used to get a fully live-looking form (Submit button included) that the server then rejected. They now see "Draft — preview only, submissions are disabled" above an interactive form: fields, dependent behaviour, Add/Remove of sub-form entries and the schedule widget all work, but there is no Submit button, no captcha, and the page never posts. The schedule data endpoint now serves draft tournaments to managers (it refused them, so the widget could not be previewed).
 - **Status rules live in one place**: `site/src/Service/TournamentStatus.php` decides visibility, display mode (live / preview / locked), writes and resend for every site page and endpoint, replacing nine scattered string comparisons. Unknown statuses fail closed (404, no writes).
 
 ## [1.9.1] - Unreleased

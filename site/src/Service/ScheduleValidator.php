@@ -137,8 +137,9 @@ class ScheduleValidator
      *
      * The parent (team) submission is taken from the submission being edited when $editSubmissionUuid
      * is given, so edit pages never need to expose the parent's UUID to the browser.
+     * $isManager: the visitor has core.manage (sees draft tournaments, for the preview).
      */
-    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById): array
+    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById, bool $isManager = false): array
     {
         $db = $this->db;
 
@@ -168,7 +169,7 @@ class ScheduleValidator
                 ->from($db->quoteName('#__regforms_tournaments'))
                 ->where($db->quoteName('id') . ' = ' . (int) $formDef->tournament_id)
         )->loadResult();
-        if (!TournamentStatus::isPublic($status, false)) {
+        if (!TournamentStatus::isPublic($status, $isManager)) {
             throw new ValidationException('Invalid schedule field.');
         }
 

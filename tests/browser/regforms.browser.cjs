@@ -31,6 +31,11 @@ async function confirmDialog(page, buttonText = 'Submit') {
     await btn.click();
 }
 
+/** Set a fixture tournament's status (via the integration runner, which has the DB connection). */
+function setStatus(slug, status) {
+    execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--status', slug, status]);
+}
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -138,6 +143,63 @@ function collectErrors(page, sink) {
         // choosing a clear slot removes the warning
         await page.locator('.schedule-container .dp-evt-slot', { hasText: '9:00' }).click();
         await warning.waitFor({ state: 'hidden', timeout: 5000 });
+    });
+
+    await test('closed: pages show stored values read-only, schedule slots cannot be clicked', async () => {
+        setStatus('it-open', 'closed');
+        try {
+            await page.goto(SITE + '/registration/it-open');
+            await page.waitForSelector('.regforms-status-notice--locked');
+            assert(await page.locator('#submitBtn, [id^="addSubFormBtn_"]').count() === 0, 'write buttons on the closed root page');
+            assert(await page.locator('#primary-q0').isDisabled(), 'closed root page input enabled');
+
+            // the team's self-schedule: linked URL redirects to its summary, whose uuid opens the edit page
+            await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.sched}`);
+            await page.waitForURL(/edit=/, { timeout: 15000 });
+            const schedUuid = new URL(page.url()).searchParams.get('edit');
+            await page.goto(`${SITE}/registration/it-open?edit_form=${schedUuid}`);
+            const events = page.locator('.schedule-container .scheduler_white_event');
+            await events.first().waitFor({ timeout: 15000 });
+            await page.waitForFunction(() => /:selected$/.test(document.querySelector('.schedule-value').value), null, { timeout: 10000 });
+            const before = await page.inputValue('.schedule-value');
+            for (let i = 0; i < await events.count(); i++) await events.nth(i).click({ force: true });
+            assert(await page.inputValue('.schedule-value') === before, 'clicking a slot changed the closed selection');
+            assert(await page.locator('#submitBtn').count() === 0 && await page.locator('#backBtn').count() === 1, 'closed edit page: expected Back and no Submit');
+        } finally {
+            setStatus('it-open', 'open');
+        }
+    });
+
+    await test('draft preview (manager): questions, Add and schedule slots are usable; nothing is posted', async () => {
+        const mctx = await browser.newContext();
+        const mgr = await mctx.newPage();
+        collectErrors(mgr, jsErrors);
+        const posts = [];
+        mgr.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('com_regforms')) posts.push(r.url()); });
+        await mgr.goto(SITE + '/component/users/login');
+        await mgr.fill('#username', process.env.ADMIN_USER);
+        await mgr.fill('#password', process.env.ADMIN_PASS);
+        await Promise.all([mgr.waitForNavigation(), mgr.click('#com-users-login__form button[type="submit"]')]);
+        setStatus('it-open', 'draft');
+        try {
+            await mgr.goto(SITE + '/registration/it-open');
+            await mgr.waitForSelector('.regforms-status-notice--preview');
+            assert(await mgr.locator('#submitBtn').count() === 0, 'Submit on the draft preview');
+            await mgr.fill('#primary-q0', '777');
+            await mgr.click('#addSubFormBtn_' + f.student);
+            await mgr.fill(`#sf${f.student}_1-q0`, 'Preview Student');
+            assert(await mgr.inputValue(`#sf${f.student}_1-q0`) === 'Preview Student', 'sub-form entry not usable in preview');
+
+            await mgr.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.sched}`);
+            const events = mgr.locator('.schedule-container .scheduler_white_event');
+            await events.first().waitFor({ timeout: 15000 });
+            await events.first().click();
+            assert(/:selected$/.test(await mgr.inputValue('.schedule-value')), 'slot not selectable in preview');
+            assert(posts.length === 0, 'preview posted: ' + posts.join(', '));
+        } finally {
+            setStatus('it-open', 'open');
+            await mctx.close();
+        }
     });
 
     await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {

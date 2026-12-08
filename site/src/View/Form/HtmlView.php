@@ -25,11 +25,11 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
-    /** True when the tournament is closed: forms are replaced by a notice, summaries stay readable. */
-    public $isClosed = false;
+    /** TournamentStatus::MODE_* — live, preview (draft, managers) or locked (closed). */
+    public $displayMode = TournamentStatus::MODE_LIVE;
     /** Rendered captcha widget for new registrations ('' when no captcha is configured). */
     public $captchaHtml = '';
-    /** Replaces the "registration is closed" notice when the form cannot be offered for another reason. */
+    /** When set, the form cannot be offered at all (e.g. misconfigured captcha): only this notice is shown. */
     public $unavailableMessage = '';
 
     public function display($tpl = null): void
@@ -62,7 +62,7 @@ class HtmlView extends BaseHtmlView
         if (!$this->tournament || !TournamentStatus::isPublic($this->tournament->status, $isManager)) {
             throw new RouteNotFoundException('Tournament not found.');
         }
-        $this->isClosed = TournamentStatus::displayMode($this->tournament->status, $isManager) === TournamentStatus::MODE_LOCKED;
+        $this->displayMode = TournamentStatus::displayMode($this->tournament->status, $isManager);
 
         // Summary mode — show submission overview
         if ($this->isSummary) {
@@ -137,14 +137,13 @@ class HtmlView extends BaseHtmlView
                 throw new RouteNotFoundException('Form not found.');
             }
 
-            if (!$this->isClosed) {
+            if ($this->displayMode === TournamentStatus::MODE_LIVE) {
                 try {
                     $captcha = $model->getCaptcha();
                     $this->captchaHtml = $captcha ? (string) $captcha->display('regforms_captcha', 'regformsCaptcha', '') : '';
                 } catch (ValidationException $e) {
                     // Misconfigured captcha: show the notice instead of a form that cannot be submitted
                     $this->unavailableMessage = $e->getMessage();
-                    $this->isClosed = true;
                 }
             }
         }
@@ -176,7 +175,7 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\CMS\WebAsset\WebAssetManager $wa */
         $wa = $app->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.form');
-        if ($this->isClosed) {
+        if ($this->unavailableMessage !== '') {
             parent::display($tpl);
             return;
         }

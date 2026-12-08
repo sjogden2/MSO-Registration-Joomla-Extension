@@ -73,7 +73,10 @@ class FormController extends BaseController
                 throw new ValidationException('Missing field_id or parent_uuid.');
             }
 
-            return $this->getFormModel()->getScheduleContext($fieldId, $parentUuid, $editUuid ?: null);
+            // Managers also get draft tournaments' data, for the draft preview
+            $isManager = (bool) Factory::getApplication()->getIdentity()->authorise('core.manage', 'com_regforms');
+
+            return $this->getFormModel()->getScheduleContext($fieldId, $parentUuid, $editUuid ?: null, $isManager);
         });
     }
 

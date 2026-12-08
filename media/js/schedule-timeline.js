@@ -26,6 +26,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // Edit pages send edit_uuid only; the server resolves the parent (it is not exposed to the page)
     var parentUuid = config.isEdit ? '' : (config.fkValue || '');
     var editUuid = config.isEdit ? config.submissionUuid : '';
+    // Closed tournaments: show the stored selection, no slot can be clicked
+    var readOnly = config.displayMode === 'locked';
 
     // Day abbreviation helpers — identical to schedule.js
     var DAY_OFFSETS = {
@@ -476,7 +478,7 @@ document.addEventListener('DOMContentLoaded', function () {
             eventMoveHandling: 'Disabled',
             eventResizeHandling: 'Disabled',
             eventDeleteHandling: 'Disabled',
-            eventClickHandling: 'Enabled',
+            eventClickHandling: readOnly ? 'Disabled' : 'Enabled',
             timeRangeSelectedHandling: 'Disabled',
             heightSpec: 'Auto',
             snapToGrid: false,
@@ -550,7 +552,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     data.backColor = slotConfig.back;
                     data.fontColor = slotConfig.font;
                     data.borderColor = slotConfig.border;
-                    data.clickDisabled = slotConfig.clickDisabled;
+                    data.clickDisabled = readOnly || slotConfig.clickDisabled;
                     data.barVisible = false;
                     data.cssClass = 'dp-evt-slot dp-evt-slot--' + currentState;
 

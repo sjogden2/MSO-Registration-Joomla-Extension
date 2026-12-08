@@ -6,6 +6,8 @@
 (function () {
     const config = RegFormsConfig;
     const isEdit = config.isEdit;
+    // Only live pages post; preview (draft) and locked (closed) pages have no Submit button
+    const isLive = config.displayMode === 'live';
 
     const { validateField, validateFieldOnlyClear, scrollToFirstInvalid } = RegForms.Validation;
     const { constructDialog, constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
@@ -124,7 +126,7 @@
                 st.addBtn.textContent = 'Maximum ' + st.title + ' Reached';
             }
         }
-        submitBtn.disabled = !hasSubForms;
+        if (submitBtn) submitBtn.disabled = !hasSubForms;
     }
 
     function getDialogText() {
@@ -149,6 +151,7 @@
 
     window.validateSubmission = function (e) {
         if (e?.preventDefault) e.preventDefault();
+        if (!isLive) return;
         setLoading(true, 'Validating form entries');
         const responses = collectResponses();
         if (!form.checkValidity()) {
@@ -161,6 +164,7 @@
     };
 
     async function submitFormData(form) {
+        if (!isLive) return;
         try {
             setLoading(true, 'Validating form entries');
             const responses = collectResponses();
@@ -275,9 +279,9 @@
         }
     }
 
-    // --- Cancel button ---
+    // --- Cancel / Back button (Back on pages that cannot be saved) ---
 
-    const cancelBtn = document.getElementById('cancelBtn');
+    const cancelBtn = document.getElementById('cancelBtn') || document.getElementById('backBtn');
     if (cancelBtn) {
         cancelBtn.addEventListener('click', () => {
             if (config.returnTo) {

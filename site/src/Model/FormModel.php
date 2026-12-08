@@ -1180,9 +1180,9 @@ class FormModel extends BaseDatabaseModel
     /**
      * Get the full schedule context needed by the frontend to render a SCHEDULE field.
      */
-    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid = null): array
+    public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid = null, bool $isManager = false): array
     {
-        return $this->getScheduleValidator()->getScheduleContext($fieldId, $parentSubmissionUuid, $editSubmissionUuid, [$this, 'getFormDefinitionById']);
+        return $this->getScheduleValidator()->getScheduleContext($fieldId, $parentSubmissionUuid, $editSubmissionUuid, [$this, 'getFormDefinitionById'], $isManager);
     }
 
     /**
