@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ...params,
         });
         return fetch(baseUrl + '&' + qs.toString())
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (!json.success) throw new Error(json.message || 'Request failed');
                 return json.data;
@@ -267,7 +267,7 @@ document.addEventListener('DOMContentLoaded', function () {
             method: 'POST',
             body: new URLSearchParams({ submission_id: pendingDeleteId, [config.token]: 1 }),
         })
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (!json.success) throw new Error(json.message || 'Delete failed');
                 window.location.reload();

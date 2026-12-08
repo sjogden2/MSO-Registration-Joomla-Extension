@@ -36,6 +36,13 @@ function setStatus(slug, status) {
     execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--status', slug, status]);
 }
 
+/** After a successful submit the page redirects to the saved entry's summary (?edit=<uuid>). Returns that uuid. */
+async function waitForSummary(page) {
+    await page.waitForURL(/[?&]edit=[0-9a-f-]{36}/, { timeout: 15000 });
+    await page.waitForSelector('.summary-section', { timeout: 15000 });
+    return new URL(page.url()).searchParams.get('edit');
+}
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -70,7 +77,7 @@ function collectErrors(page, sink) {
         if (process.env.CAPTCHA_PLUGIN) await page.fill('#regformsCaptchaContainer input', 'pass');
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        assert(await waitForSummary(page) === rootUuid, 'new registration did not redirect to its own summary');
 
         await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
         const html = await page.content();
@@ -107,7 +114,7 @@ function collectErrors(page, sink) {
         assert(/^Mon 09:\d\d:selected$/.test(value), 'unexpected hidden value: ' + value);
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await waitForSummary(page);
     });
 
     await test('self-schedule edit: widget loads via edit_uuid and restores the selection', async () => {
@@ -198,7 +205,7 @@ function collectErrors(page, sink) {
             if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
             await mgr.click('#submitBtn');
             await confirmDialog(mgr);
-            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(mgr);
 
             // linked form: the schedule widget is built from the test team's students
             await mgr.goto(`${SITE}/registration/it-open?linked_to=${testTeamUuid}&form=${f.sched}`);
@@ -209,7 +216,7 @@ function collectErrors(page, sink) {
             await events.first().click();
             await mgr.click('#submitBtn');
             await confirmDialog(mgr);
-            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(mgr);
 
             // summary: test mode keeps View/Edit and Resend
             await mgr.goto(`${SITE}/registration/it-open?edit=${testTeamUuid}`);
@@ -227,7 +234,45 @@ function collectErrors(page, sink) {
         await page.fill(`#sf${f.traveler}_1-q0`, 'Traveler One');
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        const linkedUuid = await waitForSummary(page);
+        assert(linkedUuid !== rootUuid, 'linked form redirected to the parent summary');
+        assert(/Travel/.test(await page.locator('#titleSection h1').innerText()), 'not the linked form\'s own summary');
+    });
+
+    await test('failed AJAX requests show a readable error, not a JSON parse error', async () => {
+        const errorsBefore = jsErrors.length;
+        // a server error page (HTML) instead of JSON
+        await page.goto(SITE + '/registration/it-open');
+        await page.fill('#primary-q0', '902');
+        await page.fill('#primary-q1', 'ajax-error@example.org');
+        await page.click('#addSubFormBtn_' + f.student);
+        await page.fill(`#sf${f.student}_1-q0`, 'Ajax Student');
+        if (process.env.CAPTCHA_PLUGIN) await page.fill('#regformsCaptchaContainer input', 'pass');
+        await page.route('**/*task=form.submit*', (route) => route.fulfill({
+            status: 500, contentType: 'text/html', body: '<html><head><title>Server Hiccup</title></head><body>oops</body></html>',
+        }));
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        const dlg = page.locator('dialog[open]');
+        await dlg.waitFor({ timeout: 10000 });
+        const text = await dlg.innerText();
+        assert(text.includes('HTTP 500') && text.includes('Server Hiccup'), 'error text: ' + text.slice(0, 200));
+        assert(!/Unexpected token|is not valid JSON/.test(text), 'raw JSON parse error shown: ' + text.slice(0, 200));
+        await page.locator('dialog[open] button', { hasText: 'Close' }).click();
+        await page.unroute('**/*task=form.submit*');
+        // HTTP 200 with an HTML body
+        await page.route('**/*task=form.submit*', (route) => route.fulfill({
+            status: 200, contentType: 'text/html', body: '<html><head><title>Login Required</title></head></html>',
+        }));
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        const dlg2 = page.locator('dialog[open]');
+        await dlg2.waitFor({ timeout: 10000 });
+        const text2 = await dlg2.innerText();
+        assert(text2.includes('Expected a JSON response') && text2.includes('Login Required'), 'error text: ' + text2.slice(0, 200));
+        await page.unroute('**/*task=form.submit*');
+        // the 500 above is the point of this test: drop the console errors it caused from the final "no JS errors" check
+        jsErrors.splice(errorsBefore);
     });
 
     await test('resend email from the summary page', async () => {
@@ -258,7 +303,7 @@ function collectErrors(page, sink) {
             await page.fill('#regformsCaptchaContainer input', 'pass');
             await page.click('#submitBtn');
             await confirmDialog(page);
-            await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(page);
         });
     }
 
@@ -454,9 +499,10 @@ function collectErrors(page, sink) {
         await mgr.fill('#primary-q0', 'Toolbar Cleanup');
         await mgr.click('#addSubFormBtn_' + f.draft_student);
         await mgr.fill(`#sf${f.draft_student}_1-q0`, 'Cleanup Kid');
+        if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
         await mgr.click('#submitBtn');
         await confirmDialog(mgr);
-        await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await waitForSummary(mgr);
         await mctx.close();
 
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_draft}`);

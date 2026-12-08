@@ -243,7 +243,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 submission_uuid: submissionUuid,
             }),
         })
-        .then(r => r.json())
+        .then(r => RegForms.parseJsonResponse(r))
         .then(json => {
             loadingScreen.setLoading(false);
             if (json.success) {
@@ -271,7 +271,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 submission_uuid: submissionUuid,
             }),
         })
-        .then(r => r.json())
+        .then(r => RegForms.parseJsonResponse(r))
         .then(json => {
             loadingScreen.setLoading(false);
             if (json.success) {

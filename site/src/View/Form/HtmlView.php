@@ -90,6 +90,7 @@ class HtmlView extends BaseHtmlView
             $wa->useStyle('com_regforms.form');
             $wa->useStyle('com_regforms.roster');
             $wa->useScript('com_regforms.dialogs');
+            $wa->useScript('com_regforms.fetch-utils');
 
             parent::display('summary');
             return;

@@ -75,6 +75,7 @@
             "type": "script",
             "uri": "com_regforms/form-app.js",
             "dependencies": [
+                "com_regforms.fetch-utils",
                 "com_regforms.dialogs",
                 "com_regforms.submit-responses",
                 "com_regforms.validation"
@@ -132,6 +133,9 @@
             "name": "com_regforms.form-builder-script",
             "type": "script",
             "uri": "com_regforms/form-builder.js",
+            "dependencies": [
+                "com_regforms.fetch-utils"
+            ],
             "attributes": {
                 "defer": true
             }
@@ -156,6 +160,9 @@
             "name": "com_regforms.admin-submissions",
             "type": "script",
             "uri": "com_regforms/admin-submissions.js",
+            "dependencies": [
+                "com_regforms.fetch-utils"
+            ],
             "attributes": {
                 "defer": true
             }

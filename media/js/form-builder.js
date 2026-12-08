@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 body: formData,
             })
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (!json.success) console.error('Reorder failed:', json.message);
             })
@@ -96,7 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     return fetch(baseUrl + '&task=formfields.deleteField&format=json', {
                         method: 'POST',
                         body: formData,
-                    }).then(r => r.json());
+                    }).then(r => RegForms.parseJsonResponse(r));
                 };
 
                 sendDelete(false)
@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 body: formData,
             })
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (json.success) {
                     btn.closest('tr').remove();
@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 body: formData,
             })
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (json.success) {
                     // Redirect to edit the new copy

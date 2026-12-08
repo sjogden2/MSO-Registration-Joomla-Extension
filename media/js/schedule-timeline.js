@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
             + (editUuid ? '&edit_uuid=' + encodeURIComponent(editUuid) : '');
 
         const prom = fetch(url)
-            .then(function (r) { return r.json(); })
+            .then(function (r) { return RegForms.parseJsonResponse(r); })
             .then(function (resp) {
                 loadingEl.style.display = 'none';
                 if (!resp.success || !resp.data) {
