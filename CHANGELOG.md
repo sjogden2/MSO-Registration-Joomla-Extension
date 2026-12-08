@@ -2,6 +2,13 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.9.1] - Unreleased
+
+Fixes and small admin changes from the working-notes backlog.
+
+### Fixes
+- **Editing no longer shows your own limited option as Full** (#76). The edit page counted the edited submission's own answer against the option limit, so the holder of the last `S` saw it struck through. Counts now exclude the edited submission, matching the server-side check.
+
 ## [1.9.0] - 2026-12-07
 
 Security and correctness fixes from the December 2026 audit. The access model these changes

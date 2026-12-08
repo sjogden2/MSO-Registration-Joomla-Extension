@@ -371,6 +371,9 @@ class FormModel extends BaseDatabaseModel
             ];
         }
 
+        // Edited submission's id, looked up on first use by an option-limited field
+        $excludeSubmissionId = null;
+
         // User-defined fields
         foreach ($fields as $index => $field) {
             $q = [
@@ -411,10 +414,12 @@ class FormModel extends BaseDatabaseModel
                 $q['scheduleConfig'] = $config;
             }
 
-            // Option limits and usage counts for choice fields
+            // Option limits and usage counts for choice fields; an edited submission's own
+            // selection does not count against it (same rule as the server-side check)
             if (!empty($config['optionLimits']) && !empty($options)) {
+                $excludeSubmissionId ??= $submissionUuid ? ($this->getSubmissionIdByUuid($submissionUuid) ?: 0) : 0;
                 $q['optionLimits'] = $config['optionLimits'];
-                $q['optionCounts'] = $this->getOptionUsageCounts((int) $field->id, $field->field_type);
+                $q['optionCounts'] = $this->getOptionUsageCounts((int) $field->id, $field->field_type, $excludeSubmissionId ?: null);
             }
 
             $questions[] = $q;

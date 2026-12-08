@@ -750,6 +750,32 @@ $T('[R5] a numeric-looking slug is a slug, not an ID', function () use ($f) {
     check(str_contains($r['body'], 'Numeric Slug Form'), 'slug 2.0 did not load its own tournament (HTTP ' . $r['status'] . ')');
 });
 
+/** The option wrapper markup for one option of one field on a rendered form page. */
+function optionMarkup(string $page, int $fieldId, string $option): string
+{
+    $block = preg_match('/data-field-id="' . $fieldId . '".*?<p class="questionError"/s', $page, $m) ? $m[0] : '';
+    $opt = preg_quote(htmlspecialchars($option, ENT_QUOTES, 'UTF-8'), '/');
+    return preg_match('/<div class="optionWrapper[^"]*">\s*<input[^>]*value="' . $opt . '"[^>]*>/', $block, $m) ? $m[0] : '';
+}
+
+$T('[N-B3] edit page does not show the submission\'s own limited option as Full', function () use ($f) {
+    resetThrottle();
+    [$a, , $r] = submitTeam($f, '901', [$f['f_shirt'] => 'S']);
+    $holder = ($r['json']['success'] ?? false) ? $a : null;
+    if (!$holder) {
+        // S (limit 1) already taken by an earlier test: use that holder
+        $holder = one("SELECT s.uuid FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE v.field_id={$f['f_shirt']} AND v.value='S' LIMIT 1")['uuid'];
+    }
+    $own = optionMarkup(http('GET', "/registration/it-open?edit_form=$holder")['body'], $f['f_shirt'], 'S');
+    check($own !== '', 'S option not found on the holder\'s edit page');
+    check(!str_contains($own, 'optionFull') && !str_contains($own, 'disabled') && str_contains($own, 'checked'), 'holder sees own S as full: ' . $own);
+
+    [$b, , $r] = submitTeam($f, '902', [$f['f_shirt'] => 'M']);
+    ok($r, 'other team');
+    $other = optionMarkup(http('GET', "/registration/it-open?edit_form=$b")['body'], $f['f_shirt'], 'S');
+    check(str_contains($other, 'optionFull') && str_contains($other, 'disabled'), 'S not full for another team: ' . $other);
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;
