@@ -258,6 +258,21 @@ function collectErrors(page, sink) {
         assert(title.includes('IT Open'), 'page title does not name the tournament: ' + title);
     });
 
+    await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
+        await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .toggle-expand`).click();
+        const eye = admin.locator('.view-values-btn').first();
+        await eye.waitFor({ timeout: 10000 });
+        await eye.click();
+        const link = admin.locator('#valuesDialog[open] a', { hasText: 'View/Edit' });
+        await link.waitFor({ timeout: 10000 });
+        const href = await link.getAttribute('href');
+        const m = /\/registration\/it-open\?edit=([0-9a-f-]{36})$/.exec(href || '');
+        assert(m && m[1] !== rootUuid, 'View/Edit href wrong: ' + href);
+        assert(await link.getAttribute('target') === '_blank', 'View/Edit does not open a new tab');
+        await admin.locator('#valuesDialogCloseBtn').click();
+    });
+
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
         const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));

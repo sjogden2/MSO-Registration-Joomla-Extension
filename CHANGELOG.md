@@ -14,6 +14,9 @@ Fixes and small admin changes from the working-notes backlog.
 - **Tournaments list: the Submissions count opens that tournament's submissions** (N5). The link passed `filter[tournament_id]`, which the Submissions view does not read (and the router dropped), so it opened the tournament picker.
 - **Block-event paste panel shows the right column order** (notes #69). The hint and example said Day, Time, Teams; the parser reads Time, Teams, Day.
 
+### Changes
+- **Linked-form values dialog has a View/Edit button** (notes #46) in the admin Submissions view, opening the linked submission's public summary page (new tab), where it can be edited.
+
 ## [1.9.0] - 2026-12-07
 
 Security and correctness fixes from the December 2026 audit. The access model these changes
