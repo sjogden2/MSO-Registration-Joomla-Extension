@@ -85,6 +85,15 @@
     --schedule-cross-blocked-border:#f59e0b;
     --schedule-cross-blocked-text:  #92400e;
     --schedule-selection-bg:        #ffffff;
+    /* Timeline widget (schedule-timeline.js reads these) */
+    --schedule-blocked-border:      #dc2626;
+    --schedule-disabled-text:       #9ca3af;
+    --schedule-full-border:         #d1d5db;
+    --schedule-open-border:         #93c5fd;
+    --schedule-passing-slot-bg:     #e0e5d7;
+    --schedule-passing-band:        rgba(255, 222, 138, 0.35);
+    --schedule-passing-band-border: rgba(255, 222, 138, 0.5);
+    --schedule-select-row-bg:       #eff6ff;
 
     /* --- Admin: drag handles & nesting --- */
     --drag-handle:              #999999;
@@ -153,6 +162,14 @@
     --schedule-cross-blocked-border:#b45309;
     --schedule-cross-blocked-text:  #fde68a;
     --schedule-selection-bg:        #1f2937;
+    --schedule-blocked-border:      #b91c1c;
+    --schedule-disabled-text:       #d1d5db;
+    --schedule-full-border:         #4b5563;
+    --schedule-open-border:         #1d4ed8;
+    --schedule-passing-slot-bg:     #3f4a36;
+    --schedule-passing-band:        rgba(217, 119, 6, 0.35);
+    --schedule-passing-band-border: rgba(217, 119, 6, 0.5);
+    --schedule-select-row-bg:       #1e293b;
 
     --drag-handle:              #6b7280;
     --drag-handle-hover:        #d1d5db;

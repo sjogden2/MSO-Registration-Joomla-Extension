@@ -13,6 +13,19 @@
     overflow: hidden;
 }
 
+/* DayPilot's theme reads these custom properties; pointing them at vars.css gives the grid,
+   headers and lines the page's light/dark colours. */
+.com-regforms .schedule-container .scheduler_white_main {
+    --dp-scheduler-border-color: var(--border);
+    --dp-scheduler-border-inner-color: var(--border-light);
+    --dp-scheduler-grid-line-color: var(--border-light);
+    --dp-scheduler-cell-bg-color: var(--surface);
+    --dp-scheduler-cell-business-bg-color: var(--bg);
+    --dp-scheduler-header-bg-color: var(--surface);
+    --dp-scheduler-header-color: var(--text);
+    --dp-scheduler-event-color: var(--text);
+}
+
 /* ── Slot event states ── */
 
 .dp-evt-slot {

@@ -582,6 +582,56 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('self-schedule colours come from vars.css tokens and follow the dark theme', async () => {
+        const src = require('fs').readFileSync(path.join(__dirname, '../../media/js/schedule-timeline.js'), 'utf8');
+        assert(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(src), 'schedule-timeline.js still contains a colour literal');
+        const read = async (theme) => {
+            const tctx = await browser.newContext({ viewport: { width: 1060, height: 900 } });
+            await tctx.addInitScript((t) => {
+                if (t !== 'dark') return;
+                const set = () => document.documentElement.setAttribute('data-bs-theme', 'dark');
+                if (document.documentElement) set();
+                else new MutationObserver((_, o) => { if (document.documentElement) { set(); o.disconnect(); } }).observe(document, { childList: true });
+            }, theme);
+            const tp = await tctx.newPage();
+            await tp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
+            await tp.locator('.schedule-container .dp-evt-slot--passing').first().waitFor({ timeout: 15000 });
+            const out = await tp.evaluate(() => {
+                const token = (v) => {
+                    const d = document.createElement('div');
+                    d.style.background = `var(${v})`;
+                    document.body.append(d);
+                    const c = getComputedStyle(d).backgroundColor;
+                    d.remove();
+                    return c;
+                };
+                const bg = (el) => getComputedStyle(el).backgroundColor;
+                const inner = (cls) => bg(document.querySelector(`.${cls} .scheduler_white_event_inner`));
+                const busy = [...document.querySelectorAll('.scheduler_white_event_inner')].find((e) => e.textContent.trim() === 'WA' && bg(e) !== 'rgba(0, 0, 0, 0)');
+                const selectHeader = [...document.querySelectorAll('.scheduler_white_rowheader_inner')].find((e) => e.textContent.trim() === 'Select');
+                return {
+                    html: document.documentElement.getAttribute('data-bs-theme'),
+                    open: [inner('dp-evt-slot--open'), token('--accent-light')],
+                    passing: [inner('dp-evt-slot--passing'), token('--schedule-passing-slot-bg')],
+                    busy: [bg(busy), token('--schedule-blocked')],
+                    selectRow: [selectHeader.parentElement.style.backgroundColor, token('--schedule-select-row-bg')],
+                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--schedule-full')],
+                };
+            });
+            await tctx.close();
+            return out;
+        };
+        const light = await read('light');
+        const dark = await read('dark');
+        assert(dark.html === 'dark' && light.html === null, 'theme attribute not applied');
+        for (const [name, theme] of [['light', light], ['dark', dark]]) {
+            for (const k of ['open', 'passing', 'busy', 'selectRow', 'swatch']) {
+                assert(theme[k][0] === theme[k][1], `${name} ${k}: widget uses ${theme[k][0]}, token is ${theme[k][1]}`);
+            }
+        }
+        assert(light.open[0] !== dark.open[0] && light.passing[0] !== dark.passing[0] && light.selectRow[0] !== dark.selectRow[0], 'dark theme looks like light');
+    });
+
     await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
         await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
