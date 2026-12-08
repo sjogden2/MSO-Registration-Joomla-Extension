@@ -258,6 +258,15 @@ function collectErrors(page, sink) {
         assert(title.includes('IT Open'), 'page title does not name the tournament: ' + title);
     });
 
+    await test('admin: tournaments list public URL is a link (new tab) and keeps its copy button', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
+        const link = row.locator('a[href$="/registration/it-open"]');
+        assert((await link.count()) === 1, 'public URL is not a link');
+        assert(await link.getAttribute('target') === '_blank' && /noopener/.test(await link.getAttribute('rel') || ''), 'link must open a new tab with rel=noopener');
+        assert((await row.locator('.copy-url-btn').count()) === 1, 'copy button missing');
+    });
+
     await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
         await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .toggle-expand`).click();

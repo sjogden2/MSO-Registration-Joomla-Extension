@@ -16,6 +16,7 @@ Fixes and small admin changes from the working-notes backlog.
 
 ### Changes
 - **Linked-form values dialog has a View/Edit button** (notes #46) in the admin Submissions view, opening the linked submission's public summary page (new tab), where it can be edited.
+- **Tournaments list: the public URL is a link** (notes #31, N1), opening the registration page in a new tab; the copy button stays.
 
 ## [1.9.0] - 2026-12-07
 
