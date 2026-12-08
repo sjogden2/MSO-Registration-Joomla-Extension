@@ -1,97 +1,95 @@
 /**
- * Roster styles — ported from RosterPageStyles.html in the GAS project.
+ * Submission summary page (?edit=<uuid>) styles.
  * Colour tokens are defined in vars.css.
  */
-.com-regforms-roster {
+.com-regforms-summary {
     box-sizing: border-box;
 }
 
-.com-regforms-roster *,
-.com-regforms-roster *:before,
-.com-regforms-roster *:after {
+.com-regforms-summary *,
+.com-regforms-summary *:before,
+.com-regforms-summary *:after {
     box-sizing: inherit;
 }
 
-.com-regforms-roster table {
+.com-regforms-summary table {
     table-layout: fixed;
-    font-family: Arial, Helvetica, sans-serif;
     border-collapse: collapse;
     width: 100%;
     min-width: 500px;
+    margin: 0.5em 0;
 }
 
-.com-regforms-roster td,
-.com-regforms-roster th {
+.com-regforms-summary td,
+.com-regforms-summary th {
     border: 1px solid var(--border-light);
     overflow-wrap: anywhere;
     word-break: break-word;
-    padding: 6px;
+    padding: 8px 10px;
+    font-size: 0.9rem;
     font-weight: 400;
-    font-size: 12px;
+    text-align: left;
+    vertical-align: middle;
     min-width: 70px;
 }
 
-.com-regforms-roster tr:nth-child(even) {
+.com-regforms-summary thead th {
+    background-color: var(--accent);
+    border-color: var(--accent-hover);
+    color: var(--text-white);
+    font-weight: 600;
+}
+
+/* First column names the entry */
+.com-regforms-summary tbody th {
+    background-color: transparent;
+    color: var(--text);
+    font-weight: 600;
+}
+
+.com-regforms-summary tbody tr:nth-child(even) {
     background-color: var(--surface);
 }
 
-.com-regforms-roster tr:hover {
-    background-color: var(--border-light);
+.com-regforms-summary tbody tr:hover {
+    background-color: var(--bg-overlay-strong);
 }
 
-.com-regforms-roster th {
-    padding-top: 12px;
-    padding-bottom: 12px;
-    /* text-align: left; */
-    background-color: var(--roster-primary);
-    color: var(--text-white);
-}
-
-.com-regforms-roster .complete {
-    color: var(--success);
-}
-
-.com-regforms-roster .incomplete {
-    color: var(--error);
-}
-
-/* --- Summary page styles --- */
-
-.com-regforms-roster .summary-section {
+.com-regforms-summary .summary-section {
     margin-bottom: 2em;
     padding-bottom: 1em;
     border-bottom: 1px solid var(--border-light);
     overflow: auto;
 }
 
-.com-regforms-roster .summary-section:last-child {
+.com-regforms-summary .summary-section:last-child {
     border-bottom: none;
 }
 
-.com-regforms-roster .summary-fields {
+.com-regforms-summary .summary-fields {
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 0.25em 1em;
     margin: 0.5em 0 1em;
 }
 
-.com-regforms-roster .summary-fields dt {
+.com-regforms-summary .summary-fields dt {
     font-weight: bold;
     text-align: end;
     margin: 0;
 }
 
-.com-regforms-roster .summary-fields dd {
+.com-regforms-summary .summary-fields dd {
     margin: 0;
 }
 
-.com-regforms-roster .summary-actions {
+.com-regforms-summary .summary-actions {
     margin-top: 1em;
     display: flex;
     gap: 0.5em;
 }
 
-.com-regforms-roster .btn {
+.com-regforms-summary .btn {
     display: inline-block;
     padding: 0.5em 1em;
     line-height: 1.25em;
@@ -104,56 +102,56 @@
     font-size: 0.95em;
 }
 
-.com-regforms-roster .btn:hover:not(:disabled) {
+.com-regforms-summary .btn:hover:not(:disabled) {
     background: var(--btn-hover);
 }
 
-.com-regforms-roster .btn-edit {
+.com-regforms-summary .btn-edit {
     background: var(--accent);
     color: var(--text-white);
     border-color: var(--accent);
 }
 
-.com-regforms-roster .btn-edit:hover:not(:disabled) {
+.com-regforms-summary .btn-edit:hover:not(:disabled) {
     background: var(--accent-hover);
 }
 
-.com-regforms-roster .btn-resend {
+.com-regforms-summary .btn-resend {
     background: var(--resend);
     color: var(--text-white);
     border-color: var(--resend);
 }
 
-.com-regforms-roster .btn-resend:hover:not(:disabled) {
+.com-regforms-summary .btn-resend:hover:not(:disabled) {
     background: var(--resend-hover);
 }
 
-.com-regforms-roster .btn-delete {
+.com-regforms-summary .btn-delete {
     background: var(--danger);
     color: var(--text-white);
     border-color: var(--danger);
 }
 
-.com-regforms-roster .btn-delete:hover:not(:disabled) {
+.com-regforms-summary .btn-delete:hover:not(:disabled) {
     background: var(--danger-hover);
 }
 
-.com-regforms-roster .btn-add {
+.com-regforms-summary .btn-add {
     background: var(--accent);
     color: var(--text-white);
     border-color: var(--accent);
 }
 
-.com-regforms-roster .btn-add:hover:not(:disabled) {
+.com-regforms-summary .btn-add:hover:not(:disabled) {
     background: var(--accent-hover);
 }
 
-/* .com-regforms-roster .btn-sm {
+/* .com-regforms-summary .btn-sm {
     padding: 0.2em 0.6em;
     font-size: 0.85em;
 } */
 
-.com-regforms-roster .actions-cell {
+.com-regforms-summary .actions-cell {
     overflow-wrap: break-word;
     word-break: normal;
     display: flex;
@@ -161,36 +159,41 @@
     gap: 0.3em;
 }
 
-.com-regforms-roster .status-submitted {
+.com-regforms-summary .status-submitted {
     color: var(--success);
     font-weight: bold;
 }
 
-.com-regforms-roster .status-not-submitted {
+.com-regforms-summary .status-not-submitted {
     color: var(--muted);
     font-style: italic;
 }
 
-.com-regforms-roster .summary-linked-forms {
-    margin: 0.5em 0;
+.com-regforms-summary .summary-linked-forms {
+    margin: 1.25em 0 0.5em;
 }
 
-.com-regforms-roster .summary-linked-forms ul {
+.com-regforms-summary .summary-linked-forms h3 {
+    font-size: 1.1rem;
+    margin: 0 0 0.25em;
+}
+
+.com-regforms-summary .summary-linked-forms ul {
     list-style: none;
     padding: 0;
     margin: 0.25em 0;
 }
 
-.com-regforms-roster .summary-linked-forms li {
+.com-regforms-summary .summary-linked-forms li {
     padding: 0.2em 0;
 }
 
-.com-regforms-roster .nested-subform-row td {
+.com-regforms-summary .nested-subform-row td {
     background: var(--surface);
     padding-left: 2em;
 }
 
-.com-regforms-roster .nested-list {
+.com-regforms-summary .nested-list {
     margin: 0.25em 0;
     padding-left: 1.5em;
 }

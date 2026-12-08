@@ -902,9 +902,9 @@ $T('[N4] hidden tournament: every public page and JSON task is refused, for mana
                 $r = http('GET', '/registration/it-open' . $p, null, [], $jar);
                 check($r['status'] === 404, "$who: hidden page '$p' HTTP {$r['status']}");
             }
-            // The roster view errors for every status (it is due for removal); it must not render
+            // The roster view was removed: its old URL is a plain 404 (never a page showing the team)
             $r = http('GET', "/registration/it-open/roster?team=$root", null, [], $jar);
-            check($r['status'] !== 200 && !str_contains($r['body'], '905'), "$who: hidden roster rendered");
+            check($r['status'] === 404 && !str_contains($r['body'], '905'), "$who: removed roster URL HTTP {$r['status']}");
             resetThrottle();
             $calls = [
                 'getScheduleData' => http('GET', $json . 'form.getScheduleData&field_id=' . $f['f_oral'] . "&parent_uuid=$root", null, [], $jar),

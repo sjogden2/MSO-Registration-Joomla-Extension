@@ -5,14 +5,9 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
-/* 
- * TODO: Refactor into a separate endpoint (can use existing 'roster' template).
- * URL search param should be 'view', not 'edit'.
- */ 
-
 /**
  * Submission summary template — shows a submission and its children with
- * edit/resend buttons. Replaces the old separate edit + roster views.
+ * view/edit/resend buttons.
  *
  * @var \Joomla\Component\Regforms\Site\View\Form\HtmlView $this
  */
@@ -43,7 +38,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 }
 ?>
 
-<div class="com-regforms com-regforms-roster">
+<div class="com-regforms com-regforms-summary">
 
 <div id="titleSection">
     <h1><?= $this->escape($data['formTitle']) ?></h1>

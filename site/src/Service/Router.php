@@ -12,8 +12,10 @@ use Joomla\CMS\Component\Router\RouterBase;
  * URL patterns:
  *   /registration/{slug}                                → root form
  *   /registration/{slug}?linked_to={uuid}&form={id}    → linked form
- *   /registration/{slug}?edit={uuid}                   → edit submission
- *   /registration/{slug}/roster?team={uuid}            → roster view
+ *   /registration/{slug}?edit={uuid}                   → submission summary
+ *   /registration/{slug}?edit_form={uuid}              → edit one submission
+ *
+ * Any further path segment is left unparsed, which Joomla answers with a 404.
  */
 class Router extends RouterBase
 {
@@ -21,14 +23,7 @@ class Router extends RouterBase
     {
         $segments = [];
 
-        if (isset($query['view']) && $query['view'] === 'roster') {
-            if (isset($query['slug'])) {
-                $segments[] = $query['slug'];
-                unset($query['slug']);
-            }
-            $segments[] = 'roster';
-            unset($query['view']);
-        } elseif (isset($query['slug'])) {
+        if (isset($query['slug'])) {
             $segments[] = $query['slug'];
             unset($query['slug']);
         }
@@ -44,13 +39,7 @@ class Router extends RouterBase
 
         if (!empty($segments)) {
             $vars['slug'] = array_shift($segments);
-
-            if (!empty($segments) && $segments[0] === 'roster') {
-                $vars['view'] = 'roster';
-                array_shift($segments);
-            } else {
-                $vars['view'] = 'form';
-            }
+            $vars['view'] = 'form';
         }
 
         return $vars;

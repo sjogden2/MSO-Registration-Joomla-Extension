@@ -898,62 +898,6 @@ class FormModel extends BaseDatabaseModel
     }
 
     /**
-     * Get roster data: root submission + all child submissions recursively.
-     */
-    public function getRosterData(int $tournamentId, string $rootUuid): array
-    {
-        $db = $this->getDatabase();
-
-        // Load root submission
-        $query = $db->getQuery(true)
-            ->select('s.*, fd.title AS form_title, fd.relationship_type')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($rootUuid))
-            ->where($db->quoteName('s.tournament_id') . ' = ' . (int) $tournamentId);
-        $rootSub = $db->setQuery($query)->loadObject();
-
-        if (!$rootSub) {
-            return [];
-        }
-
-        return $this->buildRosterNode($rootSub);
-    }
-
-    /**
-     * Recursively build a roster node with children.
-     */
-    private function buildRosterNode(object $submission): array
-    {
-        $db = $this->getDatabase();
-        $values = $this->getSubmissionValuesMapById($submission->id);
-
-        $node = [
-            'uuid' => $submission->uuid,
-            'formTitle' => $submission->form_title ?? '',
-            'relationshipType' => $submission->relationship_type ?? 'root',
-            'values' => $values,
-            'created' => $submission->created,
-            'children' => [],
-        ];
-
-        // Get child submissions
-        $query = $db->getQuery(true)
-            ->select('s.*, fd.title AS form_title, fd.relationship_type')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.parent_submission_id') . ' = ' . (int) $submission->id)
-            ->order($db->quoteName('s.created') . ' ASC');
-        $childSubs = $db->setQuery($query)->loadObjectList() ?: [];
-
-        foreach ($childSubs as $child) {
-            $node['children'][] = $this->buildRosterNode($child);
-        }
-
-        return $node;
-    }
-
-    /**
      * Build summary data for a submission and all its descendants.
      * Used by the submission summary page (edit link).
      */
@@ -1122,40 +1066,6 @@ class FormModel extends BaseDatabaseModel
         return $this->getEmailService()->resendSubmissionEmail((int) $submission->id);
     }
 
-
-    /**
-     * Get submission values by internal submission ID.
-     */
-    private function getSubmissionValuesMapById(int $submissionId): array
-    {
-        $db = $this->getDatabase();
-
-        // Get the form definition code for this submission
-        $query = $db->getQuery(true)
-            ->select('fd.code')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.id') . ' = ' . (int) $submissionId);
-        $formCode = $db->setQuery($query)->loadResult();
-
-        $query = $db->getQuery(true)
-            ->select('ff.name, ff.label, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId);
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
-        $map = [];
-        foreach ($rows as $row) {
-            $map[$row->name] = $row->value;
-            // Also add form-code-prefixed key for explicit parent references
-            if ($formCode) {
-                $map[$formCode . ':' . $row->name] = $row->value;
-            }
-        }
-
-        return $map;
-    }
 
     /**
      * Get the full schedule context needed by the frontend to render a SCHEDULE field.

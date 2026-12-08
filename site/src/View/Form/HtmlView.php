@@ -88,7 +88,7 @@ class HtmlView extends BaseHtmlView
             /** @var \Joomla\CMS\WebAsset\WebAssetManager $wa */
             $wa = $app->getDocument()->getWebAssetManager();
             $wa->useStyle('com_regforms.form');
-            $wa->useStyle('com_regforms.roster');
+            $wa->useStyle('com_regforms.summary');
             $wa->useScript('com_regforms.dialogs');
             $wa->useScript('com_regforms.fetch-utils');
 

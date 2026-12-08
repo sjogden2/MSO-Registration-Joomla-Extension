@@ -632,6 +632,47 @@ function collectErrors(page, sink) {
         assert(light.open[0] !== dark.open[0] && light.passing[0] !== dark.passing[0] && light.selectRow[0] !== dark.selectRow[0], 'dark theme looks like light');
     });
 
+    await test('summary tables and loading screen use vars.css tokens in light and dark', async () => {
+        for (const theme of ['light', 'dark']) {
+            const tctx = await browser.newContext();
+            await tctx.addInitScript((t) => {
+                if (t !== 'dark') return;
+                const set = () => document.documentElement.setAttribute('data-bs-theme', 'dark');
+                if (document.documentElement) set();
+                else new MutationObserver((_, o) => { if (document.documentElement) { set(); o.disconnect(); } }).observe(document, { childList: true });
+            }, theme);
+            const tp = await tctx.newPage();
+            await tp.goto(SITE + '/registration/it-open?edit=' + rootUuid);
+            await tp.waitForSelector('.com-regforms-summary table thead th');
+            const r = await tp.evaluate(() => {
+                const token = (v, prop) => {
+                    const d = document.createElement('div');
+                    d.style[prop] = `var(${v})`;
+                    document.body.append(d);
+                    const c = getComputedStyle(d)[prop];
+                    d.remove();
+                    return c;
+                };
+                const th = document.querySelector('.com-regforms-summary thead th');
+                RegForms.Dialogs.loadingScreen.setLoading(true, 'Working');
+                const text = document.querySelector('.loadingText');
+                return {
+                    head: [getComputedStyle(th).backgroundColor, token('--accent', 'backgroundColor')],
+                    headText: [getComputedStyle(th).color, token('--text-white', 'color')],
+                    loadText: [getComputedStyle(text).color, token('--text', 'color')],
+                    loadBox: [getComputedStyle(text).backgroundColor, token('--bg', 'backgroundColor')],
+                    rosterCss: !!document.querySelector('link[href*="roster"]'),
+                };
+            });
+            await tctx.close();
+            for (const k of ['head', 'headText', 'loadText', 'loadBox']) {
+                assert(r[k][0] === r[k][1], `${theme} ${k}: ${r[k][0]} is not its token ${r[k][1]}`);
+            }
+            assert(r.loadText[0] !== r.loadBox[0], `${theme}: loading text is the same colour as its box`);
+            assert(!r.rosterCss, 'roster stylesheet still loaded');
+        }
+    });
+
     await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
         await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);

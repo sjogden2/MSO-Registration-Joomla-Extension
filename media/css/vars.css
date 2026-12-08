@@ -60,8 +60,6 @@
     /* --- State: success --- */
     --success:              #22c55e;
     --success-dark:         #16a34a;
-    --roster-primary:       #4a90d9;
-    --roster-primary-hover: #3a7bc8;
 
     /* --- State: warning --- */
     --warning-text:         #b45309;
@@ -140,8 +138,6 @@
 
     --success:              #22c55e;
     --success-dark:         #16a34a;
-    --roster-primary:       #10b981;
-    --roster-primary-hover: #059669;
 
     --warning-text:         #fbbf24;
 
@@ -216,8 +212,6 @@
 
         --success:              #4ade80;
         --success-dark:         #22c55e;
-        --roster-primary:       #10b981;
-        --roster-primary-hover: #059669;
 
         --warning-text:         #fbbf24;
 

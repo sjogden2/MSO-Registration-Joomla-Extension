@@ -19,9 +19,9 @@
             ]
         },
         {
-            "name": "com_regforms.roster",
+            "name": "com_regforms.summary",
             "type": "style",
-            "uri": "com_regforms/roster.css",
+            "uri": "com_regforms/summary.css",
             "dependencies": [
                 "com_regforms.vars"
             ]
