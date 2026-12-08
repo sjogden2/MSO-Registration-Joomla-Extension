@@ -59,6 +59,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (enableSchedCb && schedSection) {
         enableSchedCb.addEventListener('change', function() {
             schedSection.classList.toggle('regforms-hidden', !this.checked);
+            // Collapsed by default on load; opened when the admin enables it
+            const details = document.getElementById('scheduleConfigDetails');
+            if (this.checked && details) details.open = true;
             if (!this.checked && schedHidden) {
                 schedHidden.value = '';
             }
@@ -254,6 +257,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const adminForm = document.getElementById('adminForm');
     if (adminForm) {
         adminForm.addEventListener('submit', serializeScheduleConfig);
+        // A collapsed section opens when a field in it fails validation; otherwise Save is blocked with nothing visible
+        adminForm.addEventListener('invalid', function(e) {
+            const details = e.target.closest('details');
+            if (details) details.open = true;
+        }, true);
         const origSubmitForm = Joomla.submitform;
         if (typeof origSubmitForm === 'function') {
             Joomla.submitform = function(task, form, validate) {

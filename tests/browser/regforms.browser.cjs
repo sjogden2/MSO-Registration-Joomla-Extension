@@ -249,6 +249,37 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: schedule configuration is collapsed by default and Save still works', async () => {
+        const open = () => admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.sched}`);
+        const details = admin.locator('details#scheduleConfigDetails');
+        await open();
+        assert(!(await details.evaluate((d) => d.open)), 'schedule configuration open on load');
+        assert(!(await admin.locator('#schedRefTeamNumber').isVisible()), 'team number ref visible while collapsed');
+        await details.locator('summary').click();
+        assert(await admin.locator('#schedRefTeamNumber').isVisible(), 'expanding did not show the field refs');
+        await details.locator('summary').click();
+
+        // Native validation of a field inside the collapsed section opens it (so the error is visible)
+        await admin.locator('.be-length').first().evaluate((el) => { el.value = '0'; el.form.reportValidity(); });
+        assert(await details.evaluate((d) => d.open), 'invalid field did not open the section');
+        await admin.locator('.be-length').first().fill('20');
+        await details.locator('summary').click();
+
+        // Save keeps the config and reloads collapsed
+        await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+        await admin.locator('#system-message-container .alert-success, joomla-alert[type="success"]').first().waitFor({ timeout: 10000 });
+        assert(!(await details.evaluate((d) => d.open)), 'open after save');
+        assert(await admin.locator('#schedRefTeamNumber').inputValue() === String(f.f_team_number), 'field ref lost on save');
+        assert(await admin.locator('.be-length').first().inputValue() === '20', 'block event length lost on save');
+        await toolbar('formdefinition.cancel');
+
+        // Enabling the schedule on a form without one shows the section expanded
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.travel}`);
+        await admin.locator('#enableScheduleConfig').check();
+        assert(await admin.locator('#schedRefTeamNumber').isVisible(), 'enabling did not show the field refs');
+        await toolbar('formdefinition.cancel');
+    });
+
     await test('admin: tournaments list Submissions link opens that tournament\'s submissions', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
         const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });

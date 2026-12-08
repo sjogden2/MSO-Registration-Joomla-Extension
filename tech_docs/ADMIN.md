@@ -4,7 +4,7 @@
 
 ### Tournaments List (`view=tournaments`)
 
-List of all tournaments with status badges. Links to edit and view submissions. Shows the full frontend registration URL for each tournament with a copy-to-clipboard button.
+List of all tournaments with status badges. The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
 
 **Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too) and the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits).
 
@@ -23,7 +23,8 @@ List of all tournaments with status badges. Links to edit and view submissions. 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
 - Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
-- **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. Day field is at the end of timeslot rows; paste from spreadsheet expects columns in order: Time, Teams/Capacity, Day.
+- **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. The section is collapsed by default (expand "Variant, field references and block events"); ticking the enable toggle opens it, and a field in it that fails browser validation opens it too. Day field is at the end of timeslot rows; paste from spreadsheet expects tab-separated columns in order: Time, Teams, Day.
+- **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list with delete and duplicate buttons per template (both use AJAX, not nested forms).
@@ -51,7 +52,7 @@ List of all tournaments with status badges. Links to edit and view submissions. 
 - **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions.
 - **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX).
 - **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
-- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
+- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token.

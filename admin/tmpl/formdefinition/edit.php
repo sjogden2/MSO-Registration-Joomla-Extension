@@ -84,8 +84,10 @@ $wa->useStyle('com_regforms.form-builder-styles');
         <div class="col-12">
             <fieldset class="options-form">
                 <legend>Schedule Configuration</legend>
+                <details id="scheduleConfigDetails" class="regforms-collapsible">
+                <summary>Variant, field references and block events</summary>
 
-                <div class="row mb-3">
+                <div class="row mb-3 mt-3">
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Schedule Variant</label>
                         <div class="form-check">
@@ -232,6 +234,8 @@ $wa->useStyle('com_regforms.form-builder-styles');
                 <button type="button" class="btn btn-sm btn-outline-success mb-3" id="addBlockEventBtn">
                     <span class="icon-plus" aria-hidden="true"></span> Add Block Event
                 </button>
+
+                </details>
 
                 <input type="hidden" name="jform[schedule_config]" id="jform_schedule_config"
                        value="<?php echo $this->escape($this->item->schedule_config ?? ''); ?>">
