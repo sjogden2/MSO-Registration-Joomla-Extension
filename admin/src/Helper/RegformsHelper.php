@@ -4,6 +4,9 @@ namespace Joomla\Component\Regforms\Administrator\Helper;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
+
 /**
  * Helper class for the Regforms component.
  */
@@ -57,14 +60,28 @@ class RegformsHelper
     }
 
     /**
-     * Get tournament status labels.
+     * Tournament status => translated label, in workflow order.
      */
     public static function getStatusLabels(): array
     {
-        return [
-            'draft' => 'Draft',
-            'open' => 'Open',
-            'closed' => 'Closed',
-        ];
+        $labels = [];
+        foreach (TournamentStatus::ALL as $status) {
+            $labels[$status] = Text::_('COM_REGFORMS_STATUS_' . strtoupper($status));
+        }
+
+        return $labels;
+    }
+
+    /**
+     * Bootstrap badge classes for a tournament status.
+     */
+    public static function getStatusBadgeClass(string $status): string
+    {
+        return match ($status) {
+            TournamentStatus::OPEN => 'badge bg-success',
+            TournamentStatus::CLOSED => 'badge bg-secondary',
+            TournamentStatus::HIDDEN => 'badge bg-dark',
+            default => 'badge bg-warning',
+        };
     }
 }

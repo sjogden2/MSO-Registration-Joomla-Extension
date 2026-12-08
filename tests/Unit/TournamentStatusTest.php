@@ -18,6 +18,8 @@ class TournamentStatusTest extends TestCase
             'open, manager'    => ['open', true, true, 'live'],
             'closed, public'   => ['closed', false, true, 'locked'],
             'closed, manager'  => ['closed', true, true, 'locked'],
+            'hidden, public'   => ['hidden', false, false, null],
+            'hidden, manager'  => ['hidden', true, false, null],
             'unknown, public'  => ['bogus', false, false, null],
             'unknown, manager' => ['bogus', true, false, null],
             'empty, manager'   => ['', true, false, null],
@@ -40,8 +42,14 @@ class TournamentStatusTest extends TestCase
             'draft'   => ['draft', false, false],
             'open'    => ['open', true, true],
             'closed'  => ['closed', false, true],
+            'hidden'  => ['hidden', false, false],
             'unknown' => ['bogus', false, false],
         ];
+    }
+
+    public function testStatusList(): void
+    {
+        $this->assertSame(['draft', 'open', 'closed', 'hidden'], TournamentStatus::ALL);
     }
 
     #[DataProvider('actionCases')]

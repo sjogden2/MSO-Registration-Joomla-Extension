@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_tournaments` (
     `title` VARCHAR(255) NOT NULL DEFAULT '',
     `slug` VARCHAR(255) NOT NULL DEFAULT '',
     `description` TEXT,
-    `status` ENUM('draft', 'open', 'closed') NOT NULL DEFAULT 'draft',
+    `status` ENUM('draft', 'open', 'closed', 'hidden') NOT NULL DEFAULT 'draft',
     `bcc_emails` TEXT COMMENT 'Comma-separated BCC addresses',
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

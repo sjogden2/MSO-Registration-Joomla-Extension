@@ -7,10 +7,12 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Uri\Uri;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Tournaments\HtmlView $this */
 
 HTMLHelper::_('behavior.multiselect');
+$statusLabels = RegformsHelper::getStatusLabels();
 ?>
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&view=tournaments'); ?>" method="post" name="adminForm" id="adminForm">
@@ -70,14 +72,7 @@ HTMLHelper::_('behavior.multiselect');
                                         </div>
                                     </td>
                                     <td class="text-center">
-                                        <?php
-                                        $statusClass = match($item->status) {
-                                            'open' => 'badge bg-success',
-                                            'closed' => 'badge bg-secondary',
-                                            default => 'badge bg-warning',
-                                        };
-                                        ?>
-                                        <span class="<?php echo $statusClass; ?>"><?php echo $this->escape(ucfirst($item->status)); ?></span>
+                                        <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
                                     </td>
                                     <td class="text-center">
                                         <?php echo (int) $item->form_count; ?>

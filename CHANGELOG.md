@@ -7,6 +7,9 @@ All notable changes to com_regforms will be documented in this file.
 Tournament status on the public site (notes N3, N4, B8, #90). The rules are in
 `tech_docs/SECURITY.md` ("Tournament status").
 
+### Added
+- **`hidden` tournament status** (N4), for finished tournaments: every public page, summary and JSON endpoint returns 404 / is refused, for managers too (admins use the admin views). Database update `1.10.0.sql` adds the value to the `status` ENUM; the tournaments list shows it as a dark badge.
+
 ### Changes
 - **Closed tournaments show the form read-only** (N3). Root, edit and linked-form pages used to replace the form with a notice. They now show the notice ("Registration is closed — entries can be viewed but not changed") above the questions, rendered disabled with their stored values; the self-schedule widget shows the stored selection and its slots cannot be clicked. No Submit, Add or Remove buttons; edit pages get a Back button instead of Cancel.
 - **Draft preview for managers is clearly a preview** (B8). Logged-in users with `core.manage` used to get a fully live-looking form (Submit button included) that the server then rejected. They now see "Draft — preview only, submissions are disabled" above an interactive form: fields, dependent behaviour, Add/Remove of sub-form entries and the schedule widget all work, but there is no Submit button, no captcha, and the page never posts. The schedule data endpoint now serves draft tournaments to managers (it refused them, so the widget could not be previewed).

@@ -677,6 +677,42 @@ $T('[B8] draft preview for managers: notice, interactive questions, no Submit; w
     rejected($r, '', 'manager update in draft');
 });
 
+$T('[N4] hidden tournament: every public page and JSON task is refused, for managers too', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '905');
+    ok($r);
+    $mgr = siteManagerSession();
+    $pages = ['', "?edit=$root", "?edit_form=$root", "?edit_form={$students[0]}", "?linked_to=$root&form={$f['sched']}"];
+    $json = '/index.php?option=com_regforms&format=json&task=';
+    q("UPDATE jos_regforms_tournaments SET status='hidden' WHERE id={$f['t']}");
+    try {
+        foreach (['anonymous' => null, 'manager' => $mgr] as $who => $jar) {
+            foreach ($pages as $p) {
+                $r = http('GET', '/registration/it-open' . $p, null, [], $jar);
+                check($r['status'] === 404, "$who: hidden page '$p' HTTP {$r['status']}");
+            }
+            // The roster view errors for every status (it is due for removal); it must not render
+            $r = http('GET', "/registration/it-open/roster?team=$root", null, [], $jar);
+            check($r['status'] !== 200 && !str_contains($r['body'], '905'), "$who: hidden roster rendered");
+            resetThrottle();
+            $calls = [
+                'getScheduleData' => http('GET', $json . 'form.getScheduleData&field_id=' . $f['f_oral'] . "&parent_uuid=$root", null, [], $jar),
+                'submit' => http('POST', $json . 'form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['team'], 'uuid' => uuid(), 'parent_uuid' => null,
+                    'fields' => answers([$f['f_team_number'] => '906', $f['f_coach_email'] => 'h@example.org'])]]], ['Content-Type' => 'application/json'], $jar),
+                'update' => http('POST', $json . 'form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_notes'] => 'x'])], ['Content-Type' => 'application/json'], $jar),
+                'delete' => http('POST', $json . 'form.delete', ['submission_uuid' => $students[0]], [], $jar),
+                'resendEmail' => http('POST', $json . 'form.resendEmail', ['submission_uuid' => $root], [], $jar),
+            ];
+            foreach ($calls as $task => $r) {
+                rejected($r, '', "$who: hidden $task");
+            }
+        }
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status='open' WHERE id={$f['t']}");
+    }
+    check(submissionCount("uuid = '{$students[0]}'") === 1, 'hidden: student was deleted');
+});
+
 /** Labels of the summary page's edit links, and whether resend / delete / add actions are present. */
 function summaryActions(string $page): array
 {

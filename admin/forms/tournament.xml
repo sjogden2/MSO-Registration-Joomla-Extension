@@ -35,6 +35,7 @@
             <option value="draft">COM_REGFORMS_STATUS_DRAFT</option>
             <option value="open">COM_REGFORMS_STATUS_OPEN</option>
             <option value="closed">COM_REGFORMS_STATUS_CLOSED</option>
+            <option value="hidden">COM_REGFORMS_STATUS_HIDDEN</option>
         </field>
         <field
             name="bcc_emails"

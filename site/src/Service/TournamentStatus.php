@@ -15,6 +15,11 @@ final class TournamentStatus
     public const DRAFT = 'draft';
     public const OPEN = 'open';
     public const CLOSED = 'closed';
+    /** Finished tournaments: gone from the public site for everyone; admins use the admin views. */
+    public const HIDDEN = 'hidden';
+
+    /** Every status, in workflow order (matches the ENUM of #__regforms_tournaments.status). */
+    public const ALL = [self::DRAFT, self::OPEN, self::CLOSED, self::HIDDEN];
 
     /** Form fields are interactive and the page can submit. */
     public const MODE_LIVE = 'live';
@@ -41,6 +46,7 @@ final class TournamentStatus
             self::OPEN => self::MODE_LIVE,
             self::CLOSED => self::MODE_LOCKED,
             self::DRAFT => $isManager ? self::MODE_PREVIEW : null,
+            self::HIDDEN => null,
             default => null,
         };
     }
