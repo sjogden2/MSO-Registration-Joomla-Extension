@@ -137,7 +137,7 @@ class ScheduleValidator
      *
      * The parent (team) submission is taken from the submission being edited when $editSubmissionUuid
      * is given, so edit pages never need to expose the parent's UUID to the browser.
-     * $isManager: the visitor has core.manage (sees draft tournaments, for the preview).
+     * $isManager: the visitor has core.manage (sees draft tournaments in test mode).
      */
     public function getScheduleContext(int $fieldId, string $parentSubmissionUuid, ?string $editSubmissionUuid, callable $getFormDefinitionById, bool $isManager = false): array
     {

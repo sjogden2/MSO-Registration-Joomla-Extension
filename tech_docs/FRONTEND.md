@@ -101,11 +101,12 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
 | Mode | When | Page |
 |------|------|------|
 | `live` | `open` | Normal form: Submit, Add/Remove entries, captcha on new registrations |
-| `preview` | `draft`, managers only | Notice "Draft — preview only, submissions are disabled" above the form. Fields, Add/Remove of sub-form entries and the schedule widget work; no Submit, no captcha, `form-app.js` never posts. Edit pages show Back instead of Cancel |
+| `test` | `draft`, managers only | Same as live (captcha included), with the notice "Draft — test mode: …". Writes carry the session token (`RegFormsConfig.csrfToken` → `X-CSRF-Token` header); what is stored is flagged as test entries |
 | `locked` | `closed` | Notice "Registration is closed — entries can be viewed but not changed". Questions sit in `<fieldset class="regforms-questions" disabled>` with their stored values (RANK, which reorders by drag rather than a form control, disables its own dragging inside it); the schedule widget shows the stored selection with clicks disabled; no Submit / Add / Remove; Back instead of Cancel |
 
 The summary page shows the same notice; its entry buttons say **View/Edit** when the tournament
-accepts writes and **View** otherwise, and Resend / Delete / Add appear only when it accepts writes.
+accepts writes (open, or a manager in test mode) and **View** otherwise, and Resend / Delete / Add
+appear only when it accepts writes.
 
 ---
 
@@ -115,7 +116,7 @@ All frontend JS modules are wrapped in the `RegForms` namespace (IIFE pattern) t
 
 ### form-app.js
 
-Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only when `RegFormsConfig.displayMode === 'live'`.
+Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only in the `live` and `test` display modes.
 
 ### submit-responses.js
 

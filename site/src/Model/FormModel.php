@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
@@ -487,9 +488,10 @@ class FormModel extends BaseDatabaseModel
      * form in the same tournament.
      *
      * @param array $data Payload: { tournament_id, captcha?, sections: [{ form_definition_id, uuid, parent_uuid, fields: [{ fieldId, answer }] }] }
+     * @param bool $isManager core.manage with a valid session token (may write to drafts)
      * @return array Result with status, submission UUIDs and email warnings
      */
-    public function submitForm(array $data): array
+    public function submitForm(array $data, bool $isManager): array
     {
         $tournamentId = (int) ($data['tournament_id'] ?? 0);
 
@@ -499,7 +501,7 @@ class FormModel extends BaseDatabaseModel
 
         // Verify tournament is open
         $tournament = $this->getTournament($tournamentId);
-        if (!$tournament || !TournamentStatus::acceptsWrites($tournament->status)) {
+        if (!$tournament || !TournamentStatus::acceptsWrites($tournament->status, $isManager)) {
             throw new ValidationException('This registration is not currently accepting submissions.');
         }
 
@@ -519,7 +521,7 @@ class FormModel extends BaseDatabaseModel
             }
         }
 
-        $createdSubmissions = $this->withTournamentLock($tournamentId, function () use ($tournamentId, $sections, $validator) {
+        $createdSubmissions = $this->withTournamentLock($tournamentId, function () use ($tournamentId, $tournament, $sections, $validator) {
             $db = $this->getDatabase();
             $created = [];
             $uuidToId = [];          // uuid => submission id (this request)
@@ -583,6 +585,9 @@ class FormModel extends BaseDatabaseModel
                         'parent_submission_id' => $parentSubmissionId,
                         'status' => 'submitted',
                         'submitted_by_email' => $validator->findSubmitterEmail((int) $formDef->id, $values),
+                        // Draft submissions are tests; anything added under a test entry is one too
+                        'is_test' => (TournamentStatus::createsTestEntries($tournament->status)
+                            || ($parentSubmissionId && $this->isTestSubmission((int) $parentSubmissionId))) ? 1 : 0,
                         'created' => $now,
                         'modified' => $now,
                     ];
@@ -625,6 +630,18 @@ class FormModel extends BaseDatabaseModel
             'submissions' => $createdSubmissions,
             'warnings' => $warnings,
         ];
+    }
+
+    private function isTestSubmission(int $submissionId): bool
+    {
+        $db = $this->getDatabase();
+
+        return (bool) $db->setQuery(
+            $db->getQuery(true)
+                ->select($db->quoteName('is_test'))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('id') . ' = ' . $submissionId)
+        )->loadResult();
     }
 
     /**
@@ -714,66 +731,29 @@ class FormModel extends BaseDatabaseModel
     /**
      * Delete a sub-form entry and all its descendant submissions (children, grandchildren, etc.).
      * Submission values are cascade-deleted by the database. Root registrations and linked forms
-     * cannot be deleted from the public site.
+     * cannot be deleted from the public site (admins delete them in the Submissions view).
      */
-    public function deleteSubmission(string $uuid): void
+    public function deleteSubmission(string $uuid, bool $isManager): void
     {
-        $db = $this->getDatabase();
-
         $submission = $this->getSubmissionByUuid($uuid);
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if (!TournamentStatus::acceptsWrites($submission->tournament_status)) {
+        if (!TournamentStatus::acceptsWrites($submission->tournament_status, $isManager)) {
             throw new ValidationException('This registration is not currently accepting changes.');
         }
         if ($submission->relationship_type !== 'sub_form') {
             throw new ValidationException('Only individual entries can be deleted.');
         }
 
-        // Collect all descendant submission IDs (parent_submission_id uses SET NULL,
-        // so we must delete children explicitly before deleting the parent)
-        $idsToDelete = [];
-        $this->collectDescendantIds($db, (int) $submission->id, $idsToDelete);
-        $idsToDelete[] = (int) $submission->id;
-
-        $db->transactionStart();
-        try {
-            // Delete from deepest children first (reverse order)
-            foreach (array_reverse($idsToDelete) as $id) {
-                $query = $db->getQuery(true)
-                    ->delete($db->quoteName('#__regforms_submissions'))
-                    ->where($db->quoteName('id') . ' = ' . (int) $id);
-                $db->setQuery($query)->execute();
-            }
-            $db->transactionCommit();
-        } catch (\Throwable $e) {
-            $db->transactionRollback();
-            throw $e;
-        }
-    }
-
-    /**
-     * Recursively collect all descendant submission IDs.
-     */
-    private function collectDescendantIds($db, int $parentId, array &$ids): void
-    {
-        $query = $db->getQuery(true)
-            ->select('id')
-            ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('parent_submission_id') . ' = ' . (int) $parentId);
-        $childIds = $db->setQuery($query)->loadColumn();
-
-        foreach ($childIds as $childId) {
-            $ids[] = (int) $childId;
-            $this->collectDescendantIds($db, (int) $childId, $ids);
-        }
+        (new SubmissionTree($this->getDatabase()))->delete([(int) $submission->id]);
     }
 
     /**
      * Update an existing submission's field values.
+     * $isManager: core.manage with a valid session token (may write to drafts).
      */
-    public function updateSubmission(array $data): array
+    public function updateSubmission(array $data, bool $isManager): array
     {
         $uuid = SubmissionValidator::assertUuid($data['submission_uuid'] ?? '');
         $fields = $data['fields'] ?? [];
@@ -792,7 +772,7 @@ class FormModel extends BaseDatabaseModel
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if (!TournamentStatus::acceptsWrites($submission->tournament_status)) {
+        if (!TournamentStatus::acceptsWrites($submission->tournament_status, $isManager)) {
             throw new ValidationException('This registration is no longer accepting edits.');
         }
 
@@ -1129,13 +1109,13 @@ class FormModel extends BaseDatabaseModel
     /**
      * Resend on_submit emails for a submission.
      */
-    public function resendSubmissionEmail(string $submissionUuid): int
+    public function resendSubmissionEmail(string $submissionUuid, bool $isManager): int
     {
         $submission = $this->getSubmissionByUuid($submissionUuid);
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if (!TournamentStatus::allowsResend($submission->tournament_status)) {
+        if (!TournamentStatus::allowsResend($submission->tournament_status, $isManager)) {
             throw new ValidationException('This registration is not open.');
         }
 

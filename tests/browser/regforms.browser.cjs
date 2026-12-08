@@ -49,6 +49,7 @@ function collectErrors(page, sink) {
     collectErrors(page, jsErrors);
     const f = fixture;
     let rootUuid = null;
+    let testTeamUuid = null;   // team submitted by a manager in draft test mode
 
     await test('new registration with sub-form entries and GRID answers', async () => {
         await page.goto(SITE + '/registration/it-open');
@@ -176,12 +177,10 @@ function collectErrors(page, sink) {
         }
     });
 
-    await test('draft preview (manager): questions, Add and schedule slots are usable; nothing is posted', async () => {
+    await test('draft test mode (manager): submit a team, then its linked self-schedule built from the test team', async () => {
         const mctx = await browser.newContext();
         const mgr = await mctx.newPage();
         collectErrors(mgr, jsErrors);
-        const posts = [];
-        mgr.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('com_regforms')) posts.push(r.url()); });
         await mgr.goto(SITE + '/component/users/login');
         await mgr.fill('#username', process.env.ADMIN_USER);
         await mgr.fill('#password', process.env.ADMIN_PASS);
@@ -189,19 +188,32 @@ function collectErrors(page, sink) {
         setStatus('it-open', 'draft');
         try {
             await mgr.goto(SITE + '/registration/it-open');
-            await mgr.waitForSelector('.regforms-status-notice--preview');
-            assert(await mgr.locator('#submitBtn').count() === 0, 'Submit on the draft preview');
+            await mgr.waitForSelector('.regforms-status-notice--test');
+            testTeamUuid = await mgr.inputValue('#primaryQuestions input[name="uuid"]');
             await mgr.fill('#primary-q0', '777');
+            await mgr.fill('#primary-q1', 'test-coach@example.org');
             await mgr.click('#addSubFormBtn_' + f.student);
-            await mgr.fill(`#sf${f.student}_1-q0`, 'Preview Student');
-            assert(await mgr.inputValue(`#sf${f.student}_1-q0`) === 'Preview Student', 'sub-form entry not usable in preview');
+            await mgr.fill(`#sf${f.student}_1-q0`, 'Test Student');
+            await mgr.check(`input[name="sf${f.student}_1-q1"][value="Oral Argument"]`);
+            if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
 
-            await mgr.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.sched}`);
+            // linked form: the schedule widget is built from the test team's students
+            await mgr.goto(`${SITE}/registration/it-open?linked_to=${testTeamUuid}&form=${f.sched}`);
+            await mgr.waitForSelector('.regforms-status-notice--test');
             const events = mgr.locator('.schedule-container .scheduler_white_event');
             await events.first().waitFor({ timeout: 15000 });
+            assert((await mgr.locator('.schedule-container').innerText()).includes('Test Student'), 'schedule widget does not list the test team\'s student');
             await events.first().click();
-            assert(/:selected$/.test(await mgr.inputValue('.schedule-value')), 'slot not selectable in preview');
-            assert(posts.length === 0, 'preview posted: ' + posts.join(', '));
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+
+            // summary: test mode keeps View/Edit and Resend
+            await mgr.goto(`${SITE}/registration/it-open?edit=${testTeamUuid}`);
+            assert(await mgr.locator('.summary-actions a.btn-edit', { hasText: 'View/Edit' }).count() >= 1, 'summary View/Edit missing in test mode');
         } finally {
             setStatus('it-open', 'open');
             await mctx.close();
@@ -408,6 +420,57 @@ function collectErrors(page, sink) {
         } finally {
             setStatus('it-closed', 'closed');
         }
+    });
+
+    await test('admin: test entries are flagged; Delete lists what goes and removes the whole tree', async () => {
+        assert(testTeamUuid, 'no test team from the draft test-mode test');
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
+        const row = admin.locator(`tr.submission-row[data-uuid="${testTeamUuid}"]`);
+        assert(await row.locator('.regforms-test-badge').count() === 1, 'Test badge missing on the test team');
+        assert(await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .regforms-test-badge`).count() === 0, 'real team flagged as test');
+        // expanded children carry the badge too
+        await row.locator('.toggle-expand').click();
+        const expanded = row.locator('xpath=following-sibling::tr[1]');
+        await expanded.locator('.regforms-test-badge').first().waitFor({ timeout: 10000 });
+
+        await row.locator('.delete-entry-btn').click();
+        const body = admin.locator('#deleteDialogBody .delete-summary');
+        await body.waitFor({ timeout: 10000 });
+        const summary = await body.innerText();
+        assert(/1 × Team Registration/.test(summary) && /1 × Student/.test(summary) && /1 × Self Schedule/.test(summary), 'delete summary: ' + summary);
+        await Promise.all([admin.waitForNavigation(), admin.click('#deleteDialogConfirm')]);
+        assert(await admin.locator(`tr.submission-row[data-uuid="${testTeamUuid}"]`).count() === 0, 'test team still listed after delete');
+    });
+
+    await test('admin: Delete test entries toolbar button removes a draft\'s test entries', async () => {
+        const mctx = await browser.newContext();
+        const mgr = await mctx.newPage();
+        collectErrors(mgr, jsErrors);
+        await mgr.goto(SITE + '/component/users/login');
+        await mgr.fill('#username', process.env.ADMIN_USER);
+        await mgr.fill('#password', process.env.ADMIN_PASS);
+        await Promise.all([mgr.waitForNavigation(), mgr.click('#com-users-login__form button[type="submit"]')]);
+        await mgr.goto(SITE + '/registration/it-draft');
+        await mgr.fill('#primary-q0', 'Toolbar Cleanup');
+        await mgr.click('#addSubFormBtn_' + f.draft_student);
+        await mgr.fill(`#sf${f.draft_student}_1-q0`, 'Cleanup Kid');
+        await mgr.click('#submitBtn');
+        await confirmDialog(mgr);
+        await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await mctx.close();
+
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_draft}`);
+        const btn = admin.locator('joomla-toolbar-button#toolbar-delete-test-entries button, #toolbar-delete-test-entries button').first();
+        assert(/Delete \d+ test entr/.test(await btn.innerText()), 'toolbar button: ' + await btn.innerText());
+        // Joomla 5 confirms in its own <joomla-dialog>, not window.confirm
+        await btn.click();
+        const yes = admin.locator('joomla-dialog.joomla-dialog-confirm [data-button-ok]');
+        await yes.waitFor({ timeout: 10000 });
+        assert(/Delete all \d+ test entries|Delete the 1 test entry/.test(await admin.locator('joomla-dialog .joomla-dialog-body').innerText()), 'confirm text wrong');
+        await Promise.all([admin.waitForNavigation(), yes.click()]);
+        assert(/test entr(y|ies) deleted/.test(await admin.locator('#system-message-container').innerText()), 'no deleted message');
+        assert(await admin.locator('#toolbar-delete-test-entries').count() === 0, 'button still shown with no test entries left');
+        await admin.locator('#toolbar-cancel button').click();
     });
 
     await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {

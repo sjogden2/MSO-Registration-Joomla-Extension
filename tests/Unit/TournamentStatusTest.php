@@ -13,7 +13,7 @@ class TournamentStatusTest extends TestCase
     {
         return [
             'draft, public'    => ['draft', false, false, null],
-            'draft, manager'   => ['draft', true, true, 'preview'],
+            'draft, manager'   => ['draft', true, true, 'test'],
             'open, public'     => ['open', false, true, 'live'],
             'open, manager'    => ['open', true, true, 'live'],
             'closed, public'   => ['closed', false, true, 'locked'],
@@ -34,17 +34,28 @@ class TournamentStatusTest extends TestCase
     }
 
     /**
-     * status → acceptsWrites, allowsResend
+     * status, isManager → acceptsWrites, allowsResend
      */
     public static function actionCases(): array
     {
         return [
-            'draft'   => ['draft', false, false],
-            'open'    => ['open', true, true],
-            'closed'  => ['closed', false, true],
-            'hidden'  => ['hidden', false, false],
-            'unknown' => ['bogus', false, false],
+            'draft, public'    => ['draft', false, false, false],
+            'draft, manager'   => ['draft', true, true, true],
+            'open, public'     => ['open', false, true, true],
+            'open, manager'    => ['open', true, true, true],
+            'closed, public'   => ['closed', false, false, true],
+            'closed, manager'  => ['closed', true, false, true],
+            'hidden, public'   => ['hidden', false, false, false],
+            'hidden, manager'  => ['hidden', true, false, false],
+            'unknown, manager' => ['bogus', true, false, false],
         ];
+    }
+
+    #[DataProvider('actionCases')]
+    public function testActions(string $status, bool $isManager, bool $writes, bool $resend): void
+    {
+        $this->assertSame($writes, TournamentStatus::acceptsWrites($status, $isManager));
+        $this->assertSame($resend, TournamentStatus::allowsResend($status, $isManager));
     }
 
     public function testStatusList(): void
@@ -52,10 +63,9 @@ class TournamentStatusTest extends TestCase
         $this->assertSame(['draft', 'open', 'closed', 'hidden'], TournamentStatus::ALL);
     }
 
-    #[DataProvider('actionCases')]
-    public function testActions(string $status, bool $writes, bool $resend): void
+    public function testEntriesMadeInDraftAreTestEntries(): void
     {
-        $this->assertSame($writes, TournamentStatus::acceptsWrites($status));
-        $this->assertSame($resend, TournamentStatus::allowsResend($status));
+        $this->assertTrue(TournamentStatus::createsTestEntries('draft'));
+        $this->assertFalse(TournamentStatus::createsTestEntries('open'));
     }
 }

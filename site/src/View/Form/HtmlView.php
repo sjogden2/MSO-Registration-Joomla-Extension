@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
+use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
@@ -25,8 +26,12 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
-    /** TournamentStatus::MODE_* — live, preview (draft, managers) or locked (closed). */
+    /** TournamentStatus::MODE_* — live, test (draft, managers) or locked (closed). */
     public $displayMode = TournamentStatus::MODE_LIVE;
+    /** Whether this visitor's submit / edit / delete requests are accepted (summary buttons). */
+    public $canWrite = false;
+    /** Session CSRF token for test mode: manager writes to a draft must carry it ('' otherwise). */
+    public $csrfToken = '';
     /** Rendered captcha widget for new registrations ('' when no captcha is configured). */
     public $captchaHtml = '';
     /** When set, the form cannot be offered at all (e.g. misconfigured captcha): only this notice is shown. */
@@ -63,6 +68,10 @@ class HtmlView extends BaseHtmlView
             throw new RouteNotFoundException('Tournament not found.');
         }
         $this->displayMode = TournamentStatus::displayMode($this->tournament->status, $isManager);
+        $this->canWrite = TournamentStatus::acceptsWrites($this->tournament->status, $isManager);
+        if ($this->displayMode === TournamentStatus::MODE_TEST) {
+            $this->csrfToken = Session::getFormToken();
+        }
 
         // Summary mode — show submission overview
         if ($this->isSummary) {
@@ -137,7 +146,7 @@ class HtmlView extends BaseHtmlView
                 throw new RouteNotFoundException('Form not found.');
             }
 
-            if ($this->displayMode === TournamentStatus::MODE_LIVE) {
+            if ($this->canWrite) {
                 try {
                     $captcha = $model->getCaptcha();
                     $this->captchaHtml = $captcha ? (string) $captcha->display('regforms_captcha', 'regformsCaptcha', '') : '';

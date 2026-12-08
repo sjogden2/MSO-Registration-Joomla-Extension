@@ -5,7 +5,10 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Controller\FormController;
+use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
 
@@ -50,6 +53,45 @@ class TournamentController extends FormController
         $app->enqueueMessage('Tournament duplicated as a draft.', 'message');
         $this->holdEditId($this->context, $newId);
         $this->setRedirect(Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $newId, false));
+    }
+
+    /**
+     * Delete every test entry of the tournament (entries made in draft, with everything under them).
+     */
+    public function deleteTestEntries(): void
+    {
+        $this->checkToken();
+
+        $app = Factory::getApplication();
+        $id = $app->getInput()->getInt('id', 0) ?: (int) ($app->getInput()->get('jform', [], 'array')['id'] ?? 0);
+        $back = Route::_('index.php?option=com_regforms&view=tournament&layout=edit&id=' . $id, false);
+
+        if (!$app->getIdentity()->authorise('core.delete', 'com_regforms')) {
+            $app->enqueueMessage(Text::_('JERROR_ALERTNOAUTHOR'), 'error');
+            $this->setRedirect($back);
+            return;
+        }
+
+        $deleted = $id ? $this->getModel()->deleteTestEntries($id) : 0;
+        $app->enqueueMessage(Text::plural('COM_REGFORMS_N_TEST_ENTRIES_DELETED', $deleted), 'message');
+        $this->setRedirect($back);
+    }
+
+    /**
+     * Warn when a tournament that is no longer a draft still holds test entries: their links
+     * (sent in test emails) now reach a live tournament.
+     */
+    protected function postSaveHook(BaseDatabaseModel $model, $validData = []): void
+    {
+        $id = (int) $model->getState($model->getName() . '.id');
+        if (!$id || ($validData['status'] ?? '') === TournamentStatus::DRAFT) {
+            return;
+        }
+
+        $count = $this->getModel()->countTestEntries($id);
+        if ($count > 0) {
+            Factory::getApplication()->enqueueMessage(Text::plural('COM_REGFORMS_TEST_ENTRIES_REMAIN', $count), 'warning');
+        }
     }
 
     /**

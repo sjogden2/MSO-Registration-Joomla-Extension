@@ -150,7 +150,7 @@ class SubmissionsModel extends ListModel
 
         // Load root submissions
         $query = $db->getQuery(true)
-            ->select('s.id, s.uuid, s.status, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
+            ->select('s.id, s.uuid, s.status, s.is_test, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.tournament_id') . ' = ' . (int) $tournamentId)
             ->where($db->quoteName('s.parent_submission_id') . ' IS NULL')
@@ -182,6 +182,7 @@ class SubmissionsModel extends ListModel
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
                 'status' => $sub->status,
+                'isTest' => (bool) $sub->is_test,
                 'created' => $sub->created,
                 'modified' => $sub->modified,
                 'email' => $sub->submitted_by_email,
@@ -570,7 +571,7 @@ class SubmissionsModel extends ListModel
 
         // Load child submissions for this sub-form definition
         $query = $db->getQuery(true)
-            ->select('s.id, s.uuid, s.status, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
+            ->select('s.id, s.uuid, s.status, s.is_test, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.parent_submission_id') . ' = ' . (int) $parentSubmissionId)
             ->where($db->quoteName('s.form_definition_id') . ' = ' . (int) $childDef->id)
@@ -592,6 +593,7 @@ class SubmissionsModel extends ListModel
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
                 'status' => $sub->status,
+                'isTest' => (bool) $sub->is_test,
                 'created' => $sub->created,
                 'modified' => $sub->modified,
                 'values' => $values,
@@ -616,7 +618,7 @@ class SubmissionsModel extends ListModel
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('id, uuid, status, created, modified')
+            ->select('id, uuid, status, is_test, created, modified')
             ->from($db->quoteName('#__regforms_submissions'))
             ->where($db->quoteName('parent_submission_id') . ' = ' . (int) $parentSubmissionId)
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $childDef->id)
@@ -631,6 +633,7 @@ class SubmissionsModel extends ListModel
             'submissionId' => $linked ? (int) $linked->id : null,
             'submissionUuid' => $linked ? $linked->uuid : null,
             'status' => $linked ? $linked->status : null,
+            'isTest' => $linked ? (bool) $linked->is_test : false,
             'created' => $linked ? $linked->created : null,
             'modified' => $linked ? $linked->modified : null,
         ];

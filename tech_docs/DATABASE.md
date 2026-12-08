@@ -23,7 +23,7 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `created_by` | INT UNSIGNED | Joomla user ID |
 
 **Status behavior** (see [SECURITY.md](SECURITY.md#tournament-status)):
-- `draft` — Public pages return 404 (managers get a preview that cannot submit); no submissions or edits.
+- `draft` — Public pages return 404; logged-in managers can test it (their submissions are test entries).
 - `open` — Accepts new submissions and edits.
 - `closed` — No new submissions, no edits; forms and summaries stay viewable, read-only.
 - `hidden` — Finished tournaments: 404 on the public site for everyone (added in 1.10.0).
@@ -84,6 +84,7 @@ EAV header. One row per form submission.
 | `parent_submission_id` | INT UNSIGNED, FK, NULL | Links sub-form/linked entries to parent. SET NULL on parent delete |
 | `status` | ENUM(`draft`, `submitted`, `edited`) | |
 | `submitted_by_email` | VARCHAR(255) | Captured from the first EMAIL field in the submission |
+| `is_test` | TINYINT(1) | 1 = test entry: made by a manager while the tournament was a draft, or added under such an entry (added in 1.10.0) |
 | `created` / `modified` | DATETIME | |
 
 ### `#__regforms_submission_values`

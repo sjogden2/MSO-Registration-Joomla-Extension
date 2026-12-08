@@ -15,12 +15,19 @@ List of all tournaments with status badges (hover a badge for what the status me
 
   | Status | Public site |
   |--------|-------------|
-  | Draft | Not public (404). Logged-in managers see an interactive preview on the site; nothing can be submitted. |
+  | Draft | Not public (404). Logged-in managers can test it on the site: their submissions are saved as test entries and emails are sent. |
   | Open | Public. New registrations, edits, deletions and email resends are accepted. |
   | Closed | Public and read-only. Forms show stored entries in disabled fields; nothing can be submitted or changed. |
   | Hidden | Removed from the public site for everyone, managers included (404). For finished tournaments; the admin views still show everything. |
 
   Full rules: [SECURITY.md](SECURITY.md#tournament-status).
+- **Testing a draft** — log in on the site (frontend login with a `core.manage` account) and open the
+  registration URL: the forms work as when open (Submit, linked forms, fields filled from the
+  parent, schedule widgets, emails including the BCC list). Everything submitted is a **test entry**.
+- **Delete test entries (n)** toolbar button (`core.delete`; shown while test entries exist) — deletes
+  every test entry of the tournament with everything under it, after a confirmation. Saving the
+  tournament with a status other than Draft while test entries exist shows a warning, because their
+  links (sent in the test emails) then reach a live tournament.
 - Shows the form definition tree for this tournament.
 - Inline buttons to add root/sub/linked forms.
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
@@ -65,5 +72,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 - **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
+- **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry a yellow **Test** badge.
+- **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token.
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

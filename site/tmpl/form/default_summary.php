@@ -23,7 +23,7 @@ $slug = $tournament->slug;
 $baseUrl = Uri::root(true) . '/index.php?option=com_regforms&slug=' . urlencode($slug);
 $rootUuid = $data['uuid'];
 // Entries always link to their form page; it is read-only unless the tournament accepts writes
-$canWrite = TournamentStatus::acceptsWrites($tournament->status);
+$canWrite = $this->canWrite;
 $editLabel = $canWrite ? 'View/Edit' : 'View';
 $statusNotice = TournamentStatus::notice($this->displayMode);
 
@@ -31,6 +31,7 @@ $jsConfig = [
     'ajaxUrl' => Uri::base() . 'index.php?option=com_regforms&format=json',
     'rootUuid' => $rootUuid,
     'baseUrl' => $baseUrl,
+    'csrfToken' => $this->csrfToken,
 ];
 
 /**
@@ -236,6 +237,7 @@ document.addEventListener('DOMContentLoaded', function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
+                ...(SummaryConfig.csrfToken ? { 'X-CSRF-Token': SummaryConfig.csrfToken } : {}),
             },
             body: new URLSearchParams({
                 submission_uuid: submissionUuid,
@@ -263,6 +265,7 @@ document.addEventListener('DOMContentLoaded', function() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
+                ...(SummaryConfig.csrfToken ? { 'X-CSRF-Token': SummaryConfig.csrfToken } : {}),
             },
             body: new URLSearchParams({
                 submission_uuid: submissionUuid,

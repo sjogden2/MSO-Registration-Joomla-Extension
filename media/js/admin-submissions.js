@@ -41,6 +41,16 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    const TEST_BADGE = '<span class="badge bg-warning text-dark regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
+
+    function deleteButton(id) {
+        return config.canDelete
+            ? `<button type="button" class="btn btn-sm btn-outline-danger delete-entry-btn" data-submission-id="${id}" title="Delete">
+                   <span class="icon-trash" aria-hidden="true"></span>
+               </button>`
+            : '';
+    }
+
     // ── Linked completion badge ─────────────────────────────────
 
     function formatDate(iso) {
@@ -82,7 +92,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 const dateHtml = lf.submitted
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
-                parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml} ${linkHtml}${dateHtml}</li>`);
+                const testHtml = lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '';
+                const delHtml = lf.submitted ? ' ' + deleteButton(lf.submissionId) : '';
+                parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
             parts.push('</ul></div>');
         }
@@ -104,7 +116,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 parts.push('<th class="text-center">Linked</th>');
                 parts.push('<th>Created</th>');
                 parts.push('<th>Modified</th>');
-                parts.push('<th class="text-center">View Summary</th>');
+                parts.push('<th class="text-center">Actions</th>');
                 parts.push('</tr></thead><tbody>');
 
                 for (const entry of group.entries) {
@@ -113,6 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <button type="button" class="btn btn-sm btn-link toggle-expand p-0" title="Expand">
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
+                        ${entry.isTest ? TEST_BADGE : ''}
                     </td>`);
                     for (const f of group.fields) {
                         parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
@@ -129,6 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
                            class="btn btn-sm btn-outline-primary" title="View Summary">
                             <span class="icon-external-link" aria-hidden="true"></span>
                         </a>
+                        ${deleteButton(entry.id)}
                     </td>`);
                     parts.push('</tr>');
                 }
@@ -199,6 +213,10 @@ document.addEventListener('DOMContentLoaded', function () {
             innerBtn.addEventListener('click', () => handleToggle(innerBtn));
         });
 
+        expandedTr.querySelectorAll('.delete-entry-btn').forEach(dBtn => {
+            dBtn.addEventListener('click', () => confirmDelete(parseInt(dBtn.dataset.submissionId)));
+        });
+
         // Bind view-values buttons
         expandedTr.querySelectorAll('.view-values-btn').forEach(vBtn => {
             vBtn.addEventListener('click', () => showValuesDialog(parseInt(vBtn.dataset.submissionId), vBtn.dataset.submissionUuid));
@@ -208,6 +226,55 @@ document.addEventListener('DOMContentLoaded', function () {
     // Bind root-level toggle buttons
     document.querySelectorAll('#rootSubmissionsTable .toggle-expand').forEach(btn => {
         btn.addEventListener('click', () => handleToggle(btn));
+    });
+
+    // ── Delete (entry + everything under it) ─────────────────────
+
+    const deleteDialog = document.getElementById('deleteDialog');
+    const deleteDialogBody = document.getElementById('deleteDialogBody');
+    const deleteDialogConfirm = document.getElementById('deleteDialogConfirm');
+    let pendingDeleteId = null;
+
+    document.getElementById('deleteDialogClose')?.addEventListener('click', () => deleteDialog.close());
+    document.getElementById('deleteDialogCancel')?.addEventListener('click', () => deleteDialog.close());
+
+    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
+        btn.addEventListener('click', () => confirmDelete(parseInt(btn.dataset.submissionId)));
+    });
+
+    function confirmDelete(submissionId) {
+        pendingDeleteId = submissionId;
+        deleteDialogConfirm.disabled = true;
+        deleteDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        deleteDialog.showModal();
+
+        ajax('deleteEntryPreview', { submission_id: submissionId })
+            .then(data => {
+                const items = Object.entries(data.summary)
+                    .map(([title, n]) => `<li>${n} &times; ${escapeHtml(title)}</li>`).join('');
+                deleteDialogBody.innerHTML = `<p>This permanently deletes the entry and everything under it, with all their answers:</p>
+                    <ul class="delete-summary">${items}</ul><p class="mb-0">This cannot be undone.</p>`;
+                deleteDialogConfirm.disabled = false;
+            })
+            .catch(err => {
+                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+            });
+    }
+
+    deleteDialogConfirm?.addEventListener('click', () => {
+        deleteDialogConfirm.disabled = true;
+        fetch(baseUrl + '&task=submissions.deleteEntry&format=json', {
+            method: 'POST',
+            body: new URLSearchParams({ submission_id: pendingDeleteId, [config.token]: 1 }),
+        })
+            .then(r => r.json())
+            .then(json => {
+                if (!json.success) throw new Error(json.message || 'Delete failed');
+                window.location.reload();
+            })
+            .catch(err => {
+                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+            });
     });
 
     // ── Values Dialog (native <dialog>) ─────────────────────────

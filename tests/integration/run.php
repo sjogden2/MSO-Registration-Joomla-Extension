@@ -246,9 +246,19 @@ function seed(): array
     $tpl($f['student'], 'on_submit', 'Student registered', '<p>Team:</p>[[#list:team]]', 'student-email');
 
     // Draft tournament
-    $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
-    $f['draft_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_draft'], 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Draft Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => 'draft-bcc@example.org', 'created' => $now, 'modified' => $now]);
+    $dfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_draft'], 'description' => '', 'created' => $now, 'modified' => $now]);
+    $f['draft_team'] = $dfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Draft Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_draft_name'] = $ff($f['draft_team'], 'TEXT', 'Name', 'name', 0, true);
+    $f['f_draft_email'] = $ff($f['draft_team'], 'EMAIL', 'Coach Email', 'coach-email', 1, false);
+    $f['draft_student'] = $dfd(['parent_form_id' => $f['draft_team'], 'relationship_type' => 'sub_form', 'title' => 'Draft Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 18]);
+    $f['f_draft_student'] = $ff($f['draft_student'], 'TEXT', 'Student Name', 'student-name', 0, true);
+    // Linked form: its 'name' field is filled from the team's 'name' (same code)
+    $f['draft_travel'] = $dfd(['parent_form_id' => $f['draft_team'], 'relationship_type' => 'linked', 'title' => 'Draft Travel', 'code' => 'travel', 'sort_order' => 2, 'max_instances' => 1]);
+    $f['f_draft_travel_name'] = $ff($f['draft_travel'], 'TEXT', 'Team Name', 'name', 0, false);
+    $f['f_draft_bus'] = $ff($f['draft_travel'], 'TEXT', 'Bus Company', 'bus', 1, true);
+    ins('regforms_email_templates', ['form_definition_id' => $f['draft_team'], 'event' => 'on_submit', 'subject' => 'Draft registered [[name]]', 'body' => '<p>[[editURL]]</p>',
+        'recipient_fields' => [['field_name' => 'coach-email']], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $f['draft_uuid'] = uuid();
     $sid = ins('regforms_submissions', ['uuid' => $f['draft_uuid'], 'tournament_id' => $f['t_draft'], 'form_definition_id' => $f['draft_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_draft_name'], 'value' => 'Draft Co']);
@@ -297,14 +307,14 @@ function submissionCount(string $where): int
     return (int) one("SELECT COUNT(*) c FROM `{$P}regforms_submissions` WHERE $where")['c'];
 }
 
-function adminSession(): array
+function adminSession(?string $user = null, ?string $pass = null): array
 {
     global $cfg;
     $jar = tempnam(sys_get_temp_dir(), 'itjar');
     $page = http('GET', '/administrator/index.php', null, [], $jar)['body'];
     preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m);
     check(!empty($m[1]), 'admin login token not found');
-    $r = http('POST', '/administrator/index.php', ['username' => getenv('ADMIN_USER'), 'passwd' => getenv('ADMIN_PASS'),
+    $r = http('POST', '/administrator/index.php', ['username' => $user ?? getenv('ADMIN_USER'), 'passwd' => $pass ?? getenv('ADMIN_PASS'),
         'option' => 'com_login', 'task' => 'login', 'return' => base64_encode('index.php'), $m[1] => 1], [], $jar);
     $page = http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
     preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m2);
@@ -662,21 +672,143 @@ $T('[N3] closed root, edit and linked pages show the questions disabled, with a 
     check(!str_contains(http('GET', '/registration/it-closed')['body'], 'regformsCaptchaContainer'), 'closed root page loads a captcha');
 });
 
-$T('[B8] draft preview for managers: notice, interactive questions, no Submit; writes still rejected', function () use ($f) {
+/**
+ * Run $fn as a temporary user in Joomla's Administrator group (7; has core.manage) with the given com_regforms
+ * actions denied; $fn gets that user's admin [cookie jar, token]. User and rules are removed after.
+ */
+function withRestrictedManager(array $deny, callable $fn): mixed
+{
+    $user = 'it-manager-' . bin2hex(random_bytes(3));
+    $pass = bin2hex(random_bytes(12));
+    $uid = ins('users', ['name' => 'IT Manager', 'username' => $user, 'email' => "$user@example.org", 'password' => password_hash($pass, PASSWORD_BCRYPT),
+        'block' => 0, 'sendEmail' => 0, 'registerDate' => date('Y-m-d H:i:s'), 'activation' => '', 'params' => '{}', 'requireReset' => 0]);
+    q("INSERT INTO jos_user_usergroup_map (user_id, group_id) VALUES ($uid, 7)");
+    $asset = one("SELECT id, rules FROM jos_assets WHERE name = 'com_regforms'");
+    $rules = json_decode($asset['rules'] ?: '{}', true) ?: [];
+    $denied = $rules;
+    foreach ($deny as $action) {
+        $denied[$action]['7'] = 0;
+    }
+    q("UPDATE jos_assets SET rules = '" . json_encode($denied) . "' WHERE id = {$asset['id']}");
+    try {
+        [$jar, $token] = adminSession($user, $pass);
+        return $fn($jar, $token);
+    } finally {
+        q("UPDATE jos_assets SET rules = '" . json_encode((object) $rules) . "' WHERE id = {$asset['id']}");
+        q("DELETE FROM jos_user_usergroup_map WHERE user_id = $uid");
+        q("DELETE FROM jos_session WHERE userid = $uid");
+        q("DELETE FROM jos_users WHERE id = $uid");
+    }
+}
+
+/** The session CSRF token a test-mode (draft) page hands its scripts; '' when the page has none. */
+function pageToken(string $page): string
+{
+    return preg_match('/"csrfToken":"([a-f0-9]{32})"/', $page, $m) ? $m[1] : '';
+}
+
+/** POST to a public JSON task with a cookie jar and (optionally) the X-CSRF-Token header. */
+function siteApi(string $task, array $body, ?string $jar, string $token = ''): array
+{
+    $isJson = in_array($task, ['form.submit', 'form.update'], true);
+    $headers = ($isJson ? ['Content-Type' => 'application/json'] : []) + ($token !== '' ? ['X-CSRF-Token' => $token] : []);
+    return http('POST', '/index.php?option=com_regforms&format=json&task=' . $task, $body, $headers, $jar);
+}
+
+/** A draft team payload: team + $n students. Returns [root uuid, student uuids, payload]. */
+function draftTeamPayload(array $f, string $name, int $n = 2): array
+{
+    $root = uuid();
+    $sections = [['form_definition_id' => $f['draft_team'], 'uuid' => $root, 'parent_uuid' => null,
+        'fields' => answers([$f['f_draft_name'] => $name, $f['f_draft_email'] => 'draft-coach@example.org'])]];
+    $students = [];
+    for ($i = 1; $i <= $n; $i++) {
+        $students[] = $s = uuid();
+        $sections[] = ['form_definition_id' => $f['draft_student'], 'uuid' => $s, 'parent_uuid' => $root, 'fields' => answers([$f['f_draft_student'] => "$name kid $i"])];
+    }
+    return [$root, $students, ['tournament_id' => $f['t_draft'], 'sections' => $sections]];
+}
+
+$T('[B8] draft test mode for managers: notice, Submit and token on the page; anonymous still 404', function () use ($f) {
     $jar = siteManagerSession();
     foreach (['' => 'root', '?edit_form=' . $f['draft_uuid'] => 'edit'] as $qs => $ctx) {
         $r = http('GET', '/registration/it-draft' . $qs, null, [], $jar);
         $b = $r['body'];
         check($r['status'] === 200, "manager draft $ctx HTTP {$r['status']}");
-        check(str_contains($b, 'Draft — preview only, submissions are disabled'), "manager draft $ctx: notice missing");
+        check(str_contains($b, 'Draft — test mode'), "manager draft $ctx: notice missing");
         check(str_contains($b, 'id="primaryQuestions"') && !preg_match('/<fieldset[^>]*disabled/', $b), "manager draft $ctx: questions missing or disabled");
-        check(!str_contains($b, 'id="submitBtn"'), "manager draft $ctx: Submit button present");
-        check(str_contains($b, '"displayMode":"preview"'), "manager draft $ctx: displayMode not preview");
+        check(str_contains($b, 'id="submitBtn"'), "manager draft $ctx: Submit button missing");
+        check(str_contains($b, '"displayMode":"test"') && pageToken($b) !== '', "manager draft $ctx: displayMode/token missing");
     }
+    check(pageToken(http('GET', '/registration/it-open')['body']) === '', 'open page hands out a CSRF token');
+});
+
+$T('[B8] draft writes: managers with the session token only; entries are test entries; emails go out with BCC', function () use ($f) {
     resetThrottle();
-    $r = http('POST', '/index.php?option=com_regforms&format=json&task=form.update', ['submission_uuid' => $f['draft_uuid'], 'fields' => answers([$f['f_draft_name'] => 'x'])],
-        ['Content-Type' => 'application/json'], $jar);
-    rejected($r, '', 'manager update in draft');
+    $jar = siteManagerSession();
+    $token = pageToken(http('GET', '/registration/it-draft', null, [], $jar)['body']);
+    [$root, $students, $payload] = draftTeamPayload($f, 'Test Team');
+
+    rejected(siteApi('form.submit', $payload, null), 'not currently accepting', 'anonymous draft submit');
+    rejected(siteApi('form.submit', $payload, $jar), 'not currently accepting', 'manager draft submit without token');
+    rejected(siteApi('form.submit', $payload, null, $token), 'not currently accepting', 'token without the manager session');
+    check(submissionCount("uuid = '$root'") === 0, 'a rejected draft submit was stored');
+
+    $before = mailFiles();
+    ok(siteApi('form.submit', $payload, $jar, $token), 'manager draft submit with token');
+    check(submissionCount("tournament_id = {$f['t_draft']} AND is_test = 1 AND uuid IN ('$root', '" . implode("','", $students) . "')") === 3, 'draft entries not flagged as test');
+    $mails = newMail($before);
+    check(count($mails) === 1 && str_contains($mails[0], 'Draft registered Test Team'), 'test email not sent');
+    check(preg_match('/^X-Sink-Rcpt-To:.*draft-bcc@example\.org/mi', $mails[0]) === 1, 'test email not BCCed to the tournament BCC list');
+
+    ok(siteApi('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_draft_name'] => 'Test Team 2', $f['f_draft_email'] => 'draft-coach@example.org'])], $jar, $token), 'manager draft update');
+    rejected(siteApi('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_draft_name'] => 'x'])], $jar), '', 'manager draft update without token');
+    ok(siteApi('form.delete', ['submission_uuid' => $students[0]], $jar, $token), 'manager draft delete');
+    check(submissionCount("uuid = '{$students[0]}'") === 0, 'draft student not deleted');
+    resetThrottle();
+    ok(siteApi('form.resendEmail', ['submission_uuid' => $root], $jar, $token), 'manager draft resend');
+});
+
+$T('[B8] linked form submitted under a test entry is a test entry, also after the tournament opens', function () use ($f) {
+    resetThrottle();
+    $jar = siteManagerSession();
+    $token = pageToken(http('GET', '/registration/it-draft', null, [], $jar)['body']);
+    [$root, , $payload] = draftTeamPayload($f, 'Linked Test', 1);
+    ok(siteApi('form.submit', $payload, $jar, $token), 'draft team');
+
+    // linked form page fills 'name' from the team's 'name' (same code)
+    $page = http('GET', "/registration/it-draft?linked_to=$root&form={$f['draft_travel']}", null, [], $jar)['body'];
+    check(str_contains($page, 'value="Linked Test"'), 'linked form not filled from the parent');
+
+    q("UPDATE jos_regforms_tournaments SET status='open' WHERE id={$f['t_draft']}");
+    try {
+        $travel = uuid();
+        ok(api('form.submit', ['tournament_id' => $f['t_draft'], 'sections' => [['form_definition_id' => $f['draft_travel'], 'uuid' => $travel, 'parent_uuid' => $root,
+            'fields' => answers([$f['f_draft_bus'] => 'Bus'])]]]), 'linked form under a test team, tournament open');
+        [$real, , $realPayload] = draftTeamPayload($f, 'Real Team', 1);
+        ok(api('form.submit', $realPayload), 'real team, tournament open');
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status='draft' WHERE id={$f['t_draft']}");
+    }
+    check(submissionCount("uuid = '$travel' AND is_test = 1") === 1, 'linked form under a test entry not flagged');
+    check(submissionCount("uuid = '$real' AND is_test = 0") === 1, 'entry made while open flagged as test');
+});
+
+$T('[rate limit] one submission counts once however many entries it has; managers are exempt', function () use ($f) {
+    global $P;
+    resetThrottle();
+    [, , $r] = submitTeam($f, '907', [], 3);
+    ok($r, 'team with 3 students');
+    $hits = (int) one("SELECT hits FROM `{$P}regforms_throttle` WHERE bucket = 'write'")['hits'];
+    check($hits === 1, "one submission counted as $hits writes");
+
+    q("UPDATE `{$P}regforms_throttle` SET hits = 1000 WHERE bucket = 'write'");
+    rejected(submitTeam($f, '908')[2], 'Too many requests', 'anonymous over the limit');
+    $jar = siteManagerSession();
+    $token = pageToken(http('GET', '/registration/it-draft', null, [], $jar)['body']);
+    [, , $payload] = draftTeamPayload($f, 'Busy Manager', 1);
+    ok(siteApi('form.submit', $payload, $jar, $token), 'manager over the IP limit');
+    resetThrottle();
 });
 
 $T('[N4] hidden tournament: every public page and JSON task is refused, for managers too', function () use ($f) {
@@ -715,6 +847,75 @@ $T('[N4] hidden tournament: every public page and JSON task is refused, for mana
     check(submissionCount("uuid = '{$students[0]}'") === 1, 'hidden: student was deleted');
 });
 
+$T('[admin delete] preview lists what goes; delete removes the entry and everything under it; token and core.delete required', function () use ($f) {
+    global $P;
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '920', [], 2);
+    ok($r);
+    [$other, , $r] = submitTeam($f, '921', [], 1);
+    ok($r);
+    $slip = uuid();
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['permission'], 'uuid' => $slip, 'parent_uuid' => $students[0],
+        'fields' => answers([$f['f_guardian'] => 'G'])]]]), 'permission slip');
+    $rootId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $ids = array_column(q("SELECT id FROM jos_regforms_submissions WHERE uuid IN ('$root', '{$students[0]}', '{$students[1]}', '$slip')")->fetch_all(MYSQLI_ASSOC), 'id');
+    check(count($ids) === 4, 'fixture tree incomplete');
+
+    [$jar, $token] = adminSession();
+    $base = '/administrator/index.php?option=com_regforms&format=json&task=submissions.';
+    $preview = json_decode(http('GET', $base . "deleteEntryPreview&submission_id=$rootId&$token=1", null, [], $jar)['body'], true);
+    check(($preview['data']['summary'] ?? null) === ['Team Registration' => 1, 'Student' => 2, 'Permission Slip' => 1], 'preview: ' . json_encode($preview));
+
+    $noToken = http('POST', $base . 'deleteEntry', ['submission_id' => $rootId], [], $jar);
+    check(submissionCount("id = $rootId") === 1 && !str_contains($noToken['body'], '"success":true'), 'delete without token went through');
+
+    $r = json_decode(http('POST', $base . 'deleteEntry', ['submission_id' => $rootId, $token => 1], [], $jar)['body'], true);
+    check(($r['data']['deleted'] ?? 0) === 4, 'delete response: ' . json_encode($r));
+    check(submissionCount('id IN (' . implode(',', $ids) . ')') === 0, 'tree not fully deleted');
+    check((int) one('SELECT COUNT(*) c FROM jos_regforms_submission_values WHERE submission_id IN (' . implode(',', $ids) . ')')['c'] === 0, 'values left behind');
+    check(submissionCount("uuid = '$other'") === 1, 'another team was deleted');
+    check(submissionCount("tournament_id = {$f['t']} AND parent_submission_id IS NULL AND form_definition_id <> {$f['team']}") === 0, 'orphans left');
+
+    // core.delete: an Administrator-group user denied core.delete on com_regforms is refused
+    // (the dev admin is a Super User, for whom Joomla ignores denies)
+    $otherId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$other'")['id'];
+    $r = withRestrictedManager(['core.delete'], function (string $mjar, string $mtoken) use ($base, $otherId) {
+        $preview = json_decode(http('GET', $base . "deleteEntryPreview&submission_id=$otherId&$mtoken=1", null, [], $mjar)['body'], true);
+        check(($preview['success'] ?? true) === false, 'preview without core.delete: ' . json_encode($preview));
+        return json_decode(http('POST', $base . 'deleteEntry', ['submission_id' => $otherId, $mtoken => 1], [], $mjar)['body'], true);
+    });
+    check(($r['success'] ?? true) === false && submissionCount("uuid = '$other'") === 1, 'delete without core.delete went through: ' . json_encode($r));
+});
+
+$T('[test entries] Delete test entries removes only test entries; saving a non-draft status with test entries warns', function () use ($f) {
+    resetThrottle();
+    $mgr = siteManagerSession();
+    $token = pageToken(http('GET', '/registration/it-draft', null, [], $mgr)['body']);
+    [$root, $students, $payload] = draftTeamPayload($f, 'Cleanup Team', 2);
+    ok(siteApi('form.submit', $payload, $mgr, $token), 'draft test team');
+    $t = $f['t_draft'];
+    check(submissionCount("tournament_id = $t AND is_test = 1") >= 3, 'no test entries to clean up');
+
+    [$jar, $atoken] = adminSession();
+    $edit = http('GET', "/administrator/index.php?option=com_regforms&task=tournament.edit&id=$t", null, [], $jar);
+    $form = http('GET', "/administrator/index.php?option=com_regforms&view=tournament&layout=edit&id=$t", null, [], $jar)['body'];
+    check(preg_match('/Delete \d+ test entr/', $form) === 1, 'Delete test entries toolbar button missing');
+
+    // Save as open: warning about remaining test entries
+    $save = http('POST', '/administrator/index.php?option=com_regforms&layout=edit&id=' . $t, ['option' => 'com_regforms', 'task' => 'tournament.apply', 'id' => $t,
+        'jform' => ['id' => $t, 'title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'open', 'description' => '', 'bcc_emails' => 'draft-bcc@example.org'], $atoken => 1], [], $jar);
+    $after = http('GET', "/administrator/index.php?option=com_regforms&view=tournament&layout=edit&id=$t", null, [], $jar)['body'];
+    q("UPDATE jos_regforms_tournaments SET status='draft' WHERE id = $t");
+    check(str_contains($after, 'still has') && str_contains($after, 'test entries from its draft'), 'no warning when opening with test entries (HTTP ' . $save['status'] . ')');
+
+    $realCount = submissionCount("tournament_id = $t AND is_test = 0");
+    $r = http('POST', '/administrator/index.php?option=com_regforms', ['option' => 'com_regforms', 'task' => 'tournament.deleteTestEntries', 'id' => $t, $atoken => 1], [], $jar);
+    check($r['status'] === 303 || $r['status'] === 302, 'deleteTestEntries HTTP ' . $r['status']);
+    check(submissionCount("tournament_id = $t AND is_test = 1") === 0, 'test entries left');
+    check(submissionCount("tournament_id = $t AND is_test = 0") === $realCount, 'real entries deleted');
+    http('GET', "/administrator/index.php?option=com_regforms&task=tournament.cancel&id=$t&$atoken=1", null, [], $jar);
+});
+
 /** Labels of the summary page's edit links, and whether resend / delete / add actions are present. */
 function summaryActions(string $page): array
 {
@@ -724,7 +925,7 @@ function summaryActions(string $page): array
         'delete' => str_contains($page, 'class="btn btn-delete'), 'add' => str_contains($page, 'class="btn btn-add')];
 }
 
-$T('[#90] summary: View/Edit while open; View only (no resend/delete/add) when closed or in draft preview', function () use ($f) {
+$T('[#90] summary: View/Edit while open or in draft test mode; View only (no resend/delete/add) when closed', function () use ($f) {
     resetThrottle();
     [$root, , $r] = submitTeam($f, '904');
     ok($r);
@@ -739,11 +940,11 @@ $T('[#90] summary: View/Edit while open; View only (no resend/delete/add) when c
 
     $page = http('GET', '/registration/it-draft?edit=' . $f['draft_uuid'], null, [], siteManagerSession())['body'];
     $a = summaryActions($page);
-    check($a['edit'] === ['View'] && !$a['resend'], 'draft preview summary actions: ' . json_encode($a));
-    check(str_contains($page, 'Draft — preview only'), 'draft preview summary: notice missing');
+    check($a['edit'] === ['View/Edit'] && $a['resend'] && $a['add'], 'draft test-mode summary actions: ' . json_encode($a));
+    check(str_contains($page, 'Draft — test mode') && pageToken($page) !== '', 'draft test-mode summary: notice or token missing');
 });
 
-$T('[B8] schedule data in a draft tournament: managers get it (preview), the public does not', function () use ($f) {
+$T('[B8] schedule data in a draft tournament: managers get it (test mode), the public does not', function () use ($f) {
     $jar = siteManagerSession();
     $qs = '&field_id=' . $f['f_passing_oral'] . '&parent_uuid=' . $f['passing_team_uuid'];
     q("UPDATE jos_regforms_tournaments SET status='draft' WHERE id={$f['t']}");

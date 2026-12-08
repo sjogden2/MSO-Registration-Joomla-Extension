@@ -21,9 +21,9 @@ $isEdit = $this->isEdit;
 $fkValue = $this->fkValue;
 $formDefinitionId = $this->formDefinitionId;
 $primaryFormData = $this->primaryFormData;
-// live: normal form; preview (draft, managers): interactive, no Submit; locked (closed): disabled
+// live / test (draft, managers): submittable; locked (closed): fields disabled, nothing to submit
 $displayMode = $this->displayMode;
-$isLive = $displayMode === TournamentStatus::MODE_LIVE;
+$isLive = $this->canWrite;
 $isLocked = $displayMode === TournamentStatus::MODE_LOCKED;
 $statusNotice = TournamentStatus::notice($displayMode);
 
@@ -49,6 +49,7 @@ $jsConfig = [
     'returnTo' => $this->returnTo,
     'hasCaptcha' => $this->captchaHtml !== '',
     'displayMode' => $displayMode,
+    'csrfToken' => $this->csrfToken,
 ];
 // Flags keep '<', '&' and quotes out of the inline <script> (user data can appear in config)
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -116,7 +117,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 </form>
 
 <div class="formActions">
-    <?php if (!$isLocked) : // preview keeps Add: entries are built in the browser, nothing is saved ?>
+    <?php if (!$isLocked) : ?>
         <?php foreach ($subForms as $sf) : ?>
             <button id="addSubFormBtn_<?= $sf['id'] ?>" type="button" disabled>
                 Add <?= $this->escape($sf['title']) ?>

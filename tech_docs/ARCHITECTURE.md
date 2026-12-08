@@ -87,6 +87,7 @@ com_regforms/
 │   │   │   ├── Router.php               # SEF URL routing
 │   │   │   ├── EmailService.php         # Email template sending, placeholder resolution, replacement maps
 │   │   │   ├── ScheduleValidator.php    # Schedule field validation (timeslot existence, per-variant states, capacity)
+│   │   │   ├── SubmissionTree.php       # Delete a submission with all its descendants (public and admin delete)
 │   │   │   ├── SubmissionValidator.php  # UUID checks, form/field ownership, required fields, answer formats
 │   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
