@@ -177,9 +177,13 @@
     min-width: 0;
 }
 
-.com-regforms .regforms-questions:disabled :is(input, textarea, select) {
+.com-regforms .regforms-questions:disabled :is(input, textarea, select, .rankItem) {
     background: var(--bg-overlay-strong);
     cursor: not-allowed;
+}
+
+.com-regforms .regforms-questions:disabled .rankHint {
+    display: none;
 }
 
 /* Form Actions */

@@ -260,6 +260,8 @@ function seed(): array
     $f['closed_uuid'] = uuid();
     $sid = ins('regforms_submissions', ['uuid' => $f['closed_uuid'], 'tournament_id' => $f['t_closed'], 'form_definition_id' => $f['closed_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_closed_name'], 'value' => 'Closed Co']);
+    $f['f_closed_rank'] = $ff($f['closed_team'], 'RANK', 'Preference', 'preference', 1, false, ['Alpha', 'Beta', 'Gamma']);
+    ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_closed_rank'], 'value' => 'Gamma | Alpha | Beta']);
     $f['closed_student'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'sub_form', 'title' => 'Closed Student', 'code' => 'student', 'description' => '', 'sort_order' => 1, 'max_instances' => 3, 'created' => $now, 'modified' => $now]);
     $f['f_closed_student'] = $ff($f['closed_student'], 'TEXT', 'Student Name', 'student-name', 0, true);
     $f['closed_student_uuid'] = uuid();

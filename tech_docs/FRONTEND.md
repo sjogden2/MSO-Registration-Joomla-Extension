@@ -102,7 +102,7 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
 |------|------|------|
 | `live` | `open` | Normal form: Submit, Add/Remove entries, captcha on new registrations |
 | `preview` | `draft`, managers only | Notice "Draft — preview only, submissions are disabled" above the form. Fields, Add/Remove of sub-form entries and the schedule widget work; no Submit, no captcha, `form-app.js` never posts. Edit pages show Back instead of Cancel |
-| `locked` | `closed` | Notice "Registration is closed — entries can be viewed but not changed". Questions sit in `<fieldset class="regforms-questions" disabled>` with their stored values; the schedule widget shows the stored selection with clicks disabled; no Submit / Add / Remove; Back instead of Cancel |
+| `locked` | `closed` | Notice "Registration is closed — entries can be viewed but not changed". Questions sit in `<fieldset class="regforms-questions" disabled>` with their stored values (RANK, which reorders by drag rather than a form control, disables its own dragging inside it); the schedule widget shows the stored selection with clicks disabled; no Submit / Add / Remove; Back instead of Cancel |
 
 The summary page shows the same notice; its entry buttons say **View/Edit** when the tournament
 accepts writes and **View** otherwise, and Resend / Delete / Add appear only when it accepts writes.

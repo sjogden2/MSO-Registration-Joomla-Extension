@@ -153,6 +153,12 @@ function collectErrors(page, sink) {
             assert(await page.locator('#submitBtn, [id^="addSubFormBtn_"]').count() === 0, 'write buttons on the closed root page');
             assert(await page.locator('#primary-q0').isDisabled(), 'closed root page input enabled');
 
+            // RANK is reordered by drag (not a form control): the disabled fieldset alone does not stop it
+            await page.goto(`${SITE}/registration/it-closed?edit_form=${f.closed_uuid}`);
+            const ranks = page.locator('.rankList .rankItem');
+            assert((await ranks.allInnerTexts()).map((t) => t.replace(/\W+/g, '')).join(',') === 'Gamma,Alpha,Beta', 'closed RANK order not shown');
+            assert(await ranks.evaluateAll((els) => els.every((el) => !el.draggable)), 'closed RANK items still draggable');
+
             // the team's self-schedule: linked URL redirects to its summary, whose uuid opens the edit page
             await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.sched}`);
             await page.waitForURL(/edit=/, { timeout: 15000 });
