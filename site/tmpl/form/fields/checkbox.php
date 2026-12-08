@@ -17,14 +17,10 @@ $optionCounts = $question['optionCounts'] ?? [];
             $limit = $optionLimits[$option] ?? 0;
             $count = $optionCounts[$option] ?? 0;
             $isFull = ($limit > 0 && $count >= $limit);
-            $remaining = $limit > 0 ? ($limit - $count) : null;
         ?>
             <div class="optionWrapper<?= $isFull ? ' optionFull' : '' ?>">
                 <input type="checkbox" id="<?= $optionId ?>" name="<?= $qId ?>" value="<?= $escaped ?>"<?= in_array($option, $selected) ? ' checked' : '' ?><?= $isFull && !in_array($option, $selected) ? ' disabled' : '' ?>>
                 <label for="<?= $optionId ?>"><?= $escaped ?></label>
-                <!-- <?php if ($remaining !== null) : ?>
-                    <span class="optionRemaining"><?= $isFull ? '(Full)' : '(' . $remaining . ' left)' ?></span>
-                <?php endif; ?> -->
             </div>
         <?php endforeach; ?>
     </div>

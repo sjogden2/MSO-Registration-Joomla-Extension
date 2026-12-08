@@ -17,11 +17,7 @@ $optionCounts = $question['optionCounts'] ?? [];
             $limit = $optionLimits[$option] ?? 0;
             $count = $optionCounts[$option] ?? 0;
             $isFull = ($limit > 0 && $count >= $limit);
-            $remaining = $limit > 0 ? ($limit - $count) : null;
-            $label = $escaped;
-            if ($remaining !== null) {
-                $label .= $isFull ? ' (Full)' : ''; //' (' . $remaining . ' left)';
-            }
+            $label = $escaped . ($isFull ? ' (Full)' : '');
         ?>
             <option value="<?= $escaped ?>"<?= in_array($option, $selected) ? ' selected' : '' ?><?= $isFull && !in_array($option, $selected) ? ' disabled' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>

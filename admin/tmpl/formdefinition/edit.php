@@ -84,8 +84,10 @@ $wa->useStyle('com_regforms.form-builder-styles');
         <div class="col-12">
             <fieldset class="options-form">
                 <legend>Schedule Configuration</legend>
+                <details id="scheduleConfigDetails" class="regforms-collapsible">
+                <summary>Variant, field references and block events</summary>
 
-                <div class="row mb-3">
+                <div class="row mb-3 mt-3">
                     <div class="col-md-6">
                         <label class="form-label fw-bold">Schedule Variant</label>
                         <div class="form-check">
@@ -216,7 +218,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                                         </button>
                                     </div>
                                     <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
-                                        <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (tab or comma separated). Teams and Day are optional.</p>
+                                        <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
                                         <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                                         <div class="mt-1 d-flex gap-2">
                                             <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
@@ -232,6 +234,8 @@ $wa->useStyle('com_regforms.form-builder-styles');
                 <button type="button" class="btn btn-sm btn-outline-success mb-3" id="addBlockEventBtn">
                     <span class="icon-plus" aria-hidden="true"></span> Add Block Event
                 </button>
+
+                </details>
 
                 <input type="hidden" name="jform[schedule_config]" id="jform_schedule_config"
                        value="<?php echo $this->escape($this->item->schedule_config ?? ''); ?>">

@@ -9,7 +9,7 @@ use Joomla\Database\DatabaseInterface;
 
 class ScheduleValidator
 {
-    /** Selection states a stored value may carry, per schedule variant (mirrors schedule-mobiscroll.js). */
+    /** Selection states a stored value may carry, per schedule variant (mirrors schedule-timeline.js). */
     public const VARIANT_STATES = [
         'single_select' => ['selected'],
         'availability' => ['preferred', 'available', 'if_needed', 'not_available'],

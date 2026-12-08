@@ -71,7 +71,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const statusHtml = lf.submitted
                     ? `<span class="badge bg-success">Submitted</span>
                        <button type="button" class="btn btn-sm btn-outline-secondary ms-1 view-values-btn"
-                               data-submission-id="${lf.submissionId}" title="View Values">
+                               data-submission-id="${lf.submissionId}" data-submission-uuid="${escapeHtml(lf.submissionUuid)}" title="View Values">
                            <span class="icon-eye" aria-hidden="true"></span>
                        </button>`
                     : '<span class="badge bg-danger">Not submitted</span>';
@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         // Bind view-values buttons
         expandedTr.querySelectorAll('.view-values-btn').forEach(vBtn => {
-            vBtn.addEventListener('click', () => showValuesDialog(parseInt(vBtn.dataset.submissionId)));
+            vBtn.addEventListener('click', () => showValuesDialog(parseInt(vBtn.dataset.submissionId), vBtn.dataset.submissionUuid));
         });
     }
 
@@ -214,11 +214,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const valuesDialog = document.getElementById('valuesDialog');
     const valuesDialogBody = document.getElementById('valuesDialogBody');
+    const valuesDialogEdit = document.getElementById('valuesDialogEdit');
 
     document.getElementById('valuesDialogClose')?.addEventListener('click', () => valuesDialog.close());
     document.getElementById('valuesDialogCloseBtn')?.addEventListener('click', () => valuesDialog.close());
 
-    function showValuesDialog(submissionId) {
+    function showValuesDialog(submissionId, uuid) {
+        // View/Edit opens the linked submission's public summary page
+        valuesDialogEdit.hidden = !uuid;
+        valuesDialogEdit.href = uuid ? summaryUrl(uuid) : '#';
         valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
         valuesDialog.showModal();
 

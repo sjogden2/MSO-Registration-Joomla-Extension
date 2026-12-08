@@ -44,3 +44,9 @@
 .be-paste-panel {
     background: var(--surface);
 }
+
+/* Collapsible section inside an options-form fieldset (schedule configuration) */
+.regforms-collapsible > summary {
+    cursor: pointer;
+    color: var(--muted);
+}

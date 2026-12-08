@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.9.1] - Unreleased
+
+Fixes and small admin changes from the working-notes backlog.
+
+### Fixes
+- **Editing no longer shows your own limited option as Full** (notes #76). The edit page counted the edited submission's own answer against the option limit, so the holder of the last `S` saw it struck through. Counts now exclude the edited submission, matching the server-side check.
+- **Passing-time overlaps are shown in the self-schedule widget** (notes #73). A slot overlapping a student's block-event passing time was tagged `warning`, a state the widget does not define, so neither the "Overlapping Passing-time" colour nor its tooltip ever appeared. Such slots now use the `passing` state, and selecting one shows a text warning under the widget ("Selected time 9:40 AM overlaps passing time for: <student> (<event>)"). The slot stays selectable.
+- **Form definition Close returns to its tournament** (notes #10). Close/Cancel read `tournament_id` only from the URL, which edit links do not carry, so it always landed on the Tournaments list. It now falls back to the form's own tournament, and runs Joomla's standard cancel (token check, edit-session cleanup) first.
+- **Field and email template Close also run Joomla's standard cancel** (token check, edit-session cleanup) before returning to the form definition. Previously, after a rejected Save, reopening the editor by its page URL (browser Back, reload) still showed the rejected input instead of the stored values.
+- **Field editor no longer jumps to the last option on load** (notes #36). Every option row took focus as it was created, so opening a choice field scrolled to its last option. Only the Add Option button focuses the new row now.
+- **Tournaments list: the Submissions count opens that tournament's submissions** (N5). The link passed `filter[tournament_id]`, which the Submissions view does not read (and the router dropped), so it opened the tournament picker.
+- **Block-event paste panel shows the right column order** (notes #69). The hint and example said Day, Time, Teams; the parser reads Time, Teams, Day.
+
+### Changes
+- **Schedule widget files renamed** (N6): `schedule-mobiscroll.js`/`.css` → `schedule-timeline.js`/`.css`, asset names `com_regforms.schedule-timeline`. The widget is built on DayPilot, not Mobiscroll. Upgrading leaves the old `schedule-mobiscroll.*` files in `media/com_regforms/` (Joomla does not delete them); nothing loads them and they can be deleted.
+- **Schedule configuration is collapsible, collapsed by default** (N2) in the form definition editor. Enabling the schedule opens it; a field inside that fails browser validation opens it so the error is visible.
+- **Linked-form values dialog has a View/Edit button** (notes #46) in the admin Submissions view, opening the linked submission's public summary page (new tab), where it can be edited.
+- **Tournaments list: the public URL is a link** (notes #31, N1), opening the registration page in a new tab; the copy button stays.
+- **Removed the commented-out "(n left)" option markup** (notes #26) from the multiple-choice, checkbox and dropdown templates, with the unused `.optionRemaining` CSS. It was an HTML comment, so PHP still rendered it and every option's remaining count was readable in the page source.
+
 ## [1.9.0] - 2026-12-07
 
 Security and correctness fixes from the December 2026 audit. The access model these changes

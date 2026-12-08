@@ -108,18 +108,18 @@
             "uri": "com_regforms/scheduler_white.css"
         },
         {
-            "name": "com_regforms.schedule-mobiscroll",
+            "name": "com_regforms.schedule-timeline",
             "type": "style",
-            "uri": "com_regforms/schedule-mobiscroll.css",
+            "uri": "com_regforms/schedule-timeline.css",
             "dependencies": [
                 "com_regforms.vars",
                 "com_regforms.daypilot-theme"
             ]
         },
         {
-            "name": "com_regforms.schedule-mobiscroll",
+            "name": "com_regforms.schedule-timeline",
             "type": "script",
-            "uri": "com_regforms/schedule-mobiscroll.js",
+            "uri": "com_regforms/schedule-timeline.js",
             "dependencies": [
                 "com_regforms.form-app",
                 "com_regforms.daypilot-scheduler"

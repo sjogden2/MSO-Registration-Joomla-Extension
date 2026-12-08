@@ -190,9 +190,8 @@ class HtmlView extends BaseHtmlView
             }
         }
         if ($hasScheduleFields) {
-            // Mobiscroll Timeline version (original: com_regforms.schedule)
-            $wa->useStyle('com_regforms.schedule-mobiscroll');
-            $wa->useScript('com_regforms.schedule-mobiscroll');
+            $wa->useStyle('com_regforms.schedule-timeline');
+            $wa->useScript('com_regforms.schedule-timeline');
         }
 
         parent::display($tpl);

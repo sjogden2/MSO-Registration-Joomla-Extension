@@ -372,14 +372,15 @@ document.addEventListener('DOMContentLoaded', function () {
             var warnings = [];
             students.forEach(function (s) {
                 s.passingTimeIntervals.forEach(function (pi) {
-                    if (overlaps(tStart, tEnd, pi.start, pi.end)) {
-                        warnings.push(s.name + ' (' + pi.abbreviation + ')');
+                    var label = s.name + ' (' + pi.abbreviation + ')';
+                    if (overlaps(tStart, tEnd, pi.start, pi.end) && !warnings.includes(label)) {
+                        warnings.push(label);
                     }
                 });
             });
             if (warnings.length > 0) {
-                slotStates.add('warning');
-                if (resolveState(variant, slotStates) === 'warning') {
+                slotStates.add('passing');
+                if (resolveState(variant, slotStates) === 'passing') {
                     slotTooltip = 'Passing time overlap: ' + warnings.join(', ');
                 }
             }
@@ -397,7 +398,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 _startMin: tStart,
                 _endMin: tEnd,
                 _capacity: ts.capacity,
-                _usedCount: ts.usedCount
+                _usedCount: ts.usedCount,
+                _passingWarnings: warnings
             };
 
             widget.slotEvents[ts.startTime] = evtData;
@@ -444,6 +446,13 @@ document.addEventListener('DOMContentLoaded', function () {
         legend.className = 'dp-schedule-legend';
         legend.innerHTML = getStatePriority(variant).map((state) => constructLegendElement(SLOT_CONFIG[state])).join('');
         container.appendChild(legend);
+
+        // ── Passing-time warning for the selected slot(s) ──
+        widget.warningEl = document.createElement('p');
+        widget.warningEl.className = 'schedule-warning';
+        widget.warningEl.setAttribute('role', 'status');
+        widget.warningEl.hidden = true;
+        container.appendChild(widget.warningEl);
 
         var numDays = maxDay - minDay + 1;
 
@@ -590,7 +599,20 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         updateHiddenInput(widget);
+        updatePassingWarning(widget);
         !!widget.dp && widget.dp.update();
+    }
+
+    /** Show which students' passing time the selected slot(s) overlap; the slot stays selectable. */
+    function updatePassingWarning(widget) {
+        if (!widget.warningEl) return;
+        const lines = getWidgetSelectedEvents(widget)
+            .filter((evt) => evt._passingWarnings.length > 0
+                && getCurrentSelectedState(widget.variant, evt._states) !== 'not_available')
+            .map((evt) => 'Selected time ' + formatMinutes(evt._startMin)
+                + ' overlaps passing time for: ' + evt._passingWarnings.join(', '));
+        widget.warningEl.textContent = lines.join('\n');
+        widget.warningEl.hidden = lines.length === 0;
     }
 
     function updateCrossEventBlocking(widget, changedSlots) {

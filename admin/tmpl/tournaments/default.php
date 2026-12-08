@@ -61,7 +61,7 @@ HTMLHelper::_('behavior.multiselect');
                                         </a>
                                         <?php $frontendUrl = $this->escape(rtrim(Uri::root(), '/') . '/registration/' . $item->slug); ?>
                                         <div class="small text-muted d-flex align-items-center gap-1">
-                                            <span><?php echo $frontendUrl; ?></span>
+                                            <a href="<?php echo $frontendUrl; ?>" target="_blank" rel="noopener"><?php echo $frontendUrl; ?></a>
                                             <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 copy-url-btn"
                                                     data-url="<?php echo $frontendUrl; ?>"
                                                     title="Copy URL to clipboard" style="font-size: 0.7rem; line-height: 1;">
@@ -83,7 +83,7 @@ HTMLHelper::_('behavior.multiselect');
                                         <?php echo (int) $item->form_count; ?>
                                     </td>
                                     <td class="text-center">
-                                        <a href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&filter[tournament_id]=' . $item->id); ?>">
+                                        <a href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $item->id); ?>">
                                             <?php echo (int) $item->submission_count; ?>
                                         </a>
                                     </td>

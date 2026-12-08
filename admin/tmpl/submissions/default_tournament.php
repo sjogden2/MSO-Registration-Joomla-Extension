@@ -115,6 +115,9 @@ $jsConfig = [
         <div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>
     </div>
     <div class="dialog-footer">
+        <a class="btn btn-primary" id="valuesDialogEdit" href="#" target="_blank" rel="noopener" hidden>
+            <span class="icon-external-link" aria-hidden="true"></span> View/Edit
+        </a>
         <button type="button" class="btn btn-secondary" id="valuesDialogCloseBtn">Close</button>
     </div>
 </dialog>

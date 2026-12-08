@@ -59,6 +59,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (enableSchedCb && schedSection) {
         enableSchedCb.addEventListener('change', function() {
             schedSection.classList.toggle('regforms-hidden', !this.checked);
+            // Collapsed by default on load; opened when the admin enables it
+            const details = document.getElementById('scheduleConfigDetails');
+            if (this.checked && details) details.open = true;
             if (!this.checked && schedHidden) {
                 schedHidden.value = '';
             }
@@ -147,8 +150,8 @@ document.addEventListener('DOMContentLoaded', function() {
                             </button>
                         </div>
                         <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
-                            <p class="small text-muted mb-1">Paste timeslots: columns are Day, Time, Teams (tab or comma separated).</p>
-                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="Mon&#9;09:00&#9;101,102,103"></textarea>
+                            <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
+                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                             <div class="mt-1 d-flex gap-2">
                                 <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
                                 <button type="button" class="btn btn-sm btn-outline-success be-paste-append-btn">Append</button>
@@ -254,6 +257,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const adminForm = document.getElementById('adminForm');
     if (adminForm) {
         adminForm.addEventListener('submit', serializeScheduleConfig);
+        // A collapsed section opens when a field in it fails validation; otherwise Save is blocked with nothing visible
+        adminForm.addEventListener('invalid', function(e) {
+            const details = e.target.closest('details');
+            if (details) details.open = true;
+        }, true);
         const origSubmitForm = Joomla.submitform;
         if (typeof origSubmitForm === 'function') {
             Joomla.submitform = function(task, form, validate) {

@@ -221,11 +221,25 @@ function seed(): array
         'schedule_config' => ['variant' => 'availability', 'fieldRefs' => $refs, 'blockEvents' => []]]);
     $f['f_avail'] = $ff($f['avail'], 'SCHEDULE', 'Oral Availability', 'oral-avail', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5, 'timeslots' => $slots]);
 
+    // Passing time: team 950's student is in WA at Mon 10:00 (+10 min passing either side);
+    // OA slot Mon 09:40 (15 min) overlaps only the passing time, Mon 09:00 is clear
+    $f['passing'] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => 'Passing Schedule', 'code' => 'passing-schedule', 'sort_order' => 7, 'max_instances' => 1,
+        'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 10, 'timeslots' => [['day' => 'Mon', 'startTime' => '10:00', 'teams' => '950']]]]]]);
+    $f['f_passing_oral'] = $ff($f['passing'], 'SCHEDULE', 'Oral Argument', 'oral-passing', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5,
+        'timeslots' => [['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 0], ['day' => 'Mon', 'startTime' => '09:40', 'capacity' => 0]]]);
+    $f['passing_team_uuid'] = uuid();
+    $pt = ins('regforms_submissions', ['uuid' => $f['passing_team_uuid'], 'tournament_id' => $t, 'form_definition_id' => $f['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_team_number'], 'value' => '950']);
+    ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_coach_email'], 'value' => 'passing@example.org']);
+    $ps = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $f['student'], 'parent_submission_id' => $pt, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $ps, 'field_id' => $f['f_student_name'], 'value' => 'Pat Passing']);
+    ins('regforms_submission_values', ['submission_id' => $ps, 'field_id' => $f['f_events'], 'value' => 'Oral Argument | Written Advocacy']);
+
     $tpl = fn (int $form, string $event, string $subject, string $body, string $to) => ins('regforms_email_templates', [
         'form_definition_id' => $form, 'event' => $event, 'subject' => $subject, 'body' => $body,
         'recipient_fields' => [['field_name' => $to]], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $tpl($f['team'], 'on_submit', 'Registered [[team-number]]', '<p>Edit: [[editURL]]</p><p>Schedule: [[#linkedFormURL:self-schedule]]</p>[[#table:student]]', 'coach-email');
-    $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
+    $f['tpl_team_edit'] = $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
     $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
     $tpl($f['student'], 'on_edit', 'Student updated', '<p>Your entry:</p>[[#list:student]]', 'student-email');
     $tpl($f['student'], 'on_submit', 'Student registered', '<p>Team:</p>[[#list:team]]', 'student-email');
@@ -748,6 +762,38 @@ $T('[R5] a numeric-looking slug is a slug, not an ID', function () use ($f) {
         q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
     }
     check(str_contains($r['body'], 'Numeric Slug Form'), 'slug 2.0 did not load its own tournament (HTTP ' . $r['status'] . ')');
+});
+
+/** The option wrapper markup for one option of one field on a rendered form page. */
+function optionMarkup(string $page, int $fieldId, string $option): string
+{
+    $block = preg_match('/data-field-id="' . $fieldId . '".*?<p class="questionError"/s', $page, $m) ? $m[0] : '';
+    $opt = preg_quote(htmlspecialchars($option, ENT_QUOTES, 'UTF-8'), '/');
+    return preg_match('/<div class="optionWrapper[^"]*">\s*<input[^>]*value="' . $opt . '"[^>]*>/', $block, $m) ? $m[0] : '';
+}
+
+$T('[N-B3] edit page does not show the submission\'s own limited option as Full', function () use ($f) {
+    resetThrottle();
+    [$a, , $r] = submitTeam($f, '901', [$f['f_shirt'] => 'S']);
+    $holder = ($r['json']['success'] ?? false) ? $a : null;
+    if (!$holder) {
+        // S (limit 1) already taken by an earlier test: use that holder
+        $holder = one("SELECT s.uuid FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id=v.submission_id WHERE v.field_id={$f['f_shirt']} AND v.value='S' LIMIT 1")['uuid'];
+    }
+    $own = optionMarkup(http('GET', "/registration/it-open?edit_form=$holder")['body'], $f['f_shirt'], 'S');
+    check($own !== '', 'S option not found on the holder\'s edit page');
+    check(!str_contains($own, 'optionFull') && !str_contains($own, 'disabled') && str_contains($own, 'checked'), 'holder sees own S as full: ' . $own);
+
+    [$b, , $r] = submitTeam($f, '902', [$f['f_shirt'] => 'M']);
+    ok($r, 'other team');
+    $other = optionMarkup(http('GET', "/registration/it-open?edit_form=$b")['body'], $f['f_shirt'], 'S');
+    check(str_contains($other, 'optionFull') && str_contains($other, 'disabled'), 'S not full for another team: ' . $other);
+});
+
+$T('[N-26] form pages do not ship option remaining counts in the source', function () {
+    $page = http('GET', '/registration/it-open')['body'];
+    check(str_contains($page, 'optionWrapper'), 'form did not render');
+    check(!str_contains($page, ' left)') && !str_contains($page, 'optionRemaining'), 'remaining-count markup present in page source');
 });
 
 // ───────────────────────────── runner ─────────────────────────────

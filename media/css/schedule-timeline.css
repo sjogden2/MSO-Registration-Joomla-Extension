@@ -37,6 +37,15 @@
     border-style: dashed !important;
 }
 
+/* ── Passing-time warning under the widget ── */
+
+.com-regforms .schedule-warning {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+    color: var(--warning-text);
+    white-space: pre-line;
+}
+
 /* ── Blocked / passing events ── */
 
 .dp-evt-blocked {

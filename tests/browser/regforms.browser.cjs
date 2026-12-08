@@ -121,6 +121,25 @@ function collectErrors(page, sink) {
         assert((await page.content()).includes('Mon 09:'), 'saved selection not on summary');
     });
 
+    await test('self-schedule: slot overlapping passing time is marked and warns when selected', async () => {
+        await page.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
+        const slots = page.locator('.schedule-container .dp-evt-slot');
+        await slots.first().waitFor({ timeout: 15000 });
+        const passing = page.locator('.schedule-container .dp-evt-slot--passing');
+        assert((await passing.count()) === 1, 'expected 1 passing-time slot, got ' + (await passing.count()));
+        assert(/9:40/.test(await passing.innerText()), 'passing slot is not 9:40: ' + (await passing.innerText()));
+        const warning = page.locator('.schedule-warning');
+        assert(!(await warning.isVisible()), 'warning shown before any selection');
+        await passing.click();
+        assert(await page.inputValue('.schedule-value') === 'Mon 09:40:selected', 'passing slot not selectable');
+        await warning.waitFor({ state: 'visible', timeout: 5000 });
+        const text = await warning.innerText();
+        assert(text.includes('Pat Passing') && text.includes('(WA)'), 'warning text wrong: ' + text);
+        // choosing a clear slot removes the warning
+        await page.locator('.schedule-container .dp-evt-slot', { hasText: '9:00' }).click();
+        await warning.waitFor({ state: 'hidden', timeout: 5000 });
+    });
+
     await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
         await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.travel}`);
         await page.fill('#primary-q0', 'Browser Bus Co');
@@ -191,6 +210,134 @@ function collectErrors(page, sink) {
         assert(prompts.length === 2, 'expected 2 confirmations, got ' + prompts.length + ': ' + JSON.stringify(prompts));
         assert(/PERMANENTLY DELETES/.test(prompts[1]) && /1 saved answer/.test(prompts[1]), 'second prompt wrong: ' + prompts[1]);
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
+    });
+
+    // Run a toolbar task and wait for the resulting page
+    const toolbar = (task) => Promise.all([admin.waitForNavigation(), admin.evaluate((t) => Joomla.submitbutton(t), task)]);
+    const onTournament = (url) => /view=tournament&layout=edit&id=/.test(url) && new URL(url).searchParams.get('id') === String(f.t);
+
+    await test('admin: form definition Close returns to its tournament (direct and after a field Save & Close)', async () => {
+        const openFromTournament = async () => {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t}`);
+            await Promise.all([admin.waitForNavigation(), admin.locator(`a[href*="task=formdefinition.edit&id=${f.team}"]`).first().click()]);
+        };
+        await openFromTournament();
+        await toolbar('formdefinition.cancel');
+        assert(onTournament(admin.url()), 'direct Close landed on ' + admin.url());
+
+        await openFromTournament();
+        await Promise.all([admin.waitForNavigation(), admin.locator(`a[href*="task=formfield.edit&id=${f.f_team_number}"]`).first().click()]);
+        await toolbar('formfield.save');
+        assert(/view=formdefinition/.test(admin.url()), 'field Save & Close landed on ' + admin.url());
+        await toolbar('formdefinition.cancel');
+        assert(onTournament(admin.url()), 'Close after field edit landed on ' + admin.url());
+        await toolbar('tournament.cancel');
+    });
+
+    await test('admin: choice field editor does not focus an option on load; Add Option does', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.option-row .option-input');
+        await admin.waitForLoadState('load');
+        const state = await admin.evaluate(() => ({ focused: document.activeElement.classList.contains('option-input'), y: window.scrollY }));
+        assert(!state.focused && state.y === 0, 'on load: ' + JSON.stringify(state));
+        await admin.locator('button', { hasText: 'Add Option' }).click();
+        const addedFocused = await admin.evaluate(() => {
+            const inputs = document.querySelectorAll('.option-row .option-input');
+            return document.activeElement === inputs[inputs.length - 1];
+        });
+        assert(addedFocused, 'new option input not focused after Add Option');
+        await toolbar('formfield.cancel');
+    });
+
+    await test('admin: schedule configuration is collapsed by default and Save still works', async () => {
+        const open = () => admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.sched}`);
+        const details = admin.locator('details#scheduleConfigDetails');
+        await open();
+        assert(!(await details.evaluate((d) => d.open)), 'schedule configuration open on load');
+        assert(!(await admin.locator('#schedRefTeamNumber').isVisible()), 'team number ref visible while collapsed');
+        await details.locator('summary').click();
+        assert(await admin.locator('#schedRefTeamNumber').isVisible(), 'expanding did not show the field refs');
+        await details.locator('summary').click();
+
+        // Native validation of a field inside the collapsed section opens it (so the error is visible)
+        await admin.locator('.be-length').first().evaluate((el) => { el.value = '0'; el.form.reportValidity(); });
+        assert(await details.evaluate((d) => d.open), 'invalid field did not open the section');
+        await admin.locator('.be-length').first().fill('20');
+        await details.locator('summary').click();
+
+        // Save keeps the config and reloads collapsed
+        await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+        await admin.locator('#system-message-container .alert-success, joomla-alert[type="success"]').first().waitFor({ timeout: 10000 });
+        assert(!(await details.evaluate((d) => d.open)), 'open after save');
+        assert(await admin.locator('#schedRefTeamNumber').inputValue() === String(f.f_team_number), 'field ref lost on save');
+        assert(await admin.locator('.be-length').first().inputValue() === '20', 'block event length lost on save');
+        await toolbar('formdefinition.cancel');
+
+        // Enabling the schedule on a form without one shows the section expanded
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.travel}`);
+        await admin.locator('#enableScheduleConfig').check();
+        assert(await admin.locator('#schedRefTeamNumber').isVisible(), 'enabling did not show the field refs');
+        await toolbar('formdefinition.cancel');
+    });
+
+    await test('admin: field and email template Close discard a rejected save (standard cancel runs)', async () => {
+        const cases = [
+            { name: 'field', ctrl: 'formfield', id: f.f_shirt, input: '#jform_label', stored: 'Shirt',
+              reject: () => admin.fill('#jform_name', 'team-number') },          // duplicate code
+            { name: 'template', ctrl: 'emailtemplate', id: f.tpl_team_edit, input: '#jform_subject', stored: 'Updated [[team-number]]',
+              reject: () => admin.fill('#jform_subject', 'REJECTED [[#editURL]]') }, // block tag in subject
+        ];
+        for (const c of cases) {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&task=${c.ctrl}.edit&id=${c.id}&form_definition_id=${f.team}`;
+            await admin.goto(url);
+            if (c.name === 'field') await admin.fill(c.input, 'REJECTED label');
+            await c.reject();
+            // submitform skips the editor's client-side checks, so the server rejects the save
+            await Promise.all([admin.waitForNavigation(), admin.evaluate((t) => Joomla.submitform(t, document.getElementById('adminForm')), c.ctrl + '.apply')]);
+            assert(/REJECTED/.test(await admin.inputValue(c.input)), `${c.name}: save was not rejected (precondition)`);
+            await toolbar(c.ctrl + '.cancel');
+            assert(/view=formdefinition/.test(admin.url()), `${c.name}: Close landed on ${admin.url()}`);
+            // Reopen by the editor's page URL (what browser Back or a reload uses); the Edit task
+            // clears saved input itself, so it would hide the leftover
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=${c.ctrl}&layout=edit&id=${c.id}&form_definition_id=${f.team}`);
+            const shown = await admin.inputValue(c.input);
+            assert(shown === c.stored, `${c.name}: reopened editor shows "${shown}", stored value is "${c.stored}"`);
+            await admin.goto(url);
+            await toolbar(c.ctrl + '.cancel');
+        }
+    });
+
+    await test('admin: tournaments list Submissions link opens that tournament\'s submissions', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
+        await Promise.all([admin.waitForNavigation(), row.locator('a[href*="view=submissions"]').click()]);
+        await admin.waitForSelector('#btnExportCsv', { timeout: 10000 });
+        const title = await admin.locator('.page-title').innerText();
+        assert(title.includes('IT Open'), 'page title does not name the tournament: ' + title);
+    });
+
+    await test('admin: tournaments list public URL is a link (new tab) and keeps its copy button', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
+        const link = row.locator('a[href$="/registration/it-open"]');
+        assert((await link.count()) === 1, 'public URL is not a link');
+        assert(await link.getAttribute('target') === '_blank' && /noopener/.test(await link.getAttribute('rel') || ''), 'link must open a new tab with rel=noopener');
+        assert((await row.locator('.copy-url-btn').count()) === 1, 'copy button missing');
+    });
+
+    await test('admin: linked-form values dialog links to the linked submission\'s summary', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
+        await admin.locator(`tr.submission-row[data-uuid="${rootUuid}"] .toggle-expand`).click();
+        const eye = admin.locator('.view-values-btn').first();
+        await eye.waitFor({ timeout: 10000 });
+        await eye.click();
+        const link = admin.locator('#valuesDialog[open] a', { hasText: 'View/Edit' });
+        await link.waitFor({ timeout: 10000 });
+        const href = await link.getAttribute('href');
+        const m = /\/registration\/it-open\?edit=([0-9a-f-]{36})$/.exec(href || '');
+        assert(m && m[1] !== rootUuid, 'View/Edit href wrong: ' + href);
+        assert(await link.getAttribute('target') === '_blank', 'View/Edit does not open a new tab');
+        await admin.locator('#valuesDialogCloseBtn').click();
     });
 
     await test('no JavaScript errors on any page', async () => {
