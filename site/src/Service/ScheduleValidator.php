@@ -161,14 +161,14 @@ class ScheduleValidator
             throw new ValidationException('Form definition not found.');
         }
 
-        // Draft tournaments are not public
+        // Schedule data is visible only where the tournament's pages are
         $status = (string) $db->setQuery(
             $db->getQuery(true)
                 ->select($db->quoteName('status'))
                 ->from($db->quoteName('#__regforms_tournaments'))
                 ->where($db->quoteName('id') . ' = ' . (int) $formDef->tournament_id)
         )->loadResult();
-        if ($status === '' || $status === 'draft') {
+        if (!TournamentStatus::isPublic($status, false)) {
             throw new ValidationException('Invalid schedule field.');
         }
 

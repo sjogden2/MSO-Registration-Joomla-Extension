@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 class HtmlView extends BaseHtmlView
 {
@@ -29,7 +30,7 @@ class HtmlView extends BaseHtmlView
 
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
         if (!$this->tournament
-            || ($this->tournament->status === 'draft' && !$app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
+            || !TournamentStatus::isPublic($this->tournament->status, (bool) $app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
             throw new RouteNotFoundException('Tournament not found.');
         }
         if (!SubmissionValidator::isUuid($this->teamUuid)) {

@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 class HtmlView extends BaseHtmlView
 {
@@ -55,13 +56,13 @@ class HtmlView extends BaseHtmlView
         /** @var \Joomla\Component\Regforms\Site\Model\FormModel $model */
         $model = $this->getModel();
 
-        // Resolve tournament. Drafts are visible only to users who manage the component.
+        // Resolve tournament; its status decides who may see it (TournamentStatus)
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
-        if (!$this->tournament
-            || ($this->tournament->status === 'draft' && !$app->getIdentity()->authorise('core.manage', 'com_regforms'))) {
+        $isManager = (bool) $app->getIdentity()->authorise('core.manage', 'com_regforms');
+        if (!$this->tournament || !TournamentStatus::isPublic($this->tournament->status, $isManager)) {
             throw new RouteNotFoundException('Tournament not found.');
         }
-        $this->isClosed = $this->tournament->status === 'closed';
+        $this->isClosed = TournamentStatus::displayMode($this->tournament->status, $isManager) === TournamentStatus::MODE_LOCKED;
 
         // Summary mode — show submission overview
         if ($this->isSummary) {

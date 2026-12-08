@@ -2,6 +2,14 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.10.0] - Unreleased
+
+Tournament status on the public site (notes N3, N4, B8, #90). The rules are in
+`tech_docs/SECURITY.md` ("Tournament status").
+
+### Changes
+- **Status rules live in one place**: `site/src/Service/TournamentStatus.php` decides visibility, display mode (live / preview / locked), writes and resend for every site page and endpoint, replacing nine scattered string comparisons. Unknown statuses fail closed (404, no writes).
+
 ## [1.9.1] - Unreleased
 
 Fixes and small admin changes from the working-notes backlog.

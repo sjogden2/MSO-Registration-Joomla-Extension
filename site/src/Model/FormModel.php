@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 class FormModel extends BaseDatabaseModel
 {
@@ -498,7 +499,7 @@ class FormModel extends BaseDatabaseModel
 
         // Verify tournament is open
         $tournament = $this->getTournament($tournamentId);
-        if (!$tournament || $tournament->status !== 'open') {
+        if (!$tournament || !TournamentStatus::acceptsWrites($tournament->status)) {
             throw new ValidationException('This registration is not currently accepting submissions.');
         }
 
@@ -723,7 +724,7 @@ class FormModel extends BaseDatabaseModel
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if ($submission->tournament_status !== 'open') {
+        if (!TournamentStatus::acceptsWrites($submission->tournament_status)) {
             throw new ValidationException('This registration is not currently accepting changes.');
         }
         if ($submission->relationship_type !== 'sub_form') {
@@ -791,7 +792,7 @@ class FormModel extends BaseDatabaseModel
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if ($submission->tournament_status !== 'open') {
+        if (!TournamentStatus::acceptsWrites($submission->tournament_status)) {
             throw new ValidationException('This registration is no longer accepting edits.');
         }
 
@@ -1134,7 +1135,7 @@ class FormModel extends BaseDatabaseModel
         if (!$submission) {
             throw new ValidationException('Submission not found.');
         }
-        if ($submission->tournament_status === 'draft') {
+        if (!TournamentStatus::allowsResend($submission->tournament_status)) {
             throw new ValidationException('This registration is not open.');
         }
 
