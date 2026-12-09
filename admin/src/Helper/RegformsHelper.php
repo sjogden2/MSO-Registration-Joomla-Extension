@@ -6,9 +6,12 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Document\Document;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Form\Form;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
+use Joomla\Database\DatabaseInterface;
 
 /**
  * Helper class for the Regforms component.
@@ -23,13 +26,42 @@ class RegformsHelper
         return trim(preg_replace('/\s+/', ' ', $name));
     }
 
+    /** Tooltip of the tournament editor's Save while the tournament is hidden and the status unchanged. */
+    public const LOCKED_SAVE_REASON = 'Hidden tournament: only the status can change';
+
+    /**
+     * Editors of a hidden tournament are read-only (TournamentLock; tech_docs/ADMIN.md, "Hidden tournaments").
+     * When $tournamentId is hidden: every field of $form except $keep becomes read-only (text and textarea
+     * `readonly`, so the tournament editor still posts them unchanged; the rest `disabled`), the notice is
+     * queued, and true is returned so the view drops its write controls.
+     */
+    public static function lockEditor(Form $form, int $tournamentId, array $keep = []): bool
+    {
+        if (!$tournamentId || TournamentLock::lockError(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId) === null) {
+            return false;
+        }
+        foreach ($form->getFieldset() as $field) {
+            $type = strtolower($field->type);
+            if (in_array($field->fieldname, $keep, true) || $type === 'hidden') {
+                continue;
+            }
+            $form->setFieldAttribute($field->fieldname, in_array($type, ['text', 'textarea', 'number', 'email'], true) ? 'readonly' : 'disabled', 'true', $field->group);
+        }
+        Factory::getApplication()->enqueueMessage($keep
+            ? 'This tournament is hidden, so it is locked: only its status can change. Save a new status to edit anything else.'
+            : 'This tournament is hidden, so it is locked: nothing in it can be changed or deleted. To edit it, change the tournament\'s status first.', 'warning');
+
+        return true;
+    }
+
     /**
      * Load the editor save state (media/js/dirty-form.js) on an edit page. $controller is the editor's
      * controller (its toolbar tasks are "<controller>.apply" …); $impactTask, if given, is the AJAX task
      * that previews what a save changes; $stayTasks are toolbar tasks that do not leave the page. The form
      * starts dirty when it was redisplayed after a rejected save (the posted data is in the user state).
+     * $cleanReason replaces the disabled Save's tooltip (default "No changes to save").
      */
-    public static function useDirtyForm(Document $document, string $controller, ?string $impactTask = null, array $stayTasks = []): void
+    public static function useDirtyForm(Document $document, string $controller, ?string $impactTask = null, array $stayTasks = [], ?string $cleanReason = null): void
     {
         $restored = Factory::getApplication()->getUserState('com_regforms.edit.' . $controller . '.data');
         $document->getWebAssetManager()->useScript('com_regforms.dirty-form');
@@ -38,6 +70,7 @@ class RegformsHelper
             'startDirty' => !empty($restored),
             'impactUrl'  => $impactTask ? Route::_('index.php?option=com_regforms&task=' . $impactTask . '&format=json', false) : null,
             'stayTasks'  => $stayTasks,
+            'cleanReason' => $cleanReason,
         ]);
     }
 

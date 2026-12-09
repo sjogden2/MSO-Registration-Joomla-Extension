@@ -16,11 +16,14 @@ class HtmlView extends BaseHtmlView
     public $form;
     public $formDefinitions;
     public $formTree;
+    /** Hidden tournament: read-only except Status (RegformsHelper::lockEditor). */
+    public bool $locked = false;
 
     public function display($tpl = null): void
     {
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
+        $this->locked = !empty($this->item->id) && RegformsHelper::lockEditor($this->form, (int) $this->item->id, ['status']);
 
         // Load form definitions for existing tournaments
         if (!empty($this->item->id)) {
@@ -39,7 +42,8 @@ class HtmlView extends BaseHtmlView
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
-        RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export']);
+        RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export'],
+            $this->locked ? RegformsHelper::LOCKED_SAVE_REASON : null);
         parent::display($tpl);
     }
 
@@ -60,7 +64,7 @@ class HtmlView extends BaseHtmlView
             ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_JSON', false);
 
             $testEntries = $this->getModel()->countTestEntries((int) $this->item->id);
-            if ($testEntries > 0 && Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
+            if ($testEntries > 0 && !$this->locked && Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
                 $this->getDocument()->getToolbar()
                     ->confirmButton('delete-test-entries', Text::plural('COM_REGFORMS_DELETE_TEST_ENTRIES', $testEntries), 'tournament.deleteTestEntries')
                     ->icon('icon-delete')

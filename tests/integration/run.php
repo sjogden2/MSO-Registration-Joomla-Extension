@@ -7,7 +7,7 @@
  * Usage: php tests/integration/run.php [filter-substring]
  *        php tests/integration/run.php --seed   (seed only; prints fixture IDs as JSON)
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
- *        php tests/integration/run.php --del-fixture <tag>   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
+ *        php tests/integration/run.php --del-fixture <tag> [status]   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
  *        php tests/integration/run.php --ren-fixture <tag>   (browser tests: fresh code-rename tournament it-ren-<tag>, JSON IDs)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
@@ -406,11 +406,11 @@ if ($filter === '--ren-fixture') {
 }
 
 if ($filter === '--del-fixture') {
-    // Browser tests: a fresh form-delete tournament (it-del-<tag>) without reseeding the others
+    // Browser tests: a fresh form-delete tournament (it-del-<tag>, optional status) without reseeding the others
     $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
     q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-del-$tag'");
     q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-del-$tag'");
-    echo json_encode(delFixture($tag)), "\n";
+    echo json_encode(delFixture($tag, preg_replace('/[^a-z]/', '', $argv[3] ?? 'open'))), "\n";
     exit(0);
 }
 

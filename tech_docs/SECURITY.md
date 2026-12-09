@@ -60,12 +60,24 @@ com_regforms. An unknown status is treated as not visible, with no writes.
 A closed form page shows the same stored values as the summary page for the same UUID, so the
 read-only rendering exposes nothing new.
 
-**Hidden is locked in the admin as well.** Nothing in a hidden tournament may be edited or deleted
-until its status changes. Admin write endpoints call `TournamentLock::assertEditable()`
-(`site/src/Service/TournamentLock.php`) before changing anything. In 1.13.0 only the form delete
-(`formdefinitions.deleteForm` and its preview) does; the other admin write paths follow in plan
-Phase 9d. Every new admin action that writes to a tournament's data must call it. Reads, exports,
-Duplicate and definition import (which create a new tournament) stay allowed.
+**Hidden is locked in the admin as well** (1.15.0). Nothing in a hidden tournament may be edited or
+deleted until its status changes. The lock is enforced on the server (`site/src/Service/TournamentLock.php`):
+
+| Where | What |
+|---|---|
+| Tables: Tournament, Formdefinition, Formfield, Emailtemplate | `store()` and `delete()` refuse when the row's tournament is hidden, or the tournament it would move to. Covers every editor save, the Tournaments list Delete, `saveField`, template duplicate |
+| Tournament save | While hidden, the only save allowed changes the status away from hidden; a changed title, slug, description or BCC in the same request is refused |
+| AJAX and raw-SQL tasks | `assertEditable()` / `assertEditableFor()` first: field and form reorder, `deleteField`, `saveField`, `deleteTemplate`, `duplicateTemplate`, `deleteForm`, `deleteEntry` and the two delete previews, `deleteTestEntries` |
+
+Reads stay allowed: every screen, CSV and definition export, Duplicate and definition import (both
+create a new tournament). The editors render read-only (`tech_docs/ADMIN.md`, "Hidden tournaments"),
+but that is convenience; the server decides.
+
+**Every new admin action that writes to a tournament's data must go through the lock** — e.g. a
+schedule-solver Apply, a data import into an existing tournament, a bulk resend that records anything.
+`tests/Unit/TournamentLockGateTest.php` enumerates the admin controllers' tasks (own and inherited) and
+fails on a write task that neither calls `TournamentLock::` nor is listed as not writing; it also checks
+that the four tables guard `store()` and `delete()`.
 
 **Test entries.** Everything submitted in a draft is stored with `is_test = 1`, and anything later
 added under a test entry inherits the flag. Their links (sent in the test emails) keep working once

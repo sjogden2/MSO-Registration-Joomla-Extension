@@ -2,6 +2,34 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.15.0] - Unreleased
+
+Hidden tournaments locked in the admin (plan Phase 9d; note N20).
+
+### Added
+- **A hidden tournament cannot be changed or deleted in the admin** until its status changes (N20).
+  - The server refuses every write: editor saves, the Tournaments list Delete, field/form reorder, field,
+    template, form and entry deletes, template duplicate, Delete test entries. The message says to change
+    the status first.
+  - The way out is a save that changes only the status. Saving another change with it is refused, and
+    the message names that change.
+  - The editors open read-only: a notice at the top, inputs disabled (Status stays editable in the
+    tournament editor), no Add / Delete / Duplicate / drag, row links read **View**, and toolbar Close
+    only in the form, field and email template editors. The Submissions view has no Delete.
+  - Still allowed: viewing, CSV and definition export, Duplicate (a new draft), import.
+  - Rules: `tech_docs/ADMIN.md` ("Hidden tournaments"), `tech_docs/SECURITY.md` ("Tournament status").
+
+### Fixed
+- Deleting an email template reported success even when the delete failed.
+
+### Tests
+- Unit `TournamentLockGateTest`: fails on an admin write task (own or inherited) without the lock, on a
+  definition table whose `store()`/`delete()` skips it, and on a caller missing the import.
+- Integration `[N20]`: 17 write paths refused while hidden with the data unchanged; exports and Duplicate
+  allowed; the status-only save unlocks, after which all 17 go through.
+- Browser: the read-only editors, Submissions without Delete, and unlocking by status. Admin UI gate:
+  the four editors of a hidden tournament (15 screens).
+
 ## [1.14.0] - Unreleased
 
 Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).

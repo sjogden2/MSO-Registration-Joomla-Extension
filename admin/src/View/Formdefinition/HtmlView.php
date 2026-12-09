@@ -13,6 +13,9 @@ use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 
 class HtmlView extends BaseHtmlView
 {
+    /** Hidden tournament: read-only, Close only (RegformsHelper::lockEditor). */
+    public bool $locked = false;
+
     public $item;
     public $form;
     public $fields;
@@ -32,6 +35,7 @@ class HtmlView extends BaseHtmlView
             ?? Factory::getApplication()->getInput()->getInt('tournament_id', 0);
 
         $this->tournamentFields = $model->getAllTournamentFields($tournamentId);
+        $this->locked = RegformsHelper::lockEditor($this->form, (int) $tournamentId);
 
         if (!empty($this->item->id)) {
             $this->fields = $model->getFields($this->item->id);
@@ -76,6 +80,10 @@ class HtmlView extends BaseHtmlView
         $title = $isNew ? Text::_('COM_REGFORMS_FORMDEFINITION_NEW') : Text::_('COM_REGFORMS_FORMDEFINITION_EDIT');
 
         ToolbarHelper::title($title, 'list');
+        if ($this->locked) {
+            ToolbarHelper::cancel('formdefinition.cancel', 'JTOOLBAR_CLOSE');
+            return;
+        }
         ToolbarHelper::apply('formdefinition.apply');
         ToolbarHelper::save('formdefinition.save');
         ToolbarHelper::cancel('formdefinition.cancel');

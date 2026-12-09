@@ -92,7 +92,7 @@ RegForms.DirtyForm = (function () {
             if (btn) {
                 btn.setAttribute('aria-disabled', String(!dirty));
                 btn.classList.toggle('rf-save-clean', !dirty);
-                if (dirty) btn.removeAttribute('title'); else btn.title = NO_CHANGES;
+                if (dirty) btn.removeAttribute('title'); else btn.title = options.cleanReason || NO_CHANGES;
             }
         });
     }
