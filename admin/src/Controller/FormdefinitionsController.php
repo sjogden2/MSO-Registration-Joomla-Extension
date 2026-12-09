@@ -8,6 +8,10 @@ use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
+use Joomla\Database\DatabaseInterface;
 
 class FormdefinitionsController extends BaseController
 {
@@ -40,6 +44,62 @@ class FormdefinitionsController extends BaseController
         }
 
         echo new JsonResponse(null, 'Form definitions reordered successfully.');
+        $app->close();
+    }
+
+    /**
+     * AJAX: what deleting a form removes (it and the forms beneath it: fields, email templates, entries)
+     * and which references from the rest of the tournament would break.
+     */
+    public function deleteFormPreview(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+        $this->deleteFormEndpoint(fn (DefinitionReferences $refs, int $formId) => $refs->formDeletion($formId));
+    }
+
+    /**
+     * AJAX (POST): delete a form with everything beneath it. The posted confirm_title must equal the
+     * form's title exactly (the dialog asks the admin to type it).
+     */
+    public function deleteForm(): void
+    {
+        Session::checkToken('post') or die('Invalid Token');
+        $this->deleteFormEndpoint(function (DefinitionReferences $refs, int $formId, DatabaseInterface $db) {
+            $preview = $refs->formDeletion($formId);
+            if (Factory::getApplication()->getInput()->getString('confirm_title', '') !== $preview['title']) {
+                throw new \RuntimeException('The typed title does not match the form\'s title; nothing was deleted.');
+            }
+            // Child forms, fields, email templates, entries and answers go by ON DELETE CASCADE
+            $db->setQuery($db->getQuery(true)
+                ->delete($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('id') . ' = ' . $formId))->execute();
+
+            return ['deleted' => $preview['counts']];
+        });
+    }
+
+    /** Shared checks for the form delete endpoints: core.delete, existing form, tournament not hidden. */
+    private function deleteFormEndpoint(callable $action): void
+    {
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+
+        try {
+            if (!$app->getIdentity()->authorise('core.delete', 'com_regforms')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $formId = $app->getInput()->getInt('form_id', 0);
+            $tournamentId = DefinitionReferences::tournamentOfForm($db, $formId);
+            if (!$tournamentId) {
+                throw new \RuntimeException('Form not found.');
+            }
+            TournamentLock::assertEditable($db, $tournamentId);
+            echo new JsonResponse($action(new DefinitionReferences($db, $tournamentId), $formId, $db));
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
         $app->close();
     }
 }

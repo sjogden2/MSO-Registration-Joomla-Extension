@@ -124,7 +124,8 @@ List of all tournaments with status badges (hover a badge for what the status me
   tournament with a status other than Draft while test entries exist shows a warning, because their
   links (sent in the test emails) then reach a live tournament.
 - Shows the form definition tree for this tournament.
-- Per form: Edit, **Add Sub-form**, **Add Linked Form**; below the tree, **Add Root Form**.
+- Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Root Form**.
+- **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
 - **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 2). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
@@ -140,6 +141,33 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
+
+### Deleting forms and fields
+
+- **Form** (tournament editor, trash on the form's row). The dialog shows what goes: the form and every
+  form beneath it, their fields and email templates, and their entries with all answers (test entries
+  counted separately). It then lists the **references from forms that stay** that will stop working.
+  These are listed, not blocked or cleaned up:
+  - other forms' schedule configuration field references (Team number / Student name / Student events
+    field) pointing at a field that goes;
+  - email template placeholders naming a form that goes: `[[code:field]]`, `[[#list:code]]`,
+    `[[#table:code]]`, `[[#each:code]]`, `[[#linkedFormURL:code]]`.
+
+  Recipients cannot break: they resolve up the entry's own parent chain, which never reaches a form
+  beneath the one deleted. **Delete permanently** is enabled only when the form's title is typed
+  exactly, and the server checks the typed title again (`formdefinitions.deleteFormPreview` /
+  `formdefinitions.deleteForm`, POST + token for the delete). Refused while the tournament is
+  **hidden** (`TournamentLock`). The form row and the rows beneath it disappear without a reload, so
+  unsaved tournament edits stay.
+- **Field** (form definition editor, trash on the field's row). A first confirmation is always asked. A
+  second one appears when the field has saved answers or when references to it would break; it states
+  the answer count and lists those references:
+  - schedule field references to the field;
+  - `[[form:field]]` anywhere in the tournament;
+  - the bare `[[field]]` and recipients in templates whose parent chain resolves the code to this field,
+    i.e. no nearer form has a field with the same code;
+  - `[[field]]` inside `[[#each:form]]` blocks of the parent's templates.
+- Code: `admin/src/Service/DefinitionReferences.php`.
 
 ### Form Field Editor (`view=formfield&layout=edit`)
 

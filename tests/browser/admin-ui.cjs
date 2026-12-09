@@ -17,6 +17,11 @@ const SCREENS = (site, f) => {
     return [
         ['tournaments list', `${A}&view=tournaments`],
         ['tournament editor', `${A}&task=tournament.edit&id=${f.t}`],
+        ['tournament editor (delete form dialog open)', `${A}&task=tournament.edit&id=${f.t}`, async (p) => {
+            await p.locator(`.form-def-row[data-form-def-id="${f.student}"] .form-def-delete-btn`).click();
+            await p.locator('#deleteFormConfirmInput').waitFor({ state: 'visible', timeout: 10000 });
+            await p.fill('#deleteFormConfirmInput', 'Student');
+        }],
         ['form definition (fields, email templates)', `${A}&task=formdefinition.edit&id=${f.team}`],
         ['form definition (schedule configuration)', `${A}&task=formdefinition.edit&id=${f.sched}`, async (p) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));

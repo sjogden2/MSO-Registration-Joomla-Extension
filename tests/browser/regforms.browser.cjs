@@ -514,6 +514,55 @@ function collectErrors(page, sink) {
         await toolbar('tournament.cancel');
     });
 
+    await test('admin: delete form - dialog lists what goes and what breaks, Delete needs the typed title, rows beneath go too; refused while hidden', async () => {
+        const json = JSON.stringify;
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--del-fixture', 'browser']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const titles = () => admin.$$eval('#formDefinitionsList .form-def-row .rf-item-title', (ts) => ts.map((t) => t.textContent.trim()));
+        const dialog = admin.locator('#deleteFormDialog');
+        const confirmBtn = admin.locator('#deleteFormConfirm');
+        const openFor = async (formId) => {
+            await admin.locator(`.form-def-row[data-form-def-id="${formId}"] .form-def-delete-btn`).click();
+            await dialog.locator('#deleteFormDialogBody p').first().waitFor();
+            await admin.waitForFunction(() => !document.querySelector('#deleteFormDialogBody').textContent.includes('Loading'));
+        };
+
+        await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+        assert(json(await titles()) === '["Del Root","Del Kid","Del Slip","Del Schedule"]', 'tree: ' + json(await titles()));
+        await openFor(x.kid);
+        const text = (await dialog.locator('#deleteFormDialogBody').innerText()).replace(/\s+/g, ' ');
+        for (const part of ['Del Kid and the 1 form beneath it', 'Del Kid, Del Slip', '3 fields, 2 email templates', '2 entries with all their answers (and 1 test entry)',
+            'Student name field', '[[#each:kid]]', '[[kid:kid-name]]', 'This cannot be undone']) {
+            assert(text.includes(part), `dialog lacks "${part}": ${text}`);
+        }
+        assert(await dialog.locator('.delete-form-references li').count() === 5, 'reference count');
+        assert(await confirmBtn.isDisabled(), 'Delete enabled before typing');
+        await admin.fill('#deleteFormConfirmInput', 'Del Ki');
+        assert(await confirmBtn.isDisabled(), 'Delete enabled for a partial title');
+        await admin.fill('#deleteFormConfirmInput', 'Del Kid');
+        assert(await confirmBtn.isEnabled(), 'Delete still disabled for the exact title');
+        await confirmBtn.click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert(json(await titles()) === '["Del Root","Del Schedule"]', 'tree after delete: ' + json(await titles()));
+        await admin.reload();
+        assert(json(await titles()) === '["Del Root","Del Schedule"]', 'tree after reload: ' + json(await titles()));
+
+        // Hidden tournament: the preview is refused, the dialog says why, nothing can be confirmed
+        await toolbar('tournament.cancel');
+        setStatus('it-del-browser', 'hidden');
+        try {
+            await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+            await openFor(x.sched);
+            const msg = await dialog.locator('.alert-danger').innerText();
+            assert(/hidden/i.test(msg), 'hidden message: ' + msg);
+            assert(await confirmBtn.isDisabled() && !(await admin.locator('#deleteFormConfirmInput').isVisible()), 'hidden: confirm possible');
+            await dialog.locator('.dialog-footer [data-dialog-close]').click();
+            await toolbar('tournament.cancel');
+        } finally {
+            setStatus('it-del-browser', 'draft');
+        }
+    });
+
     await test('admin: pasted text is kept as typed in every paste panel (quotes and markup are not parsed)', async () => {
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
         const json = JSON.stringify;

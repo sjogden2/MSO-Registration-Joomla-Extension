@@ -27,7 +27,6 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
   `sortOptionsAlphabetically()` or `addRecipientRow()` must bind its buttons to the new ids instead
   (`addOptionBtn`, `sortOptionsBtn`, `togglePasteBtn`, `pasteReplaceBtn`, `pasteAppendBtn`,
   `pasteCancelBtn`, `addRecipientBtn`).
-
 - **One row design for the lists** (N15). Form Fields, Email Templates and the tournament's form tree use
   the same card rows: [drag handle] [kind] [title] [state] [actions] (`tech_docs/ADMIN.md`, "Lists of
   items").
@@ -37,12 +36,26 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
     (`MULTIPLE_CHOICE`); email rows show the event's name instead of `on_submit` / `on_edit`.
   - Removed `RegformsHelper::getFieldTypes()`: an unused second list of field types that had fallen behind
     (no Number, Phone, Rank or Schedule). The list is `FormfieldModel::getFieldTypes()`.
-
 - **Shorter placeholder buttons in the email template editor** (N13). Parent and ancestor field buttons
   show the field code alone (`coach-email`, was `team:coach-email`); `#list`, `#table` and `#each` drop the
   form code. The section heading already names the form. `#linkedFormURL:<code>` is unchanged. What a
   button inserts or copies is unchanged (`[[team:coach-email]]`), and its tooltip now starts with that
   exact placeholder.
+
+### Added
+- **Delete a form** (N14) from the tournament editor's form tree (trash on each row, `core.delete`).
+  - The dialog says what goes: the form and the forms beneath it, their fields and email templates, and
+    their entries with all answers (test entries counted apart).
+  - It lists the references from other forms that will stop working: schedule field references, and
+    email placeholders that name a deleted form.
+  - **Delete permanently** is enabled only when the form's title is typed exactly; the server checks the
+    typed title too.
+  - Refused while the tournament is **Hidden**: hidden tournaments are locked in the admin (new
+    `TournamentLock`; the other admin write paths follow in a later release).
+  - Rules: `tech_docs/ADMIN.md`, "Deleting forms and fields".
+- **Deleting a field lists the references that would break** (schedule field references, placeholders,
+  recipients) in its second confirmation. That confirmation now also appears for a field without saved
+  answers when something refers to it.
 
 ### Fixed
 - **A placeholder click could be lost** in the email template editor. Pressing the mouse on a placeholder
@@ -54,12 +67,15 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
   parsed as HTML, so pasted markup ran in the admin page. Values are now set as text, as the field
   editor's paste panels already did. A browser test checks all three paste panels.
 
-### Added
+### Tests
 - `tests/Unit/NoInlineStyleTest.php`: fails on any inline style outside the documented exceptions (HTML
   email markup). `CssTokensTest` also checks that each legend swatch class matches its slot state's token.
 - Browser tests: the three lists share the row design and row height, chips are words; email template
   Duplicate and Delete from the rows (they had no test); placeholder labels, tooltips, insert and copy,
-  for parent and ancestor sections too. `TEST_FILTER=<regex>` runs a subset of the suite.
+  for parent and ancestor sections too; the delete-form dialog (contents, typed title, hidden refusal).
+- Integration tests `[N14]`: delete a leaf form and a form with children and entries (the delete
+  matches the preview), refusals (wrong title, hidden tournament, no `core.delete`, GET), and field
+  delete references. The admin UI gate covers the open delete-form dialog (ten screens). `TEST_FILTER=<regex>` runs a subset of the suite.
 
 
 Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").

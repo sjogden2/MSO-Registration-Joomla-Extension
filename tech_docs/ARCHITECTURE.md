@@ -45,6 +45,8 @@ com_regforms/
 │   │   │   └── RegformsComponent.php    # Component bootstrap (implements RouterServiceInterface)
 │   │   ├── Helper/
 │   │   │   └── RegformsHelper.php
+│   │   ├── Service/
+│   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
 │   │   │   ├── FormdefinitionModel.php
@@ -91,6 +93,7 @@ com_regforms/
 │   │   │   ├── SubmissionValidator.php  # UUID checks, form/field ownership, required fields, answer formats
 │   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
+│   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
