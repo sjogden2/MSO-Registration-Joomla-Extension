@@ -360,11 +360,170 @@ function collectErrors(page, sink) {
 
         await openFromTournament();
         await Promise.all([admin.waitForNavigation(), admin.locator(`a[href*="task=formfield.edit&id=${f.f_team_number}"]`).first().click()]);
+        await admin.fill('#jform_help_text', 'Saved by the Close-path test');   // Save & Close needs a change
         await toolbar('formfield.save');
         assert(/view=formdefinition/.test(admin.url()), 'field Save & Close landed on ' + admin.url());
         await toolbar('formdefinition.cancel');
         assert(onTournament(admin.url()), 'Close after field edit landed on ' + admin.url());
         await toolbar('tournament.cancel');
+    });
+
+    await test('admin: Save is enabled only with unsaved changes in all four editors; reverting makes the form clean again', async () => {
+        const json = JSON.stringify;
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const ectx = await browser.newContext();
+        const ed = await ectx.newPage();
+        collectErrors(ed, jsErrors);
+        try {
+            await ed.goto(SITE + '/administrator/');
+            await ed.fill('#mod-login-username', process.env.ADMIN_USER);
+            await ed.fill('#mod-login-password', process.env.ADMIN_PASS);
+            await Promise.all([ed.waitForNavigation(), ed.click('#btn-login-submit')]);
+            ed.on('dialog', (d) => d.accept());   // leaving a dirty editor between cases
+            // [apply, save] states: 'clean' (blocked, with the reason) or 'dirty'
+            const state = (ctrl) => ed.evaluate((c) => ['apply', 'save'].map((a) => {
+                const tb = document.querySelector(`joomla-toolbar-button[task="${c}.${a}"]`);
+                const b = tb.querySelector('button');
+                const clean = tb.disabled && b.getAttribute('aria-disabled') === 'true' && b.title === 'No changes to save' && !b.disabled;
+                const dirty = !tb.disabled && b.getAttribute('aria-disabled') === 'false' && !b.title;
+                return clean ? 'clean' : dirty ? 'dirty' : 'mixed';
+            }).join(','), ctrl);
+            const expect = async (ctrl, want, ctx) => {
+                await ed.waitForTimeout(150);
+                const got = await state(ctrl);
+                assert(got === `${want},${want}`, `${ctx}: Save buttons ${got}, expected ${want}`);
+            };
+            const cases = [
+                { name: 'tournament', ctrl: 'tournament', url: `${A}&task=tournament.edit&id=${f.t}`, edits: [
+                    [(p) => p.fill('#jform_title', 'IT Open edited'), (p) => p.fill('#jform_title', 'IT Open')],
+                    [(p) => p.selectOption('#jform_status', 'closed'), (p) => p.selectOption('#jform_status', 'open')],
+                ] },
+                { name: 'form definition (schedule JSON)', ctrl: 'formdefinition', url: `${A}&task=formdefinition.edit&id=${f.sched}`, edits: [
+                    [async (p) => { await p.evaluate(() => { document.getElementById('scheduleConfigDetails').open = true; }); await p.locator('.be-length').first().fill('30'); },
+                        (p) => p.locator('.be-length').first().fill('20')],
+                    [(p) => p.locator('.timeslot-row .ts-teams').first().fill('101,102'), (p) => p.locator('.timeslot-row .ts-teams').first().fill('101')],
+                ] },
+                { name: 'field (options)', ctrl: 'formfield', url: `${A}&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`, edits: [
+                    [(p) => p.locator('.option-row').nth(2).locator('button').click(),                                // remove L
+                        async (p) => { await p.locator('#addOptionBtn').click(); await p.locator('.option-row .option-input').last().fill('L'); }],
+                    [(p) => p.locator('#sortOptionsBtn').click(),                                                        // L, M, S
+                        async (p) => { await p.locator('#togglePasteBtn').click(); await p.fill('#pasteInput', 'S\t1\nM\nL'); await p.locator('#pasteReplaceBtn').click(); }],
+                    [(p) => p.locator('.option-row .option-limit').nth(1).fill('4'), (p) => p.locator('.option-row .option-limit').nth(1).fill('0')],
+                ] },
+                { name: 'email template (TinyMCE body, recipients)', ctrl: 'emailtemplate', url: `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`, edits: [
+                    [async (p) => { const b = p.frameLocator('#jform_body_ifr').locator('body'); await b.click(); await p.keyboard.press('End'); await p.keyboard.type(' more'); },
+                        async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('Backspace'); }],
+                    // an empty recipient row is not a change; choosing its field is
+                    [async (p) => { await p.locator('#addRecipientBtn').click(); await expect('emailtemplate', 'clean', 'empty recipient row'); await p.locator('#recipientRows tr').last().locator('select').selectOption({ index: 1 }); },
+                        (p) => p.locator('#recipientRows tr').last().locator('button').click()],
+                    [(p) => p.locator('label[for="jform_enabled0"]').click(), (p) => p.locator('label[for="jform_enabled1"]').click()],
+                ] },
+            ];
+            for (const c of cases) {
+                await ed.goto(c.url);
+                await ed.waitForLoadState('load');
+                await ed.waitForTimeout(1500);   // rich-text editors settle after load
+                await expect(c.ctrl, 'clean', `${c.name} on load`);
+                // a clean Save does nothing
+                const before = ed.url();
+                await ed.evaluate((t) => Joomla.submitbutton(t), c.ctrl + '.apply');
+                await ed.waitForTimeout(1000);
+                assert(ed.url() === before && await ed.locator('joomla-alert[type="success"], .alert-success').count() === 0, `${c.name}: a clean Save was sent`);
+                for (const [i, [change, revert]] of c.edits.entries()) {
+                    await change(ed);
+                    await expect(c.ctrl, 'dirty', `${c.name} edit ${i + 1}`);
+                    await revert(ed);
+                    await expect(c.ctrl, 'clean', `${c.name} edit ${i + 1} reverted`);
+                }
+                await Promise.all([ed.waitForNavigation(), ed.evaluate((t) => Joomla.submitbutton(t), c.ctrl + '.cancel')]);
+            }
+
+            // Saving a change works and the reloaded form is clean
+            await ed.goto(`${A}&task=formfield.edit&id=${f.f_lottery}&form_definition_id=${f.team}`);
+            await ed.waitForTimeout(800);
+            await ed.fill('#jform_help_text', 'Saved by the save-state test');
+            await expect('formfield', 'dirty', 'field after edit');
+            await Promise.all([ed.waitForNavigation(), ed.locator('#toolbar-apply button').click()]);
+            await ed.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+            await ed.waitForTimeout(800);
+            await expect('formfield', 'clean', 'field after save');
+
+            // A rejected save redisplays the posted values: the form starts dirty
+            await ed.fill('#jform_name', 'team-number');   // duplicate code in this form
+            await Promise.all([ed.waitForNavigation(), ed.evaluate(() => Joomla.submitform('formfield.apply', document.getElementById('adminForm')))]);
+            assert(await ed.inputValue('#jform_name') === 'team-number', 'save was not rejected (precondition)');
+            await ed.waitForTimeout(800);
+            await expect('formfield', 'dirty', 'field redisplayed after a rejected save');
+            await Promise.all([ed.waitForNavigation(), ed.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
+
+            // A new record starts clean and saves once something is entered
+            await ed.goto(`${A}&task=formfield.add&form_definition_id=${f.travel}`);
+            await ed.waitForTimeout(800);
+            await expect('formfield', 'clean', 'new field on load');
+            await ed.fill('#jform_label', 'Save state probe');
+            await expect('formfield', 'dirty', 'new field with a label');
+            await Promise.all([ed.waitForNavigation(), ed.locator('#toolbar-save button').click()]);
+            assert(/view=formdefinition/.test(ed.url()), 'new field Save & Close landed on ' + ed.url());
+            const probe = ed.locator('.field-row', { hasText: 'Save state probe' });
+            assert(await probe.count() === 1, 'new field not saved');
+            await probe.locator('.field-delete-btn').click();   // clean up (the dialog handler accepts)
+            await probe.waitFor({ state: 'detached', timeout: 10000 });
+        } finally {
+            await ectx.close();
+        }
+    });
+
+    await test('admin: leaving an editor with unsaved changes asks first (links, reload, Duplicate); Close does not', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const lctx = await browser.newContext();
+        const lp = await lctx.newPage();
+        collectErrors(lp, jsErrors);
+        const dialogs = [];
+        let answer = 'dismiss';
+        lp.on('dialog', async (d) => { dialogs.push([d.type(), d.message()]); await (answer === 'accept' ? d.accept() : d.dismiss()); });
+        try {
+            await lp.goto(SITE + '/administrator/');
+            await lp.fill('#mod-login-username', process.env.ADMIN_USER);
+            await lp.fill('#mod-login-password', process.env.ADMIN_PASS);
+            await Promise.all([lp.waitForNavigation(), lp.click('#btn-login-submit')]);
+
+            // In-page link (Add Field) on a dirty form definition
+            await lp.goto(`${A}&task=formdefinition.edit&id=${f.team}`);
+            await lp.waitForTimeout(800);
+            await lp.fill('#jform_title', 'Team Registration (unsaved)');
+            await lp.locator('a', { hasText: 'Add Field' }).click();
+            await lp.waitForTimeout(800);
+            assert(dialogs.length === 1 && dialogs[0][0] === 'confirm' && /unsaved changes/.test(dialogs[0][1]), 'link: ' + JSON.stringify(dialogs));
+            assert(/task=formdefinition.edit|view=formdefinition/.test(lp.url()) && await lp.inputValue('#jform_title') === 'Team Registration (unsaved)', 'dismissed link left the page');
+            answer = 'accept';
+            await Promise.all([lp.waitForNavigation(), lp.locator('a', { hasText: 'Add Field' }).click()]);
+            assert(/view=formfield|task=formfield.add/.test(lp.url()), 'accepted link did not navigate: ' + lp.url());
+            await Promise.all([lp.waitForNavigation(), lp.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
+
+            // Reload with changes: the browser's own leave-page prompt
+            dialogs.length = 0;
+            answer = 'dismiss';
+            await lp.goto(`${A}&task=tournament.edit&id=${f.t}`);
+            await lp.waitForTimeout(800);
+            await lp.fill('#jform_title', 'IT Open (unsaved)');
+            await lp.evaluate(() => { setTimeout(() => location.reload(), 0); });
+            await lp.waitForTimeout(1500);
+            assert(dialogs.some(([type]) => type === 'beforeunload'), 'no beforeunload prompt: ' + JSON.stringify(dialogs));
+            assert(await lp.inputValue('#jform_title') === 'IT Open (unsaved)', 'page reloaded although the prompt was dismissed');
+
+            // A toolbar action that leaves the page (Duplicate) asks; dismissed, nothing happens
+            dialogs.length = 0;
+            await lp.evaluate(() => Joomla.submitbutton('tournament.duplicate'));
+            await lp.waitForTimeout(1000);
+            assert(dialogs.length === 1 && /unsaved changes/.test(dialogs[0][1]) && await lp.inputValue('#jform_title') === 'IT Open (unsaved)', 'Duplicate: ' + JSON.stringify(dialogs));
+
+            // Close discards without asking
+            dialogs.length = 0;
+            await Promise.all([lp.waitForNavigation(), lp.evaluate(() => Joomla.submitbutton('tournament.cancel'))]);
+            assert(dialogs.length === 0 && /view=tournaments/.test(lp.url()), 'Close: ' + JSON.stringify(dialogs) + ' ' + lp.url());
+        } finally {
+            await lctx.close();
+        }
     });
 
     await test('admin: choice field editor does not focus an option on load; Add Option does', async () => {
@@ -619,7 +778,7 @@ function collectErrors(page, sink) {
         // Native validation of a field inside the collapsed section opens it (so the error is visible)
         await admin.locator('.be-length').first().evaluate((el) => { el.value = '0'; el.form.reportValidity(); });
         assert(await details.evaluate((d) => d.open), 'invalid field did not open the section');
-        await admin.locator('.be-length').first().fill('20');
+        await admin.locator('.be-length').first().fill('25');   // stored 20: Save needs a change
         await details.locator('summary').click();
 
         // Save keeps the config and reloads collapsed
@@ -627,7 +786,7 @@ function collectErrors(page, sink) {
         await admin.locator('#system-message-container .alert-success, joomla-alert[type="success"]').first().waitFor({ timeout: 10000 });
         assert(!(await details.evaluate((d) => d.open)), 'open after save');
         assert(await admin.locator('#schedRefTeamNumber').inputValue() === String(f.f_team_number), 'field ref lost on save');
-        assert(await admin.locator('.be-length').first().inputValue() === '20', 'block event length lost on save');
+        assert(await admin.locator('.be-length').first().inputValue() === '25', 'block event length lost on save');
         await toolbar('formdefinition.cancel');
 
         // Enabling the schedule on a form without one shows the section expanded

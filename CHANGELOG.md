@@ -2,6 +2,27 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.14.0] - Unreleased
+
+Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).
+
+### Added
+- **Save buttons react to changes** (N16, layer A). In the tournament, form definition, field and email
+  template editors:
+  - Save and Save & Close are enabled only when something changed. A clean form shows them dimmed with
+    *No changes to save*, and reverting an edit makes the form clean again.
+  - Changes made in JavaScript count too: options, timeslots, block events, recipients, and the
+    rich-text body.
+  - A form redisplayed after a rejected save starts with Save enabled.
+- **Unsaved changes are no longer lost silently.** Leaving an editor with unsaved changes asks first:
+  links on the page, reload or back, Duplicate, Delete test entries. Close still discards without
+  asking. Rules: `tech_docs/ADMIN.md`, "Saving".
+
+### Changes
+- Email placeholders have one definition, `site/src/Service/Placeholders.php`. The email sender, the
+  template editor's validation and the admin reference checks all use it; how placeholders resolve is
+  unchanged.
+
 ## [1.13.0] - Unreleased
 
 Admin UX round 2 (plan Phase 9a; notes N13–N17).

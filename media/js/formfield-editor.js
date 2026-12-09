@@ -288,6 +288,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
+    RegForms.DirtyForm.addSerializer(function() { serializeEditors(); });
+
     function serializeEditors() {
         const type = fieldTypeSelect.value;
 

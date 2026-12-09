@@ -101,6 +101,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     document.getElementById('adminForm').addEventListener('submit', serializeRecipients);
+    RegForms.DirtyForm.addSerializer(serializeRecipients);
 
     /**
      * Validate all [[placeholder]] tokens in subject and body.

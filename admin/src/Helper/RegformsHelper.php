@@ -4,7 +4,10 @@ namespace Joomla\Component\Regforms\Administrator\Helper;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Document\Document;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Router\Route;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /**
@@ -18,6 +21,24 @@ class RegformsHelper
     public static function sanitizeFieldName(string $name): string
     {
         return trim(preg_replace('/\s+/', ' ', $name));
+    }
+
+    /**
+     * Load the editor save state (media/js/dirty-form.js) on an edit page. $controller is the editor's
+     * controller (its toolbar tasks are "<controller>.apply" …); $impactTask, if given, is the AJAX task
+     * that previews what a save changes; $stayTasks are toolbar tasks that do not leave the page. The form
+     * starts dirty when it was redisplayed after a rejected save (the posted data is in the user state).
+     */
+    public static function useDirtyForm(Document $document, string $controller, ?string $impactTask = null, array $stayTasks = []): void
+    {
+        $restored = Factory::getApplication()->getUserState('com_regforms.edit.' . $controller . '.data');
+        $document->getWebAssetManager()->useScript('com_regforms.dirty-form');
+        $document->addScriptOptions('com_regforms.dirtyForm', [
+            'controller' => $controller,
+            'startDirty' => !empty($restored),
+            'impactUrl'  => $impactTask ? Route::_('index.php?option=com_regforms&task=' . $impactTask . '&format=json', false) : null,
+            'stayTasks'  => $stayTasks,
+        ]);
     }
 
     /**

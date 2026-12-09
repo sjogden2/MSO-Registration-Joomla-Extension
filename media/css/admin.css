@@ -239,3 +239,9 @@
     padding: 0.75rem 1.25rem;
     border-top: 1px solid var(--rf-admin-border);
 }
+
+/* ---- editor save state (dirty-form.js): Save / Save & Close with nothing to save ---- */
+#toolbar .rf-save-clean {
+    opacity: 0.55;
+    cursor: not-allowed;
+}

@@ -154,6 +154,21 @@
             "uri": "com_regforms/form-definition-editor.js",
             "attributes": {
                 "defer": true
+            },
+            "dependencies": [
+                "com_regforms.dirty-form"
+            ]
+        },
+        {
+            "name": "com_regforms.dirty-form",
+            "type": "script",
+            "uri": "com_regforms/dirty-form.js",
+            "dependencies": [
+                "core",
+                "com_regforms.fetch-utils"
+            ],
+            "attributes": {
+                "defer": true
             }
         },
         {
@@ -161,7 +176,8 @@
             "type": "script",
             "uri": "com_regforms/formfield-editor.js",
             "dependencies": [
-                "core"
+                "core",
+                "com_regforms.dirty-form"
             ],
             "attributes": {
                 "defer": true
@@ -172,7 +188,8 @@
             "type": "script",
             "uri": "com_regforms/emailtemplate-editor.js",
             "dependencies": [
-                "core"
+                "core",
+                "com_regforms.dirty-form"
             ],
             "attributes": {
                 "defer": true

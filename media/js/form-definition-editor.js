@@ -257,7 +257,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // Serialize before form submission
+    // Serialize before form submission, and before every save-state comparison
+    RegForms.DirtyForm.addSerializer(serializeScheduleConfig);
     const adminForm = document.getElementById('adminForm');
     if (adminForm) {
         adminForm.addEventListener('submit', serializeScheduleConfig);
