@@ -2,6 +2,12 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.11.1] - Unreleased
+
+### Fixed
+- **The component no longer changes the admin and site templates' colours** (plan Phase 8, task 1). `vars.css` declared unprefixed CSS variables (`--success`, `--danger`, `--error`, `--border`, `--btn-bg`, …) that Atum and Cassiopeia also use, so on every page that loads it the template's own green and red buttons and badges took the public form's lighter colours (white on `#22c55e`: 2.3:1). All component tokens are now named `--rf-*` (`--bg` → `--rf-bg`, `--schedule-blocked` → `--rf-schedule-blocked`, …); stylesheets, the schedule widget's token reads and the field editor's inline drag-handle colour use the new names. Visible change: success/danger buttons and badges in the admin (Add Field, Add Option, Submitted, Open, Required, …) and on the public site now show the template's own colours. The component's own colours are unchanged, with one correction: on the public site in light mode Cassiopeia's `--success` and `--danger` had been overriding ours (it loads later), so the summary page's Delete button and "submitted" status were showing Cassiopeia's `#a51f18` / `#448344`. The light `--rf-danger` / `--rf-success` values are now those colours, so the public pages look exactly as before (the old `#d9534f` / `#22c55e` were only ever visible through the admin override, and white on `#d9534f` fails WCAG AA).
+- Anyone with a template override or custom CSS that reads the old token names (`var(--accent)`, `var(--text)`, …) must switch to the `--rf-` names.
+
 ## [1.11.0] - Unreleased
 
 Small features and clean-ups from the working-notes backlog (notes #7, #34, #68, #77; requests U2, U4, U5).

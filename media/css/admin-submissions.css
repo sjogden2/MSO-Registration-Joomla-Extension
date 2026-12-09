@@ -27,19 +27,19 @@
 
 /* Expanded detail row — theme-agnostic backgrounds using alpha overlays */
 .expanded-row > .expanded-cell {
-    background: var(--bg-overlay);
+    background: var(--rf-bg-overlay);
     padding: 1rem 1.5rem;
-    border-left: 3px solid var(--accent);
+    border-left: 3px solid var(--rf-accent);
 }
 
 .expanded-cell .expanded-cell {
-    border-left-color: var(--admin-nested-border);
-    background: var(--bg-overlay);
+    border-left-color: var(--rf-admin-nested-border);
+    background: var(--rf-bg-overlay);
 }
 
 .expanded-cell .expanded-cell .expanded-cell {
-    border-left-color: var(--admin-nested-border-deep);
-    background: var(--bg-overlay);
+    border-left-color: var(--rf-admin-nested-border-deep);
+    background: var(--rf-bg-overlay);
 }
 
 /* Linked forms section */
@@ -56,7 +56,7 @@
 }
 
 .nested-table th {
-    background: var(--bg-overlay-strong);
+    background: var(--rf-bg-overlay-strong);
     font-weight: 600;
     font-size: 0.85rem;
 }
@@ -75,23 +75,23 @@
 }
 
 .submissions-hierarchy .table > tbody > tr.submission-row:hover {
-    background-color: var(--bg-overlay);
+    background-color: var(--rf-bg-overlay);
 }
 
 /* Dialog (native <dialog>) styling */
 .regforms-admin-dialog {
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     border-radius: 0.5rem;
     padding: 0;
     max-width: 700px;
     width: 90vw;
-    box-shadow: 0 0.5rem 1rem var(--shadow);
-    background: var(--bg);
-    color: var(--text);
+    box-shadow: 0 0.5rem 1rem var(--rf-shadow);
+    background: var(--rf-bg);
+    color: var(--rf-text);
 }
 
 .regforms-admin-dialog::backdrop {
-    background: var(--backdrop);
+    background: var(--rf-backdrop);
 }
 
 .regforms-admin-dialog .dialog-header {
@@ -99,7 +99,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 1rem 1.25rem;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--rf-border);
 }
 
 .regforms-admin-dialog .dialog-header h5 {
@@ -117,7 +117,7 @@
     justify-content: flex-end;
     gap: 0.5rem;
     padding: 0.75rem 1.25rem;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--rf-border);
 }
 
 /* Form tree checkboxes in export dialog */
@@ -128,7 +128,7 @@
 
 #formTreeContainer ul ul {
     padding-left: 1.5rem;
-    border-left: 1px solid var(--border);
+    border-left: 1px solid var(--rf-border);
 }
 
 /* Utility: hide elements via class toggle instead of inline style */
@@ -153,15 +153,15 @@
 
 .submissions-hierarchy th.sortable .sort-btn::after {
     content: ' \2195';
-    color: var(--muted);
+    color: var(--rf-muted);
 }
 
 .submissions-hierarchy th.sortable[aria-sort="ascending"] .sort-btn::after {
     content: ' \25B2';
-    color: var(--accent);
+    color: var(--rf-accent);
 }
 
 .submissions-hierarchy th.sortable[aria-sort="descending"] .sort-btn::after {
     content: ' \25BC';
-    color: var(--accent);
+    color: var(--rf-accent);
 }

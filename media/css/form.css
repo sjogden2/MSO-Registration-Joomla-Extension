@@ -9,8 +9,8 @@
     max-width: 760px;
     margin: 48px auto;
     padding: 16px;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--rf-bg);
+    color: var(--rf-text);
     line-height: 1.5;
     scrollbar-gutter: stable;
 }
@@ -29,11 +29,11 @@
 
 .com-regforms p {
     white-space: pre-wrap;
-    color: var(--text);
+    color: var(--rf-text);
 }
 
 .com-regforms small {
-    color: var(--muted);
+    color: var(--rf-muted);
     display: block;
 }
 
@@ -41,7 +41,7 @@
 .com-regforms .question {
     margin: 12px 0 12px;
     padding: 12px 12px 4px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--rf-border);
     box-sizing: border-box;
 }
 
@@ -56,7 +56,7 @@
 }
 
 .com-regforms .questionError {
-    color: var(--error-dark);
+    color: var(--rf-error-dark);
     font-size: 0.85rem;
     margin-top: 4px;
     margin-bottom: 4px;
@@ -64,12 +64,12 @@
 }
 
 .com-regforms .question.invalid {
-    box-shadow: -4px 0px var(--error);
-    background-color: var(--error-light);
+    box-shadow: -4px 0px var(--rf-error);
+    background-color: var(--rf-error-light);
 }
 
 .com-regforms .question.invalid .questionTitle {
-    color: var(--error-dark);
+    color: var(--rf-error-dark);
 }
 
 .com-regforms .question.invalid .questionError {
@@ -78,7 +78,7 @@
 
 .com-regforms label.required::after {
     content: "*";
-    color: var(--error);
+    color: var(--rf-error);
     font-weight: 600;
     margin-left: 4px;
 }
@@ -95,14 +95,14 @@
 .com-regforms select {
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     border-radius: 6px;
     font-size: 0.95rem;
     margin-top: 6px;
     transition: border-color 0.15s, box-shadow 0.15s;
     box-sizing: border-box;
-    background: var(--bg);
-    color: var(--text);
+    background: var(--rf-bg);
+    color: var(--rf-text);
 }
 
 .com-regforms textarea {
@@ -113,8 +113,8 @@
 .com-regforms textarea:focus,
 .com-regforms select:focus {
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-light);
+    border-color: var(--rf-accent);
+    box-shadow: 0 0 0 3px var(--rf-accent-light);
 }
 
 /* Choice groups */
@@ -137,12 +137,12 @@
 .com-regforms th,
 .com-regforms td {
     padding: 8px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     text-align: center;
 }
 
 .com-regforms th {
-    background: var(--surface);
+    background: var(--rf-surface);
     font-weight: 600;
 }
 
@@ -150,8 +150,8 @@
 .com-regforms .student {
     margin-top: 24px;
     padding: 16px;
-    border-left: 4px solid var(--accent);
-    background: var(--surface);
+    border-left: 4px solid var(--rf-accent);
+    background: var(--rf-surface);
     border-radius: 6px;
 }
 
@@ -159,15 +159,15 @@
 .com-regforms .regforms-status-notice {
     margin: 16px 0;
     padding: 12px 16px;
-    border-left: 4px solid var(--warning-text);
-    background: var(--surface);
-    color: var(--text);
+    border-left: 4px solid var(--rf-warning-text);
+    background: var(--rf-surface);
+    color: var(--rf-text);
     border-radius: 6px;
 }
 
 .com-regforms .regforms-status-notice--test {
-    border-left-color: var(--accent);
-    background: var(--accent-light);
+    border-left-color: var(--rf-accent);
+    background: var(--rf-accent-light);
 }
 
 .com-regforms .regforms-questions {
@@ -178,7 +178,7 @@
 }
 
 .com-regforms .regforms-questions:disabled :is(input, textarea, select, .rankItem) {
-    background: var(--bg-overlay-strong);
+    background: var(--rf-bg-overlay-strong);
     cursor: not-allowed;
 }
 
@@ -199,9 +199,9 @@
 }
 
 .com-regforms .cancelBtn {
-    background: var(--btn-secondary);
-    color: var(--text-white);
-    border: 1px solid var(--btn-secondary);
+    background: var(--rf-btn-secondary);
+    color: var(--rf-text-white);
+    border: 1px solid var(--rf-btn-secondary);
     padding: 10px 24px;
     border-radius: 4px;
     cursor: pointer;
@@ -209,29 +209,29 @@
 }
 
 .com-regforms .cancelBtn:hover:not(:disabled) {
-    background: var(--btn-secondary-hover);
+    background: var(--rf-btn-secondary-hover);
 }
 
 .com-regforms .deleteBtn {
-    background: var(--btn-delete);
+    background: var(--rf-btn-delete);
 }
 
 .com-regforms .deleteBtn:hover:not(:disabled) {
-    background: var(--btn-delete-hover);
+    background: var(--rf-btn-delete-hover);
 }
 
 /* Dialog — appended to document.body by dialogs.js, so not scoped under .com-regforms */
 dialog.regforms-dialog,
 .regforms-dialog {
     padding: 20px;
-    border: 1px solid var(--dialog-border);
+    border: 1px solid var(--rf-dialog-border);
     border-radius: 8px;
-    background-color: var(--bg);
-    box-shadow: 0 4px 8px var(--shadow);
+    background-color: var(--rf-bg);
+    box-shadow: 0 4px 8px var(--rf-shadow);
     width: 80%;
     max-width: 500px;
     overscroll-behavior: contain;
-    color: var(--text);
+    color: var(--rf-text);
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
         Roboto, Helvetica, Arial, sans-serif;
 }
@@ -269,7 +269,7 @@ body:has(.regforms-dialog[open]) {
 
 .expandableLabel {
     font-size: 0.75rem;
-    color: var(--muted);
+    color: var(--rf-muted);
 }
 
 .expandableLabel::after {
@@ -291,7 +291,7 @@ body:has(.regforms-dialog[open]) {
 
 .expandableContent {
     box-sizing: border-box;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     width: 100%;
     max-height: 100%;
     margin: 0;
@@ -313,11 +313,11 @@ body:has(.regforms-dialog[open]) {
 
 .scrollContainer {
     background:
-        linear-gradient(var(--bg) 30%, transparent) top,
-        linear-gradient(transparent, var(--bg) 70%) bottom,
+        linear-gradient(var(--rf-bg) 30%, transparent) top,
+        linear-gradient(transparent, var(--rf-bg) 70%) bottom,
         radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.2), rgba(0,0,0,0)) top,
         radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.2), rgba(0,0,0,0)) bottom;
-    background-color: var(--bg);
+    background-color: var(--rf-bg);
     background-repeat: no-repeat;
     background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px;
     background-attachment: local, local, scroll, scroll;
@@ -330,7 +330,7 @@ body:has(.regforms-dialog[open]) {
     left: 0;
     width: 100%;
     height: 100%;
-    background-color: var(--backdrop);
+    background-color: var(--rf-backdrop);
     display: none;
     flex-direction: column;
     gap: 20px;
@@ -344,7 +344,7 @@ body:has(.regforms-dialog[open]) {
 }
 
 .spinner {
-    border: 8px solid var(--accent);
+    border: 8px solid var(--rf-accent);
     border-top: 8px solid transparent;
     border-radius: 50%;
     width: 40px;
@@ -353,8 +353,8 @@ body:has(.regforms-dialog[open]) {
 }
 
 .loadingText {
-    background-color: var(--bg);
-    color: var(--text);
+    background-color: var(--rf-bg);
+    color: var(--rf-text);
     border-radius: 4px;
     padding: 4px 12px;
     margin: 0;
@@ -374,20 +374,20 @@ body:has(.regforms-dialog[open]) {
     border: none;
     font-size: 0.95rem;
     cursor: pointer;
-    background: var(--accent);
-    color: var(--text-white);
+    background: var(--rf-accent);
+    color: var(--rf-text-white);
     transition: background 0.15s, transform 0.05s;
 }
 
 .com-regforms button:disabled,
 .regforms-dialog button:disabled {
-    background: var(--disabled);
+    background: var(--rf-disabled);
     cursor: not-allowed;
 }
 
 .com-regforms button:hover:not(:disabled),
 .regforms-dialog button:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--rf-accent-hover);
 }
 
 .com-regforms button:active:not(:disabled),
@@ -397,18 +397,18 @@ body:has(.regforms-dialog[open]) {
 
 /* Option capacity limits */
 .com-regforms .optionFull label {
-    color: var(--disabled);
+    color: var(--rf-disabled);
     text-decoration: line-through;
 }
 
 .com-regforms select option:disabled {
-    color: var(--disabled);
+    color: var(--rf-disabled);
 }
 
 /* Rank field */
 .com-regforms .rankHint {
     font-size: 0.85rem;
-    color: var(--muted);
+    color: var(--rf-muted);
     margin: 4px 0 6px;
 }
 
@@ -425,8 +425,8 @@ body:has(.regforms-dialog[open]) {
     gap: 10px;
     padding: 10px 12px;
     margin-bottom: 4px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--rf-surface);
+    border: 1px solid var(--rf-border);
     border-radius: 6px;
     cursor: grab;
     user-select: none;
@@ -443,20 +443,20 @@ body:has(.regforms-dialog[open]) {
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--text-white);
+    background: var(--rf-accent);
+    color: var(--rf-text-white);
     font-size: 0.8rem;
     font-weight: 600;
     flex-shrink: 0;
 }
 
 .com-regforms .rankItem:hover {
-    box-shadow: 0 2px 6px var(--shadow);
+    box-shadow: 0 2px 6px var(--rf-shadow);
 }
 
 .com-regforms .rankHandle {
     font-size: 1.2rem;
-    color: var(--disabled);
+    color: var(--rf-disabled);
     flex-shrink: 0;
 }
 
@@ -466,7 +466,7 @@ body:has(.regforms-dialog[open]) {
 
 .com-regforms .rankDragging {
     opacity: 0.4;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--rf-accent);
 }
 
 /* Hidden system fields */
@@ -481,7 +481,7 @@ body:has(.regforms-dialog[open]) {
 
 .com-regforms .schedule-loading {
     padding: 16px 0;
-    color: var(--muted);
+    color: var(--rf-muted);
     font-size: 0.9rem;
 }
 
@@ -498,14 +498,14 @@ body:has(.regforms-dialog[open]) {
     height: 24px;
     margin-left: 120px;
     margin-bottom: 4px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--rf-border);
 }
 
 .com-regforms .schedule-axis-tick {
     position: absolute;
     transform: translateX(-50%);
     font-size: 0.7rem;
-    color: var(--muted);
+    color: var(--rf-muted);
     white-space: nowrap;
     top: 2px;
 }
@@ -524,7 +524,7 @@ body:has(.regforms-dialog[open]) {
     font-size: 0.8rem;
     padding: 4px 8px 4px 0;
     text-align: right;
-    color: var(--text);
+    color: var(--rf-text);
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -535,16 +535,16 @@ body:has(.regforms-dialog[open]) {
 
 .com-regforms .schedule-row-label--select {
     font-weight: 600;
-    color: var(--accent);
+    color: var(--rf-accent);
 }
 
 .com-regforms .schedule-row-track {
     flex: 1;
     position: relative;
-    background: var(--surface);
+    background: var(--rf-surface);
     border-radius: 4px;
     min-height: 28px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
 }
 
 /* Blocked time segments */
@@ -558,7 +558,7 @@ body:has(.regforms-dialog[open]) {
     justify-content: center;
     font-size: 0.65rem;
     font-weight: 600;
-    color: var(--text-white);
+    color: var(--rf-text-white);
     overflow: hidden;
     z-index: 1;
     pointer-events: auto;
@@ -566,12 +566,12 @@ body:has(.regforms-dialog[open]) {
 }
 
 .com-regforms .schedule-block--blocked {
-    background: var(--schedule-blocked);
+    background: var(--rf-schedule-blocked);
     opacity: 0.85;
 }
 
 .com-regforms .schedule-block--passing {
-    background: var(--schedule-passing);
+    background: var(--rf-schedule-passing);
     opacity: 0.35;
 }
 
@@ -596,53 +596,53 @@ body:has(.regforms-dialog[open]) {
 }
 
 .com-regforms .schedule-slot--available {
-    background: var(--accent-light);
-    border-color: var(--accent);
-    color: var(--accent);
+    background: var(--rf-accent-light);
+    border-color: var(--rf-accent);
+    color: var(--rf-accent);
 }
 
 .com-regforms .schedule-slot--available:hover {
-    background: var(--accent-light);
-    border-color: var(--accent-hover);
+    background: var(--rf-accent-light);
+    border-color: var(--rf-accent-hover);
 }
 
 .com-regforms .schedule-slot--selected {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--text-white);
+    background: var(--rf-accent);
+    border-color: var(--rf-accent);
+    color: var(--rf-text-white);
 }
 
 .com-regforms .schedule-slot--preferred {
-    background: var(--schedule-preferred);
-    border-color: var(--schedule-preferred-border);
-    color: var(--text-white);
+    background: var(--rf-schedule-preferred);
+    border-color: var(--rf-schedule-preferred-border);
+    color: var(--rf-text-white);
 }
 
 .com-regforms .schedule-slot--if-needed {
-    background: var(--schedule-if-needed);
-    border-color: var(--schedule-if-needed-border);
-    color: var(--schedule-if-needed-text);
+    background: var(--rf-schedule-if-needed);
+    border-color: var(--rf-schedule-if-needed-border);
+    color: var(--rf-schedule-if-needed-text);
 }
 
 .com-regforms .schedule-slot--conflicted {
-    background: var(--schedule-conflicted);
-    border-color: var(--schedule-conflicted-border);
-    color: var(--disabled);
+    background: var(--rf-schedule-conflicted);
+    border-color: var(--rf-schedule-conflicted-border);
+    color: var(--rf-disabled);
     cursor: not-allowed;
     opacity: 0.6;
 }
 
 .com-regforms .schedule-slot--full {
-    background: var(--schedule-full);
-    border-color: var(--border);
-    color: var(--disabled);
+    background: var(--rf-schedule-full);
+    border-color: var(--rf-border);
+    color: var(--rf-disabled);
     cursor: not-allowed;
 }
 
 .com-regforms .schedule-slot--cross-blocked {
-    background: var(--schedule-cross-blocked);
-    border-color: var(--schedule-cross-blocked-border);
-    color: var(--schedule-cross-blocked-text);
+    background: var(--rf-schedule-cross-blocked);
+    border-color: var(--rf-schedule-cross-blocked-border);
+    color: var(--rf-schedule-cross-blocked-text);
     cursor: not-allowed;
     opacity: 0.7;
 }
@@ -657,8 +657,8 @@ body:has(.regforms-dialog[open]) {
 
 /* Selection row gets extra emphasis */
 .com-regforms .schedule-selection-row .schedule-row-track {
-    background: var(--schedule-selection-bg);
-    border-color: var(--accent);
+    background: var(--rf-schedule-selection-bg);
+    border-color: var(--rf-accent);
     min-height: 36px;
 }
 
@@ -666,7 +666,7 @@ body:has(.regforms-dialog[open]) {
 .com-regforms .schedule-warnings {
     margin-top: 6px;
     font-size: 0.8rem;
-    color: var(--warning-text);
+    color: var(--rf-warning-text);
 }
 
 /* Legend (availability variant) */
@@ -675,7 +675,7 @@ body:has(.regforms-dialog[open]) {
     gap: 16px;
     margin-top: 8px;
     font-size: 0.8rem;
-    color: var(--muted);
+    color: var(--rf-muted);
 }
 
 .com-regforms .schedule-legend-item {
@@ -688,7 +688,7 @@ body:has(.regforms-dialog[open]) {
     width: 14px;
     height: 14px;
     border-radius: 3px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
 }
 
 /* Responsive: allow horizontal scroll on narrow screens */

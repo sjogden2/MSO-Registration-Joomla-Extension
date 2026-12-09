@@ -22,7 +22,7 @@
 
 .com-regforms-summary td,
 .com-regforms-summary th {
-    border: 1px solid var(--border-light);
+    border: 1px solid var(--rf-border-light);
     overflow-wrap: anywhere;
     word-break: break-word;
     padding: 8px 10px;
@@ -34,31 +34,31 @@
 }
 
 .com-regforms-summary thead th {
-    background-color: var(--accent);
-    border-color: var(--accent-hover);
-    color: var(--text-white);
+    background-color: var(--rf-accent);
+    border-color: var(--rf-accent-hover);
+    color: var(--rf-text-white);
     font-weight: 600;
 }
 
 /* First column names the entry */
 .com-regforms-summary tbody th {
     background-color: transparent;
-    color: var(--text);
+    color: var(--rf-text);
     font-weight: 600;
 }
 
 .com-regforms-summary tbody tr:nth-child(even) {
-    background-color: var(--surface);
+    background-color: var(--rf-surface);
 }
 
 .com-regforms-summary tbody tr:hover {
-    background-color: var(--bg-overlay-strong);
+    background-color: var(--rf-bg-overlay-strong);
 }
 
 .com-regforms-summary .summary-section {
     margin-bottom: 2em;
     padding-bottom: 1em;
-    border-bottom: 1px solid var(--border-light);
+    border-bottom: 1px solid var(--rf-border-light);
     overflow: auto;
 }
 
@@ -93,57 +93,57 @@
     display: inline-block;
     padding: 0.5em 1em;
     line-height: 1.25em;
-    border: 1px solid var(--btn-border);
+    border: 1px solid var(--rf-btn-border);
     border-radius: 4px;
-    background: var(--btn-bg);
-    color: var(--btn-text);
+    background: var(--rf-btn-bg);
+    color: var(--rf-btn-text);
     text-decoration: none;
     cursor: pointer;
     font-size: 0.95em;
 }
 
 .com-regforms-summary .btn:hover:not(:disabled) {
-    background: var(--btn-hover);
+    background: var(--rf-btn-hover);
 }
 
 .com-regforms-summary .btn-edit {
-    background: var(--accent);
-    color: var(--text-white);
-    border-color: var(--accent);
+    background: var(--rf-accent);
+    color: var(--rf-text-white);
+    border-color: var(--rf-accent);
 }
 
 .com-regforms-summary .btn-edit:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--rf-accent-hover);
 }
 
 .com-regforms-summary .btn-resend {
-    background: var(--resend);
-    color: var(--text-white);
-    border-color: var(--resend);
+    background: var(--rf-resend);
+    color: var(--rf-text-white);
+    border-color: var(--rf-resend);
 }
 
 .com-regforms-summary .btn-resend:hover:not(:disabled) {
-    background: var(--resend-hover);
+    background: var(--rf-resend-hover);
 }
 
 .com-regforms-summary .btn-delete {
-    background: var(--danger);
-    color: var(--text-white);
-    border-color: var(--danger);
+    background: var(--rf-danger);
+    color: var(--rf-text-white);
+    border-color: var(--rf-danger);
 }
 
 .com-regforms-summary .btn-delete:hover:not(:disabled) {
-    background: var(--danger-hover);
+    background: var(--rf-danger-hover);
 }
 
 .com-regforms-summary .btn-add {
-    background: var(--accent);
-    color: var(--text-white);
-    border-color: var(--accent);
+    background: var(--rf-accent);
+    color: var(--rf-text-white);
+    border-color: var(--rf-accent);
 }
 
 .com-regforms-summary .btn-add:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--rf-accent-hover);
 }
 
 /* .com-regforms-summary .btn-sm {
@@ -160,12 +160,12 @@
 }
 
 .com-regforms-summary .status-submitted {
-    color: var(--success);
+    color: var(--rf-success);
     font-weight: bold;
 }
 
 .com-regforms-summary .status-not-submitted {
-    color: var(--muted);
+    color: var(--rf-muted);
     font-style: italic;
 }
 
@@ -189,7 +189,7 @@
 }
 
 .com-regforms-summary .nested-subform-row td {
-    background: var(--surface);
+    background: var(--rf-surface);
     padding-left: 2em;
 }
 
