@@ -3,7 +3,8 @@
  *
  * All colour tokens live here.  Every other stylesheet references these
  * variables so that colours can be changed in one place and dark-mode
- * support comes for free.
+ * support comes for free.  Every component stylesheet depends on this file,
+ * so it also holds the one shared utility class (.regforms-hidden, at the end).
  *
  * Dark mode activates via:
  *   • OS / browser preference  (prefers-color-scheme: dark)
@@ -263,3 +264,11 @@
         --rf-admin-nested-border-deep: #6b7280;
     }
 } */
+
+/* ============================================================
+   Shared utility
+   ============================================================ */
+/* Hidden until a script shows it: code toggles this class, never an inline display style */
+.regforms-hidden {
+    display: none !important;
+}

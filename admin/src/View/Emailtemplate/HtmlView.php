@@ -37,8 +37,57 @@ class HtmlView extends BaseHtmlView
 
         $this->addToolbar();
 
-        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
+        $wa = $this->getDocument()->getWebAssetManager();
+        $wa->useStyle('com_regforms.admin');
+        $wa->useScript('com_regforms.emailtemplate-editor');
+        $this->getDocument()->addScriptOptions('com_regforms.emailtemplate', $this->scriptOptions());
         parent::display($tpl);
+    }
+
+    /** Recipient fields and the valid placeholder sets for media/js/emailtemplate-editor.js. */
+    private function scriptOptions(): array
+    {
+        $placeholders = $this->placeholders;
+        $validSimple = ['baseURL', 'editURL'];
+        $validBlock = [];
+        $eachChildCodes = []; // field codes valid inside #each blocks, keyed by form code
+
+        // Own form fields, bare and with the form-code prefix
+        foreach ($placeholders['own'] as $field) {
+            $validSimple[] = $field->name;
+            if (!empty($placeholders['ownCode'])) {
+                $validSimple[] = $placeholders['ownCode'] . ':' . $field->name;
+            }
+        }
+        $validBlock[] = '#list:' . ($placeholders['ownCode'] ?? '');
+
+        // Parent chain fields, bare and form-code:field-code
+        foreach ($placeholders['parents'] ?? [] as $parentForm) {
+            foreach ($parentForm['fields'] as $field) {
+                $validSimple[] = $field->name;
+                $validSimple[] = $parentForm['code'] . ':' . $field->name;
+            }
+            $validBlock[] = '#list:' . $parentForm['code'];
+        }
+
+        // Child form placeholders
+        foreach ($placeholders['children'] ?? [] as $child) {
+            if ($child['relationshipType'] === 'linked') {
+                $validBlock[] = '#linkedFormURL:' . $child['code'];
+            }
+            if ($child['relationshipType'] === 'sub_form') {
+                $validBlock[] = '#table:' . $child['code'];
+                $validBlock[] = '#each:' . $child['code'];
+                $eachChildCodes[$child['code']] = array_map(fn ($field) => $field->name, $child['fields']);
+            }
+        }
+
+        return [
+            'emailFields'    => array_values($this->emailFields ?? []),
+            'validSimple'    => array_values(array_unique($validSimple)),
+            'validBlock'     => array_values(array_unique($validBlock)),
+            'eachChildCodes' => (object) $eachChildCodes,
+        ];
     }
 
     protected function addToolbar(): void

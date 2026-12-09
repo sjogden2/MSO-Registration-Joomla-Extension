@@ -131,11 +131,6 @@
     border-left: 1px solid var(--rf-admin-border);
 }
 
-/* Utility: hide elements via class toggle instead of inline style */
-.regforms-hidden {
-    display: none !important;
-}
-
 .submissions-date {
     min-width: 100px;
 }

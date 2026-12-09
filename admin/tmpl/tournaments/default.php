@@ -106,7 +106,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
 </form>
 
 <!-- Hidden import form (separate from adminForm to support file upload) -->
-<form action="<?php echo Route::_('index.php?option=com_regforms&task=tournaments.import'); ?>" method="post" enctype="multipart/form-data" id="importForm" style="display:none;">
+<form action="<?php echo Route::_('index.php?option=com_regforms&task=tournaments.import'); ?>" method="post" enctype="multipart/form-data" id="importForm" class="regforms-hidden">
     <input type="file" name="import_file" id="importFileInput" accept=".json">
     <?php echo HTMLHelper::_('form.token'); ?>
 </form>

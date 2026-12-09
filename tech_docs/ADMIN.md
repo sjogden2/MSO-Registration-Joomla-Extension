@@ -71,6 +71,8 @@ as `--rf-admin-*` tokens with light and dark values.
 
 - `tests/Unit/AdminUiTest.php` — admin templates, `RegformsHelper` and the admin scripts use no Bootstrap
   colour class outside this map and no inline colours.
+- `tests/Unit/NoInlineStyleTest.php` — no inline styles at all: show/hide with `.regforms-hidden`, sizes
+  and states are classes ([MAINTENANCE.md](MAINTENANCE.md#styling)).
 - `tests/browser/admin-ui.cjs` (part of the browser suite) — on every listed admin screen, in Atum light
   and dark: text contrast ≥ 4.5:1, outline borders, icon-only buttons and drag handles ≥ 3:1, rows
   vertically aligned, content buttons `btn-sm` height, icon-only buttons square, dense rows

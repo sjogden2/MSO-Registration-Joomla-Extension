@@ -13,10 +13,10 @@ document.addEventListener('DOMContentLoaded', function () {
     if (typeof DayPilot === 'undefined' || typeof DayPilot.Scheduler === 'undefined') {
         console.error('[schedule-daypilot] DayPilot Scheduler library not loaded.');
         document.querySelectorAll('.schedule-question .schedule-error').forEach(function (el) {
-            el.style.display = '';
+            el.classList.remove('regforms-hidden');
         });
         document.querySelectorAll('.schedule-question .schedule-loading').forEach(function (el) {
-            el.style.display = 'none';
+            el.classList.add('regforms-hidden');
         });
         return;
     }
@@ -240,9 +240,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const prom = fetch(url)
             .then(function (r) { return RegForms.parseJsonResponse(r); })
             .then(function (resp) {
-                loadingEl.style.display = 'none';
+                loadingEl.classList.add('regforms-hidden');
                 if (!resp.success || !resp.data) {
-                    errorEl.style.display = '';
+                    errorEl.classList.remove('regforms-hidden');
                     return;
                 }
                 var data = resp.data;
@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 widget.students = data.students;
 
                 if (data.students.length === 0) {
-                    emptyEl.style.display = '';
+                    emptyEl.classList.remove('regforms-hidden');
                     hiddenInput.value = 'Will not participate'
                     return;
                 }
@@ -264,14 +264,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 })
 
                 renderDayPilotScheduler(widget, data, containerEl);
-                containerEl.style.display = '';
+                containerEl.classList.remove('regforms-hidden');
 
                 return { widget, value: hiddenInput.value };
             })
             .catch(function (err) {
                 console.error('[schedule-daypilot] Load/render error:', err);
-                loadingEl.style.display = 'none';
-                errorEl.style.display = '';
+                loadingEl.classList.add('regforms-hidden');
+                errorEl.classList.remove('regforms-hidden');
             });
         return prom;
     }
@@ -468,12 +468,13 @@ document.addEventListener('DOMContentLoaded', function () {
         container.appendChild(dpEl);
 
         // ── Legend ──
-        const constructLegendElement = (slot) => {
-            return `<span class="dp-schedule-legend-item"><span class="dp-schedule-legend-swatch" style="background:${slot.back};"></span> ${slot.text}</span>`
+        // swatch colours: .dp-schedule-legend-swatch--<state> in schedule-timeline.css
+        const constructLegendElement = (state) => {
+            return `<span class="dp-schedule-legend-item"><span class="dp-schedule-legend-swatch dp-schedule-legend-swatch--${state}"></span> ${SLOT_CONFIG[state].text}</span>`
         }
         var legend = document.createElement('div');
         legend.className = 'dp-schedule-legend';
-        legend.innerHTML = getStatePriority(variant).map((state) => constructLegendElement(theme.slots[state])).join('');
+        legend.innerHTML = getStatePriority(variant).map(constructLegendElement).join('');
         container.appendChild(legend);
 
         // ── Passing-time warning for the selected slot(s) ──

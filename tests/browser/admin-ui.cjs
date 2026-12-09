@@ -23,7 +23,7 @@ const SCREENS = (site, f) => {
             await p.locator('.toggle-be-paste-btn').first().click();
         }],
         ['choice field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`, async (p) => {
-            await p.evaluate(() => window.togglePastePanel());
+            await p.locator('#togglePasteBtn').click();
         }],
         ['schedule field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`, async (p) => {
             await p.locator('#toggleSchedPasteBtn').click();

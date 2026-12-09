@@ -118,6 +118,8 @@ com_regforms/
     │   ├── daypilot-scheduler.min.js    # Built from vendor/daypilot/daypilot-scheduler.src.js (locally modified)
     │   ├── form-builder.js              # Admin drag-and-drop form builder + field/email template AJAX actions
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
+    │   ├── formfield-editor.js          # Admin field editor: type sections, options + limits, paste, schedule timeslots
+    │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)

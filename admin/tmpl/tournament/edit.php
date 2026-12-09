@@ -29,7 +29,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
             default => $fd->relationship_type,
         };
 ?>
-    <div class="form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="margin-left: <?php echo $depth * 2; ?>rem;">
+    <div class="form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
         <div class="card-body d-flex align-items-center gap-3 flex-wrap">
             <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
             <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>

@@ -2,7 +2,42 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [1.12.0] - Unreleased
+## [1.13.0] - Unreleased
+
+Admin UX round 2 (plan Phase 9a; notes N13–N17).
+
+### Changes
+- **Styling lives in the stylesheets** (N17). Templates and scripts no longer write styles: the 24 inline
+  `style="…"` attributes and 21 JavaScript style writes are now classes. Rules: `tech_docs/MAINTENANCE.md`
+  ("Styling").
+  - Show/hide uses one class, `.regforms-hidden`, defined once in `vars.css` (it was defined twice, in
+    `admin-submissions.css` and `form-builder.css`, and absent on the field editor and the public form).
+  - Fixed widths of the timeslot and option-capacity inputs, the recipients Actions column and the image
+    field are classes; the dragged option row uses the `dragging` class like the field and form rows.
+  - The form tree's indent is `--rf-depth` on each row, the margin is in `form-builder.css`.
+  - The self-schedule legend swatches use one class per slot state, coloured by the same token as the slot.
+  - Nothing else looks different (every element on ten admin screens and two public pages measured
+    before/after, light and dark). One intended change: in a block event's timeslot rows, Time and Day
+    had widths in `form-builder.css` that never applied (Bootstrap's `.form-control` width won), so the
+    three inputs were equal thirds. They are now 140 px and 120 px, and Team IDs takes the rest of the row.
+- The field editor's and email template editor's scripts moved out of their templates into
+  `media/js/formfield-editor.js` and `media/js/emailtemplate-editor.js`. Page data comes through
+  `addScriptOptions()`; the buttons no longer use `onclick` attributes. A template override of these two
+  editors that called `addOptionRow()`, `togglePastePanel()`, `importPastedOptions()`,
+  `sortOptionsAlphabetically()` or `addRecipientRow()` must bind its buttons to the new ids instead
+  (`addOptionBtn`, `sortOptionsBtn`, `togglePasteBtn`, `pasteReplaceBtn`, `pasteAppendBtn`,
+  `pasteCancelBtn`, `addRecipientBtn`).
+
+### Fixed
+- **Pasting block-event timeslots kept text only up to the first `"`** (form definition → schedule
+  configuration → Paste from Spreadsheet, and rows added there). The rest of the Team IDs or Day text was
+  parsed as HTML, so pasted markup ran in the admin page. Values are now set as text, as the field
+  editor's paste panels already did. A browser test checks all three paste panels.
+
+### Added
+- `tests/Unit/NoInlineStyleTest.php`: fails on any inline style outside the documented exceptions (HTML
+  email markup). `CssTokensTest` also checks that each legend swatch class matches its slot state's token.
+
 
 Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").
 

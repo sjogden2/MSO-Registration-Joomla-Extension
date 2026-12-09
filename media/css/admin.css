@@ -124,9 +124,37 @@
     font-size: 1rem;
     line-height: 1;
 }
+/* fixed-width inputs in dense rows (timeslots, option capacity) */
+.rf-dense-row .ts-time-input {
+    width: 140px;
+}
+.rf-dense-row .ts-capacity-input {
+    width: 100px;
+}
+.rf-dense-row .ts-day-input {
+    width: 120px;
+}
+/* block-event timeslots: Team IDs takes the rest of the row */
+.rf-dense-row .ts-teams {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.rf-dense-row .option-limit {
+    width: 90px;
+    flex: 0 0 90px;
+}
+/* the row being dragged */
+.rf-dense-row.dragging {
+    opacity: 0.5;
+}
 .rf-dense-table > tbody > tr > td {
     padding-block: 0.125rem;
     vertical-align: middle;
+}
+
+/* a narrow column of row actions */
+.rf-actions-col {
+    width: 80px;
 }
 
 /* rows that mix text, chips and buttons: centred, never top-aligned */

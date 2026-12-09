@@ -157,6 +157,28 @@
             }
         },
         {
+            "name": "com_regforms.formfield-editor",
+            "type": "script",
+            "uri": "com_regforms/formfield-editor.js",
+            "dependencies": [
+                "core"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.emailtemplate-editor",
+            "type": "script",
+            "uri": "com_regforms/emailtemplate-editor.js",
+            "dependencies": [
+                "core"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.admin-submissions",
             "type": "style",
             "uri": "com_regforms/admin-submissions.css",

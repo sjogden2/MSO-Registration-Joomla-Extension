@@ -13,7 +13,13 @@ const SITE = (process.env.SITE_URL || 'http://127.0.0.1:8080').replace(/\/$/, ''
 const fixture = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--seed']).toString());
 
 const results = [];
+// TEST_FILTER=<regex>: run only matching tests (include 'admin: login' for admin tests)
+const FILTER = process.env.TEST_FILTER ? new RegExp(process.env.TEST_FILTER) : null;
 async function test(name, fn) {
+    if (FILTER && !FILTER.test(name)) {
+        results.push(['SKIP', name]);
+        return;
+    }
     try {
         await fn();
         results.push(['PASS', name]);
@@ -374,6 +380,131 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: field and email template editors (scripts in media/js, classes not inline styles) keep their behaviour', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const saved = () => admin.locator('#system-message-container .alert-success, joomla-alert[type="success"]').first().waitFor({ timeout: 10000 });
+        const apply = async () => { await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]); await saved(); };
+        const json = JSON.stringify;
+
+        // Field editor: stored options load with their limits (limits come through addScriptOptions)
+        const rows = () => admin.$$eval('.option-row', (rs) => rs.map((r) => [r.querySelector('.option-input').value, r.querySelector('.option-limit').value]));
+        const shown = () => admin.evaluate(() => ['optionsSection', 'numberSection', 'gridSection', 'scaleSection', 'mediaSection', 'scheduleSection']
+            .filter((id) => getComputedStyle(document.getElementById(id)).display !== 'none'));
+        const original = [['Ticket', '1'], ['None', '0']];
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_lottery}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(original), 'options on load: ' + json(await rows()));
+        assert(json(await shown()) === '["optionsSection"]', 'sections on load: ' + json(await shown()));
+        await admin.selectOption('#jform_field_type', 'NUMBER');
+        assert(json(await shown()) === '["numberSection"]', 'sections for NUMBER: ' + json(await shown()));
+        await admin.selectOption('#jform_field_type', 'MULTIPLE_CHOICE');
+        assert(json(await shown()) === '["optionsSection"]', 'sections back on MULTIPLE_CHOICE: ' + json(await shown()));
+
+        // Paste panel opens and closes; Append, Sort A–Z, Save keep the options and limits
+        const panel = admin.locator('#pastePanel');
+        assert(!(await panel.isVisible()), 'paste panel open on load');
+        await admin.locator('#togglePasteBtn').click();
+        assert(await panel.isVisible(), 'paste panel did not open');
+        await admin.fill('#pasteInput', 'Alpha\t2\nBeta');
+        await admin.locator('#pasteAppendBtn').click();
+        assert(!(await panel.isVisible()), 'paste panel still open after Append');
+        await admin.locator('#sortOptionsBtn').click();
+        const sorted = [['Alpha', '2'], ['Beta', '0'], ['None', '0'], ['Ticket', '1']];
+        assert(json(await rows()) === json(sorted), 'after append + sort: ' + json(await rows()));
+        const limitWidth = await admin.locator('.option-limit').first().evaluate((el) => el.getBoundingClientRect().width);
+        assert(Math.round(limitWidth) === 90, 'option limit input width ' + limitWidth);
+        await apply();
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(sorted), 'after save: ' + json(await rows()));
+        // Replace restores the fixture's options
+        await admin.locator('#togglePasteBtn').click();
+        await admin.fill('#pasteInput', 'Ticket\t1\nNone');
+        await admin.locator('#pasteReplaceBtn').click();
+        await apply();
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(original), 'after Replace + save: ' + json(await rows()));
+        await toolbar('formfield.cancel');
+
+        // Schedule field: timeslot inputs keep their widths (stored rows and an added one)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`);
+        await admin.locator('#addSchedTimeslotBtn').click();
+        const widths = await admin.$$eval('#schedTimeslotList .timeslot-row', (rs) => rs.map((r) => ['.ts-time', '.ts-capacity', '.ts-day']
+            .map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)).join()));
+        assert(widths.length >= 2 && widths.every((w) => w === '140,100,120'), 'timeslot input widths: ' + json(widths));
+        await toolbar('formfield.cancel');
+
+        // Email template: recipients load and Add Recipient adds a row; an unknown placeholder blocks Save
+        // (validation sets come through addScriptOptions); a valid save keeps the recipients
+        const recipients = () => admin.$$eval('#recipientRows .recipient-field', (ss) => ss.map((s) => s.value));
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        assert(json(await recipients()) === '["coach-email"]', 'recipients on load: ' + json(await recipients()));
+        await admin.locator('#addRecipientBtn').click();
+        assert((await recipients()).length === 2, 'Add Recipient did not add a row');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.fill('#jform_subject', 'Updated [[no-such-field]]');
+        await admin.evaluate(() => Joomla.submitbutton('emailtemplate.apply'));
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.length === 1 && /\[\[no-such-field\]\]/.test(alerts[0]), 'validation message: ' + json(alerts));
+        await admin.fill('#jform_subject', 'Updated [[team:team-number]]');
+        await apply();
+        assert(json(await recipients()) === '["coach-email"]', 'recipients after save: ' + json(await recipients()));
+        assert(await admin.inputValue('#jform_subject') === 'Updated [[team:team-number]]', 'subject not saved');
+        await admin.fill('#jform_subject', 'Updated [[team-number]]');
+        await apply();
+        await toolbar('emailtemplate.cancel');
+
+        // Tournament editor: the form tree indents by depth (--rf-depth); the list's import form stays hidden
+        await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
+        const indent = await admin.evaluate((ids) => ids.map((id) => parseFloat(getComputedStyle(document.querySelector(`.form-def-row[data-form-def-id="${id}"]`)).marginLeft)), [f.team, f.student, f.permission]);
+        const rem = await admin.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        assert(json(indent) === json([0, 2 * rem, 4 * rem]), `tree indent ${json(indent)} (1rem = ${rem}px)`);
+        await toolbar('tournament.cancel');
+        assert(!(await admin.locator('#importForm').isVisible()), 'import form visible on the tournaments list');
+    });
+
+    await test('admin: pasted text is kept as typed in every paste panel (quotes and markup are not parsed)', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const json = JSON.stringify;
+        const tricky = `"q" <img src=x onerror="window.__pwned=1"> & 'x'`;
+        const values = (sel, cls) => admin.$$eval(sel, (rs, cls) => rs.map((r) => cls.map((c) => r.querySelector(c).value)), cls);
+        const clean = () => admin.evaluate(() => ({ imgs: document.querySelectorAll('#adminForm img').length, pwned: !!window.__pwned }));
+        const check = async (where, got, want) => {
+            assert(json(got) === json(want), `${where}: ${json(got)}, pasted ${json(want)}`);
+            const c = await clean();
+            assert(c.imgs === 0 && !c.pwned, `${where}: pasted markup was parsed ${json(c)}`);
+        };
+
+        // Form definition: block-event timeslots (Time, Team IDs, Day)
+        await admin.goto(`${A}&task=formdefinition.edit&id=${f.sched}`);
+        await admin.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        const card = admin.locator('.block-event-entry').first();
+        await card.locator('.toggle-be-paste-btn').click();
+        await card.locator('.be-paste-input').fill(`09:00\t101,${tricky}\tMon ${tricky}`);
+        await card.locator('.be-paste-replace-btn').click();
+        await check('block-event timeslot', await values('.block-event-entry:first-child .timeslot-row', ['.ts-time', '.ts-teams', '.ts-day']),
+            [['09:00', `101,${tricky}`, `Mon ${tricky}`]]);
+        // Time and Day keep their widths, Team IDs takes the rest
+        const w = await card.locator('.timeslot-row').first().evaluate((r) => ['.ts-time', '.ts-teams', '.ts-day'].map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)));
+        assert(w[0] === 140 && w[2] === 120 && w[1] > 300, 'block-event timeslot widths ' + json(w));
+        await toolbar('formdefinition.cancel');
+
+        // Field editor: options paste (text + capacity)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_lottery}&form_definition_id=${f.team}`);
+        await admin.locator('#togglePasteBtn').click();
+        await admin.fill('#pasteInput', `${tricky}\t3`);
+        await admin.locator('#pasteReplaceBtn').click();
+        await check('option paste', await values('.option-row', ['.option-input', '.option-limit']), [[tricky, '3']]);
+        await toolbar('formfield.cancel');
+
+        // Field editor: schedule timeslot paste (Time, Capacity, Day)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`);
+        await admin.locator('#toggleSchedPasteBtn').click();
+        await admin.fill('#schedPasteInput', `09:30\t2\t${tricky}`);
+        await admin.locator('#schedPasteReplaceBtn').click();
+        await check('schedule timeslot paste', await values('#schedTimeslotList .timeslot-row', ['.ts-time', '.ts-capacity', '.ts-day']), [['09:30', '2', tricky]]);
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: schedule configuration is collapsed by default and Save still works', async () => {
         const open = () => admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.sched}`);
         const details = admin.locator('details#scheduleConfigDetails');
@@ -585,6 +716,8 @@ function collectErrors(page, sink) {
     await test('self-schedule colours come from vars.css tokens and follow the dark theme', async () => {
         const src = require('fs').readFileSync(path.join(__dirname, '../../media/js/schedule-timeline.js'), 'utf8');
         assert(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(src), 'schedule-timeline.js still contains a colour literal');
+        // state -> background token, from SLOT_CONFIG
+        const slotTokens = Object.fromEntries([...src.matchAll(/^\s*(\w+):\s*\{.*tokens: \['(--[\w-]+)'/gm)].map((m) => [m[1], m[2]]));
         const read = async (theme) => {
             const tctx = await browser.newContext({ viewport: { width: 1060, height: 900 } });
             await tctx.addInitScript((t) => {
@@ -596,7 +729,7 @@ function collectErrors(page, sink) {
             const tp = await tctx.newPage();
             await tp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
             await tp.locator('.schedule-container .dp-evt-slot--passing').first().waitFor({ timeout: 15000 });
-            const out = await tp.evaluate(() => {
+            const out = await tp.evaluate((slotTokens) => {
                 const token = (v) => {
                     const d = document.createElement('div');
                     d.style.background = `var(${v})`;
@@ -615,9 +748,14 @@ function collectErrors(page, sink) {
                     passing: [inner('dp-evt-slot--passing'), token('--rf-schedule-passing-slot-bg')],
                     busy: [bg(busy), token('--rf-schedule-blocked')],
                     selectRow: [selectHeader.parentElement.style.backgroundColor, token('--rf-schedule-select-row-bg')],
-                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--rf-schedule-full')],
+                    swatch: [bg(document.querySelector('.dp-schedule-legend-swatch')), token('--rf-schedule-full')],
+                    // every legend swatch: [state, its colour, its SLOT_CONFIG token's colour]
+                    swatches: [...document.querySelectorAll('.dp-schedule-legend-swatch')].map((el) => {
+                        const state = [...el.classList].find((c) => c.startsWith('dp-schedule-legend-swatch--')).slice(27);
+                        return [state, bg(el), token(slotTokens[state])];
+                    }),
                 };
-            });
+            }, slotTokens);
             await tctx.close();
             return out;
         };
@@ -627,6 +765,10 @@ function collectErrors(page, sink) {
         for (const [name, theme] of [['light', light], ['dark', dark]]) {
             for (const k of ['open', 'passing', 'busy', 'selectRow', 'swatch']) {
                 assert(theme[k][0] === theme[k][1], `${name} ${k}: widget uses ${theme[k][0]}, token is ${theme[k][1]}`);
+            }
+            assert(theme.swatches.length >= 5, `${name}: legend has ${theme.swatches.length} swatches`);
+            for (const [state, colour, expected] of theme.swatches) {
+                assert(colour === expected, `${name} legend swatch ${state}: ${colour}, token is ${expected}`);
             }
         }
         assert(light.open[0] !== dark.open[0] && light.passing[0] !== dark.passing[0] && light.selectRow[0] !== dark.selectRow[0], 'dark theme looks like light');
@@ -815,6 +957,7 @@ function collectErrors(page, sink) {
 
     await browser.close();
     const failed = results.filter((r) => r[0] === 'FAIL').length;
-    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    const skipped = results.filter((r) => r[0] === 'SKIP').length;
+    console.log(`\n${results.length - failed - skipped} passed, ${failed} failed` + (skipped ? `, ${skipped} skipped (TEST_FILTER)` : ''));
     process.exit(failed ? 1 : 0);
 })();
