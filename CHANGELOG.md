@@ -217,6 +217,13 @@ Hidden tournaments locked in the admin (plan Phase 9d; note N20).
 - Browser: the read-only editors, Submissions without Delete, and unlocking by status. Admin UI gate:
   the four editors of a hidden tournament (15 screens).
 
+### Documentation
+- New `tech_docs/design/`: design notes agreed before a feature is built. First set (plan Phase 5,
+  proposed, nothing built yet): sender per tournament (#30), answer history (#81), dependent fields
+  (#6), fields that use a parent form's answer (#78, #79–80), and a finding — an invitation link
+  (`#linkedFormURL`) carries the parent entry's UUID, so its holder can view, edit and (for sub-form
+  entries) delete that entry (`invitation-links.md`).
+
 ## [1.14.0] - Unreleased
 
 Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).
