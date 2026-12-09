@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 
 class FormfieldsController extends BaseController
 {
@@ -77,8 +78,8 @@ class FormfieldsController extends BaseController
                 ->where($db->quoteName('field_id') . ' = ' . $fieldId)
                 ->where($db->quoteName('value') . ' != ' . $db->quote(''))
         )->loadResult();
-        [, $tournamentId] = DefinitionReferences::formOfField($db, $fieldId);
-        $references = $tournamentId ? (new DefinitionReferences($db, $tournamentId))->fieldDeletion($fieldId) : [];
+        [, $tournamentId] = DefinitionSnapshot::formOfField($db, $fieldId);
+        $references = $tournamentId ? (new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)))->fieldDeletion($fieldId) : [];
 
         if (($answerCount > 0 || $references) && !$app->getInput()->getBool('confirm_data_loss', false)) {
             echo new JsonResponse(['answerCount' => $answerCount, 'references' => $references, 'needsConfirmation' => true],

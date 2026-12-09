@@ -14,6 +14,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const validSimplePlaceholders = new Set(options.validSimple || []);
     const validBlockPlaceholders = new Set(options.validBlock || []);
     const eachChildCodes = options.eachChildCodes || {};
+    // Placeholder syntax: the same patterns EmailService resolves with (Placeholders.php)
+    const pattern = (name, extra) => new RegExp(options.patterns[name].source, options.patterns[name].flags + (extra || ''));
 
     function addRecipientRow(entityType, fieldName) {
         const tr = document.createElement('tr');
@@ -123,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const invalid = [];
 
         // Validate subject — only simple placeholders allowed (no block placeholders)
-        const subjectMatches = subjectVal.matchAll(/\[\[([^\]]+?)\]\]/g);
+        const subjectMatches = subjectVal.matchAll(pattern('any', 'g'));
         for (const m of subjectMatches) {
             const key = m[1].trim();
             if (!validSimplePlaceholders.has(key)) {
@@ -133,7 +135,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Validate body — handle #each blocks specially, then validate remaining
         // First, extract and validate content inside #each blocks
-        const eachBlockRegex = /\[\[#each:(.+?)\]\]([\s\S]*?)\[\[\/each\]\]/g;
+        const eachBlockRegex = pattern('each', 'g');
         let bodyOutside = bodyVal;
         let eachMatch;
         while ((eachMatch = eachBlockRegex.exec(bodyVal)) !== null) {
@@ -147,7 +149,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Validate placeholders inside #each — these can use child field codes
             const allowedInEach = new Set(eachChildCodes[formCode] || []);
-            const innerMatches = innerContent.matchAll(/\[\[([^#\/][^\]]*?)\]\]/g);
+            const innerMatches = innerContent.matchAll(pattern('simple', 'g'));
             for (const im of innerMatches) {
                 const innerKey = im[1].trim();
                 if (!allowedInEach.has(innerKey) && !validSimplePlaceholders.has(innerKey)) {
@@ -160,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         // Validate remaining body placeholders
-        const bodyMatches = bodyOutside.matchAll(/\[\[([^\]]+?)\]\]/g);
+        const bodyMatches = bodyOutside.matchAll(pattern('any', 'g'));
         for (const m of bodyMatches) {
             const key = m[1].trim();
             // Skip closing tags

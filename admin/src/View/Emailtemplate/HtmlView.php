@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\Placeholders;
 
 class HtmlView extends BaseHtmlView
 {
@@ -87,6 +88,7 @@ class HtmlView extends BaseHtmlView
             'validSimple'    => array_values(array_unique($validSimple)),
             'validBlock'     => array_values(array_unique($validBlock)),
             'eachChildCodes' => (object) $eachChildCodes,
+            'patterns'       => Placeholders::forScript(),
         ];
     }
 
