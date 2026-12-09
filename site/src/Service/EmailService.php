@@ -265,7 +265,7 @@ class EmailService
      */
     private function replacePlaceholders(string $text, array $replacements, bool $escapeHtml = false): string
     {
-        return preg_replace_callback('/\[\[([^#\/][^\]]*?)\]\]/', function ($matches) use ($replacements, $escapeHtml) {
+        return preg_replace_callback(Placeholders::SIMPLE, function ($matches) use ($replacements, $escapeHtml) {
             $key = trim($matches[1]);
             if (!array_key_exists($key, $replacements)) {
                 return $matches[0];
@@ -281,7 +281,7 @@ class EmailService
     private function resolveEachBlocks(string $body, int $submissionId): string
     {
         return preg_replace_callback(
-            '/\[\[#each:(.+?)\]\](.*?)\[\[\/each\]\]/s',
+            Placeholders::EACH,
             function ($matches) use ($submissionId) {
                 $formCode = trim($matches[1]);
                 $template = $matches[2];
@@ -305,7 +305,7 @@ class EmailService
     private function resolveTablePlaceholders(string $body, int $submissionId): string
     {
         return preg_replace_callback(
-            '/\[\[#table:(.+?)\]\]/',
+            Placeholders::TABLE,
             function ($matches) use ($submissionId) {
                 $formCode = trim($matches[1]);
                 $childSubmissions = $this->getChildSubmissionsByFormCode($submissionId, $formCode);
@@ -356,7 +356,7 @@ class EmailService
     private function resolveListPlaceholders(string $body, int $submissionId, array $replacements): string
     {
         return preg_replace_callback(
-            '/\[\[#list:(.+?)\]\]/',
+            Placeholders::LIST,
             function ($matches) use ($submissionId, $replacements) {
                 $formCode = trim($matches[1]);
                 $db = $this->db;
@@ -423,7 +423,7 @@ class EmailService
         }
 
         return preg_replace_callback(
-            '/\[\[#linkedFormURL:(.+?)\]\]/',
+            Placeholders::LINKED_URL,
             function ($matches) use ($submissionId, $subInfo) {
                 $formCode = trim($matches[1]);
                 $db = $this->db;

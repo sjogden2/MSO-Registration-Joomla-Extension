@@ -7,10 +7,15 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\Component\Regforms\Administrator\Service\CodeRename;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Database\DatabaseDriver;
 
 class FormdefinitionTable extends Table
 {
+    /** Placeholder/recipient rewrite for a code rename, planned in check() and applied in store(). */
+    private ?array $renamePlan = null;
+
     public function __construct(DatabaseDriver $db)
     {
         parent::__construct('#__regforms_form_definitions', 'id', $db);
@@ -69,6 +74,17 @@ class FormdefinitionTable extends Table
             return false;
         }
 
+        // A changed code rewrites the email placeholders and recipients that use it (CodeRename)
+        $this->renamePlan = null;
+        if ((int) $this->id) {
+            $plan = (new CodeRename(new DefinitionSnapshot($db, (int) $this->tournament_id)))->formRename((int) $this->id, $this->code);
+            if ($plan['refusals']) {
+                $this->setError('The form code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
+                return false;
+            }
+            $this->renamePlan = $plan;
+        }
+
         return true;
     }
 
@@ -100,6 +116,24 @@ class FormdefinitionTable extends Table
             }
         }
 
-        return parent::store($updateNulls);
+        if (empty($this->renamePlan['templates'])) {
+            return parent::store($updateNulls);
+        }
+        $db = $this->getDbo();
+        $db->transactionStart();
+        try {
+            if (!parent::store($updateNulls)) {
+                $db->transactionRollback();
+                return false;
+            }
+            CodeRename::apply($db, $this->renamePlan);
+            $db->transactionCommit();
+        } catch (\Throwable $e) {
+            $db->transactionRollback();
+            throw $e;
+        }
+        $this->renamePlan = null;
+
+        return true;
     }
 }

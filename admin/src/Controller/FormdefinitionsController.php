@@ -4,17 +4,27 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
 class FormdefinitionsController extends BaseController
 {
+    /**
+     * AJAX (POST): what saving the posted editor form would do (SaveImpact; shown before the save).
+     */
+    public function saveImpact(): void
+    {
+        SaveImpact::respond('form');
+    }
+
     /**
      * Reorder form definitions via AJAX (drag-and-drop in tournament editor).
      */
@@ -54,7 +64,7 @@ class FormdefinitionsController extends BaseController
     public function deleteFormPreview(): void
     {
         Session::checkToken('get') or die('Invalid Token');
-        $this->deleteFormEndpoint(fn (DefinitionReferences $refs, int $formId) => $refs->formDeletion($formId));
+        $this->deleteFormEndpoint(fn (DefinitionReferences $refs, int $formId, DatabaseInterface $db) => $refs->formDeletion($formId, $db));
     }
 
     /**
@@ -65,7 +75,7 @@ class FormdefinitionsController extends BaseController
     {
         Session::checkToken('post') or die('Invalid Token');
         $this->deleteFormEndpoint(function (DefinitionReferences $refs, int $formId, DatabaseInterface $db) {
-            $preview = $refs->formDeletion($formId);
+            $preview = $refs->formDeletion($formId, $db);
             if (Factory::getApplication()->getInput()->getString('confirm_title', '') !== $preview['title']) {
                 throw new \RuntimeException('The typed title does not match the form\'s title; nothing was deleted.');
             }
@@ -90,12 +100,12 @@ class FormdefinitionsController extends BaseController
             }
             $db = Factory::getContainer()->get(DatabaseInterface::class);
             $formId = $app->getInput()->getInt('form_id', 0);
-            $tournamentId = DefinitionReferences::tournamentOfForm($db, $formId);
+            $tournamentId = DefinitionSnapshot::tournamentOfForm($db, $formId);
             if (!$tournamentId) {
                 throw new \RuntimeException('Form not found.');
             }
             TournamentLock::assertEditable($db, $tournamentId);
-            echo new JsonResponse($action(new DefinitionReferences($db, $tournamentId), $formId, $db));
+            echo new JsonResponse($action(new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)), $formId, $db));
         } catch (\Exception $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         }

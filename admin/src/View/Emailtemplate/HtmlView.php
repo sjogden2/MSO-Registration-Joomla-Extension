@@ -8,6 +8,8 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
+use Joomla\Component\Regforms\Site\Service\Placeholders;
 
 class HtmlView extends BaseHtmlView
 {
@@ -40,6 +42,7 @@ class HtmlView extends BaseHtmlView
         $wa = $this->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.emailtemplate-editor');
+        RegformsHelper::useDirtyForm($this->getDocument(), 'emailtemplate');
         $this->getDocument()->addScriptOptions('com_regforms.emailtemplate', $this->scriptOptions());
         parent::display($tpl);
     }
@@ -87,6 +90,7 @@ class HtmlView extends BaseHtmlView
             'validSimple'    => array_values(array_unique($validSimple)),
             'validBlock'     => array_values(array_unique($validBlock)),
             'eachChildCodes' => (object) $eachChildCodes,
+            'patterns'       => Placeholders::forScript(),
         ];
     }
 

@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 
 class HtmlView extends BaseHtmlView
@@ -31,6 +32,7 @@ class HtmlView extends BaseHtmlView
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.formfield-editor');
+        RegformsHelper::useDirtyForm($this->getDocument(), 'formfield', 'formfields.saveImpact');
 
         // Option capacity limits, keyed by option text (media/js/formfield-editor.js)
         $config = $this->item->field_config ?? null;

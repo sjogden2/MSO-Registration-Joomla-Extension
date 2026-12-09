@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 
 class HtmlView extends BaseHtmlView
@@ -63,6 +64,7 @@ class HtmlView extends BaseHtmlView
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
+        RegformsHelper::useDirtyForm($this->getDocument(), 'formdefinition', 'formdefinitions.saveImpact');
         parent::display($tpl);
     }
 

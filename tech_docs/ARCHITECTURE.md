@@ -46,6 +46,7 @@ com_regforms/
 │   │   ├── Helper/
 │   │   │   └── RegformsHelper.php
 │   │   ├── Service/
+│   │   │   ├── DefinitionSnapshot.php   # A tournament's forms/fields/templates + placeholder resolution path
 │   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
@@ -94,6 +95,7 @@ com_regforms/
 │   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
 │   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
+│   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
@@ -123,6 +125,7 @@ com_regforms/
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
     │   ├── formfield-editor.js          # Admin field editor: type sections, options + limits, paste, schedule timeslots
     │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
+    │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)

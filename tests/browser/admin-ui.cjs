@@ -34,6 +34,12 @@ const SCREENS = (site, f) => {
             await p.locator('#toggleSchedPasteBtn').click();
         }],
         ['email template', `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`],
+        ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
+            await p.waitForTimeout(600);
+            await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes
+            await p.locator('#toolbar-apply button').click();
+            await p.locator('#saveImpactDialog[open] #saveImpactConfirm').waitFor({ timeout: 10000 });
+        }],
         ['submissions picker', `${A}&view=submissions`],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
@@ -143,6 +149,7 @@ async function adminPage(browser, site, scheme, watch) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
     const p = await ctx.newPage();
     if (watch) watch(p);
+    p.on('dialog', (d) => d.accept());   // a screen left with unsaved changes (save-impact dialog) asks before the next one
     await p.goto(site + '/administrator/');
     await p.fill('#mod-login-username', process.env.ADMIN_USER);
     await p.fill('#mod-login-password', process.env.ADMIN_PASS);

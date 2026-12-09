@@ -142,6 +142,44 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
 
+### Saving
+
+The four editors (tournament, form definition, field, email template) share one save behaviour
+(`media/js/dirty-form.js`, loaded by `RegformsHelper::useDirtyForm()`):
+
+- **Save and Save & Close are enabled only when something changed.** On a clean form they are dimmed,
+  have the tooltip *No changes to save*, stay in the tab order, and do nothing. Close is always
+  available.
+  - The comparison is made on the serialized form (what Save would send), including the parts the
+    editors build in JavaScript: options and capacity limits, grid/scale/schedule configuration,
+    timeslots, block events, recipients, and the rich-text body. Reverting an edit makes the form clean
+    again.
+  - An empty row (a new option, timeslot or recipient with nothing chosen) is not a change.
+  - Drag-reordering fields and forms saves at once over AJAX and is not part of the form.
+- **Start state.**
+  - A form redisplayed after a rejected save starts dirty: what is shown is not what is stored.
+  - A new record starts clean and becomes saveable as soon as anything is entered.
+- **Leaving with unsaved changes asks first:** links on the page (Add Field, Edit, Add Sub-form …), a
+  reload or the browser's back button, and toolbar actions that leave the page (Duplicate, Delete test
+  entries). **Close does not ask**: it is the explicit way to discard changes. Save, Close and Export
+  JSON never trigger the leave prompt.
+- **Impact check before saving** (field, form definition and tournament editors). Before a save is sent,
+  the editor asks the server what it would change (`<controller>s.saveImpact`, `admin/src/Service/SaveImpact.php`).
+  When something is affected, a dialog lists it:
+
+  | Edit | Dialog shows |
+  |---|---|
+  | Field or form **code renamed** | Every email template whose placeholders or recipients are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
+  | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
+  | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
+  | Tournament **URL slug** changed | The new address, and that every shared or emailed link (registration, edit, summary, linked forms) stops working |
+  | Tournament **status** to Closed or Hidden | What the status means on the site, the registration count; for Hidden, that forms can no longer be deleted |
+
+  *Save anyway* sends the save; *Cancel* keeps the edit unsaved. A **refusal** (a rename onto a code an
+  existing placeholder or recipient would then resolve to) shows only *Close*: the save cannot be sent, and
+  the server refuses it too. A save with no impact goes through without a dialog. The email template editor
+  has no impact check; its placeholders are validated on save (above).
+
 ### Deleting forms and fields
 
 - **Form** (tournament editor, trash on the form's row). The dialog shows what goes: the form and every

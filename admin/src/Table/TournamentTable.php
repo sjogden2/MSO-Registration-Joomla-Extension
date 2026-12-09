@@ -24,10 +24,7 @@ class TournamentTable extends Table
             return false;
         }
 
-        // The site reads the slug with the CMD filter; anything outside it would make the tournament unreachable
-        if (empty($this->slug) || !preg_match('/^[A-Za-z0-9._-]+$/', $this->slug)) {
-            $this->slug = OutputFilter::stringURLSafe($this->slug ?: $this->title);
-        }
+        $this->slug = self::cleanSlug((string) $this->slug, (string) $this->title);
 
         // A digits-only slug would be read as a tournament ID by the site (FormModel::getTournament)
         if (ctype_digit((string) $this->slug)) {
@@ -53,6 +50,16 @@ class TournamentTable extends Table
         }
 
         return true;
+    }
+
+    /** The slug as stored: the site reads it with the CMD filter, so anything outside it is made URL-safe. */
+    public static function cleanSlug(string $slug, string $title): string
+    {
+        if ($slug === '' || !preg_match('/^[A-Za-z0-9._-]+$/', $slug)) {
+            return OutputFilter::stringURLSafe($slug !== '' ? $slug : $title);
+        }
+
+        return $slug;
     }
 
     public function store($updateNulls = false): bool
