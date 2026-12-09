@@ -316,8 +316,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    // A mouse press on a placeholder or copy button must not move the focus: focusing the button
+    // scrolls a button near the viewport edge into view, the release then lands beside it and the
+    // click is lost (it also keeps the caret in the subject/body). Keyboard use is unaffected.
+    function keepFocus(button) {
+        button.addEventListener('mousedown', function(e) { e.preventDefault(); });
+    }
+
     // Each placeholder button gets a copy button beside it (clicking the placeholder itself inserts it)
     document.querySelectorAll('.placeholder-btn').forEach(function(btn) {
+        keepFocus(btn);
         btn.addEventListener('click', function() {
             insertIntoTarget(btn.dataset.placeholder);
         });
@@ -338,6 +346,7 @@ document.addEventListener('DOMContentLoaded', function() {
         icon.className = 'icon-copy';
         icon.setAttribute('aria-hidden', 'true');
         copyBtn.appendChild(icon);
+        keepFocus(copyBtn);
         copyBtn.addEventListener('click', function() {
             navigator.clipboard.writeText(btn.dataset.placeholder).then(function() {
                 icon.className = 'icon-check';

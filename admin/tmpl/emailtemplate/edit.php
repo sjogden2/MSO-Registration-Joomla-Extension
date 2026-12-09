@@ -14,6 +14,17 @@ HTMLHelper::_('behavior.keepalive');
 $placeholders = $this->placeholders;
 $emailFields = $this->emailFields ?? [];
 
+// A placeholder button: inserts (and its copy button copies) $placeholder; the label is short (the section
+// legend names the form), the tooltip starts with the exact placeholder.
+$button = function (string $placeholder, string $label, string $description): void {
+    $shown = str_starts_with($placeholder, '[[#each:') ? strtok($placeholder, "\n") . ' … [[/each]]' : $placeholder;
+    ?>
+    <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
+            data-placeholder="<?php echo htmlspecialchars($placeholder, ENT_QUOTES, 'UTF-8'); ?>"
+            title="<?php echo htmlspecialchars($shown . ' — ' . $description, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></button>
+    <?php
+};
+
 // Decode existing recipient fields for display
 $existingRecipients = '';
 if (!empty($this->item->recipient_fields)) {
@@ -74,40 +85,23 @@ if (!empty($this->item->recipient_fields)) {
                 <fieldset class="options-form mt-2">
                     <legend>This Form: <?php echo $this->escape($placeholders['ownTitle']); ?></legend>
                     <div class="mb-2">
-                        <?php foreach ($placeholders['own'] as $field) : ?>
-                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                    data-placeholder="[[<?php echo $this->escape($field->name); ?>]]"
-                                    title="<?php echo $this->escape($field->label); ?>">
-                                <?php echo $this->escape($field->name); ?>
-                            </button>
-                        <?php endforeach; ?>
+                        <?php foreach ($placeholders['own'] as $field) {
+                            $button('[[' . $field->name . ']]', $field->name, $field->label);
+                        } ?>
                     </div>
                     <h6 class="mt-2">Block Placeholders</h6>
                     <div class="mb-2">
-                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                data-placeholder="[[#list:<?php echo $this->escape($placeholders['ownCode']); ?>]]"
-                                title="Generates a list of all field values for this form (<?php echo $this->escape($placeholders['ownTitle']); ?>)">
-                            #list:<?php echo $this->escape($placeholders['ownCode']); ?>
-                        </button>
-                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                data-placeholder="[[editURL]]"
-                                title="Link for the submitter to edit their response">
-                            editURL
-                        </button>
-                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                data-placeholder="[[baseURL]]"
-                                title="Registration page URL">
-                            baseURL
-                        </button>
                         <?php
-                        $linkedChildren = array_filter($placeholders['children'] ?? [], fn($c) => $c['relationshipType'] === 'linked');
-                        foreach ($linkedChildren as $child) : ?>
-                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                    data-placeholder="[[#linkedFormURL:<?php echo $this->escape($child['code']); ?>]]"
-                                    title="Generates a URL for the linked form '<?php echo $this->escape($child['title']); ?>'">
-                                #linkedFormURL:<?php echo $this->escape($child['code']); ?>
-                            </button>
-                        <?php endforeach; ?>
+                        $button('[[#list:' . $placeholders['ownCode'] . ']]', '#list', 'Generates a list of all field values for this form (' . $placeholders['ownTitle'] . ')');
+                        $button('[[editURL]]', 'editURL', 'Link for the submitter to edit their response');
+                        $button('[[baseURL]]', 'baseURL', 'Registration page URL');
+                        // #linkedFormURL keeps its code: several linked forms share this section
+                        foreach ($placeholders['children'] ?? [] as $child) {
+                            if ($child['relationshipType'] === 'linked') {
+                                $button('[[#linkedFormURL:' . $child['code'] . ']]', '#linkedFormURL:' . $child['code'], "Generates a URL for the linked form '" . $child['title'] . "'");
+                            }
+                        }
+                        ?>
                     </div>
                 </fieldset>
             <?php endif; ?>
@@ -121,22 +115,14 @@ if (!empty($this->item->recipient_fields)) {
                     </legend>
                     <?php if (!empty($parentForm['fields'])) : ?>
                         <div class="mb-2">
-                            <?php foreach ($parentForm['fields'] as $field) : ?>
-                                <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                        data-placeholder="[[<?php echo $this->escape($parentForm['code'] . ':' . $field->name); ?>]]"
-                                        title="<?php echo $this->escape($field->label); ?> (from <?php echo $this->escape($parentForm['title']); ?>)">
-                                    <?php echo $this->escape($parentForm['code'] . ':' . $field->name); ?>
-                                </button>
-                            <?php endforeach; ?>
+                            <?php foreach ($parentForm['fields'] as $field) {
+                                $button('[[' . $parentForm['code'] . ':' . $field->name . ']]', $field->name, $field->label . ', from ' . $parentForm['title']);
+                            } ?>
                         </div>
                     <?php endif; ?>
                     <h6 class="mt-2">Block Placeholders</h6>
                     <div class="mb-2">
-                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                data-placeholder="[[#list:<?php echo $this->escape($parentForm['code']); ?>]]"
-                                title="Generates a list of all field values for <?php echo $this->escape($parentForm['title']); ?>">
-                            #list:<?php echo $this->escape($parentForm['code']); ?>
-                        </button>
+                        <?php $button('[[#list:' . $parentForm['code'] . ']]', '#list', 'Generates a list of all field values for ' . $parentForm['title']); ?>
                     </div>
                 </fieldset>
             <?php endforeach; ?>
@@ -153,28 +139,18 @@ if (!empty($this->item->recipient_fields)) {
                     <?php if (!empty($child['fields'])) : ?>
                         <h6>Block Placeholders</h6>
                         <div class="mb-2">
-                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                    data-placeholder="[[#table:<?php echo $this->escape($child['code']); ?>]]"
-                                    title="Auto-generates an HTML table of all entries for '<?php echo $this->escape($child['title']); ?>'">
-                                #table:<?php echo $this->escape($child['code']); ?>
-                            </button>
-                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                    data-placeholder="[[#each:<?php echo $this->escape($child['code']); ?>]]&#10;&#10;[[/each]]"
-                                    title="Iterate over entries for '<?php echo $this->escape($child['title']); ?>'">
-                                #each:<?php echo $this->escape($child['code']); ?>
-                            </button>
+                            <?php
+                            $button('[[#table:' . $child['code'] . ']]', '#table', "Auto-generates an HTML table of all entries for '" . $child['title'] . "'");
+                            $button('[[#each:' . $child['code'] . "]]\n\n[[/each]]", '#each', "Iterate over entries for '" . $child['title'] . "'");
+                            ?>
                         </div>
                         <div class="mb-2">
                             <?php if ($child['relationshipType'] === 'sub_form') : ?>
                                 <span class="small text-muted">Fields (use inside #each block):</span><br>
                             <?php endif; ?>
-                            <?php foreach ($child['fields'] as $field) : ?>
-                                <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
-                                        data-placeholder="[[<?php echo $this->escape($field->name); ?>]]"
-                                        title="<?php echo $this->escape($field->label); ?>">
-                                    <?php echo $this->escape($field->name); ?>
-                                </button>
-                            <?php endforeach; ?>
+                            <?php foreach ($child['fields'] as $field) {
+                                $button('[[' . $field->name . ']]', $field->name, $field->label);
+                            } ?>
                         </div>
                     <?php endif; ?>
                 </fieldset>

@@ -154,7 +154,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 - Event selector, subject, HTML body editor.
 - Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time).
-- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Clicking a placeholder inserts it at the cursor (subject or body); the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
+- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Buttons are labelled without the form code — the section's legend names the form: a parent field shows `coach-email`, block placeholders show `#list`, `#table`, `#each`. `#linkedFormURL:<code>` keeps its code (several linked forms share one section). The button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body) without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
 - **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
 - **Recipient validation** — cannot save without at least one recipient selected.
 - Enable/disable toggle.

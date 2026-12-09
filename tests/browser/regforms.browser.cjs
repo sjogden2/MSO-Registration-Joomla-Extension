@@ -867,6 +867,53 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: placeholder buttons are labelled without the form code; the exact placeholder is in the tooltip and is what gets inserted and copied', async () => {
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+        const json = JSON.stringify;
+        const buttons = () => admin.$$eval('.placeholder-btn', (bs) => bs.map((b) => ({
+            label: b.textContent.trim(), ph: b.dataset.placeholder, title: b.title,
+            section: b.closest('fieldset').querySelector('legend').textContent.replace(/\s+/g, ' ').trim(),
+        })));
+        const firstLine = (ph) => ph.split('\n')[0];
+
+        // New template on Permission Slip: Parent = Student, Ancestor = Team
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=${f.permission}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        let bs = await buttons();
+        const inherited = bs.filter((b) => /^(Parent|Ancestor)\b/.test(b.section));
+        assert(inherited.some((b) => b.section.startsWith('Parent')) && inherited.some((b) => b.section.startsWith('Ancestor')), 'parent/ancestor sections missing: ' + json([...new Set(bs.map((b) => b.section))]));
+        for (const b of inherited) {
+            assert(!b.label.includes(':'), `${b.section}: label "${b.label}" still carries the form code`);
+            assert(b.title.startsWith(firstLine(b.ph)), `${b.section}: title "${b.title}" does not start with ${firstLine(b.ph)}`);
+        }
+        const coachEmail = inherited.find((b) => b.ph === '[[team:coach-email]]');
+        assert(coachEmail && coachEmail.label === 'coach-email' && coachEmail.section.startsWith('Ancestor'), 'ancestor field button: ' + json(coachEmail));
+        assert(inherited.filter((b) => b.ph.startsWith('[[#list:')).every((b) => b.label === '#list'), 'ancestor #list labels: ' + json(inherited.filter((b) => b.ph.startsWith('[[#list:'))));
+        // insert and copy still use the full placeholder
+        await admin.fill('#jform_subject', '');
+        await admin.click('#jform_subject');
+        await admin.locator('.placeholder-btn[data-placeholder="[[team:coach-email]]"]').click();
+        assert(await admin.inputValue('#jform_subject') === '[[team:coach-email]]', 'inserted: ' + await admin.inputValue('#jform_subject'));
+        await admin.locator('.placeholder-btn[data-placeholder="[[team:coach-email]]"] + .placeholder-copy-btn').click();
+        assert(await admin.evaluate(() => navigator.clipboard.readText()) === '[[team:coach-email]]', 'copied text wrong');
+        await toolbar('emailtemplate.cancel');
+
+        // Team template: own #list, child #table/#each drop the code; #linkedFormURL keeps it; every title starts with the placeholder
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        bs = await buttons();
+        for (const b of bs) {
+            assert(b.title.startsWith(firstLine(b.ph)), `title "${b.title}" does not start with ${firstLine(b.ph)}`);
+        }
+        const labelsOf = (prefix) => [...new Set(bs.filter((b) => b.ph.startsWith(prefix)).map((b) => b.label))];
+        assert(json(labelsOf('[[#list:')) === '["#list"]', '#list labels ' + json(labelsOf('[[#list:')));
+        assert(json(labelsOf('[[#table:')) === '["#table"]', '#table labels ' + json(labelsOf('[[#table:')));
+        assert(json(labelsOf('[[#each:')) === '["#each"]', '#each labels ' + json(labelsOf('[[#each:')));
+        const linked = bs.filter((b) => b.ph.startsWith('[[#linkedFormURL:'));
+        assert(linked.length >= 2 && linked.every((b) => b.label === b.ph.slice(2, -2)), '#linkedFormURL labels changed: ' + json(linked));
+        await toolbar('emailtemplate.cancel');
+    });
+
     await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
         await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);

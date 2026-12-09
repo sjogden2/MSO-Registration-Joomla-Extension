@@ -38,7 +38,17 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
   - Removed `RegformsHelper::getFieldTypes()`: an unused second list of field types that had fallen behind
     (no Number, Phone, Rank or Schedule). The list is `FormfieldModel::getFieldTypes()`.
 
+- **Shorter placeholder buttons in the email template editor** (N13). Parent and ancestor field buttons
+  show the field code alone (`coach-email`, was `team:coach-email`); `#list`, `#table` and `#each` drop the
+  form code. The section heading already names the form. `#linkedFormURL:<code>` is unchanged. What a
+  button inserts or copies is unchanged (`[[team:coach-email]]`), and its tooltip now starts with that
+  exact placeholder.
+
 ### Fixed
+- **A placeholder click could be lost** in the email template editor. Pressing the mouse on a placeholder
+  button near the edge of the window focused the button, the page scrolled it into view, and the release
+  landed beside it, so nothing was inserted. The buttons no longer take the focus on a mouse press, which
+  also keeps the cursor in the subject or body.
 - **Pasting block-event timeslots kept text only up to the first `"`** (form definition → schedule
   configuration → Paste from Spreadsheet, and rows added there). The rest of the Team IDs or Day text was
   parsed as HTML, so pasted markup ran in the admin page. Values are now set as text, as the field
@@ -48,7 +58,8 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
 - `tests/Unit/NoInlineStyleTest.php`: fails on any inline style outside the documented exceptions (HTML
   email markup). `CssTokensTest` also checks that each legend swatch class matches its slot state's token.
 - Browser tests: the three lists share the row design and row height, chips are words; email template
-  Duplicate and Delete from the rows (they had no test). `TEST_FILTER=<regex>` runs a subset of the suite.
+  Duplicate and Delete from the rows (they had no test); placeholder labels, tooltips, insert and copy,
+  for parent and ancestor sections too. `TEST_FILTER=<regex>` runs a subset of the suite.
 
 
 Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").
