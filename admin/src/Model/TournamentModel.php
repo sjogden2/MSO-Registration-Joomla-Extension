@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 
 class TournamentModel extends AdminModel
@@ -131,6 +132,7 @@ class TournamentModel extends AdminModel
             $formDefs = $this->getFormDefinitions($tournamentId);
             $idMap = [];      // old form def ID => new form def ID
             $fieldIdMap = []; // old field ID => new field ID
+            $newTemplates = []; // new email template ID => its stored recipient_fields (still the source's field ids)
 
             foreach ($formDefs as $formDef) {
                 $oldFormDefId = $formDef->id;
@@ -169,6 +171,7 @@ class TournamentModel extends AdminModel
                     $email->id = null;
                     $email->form_definition_id = $newFormDefId;
                     $db->insertObject('#__regforms_email_templates', $email);
+                    $newTemplates[(int) $db->insertid()] = (string) $email->recipient_fields;
                 }
             }
 
@@ -195,6 +198,9 @@ class TournamentModel extends AdminModel
                     $db->setQuery($query)->execute();
                 }
             }
+
+            // Recipients point at the copied fields, like the schedule references
+            $this->remapRecipients($newTemplates, $fieldIdMap);
 
             $db->transactionCommit();
         } catch (\Throwable $e) {
@@ -232,6 +238,36 @@ class TournamentModel extends AdminModel
     }
 
     /**
+     * Point the recipients of copied email templates at the copied fields.
+     *
+     * @param array<int, string> $templates new template id => stored recipient_fields (field ids of the source tournament)
+     * @param array<int, int>    $fieldIdMap source field id => new field id
+     * @return array<int, int> new template id => number of recipients whose field has no copy (kept, flagged)
+     */
+    private function remapRecipients(array $templates, array $fieldIdMap): array
+    {
+        $db = $this->getDatabase();
+        $unmapped = [];
+        foreach ($templates as $templateId => $json) {
+            $rows = RecipientFields::decode($json);
+            if (!$rows) {
+                continue;
+            }
+            [$rows, $lost] = RecipientFields::remap($rows, $fieldIdMap);
+            if ($lost) {
+                $unmapped[$templateId] = $lost;
+            }
+            $stored = RecipientFields::encode($rows);
+            $db->setQuery($db->getQuery(true)
+                ->update($db->quoteName('#__regforms_email_templates'))
+                ->set($db->quoteName('recipient_fields') . ' = ' . ($stored === null ? 'NULL' : $db->quote($stored)))
+                ->where($db->quoteName('id') . ' = ' . (int) $templateId))->execute();
+        }
+
+        return $unmapped;
+    }
+
+    /**
      * Export a tournament definition (tournament + form definitions + fields + email templates) as a JSON-serializable array.
      * Does NOT include submissions.
      */
@@ -249,7 +285,8 @@ class TournamentModel extends AdminModel
         $export = [
             'format' => 'com_regforms_tournament',
             // v2: each field carries 'ref' (its source ID) so schedule_config.fieldRefs can be remapped on import
-            'version' => '2',
+            // v3: email template recipients are [{field_id: <a field's ref>}] (v1/v2 had {field_name: code})
+            'version' => '3',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -385,6 +422,7 @@ class TournamentModel extends AdminModel
             $newTournamentId = $table->id;
             $indexToNewId = [];
             $fieldIdMap = []; // exported field ref => new field ID
+            $newTemplates = []; // new email template ID => recipient_fields as in the file
 
             foreach ($data['form_definitions'] as $index => $fdData) {
                 $fdObj = (object) [
@@ -441,6 +479,7 @@ class TournamentModel extends AdminModel
                     ];
 
                     $db->insertObject('#__regforms_email_templates', $emailObj);
+                    $newTemplates[(int) $db->insertid()] = (string) $emailObj->recipient_fields;
                 }
             }
 
@@ -469,6 +508,20 @@ class TournamentModel extends AdminModel
                 if ($changed) {
                     $db->setQuery($query)->execute();
                 }
+            }
+
+            // Recipients: v3 files carry field ids (remapped to the new fields); v1/v2 files carry field codes,
+            // resolved here within each template's form and its ancestors. Neither is dropped when it cannot be.
+            $subject = fn (int $templateId) => (string) $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('subject'))->from($db->quoteName('#__regforms_email_templates'))
+                ->where($db->quoteName('id') . ' = ' . $templateId))->loadResult();
+            foreach ($this->remapRecipients($newTemplates, $fieldIdMap) as $templateId => $count) {
+                $this->importWarnings[] = 'Email template "' . $subject($templateId) . '": ' . $count
+                    . ' recipient(s) point at fields that are not in the file. They are kept as flagged recipients; choose their fields in the template editor.';
+            }
+            foreach (RecipientFields::migrateDatabase($db, (int) $newTournamentId)['missing'] as $lost) {
+                $this->importWarnings[] = 'Email template "' . $subject($lost['template']) . '": recipient "' . $lost['code']
+                    . '" matches no field of its form or its parent forms. It is kept as a flagged recipient; choose a field in the template editor.';
             }
 
             $db->transactionCommit();

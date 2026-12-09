@@ -3,7 +3,7 @@
  * Build an installable Joomla package: build/com_regforms-<version>.zip
  *
  * Usage: php scripts/package.php
- * Packs the working tree's regforms.xml, admin/, site/ and media/ (what the manifest installs).
+ * Packs the working tree's regforms.xml, script.php, admin/, site/ and media/ (what the manifest installs).
  */
 
 $root = dirname(__DIR__);
@@ -30,7 +30,8 @@ if ($zip->open($outFile, ZipArchive::CREATE) !== true) {
 }
 
 $zip->addFile($root . '/regforms.xml', 'regforms.xml');
-$count = 1;
+$zip->addFile($root . '/script.php', 'script.php');
+$count = 2;
 
 foreach (['admin', 'site', 'media'] as $dir) {
     $it = new RecursiveIteratorIterator(

@@ -8,15 +8,16 @@ use Joomla\Component\Regforms\Site\Service\Placeholders;
 use Joomla\Database\DatabaseInterface;
 
 /**
- * Renaming a field code or a form code rewrites the email placeholders and recipients that use it, in
+ * Renaming a field code or a form code rewrites the email placeholders that use it, in
  * every template of the tournament (tech_docs/EMAIL_SYSTEM.md, "Renaming codes"; decided rules in the
  * N19 notes). Resolution follows EmailService (DefinitionSnapshot::resolutionPath):
- *  - field x of form F renamed to y: [[F:x]] everywhere; a bare [[x]] (and recipient "x") where F is the
+ *  - field x of form F renamed to y: [[F:x]] everywhere; a bare [[x]] where F is the
  *    only form on that token's path with a field x. Where another form on the path also has an x, the
  *    token is listed for review and not changed.
- *  - form code renamed: [[old:…]], [[#list|#table|#each|#linkedFormURL:old]] and recipients "old:…".
- *  - refused when an existing placeholder or recipient already uses the new code where it would then
- *    start to mean the renamed field or form.
+ *  - form code renamed: [[old:…]] and [[#list|#table|#each|#linkedFormURL:old]].
+ *  - refused when an existing placeholder already uses the new code where it would then start to mean the
+ *    renamed field or form.
+ * Email recipients are not rewritten: they are stored as field ids (RecipientFields).
  * The implicit linked-form autofill (same field code in an ancestor) is reported, not changed.
  */
 class CodeRename
@@ -27,7 +28,7 @@ class CodeRename
 
     /**
      * What renaming field $fieldId to $newCode does:
-     * ['refusals' => [string], 'templates' => [id => ['subject', 'body', 'recipient_fields', 'changes' => [[old, new]…]]],
+     * ['refusals' => [string], 'templates' => [id => ['subject', 'body', 'changes' => [[old, new]…]]],
      *  'ambiguous' => [string], 'autofill' => [string], 'from' => old code, 'to' => new code]
      */
     public function fieldRename(int $fieldId, string $newCode): array
@@ -70,13 +71,6 @@ class CodeRename
                         . 'instead of what it shows now. Change that placeholder first, or choose another code.';
                 }
             }
-            foreach ($def->recipients($tpl) as $r) {
-                $name = (string) ($r['field_name'] ?? '');
-                if ($name === "$fc:$newCode" || ($name === $newCode && in_array($formId, $def->chain($tf), true))) {
-                    $plan['refusals'][] = 'The ' . $label . ' already sends to recipient "' . $name . '"; after the rename it would go to this field instead.';
-                }
-            }
-
             $ambiguous = [];
             $rewrite = function (array $t) use ($def, $tf, $fc, $old, $newCode, $bare, &$ambiguous): ?string {
                 if ($t['kind'] !== 'simple') {
@@ -97,28 +91,7 @@ class CodeRename
             [$subject, $c1] = Placeholders::rewrite((string) $tpl->subject, $rewrite);
             [$body, $c2] = Placeholders::rewrite((string) $tpl->body, $rewrite);
 
-            $recipients = $def->recipients($tpl);
-            $c3 = [];
-            foreach ($recipients as &$r) {
-                $name = (string) ($r['field_name'] ?? '');
-                $to = null;
-                if ($name === "$fc:$old") {
-                    $to = "$fc:$newCode";
-                } elseif ($name === $old) {
-                    $how = $bare($def->chain($tf), $old);
-                    if ($how === 'ambiguous') {
-                        $ambiguous['recipient "' . $old . '"'] = true;
-                    }
-                    $to = $how === 'here' ? $newCode : null;
-                }
-                if ($to !== null) {
-                    $c3[] = ['recipient "' . $name . '"', 'recipient "' . $to . '"'];
-                    $r['field_name'] = $to;
-                }
-            }
-            unset($r);
-
-            $this->collect($plan, $tpl, $subject, $c1, $body, $c2, $c3 ? json_encode($recipients) : null, $c3);
+            $this->collect($plan, $tpl, $subject, $c1, $body, $c2);
             foreach (array_keys($ambiguous) as $what) {
                 $plan['ambiguous'][] = $what . ' in the ' . $label . ' (another form on its path also has a field "' . $old . '")';
             }
@@ -160,20 +133,7 @@ class CodeRename
             [$subject, $c1] = Placeholders::rewrite((string) $tpl->subject, $rewrite);
             [$body, $c2] = Placeholders::rewrite((string) $tpl->body, $rewrite);
 
-            $recipients = $def->recipients($tpl);
-            $c3 = [];
-            foreach ($recipients as &$r) {
-                $name = (string) ($r['field_name'] ?? '');
-                if ($prefix($name, $newCode)) {
-                    $plan['refusals'][] = 'The ' . $label . ' already sends to recipient "' . $name . '"; after the rename it would refer to this form.';
-                } elseif ($prefix($name, $old)) {
-                    $to = $newCode . substr($name, strlen($old));
-                    $c3[] = ['recipient "' . $name . '"', 'recipient "' . $to . '"'];
-                    $r['field_name'] = $to;
-                }
-            }
-            unset($r);
-            $this->collect($plan, $tpl, $subject, $c1, $body, $c2, $c3 ? json_encode($recipients) : null, $c3);
+            $this->collect($plan, $tpl, $subject, $c1, $body, $c2);
         }
 
         return $plan;
@@ -187,9 +147,6 @@ class CodeRename
                 $db->quoteName('subject') . ' = ' . $db->quote($tpl['subject']),
                 $db->quoteName('body') . ' = ' . $db->quote($tpl['body']),
             ];
-            if ($tpl['recipient_fields'] !== null) {
-                $set[] = $db->quoteName('recipient_fields') . ' = ' . $db->quote($tpl['recipient_fields']);
-            }
             $db->setQuery($db->getQuery(true)
                 ->update($db->quoteName('#__regforms_email_templates'))
                 ->set($set)
@@ -210,7 +167,7 @@ class CodeRename
                 }
                 $lines[] = $tpl['label'] . ': ' . implode(', ', array_map(fn ($k, $n) => $k . ($n > 1 ? " ($n×)" : ''), array_keys($counts), $counts));
             }
-            $groups[] = ['title' => 'Renaming the ' . $what . ' "' . $plan['from'] . '" to "' . $plan['to'] . '" rewrites these email placeholders and recipients:', 'lines' => $lines];
+            $groups[] = ['title' => 'Renaming the ' . $what . ' "' . $plan['from'] . '" to "' . $plan['to'] . '" rewrites these email placeholders:', 'lines' => $lines];
         }
         if ($plan['ambiguous']) {
             $groups[] = ['title' => 'Not changed — check these by hand (they could mean more than one field):', 'lines' => $plan['ambiguous']];
@@ -222,17 +179,16 @@ class CodeRename
         return $groups;
     }
 
-    private function collect(array &$plan, object $tpl, string $subject, array $c1, string $body, array $c2, ?string $recipients, array $c3): void
+    private function collect(array &$plan, object $tpl, string $subject, array $c1, string $body, array $c2): void
     {
-        if (!$c1 && !$c2 && !$c3) {
+        if (!$c1 && !$c2) {
             return;
         }
         $plan['templates'][$tpl->id] = [
             'label'            => $this->def->templateLabel($tpl),
             'subject'          => $subject,
             'body'             => $body,
-            'recipient_fields' => $recipients,
-            'changes'          => array_merge($c1, $c2, $c3),
+            'changes'          => array_merge($c1, $c2),
         ];
     }
 

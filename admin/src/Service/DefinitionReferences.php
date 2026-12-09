@@ -127,9 +127,8 @@ class DefinitionReferences
                 }
             }
             foreach ($def->recipients($tpl) as $recipient) {
-                $name = (string) ($recipient['field_name'] ?? '');
-                if ($name === $prefixed || ($name === $code && $resolvesHere($tpl->form_definition_id, null))) {
-                    $found['recipient "' . $name . '"'] = true;
+                if ($recipient['field_id'] === $fieldId) {
+                    $found['recipient "' . $code . '"'] = true;
                 }
             }
             foreach (array_keys($found) as $what) {

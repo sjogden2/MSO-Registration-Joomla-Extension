@@ -9,6 +9,7 @@
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
  *        php tests/integration/run.php --del-fixture <tag> [status]   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
  *        php tests/integration/run.php --ren-fixture <tag>   (browser tests: fresh code-rename tournament it-ren-<tag>, JSON IDs)
+ *        php tests/integration/run.php --recipients <template id> <json>   (browser tests: store a recipient_fields value on an it-* template)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
  * the audit finding it covers.
@@ -47,6 +48,27 @@ function ins(string $table, array $row): int
     $vals = implode(',', array_map(fn ($v) => $v === null ? 'NULL' : "'" . $db->real_escape_string(is_array($v) ? json_encode($v) : (string) $v) . "'", $row));
     q("INSERT INTO `{$P}{$table}` ($cols) VALUES ($vals)");
     return (int) $db->insert_id;
+}
+
+/**
+ * Recipient rows as the template editor stores them (field ids): $codes name EMAIL fields of $formId or its
+ * ancestors, nearest form first; "form-code:field-code" names the form. Test seeding only.
+ */
+function recipients(int $formId, array $codes): array
+{
+    $rows = [];
+    foreach ($codes as $code) {
+        [$prefix, $name] = str_contains($code, ':') ? explode(':', $code, 2) : ['', $code];
+        $id = 0;
+        for ($form = $formId; $form && !$id; $form = (int) (one("SELECT parent_form_id FROM jos_regforms_form_definitions WHERE id = $form")['parent_form_id'] ?? 0)) {
+            $r = one("SELECT ff.id FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE fd.id = $form AND ff.name = '$name'" . ($prefix !== '' ? " AND fd.code = '$prefix'" : ''));
+            $id = (int) ($r['id'] ?? 0);
+        }
+        check($id > 0, "seed: no field '$code' on form $formId or its ancestors");
+        $rows[] = ['field_id' => $id];
+    }
+
+    return $rows;
 }
 
 function http(string $method, string $url, mixed $body = null, array $headers = [], ?string $jar = null): array
@@ -253,7 +275,7 @@ function seed(): array
 
     $tpl = fn (int $form, string $event, string $subject, string $body, string $to) => ins('regforms_email_templates', [
         'form_definition_id' => $form, 'event' => $event, 'subject' => $subject, 'body' => $body,
-        'recipient_fields' => [['field_name' => $to]], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        'recipient_fields' => recipients($form, [$to]), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $tpl($f['team'], 'on_submit', 'Registered [[team-number]]', '<p>Edit: [[editURL]]</p><p>Schedule: [[#linkedFormURL:self-schedule]]</p>[[#table:student]]', 'coach-email');
     $f['tpl_team_edit'] = $tpl($f['team'], 'on_edit', 'Updated [[team-number]]', '<p>Updated: [[editURL]]</p>', 'coach-email');
     $tpl($f['permission'], 'on_submit', 'Permission received', '<p>Thanks [[guardian-name]]</p>', 'guardian-email');
@@ -273,7 +295,10 @@ function seed(): array
     $f['f_draft_travel_name'] = $ff($f['draft_travel'], 'TEXT', 'Team Name', 'name', 0, false);
     $f['f_draft_bus'] = $ff($f['draft_travel'], 'TEXT', 'Bus Company', 'bus', 1, true);
     ins('regforms_email_templates', ['form_definition_id' => $f['draft_team'], 'event' => 'on_submit', 'subject' => 'Draft registered [[name]]', 'body' => '<p>[[editURL]]</p>',
-        'recipient_fields' => [['field_name' => 'coach-email']], 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        'recipient_fields' => recipients($f['draft_team'], ['coach-email']), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    // Disabled template with a flagged recipient (its field is gone): the admin UI gate checks how the editor shows it
+    $f['tpl_flagged'] = ins('regforms_email_templates', ['form_definition_id' => $f['draft_team'], 'event' => 'on_edit', 'subject' => 'Flagged recipient', 'body' => '<p>[[name]]</p>',
+        'recipient_fields' => [['field_id' => $f['f_draft_email']], ['field_id' => 0, 'field_name' => 'deleted-field']], 'enabled' => 0, 'created' => $now, 'modified' => $now]);
     $f['draft_uuid'] = uuid();
     $sid = ins('regforms_submissions', ['uuid' => $f['draft_uuid'], 'tournament_id' => $f['t_draft'], 'form_definition_id' => $f['draft_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $f['f_draft_name'], 'value' => 'Draft Co']);
@@ -396,6 +421,13 @@ if ($filter === '--status') {
     check(str_starts_with($slug, 'it-'), 'only it-* fixtures');
     q("UPDATE jos_regforms_tournaments SET status='" . $db->real_escape_string($status) . "' WHERE slug='" . $db->real_escape_string($slug) . "'");
     check($db->affected_rows === 1 || one("SELECT status FROM jos_regforms_tournaments WHERE slug='" . $db->real_escape_string($slug) . "'")['status'] === $status, "status of $slug not set to $status");
+    exit(0);
+}
+
+if ($filter === '--recipients') {
+    $id = (int) ($argv[2] ?? 0);
+    check(one("SELECT t.id FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id JOIN jos_regforms_tournaments tr ON tr.id = fd.tournament_id WHERE t.id = $id AND tr.slug LIKE 'it-%'") !== null, 'only templates of it-* fixtures');
+    q("UPDATE jos_regforms_email_templates SET recipient_fields = '" . $db->real_escape_string($argv[3] ?? '[]') . "' WHERE id = $id");
     exit(0);
 }
 
@@ -657,11 +689,11 @@ $T('[B4] concurrent submits cannot exceed an option limit', function () use ($f)
     check($stored === 1, "limit 1 but $stored stored ($wins successful responses)");
 });
 
-$T('[B5] tournament export v2 / import / duplicate remap schedule field refs', function () use ($f) {
+$T('[B5] tournament export v3 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '2', 'export not v2');
+    check(($data['version'] ?? '') === '3', 'export not v3');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -679,12 +711,34 @@ $T('[B5] tournament export v2 / import / duplicate remap schedule field refs', f
     };
     $checkRefs((int) $imported['id'], 'import');
 
+    // Recipients are field ids: every copy points at ITS OWN fields, the same ones (by code) as the source
+    $recipientsOf = function (int $tid): array {
+        $out = [];
+        $rs = q("SELECT t.subject, t.event, t.recipient_fields, fd.code AS form FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id WHERE fd.tournament_id = $tid");
+        while ($row = $rs->fetch_assoc()) {
+            $names = [];
+            foreach (json_decode($row['recipient_fields'] ?? '', true) ?: [] as $r) {
+                $field = one('SELECT ff.name, fd.tournament_id tid FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE ff.id = ' . (int) $r['field_id']);
+                check($field !== null && (int) $field['tid'] === $tid, "template '{$row['subject']}': recipient field {$r['field_id']} is not a field of tournament $tid");
+                $names[] = $field['name'];
+            }
+            $out[$row['form'] . '/' . $row['event'] . '/' . $row['subject']] = $names;
+        }
+        ksort($out);
+
+        return $out;
+    };
+    $sourceRecipients = $recipientsOf((int) $f['t']);
+    check(count(array_filter($sourceRecipients)) >= 4, 'source has no recipients to compare: ' . json_encode($sourceRecipients));
+    check($recipientsOf((int) $imported['id']) === $sourceRecipients, 'import: recipients differ: ' . json_encode($recipientsOf((int) $imported['id'])));
+
     // duplicate (toolbar task)
     $r = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $f['t'], [$token => 1, 'jform' => ['id' => $f['t']]], [], $jar);
     check($r['status'] === 303 || $r['status'] === 302, 'duplicate did not redirect (HTTP ' . $r['status'] . ')');
     $dup = one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-copy-%' ORDER BY id DESC LIMIT 1");
     check($dup !== null, 'duplicate did not create a tournament');
     $checkRefs((int) $dup['id'], 'duplicate');
+    check($recipientsOf((int) $dup['id']) === $sourceRecipients, 'duplicate: recipients differ: ' . json_encode($recipientsOf((int) $dup['id'])));
     foreach ([$imported['id'], $dup['id']] as $id) {
         q("UPDATE jos_regforms_tournaments SET slug=CONCAT('it-x-', id) WHERE id=" . (int) $id);
     }
@@ -1261,7 +1315,7 @@ function delFixture(string $tag, string $status = 'open'): array
     $ff = fn (int $form, string $type, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
         'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
     $tpl = fn (int $form, string $subject, string $body, string $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
-        'recipient_fields' => json_encode([['field_name' => $to]]), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        'recipient_fields' => json_encode(recipients($form, [$to])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
     $x['root'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Del Root', 'code' => 'del-root', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['root'], 'TEXT', 'r-number', 0);
@@ -1459,7 +1513,7 @@ function renameFixture(string $tag): array
     $ff = fn (int $form, string $type, string $name, int $sort, bool $req = false) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
         'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
     $tpl = fn (int $form, string $subject, string $body, array $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
-        'recipient_fields' => json_encode(array_map(fn ($n) => ['field_name' => $n], $to)), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        'recipient_fields' => json_encode(recipients($form, $to)), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_team_number'] = $ff($x['team'], 'TEXT', 'team-number', 0, true);
@@ -1521,11 +1575,12 @@ $T('[N19] renaming a field code rewrites its placeholders and recipients; emails
         check(tplRow($x['tpl_sched'])['body'] === '<p>[[team:club-name]] [[team-number]] [[slot]]</p>', 'prefixed in a linked form: ' . tplRow($x['tpl_sched'])['body']);
         check(str_starts_with(tplRow($x['tpl_perm'])['body'], '<p>[[student-name]] of [[club-name]]:'), 'bare two levels down: ' . tplRow($x['tpl_perm'])['body']);
 
-        // Rename the recipient field too (bare in tpl_team, prefixed in tpl_perm)
+        // Rename the recipient field too: recipients are field ids, so no recipient row is touched
         $r = saveFieldCode($jar, $token, $x['f_coach_email'], $x['team'], 'coach-email');
         check(($r['success'] ?? false) === true, 'email rename failed: ' . json_encode($r));
-        check(json_decode(tplRow($x['tpl_team'])['recipient_fields'], true) === [['field_name' => 'coach-email']], 'bare recipient: ' . tplRow($x['tpl_team'])['recipient_fields']);
-        check(json_decode(tplRow($x['tpl_perm'])['recipient_fields'], true) === [['field_name' => 'team:coach-email']], 'prefixed recipient: ' . tplRow($x['tpl_perm'])['recipient_fields']);
+        foreach (['tpl_team', 'tpl_perm'] as $tpl) {
+            check(json_decode(tplRow($x[$tpl])['recipient_fields'], true) === [['field_id' => $x['f_coach_email']]], "$tpl recipient: " . tplRow($x[$tpl])['recipient_fields']);
+        }
         check(str_contains(tplRow($x['tpl_team'])['body'], 'mailto:[[team:coach-email]]'), 'mailto link not rewritten');
 
         // End to end: a registration sends the rewritten template with every placeholder resolved
@@ -1568,12 +1623,12 @@ $T('[N19] a field code shared along the path is reported, not rewritten; renamin
         check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'not changed') && str_contains($r['message'] ?? '', '[[team-name]]'), 'capturing rename accepted: ' . json_encode($r));
         check(one('SELECT name FROM jos_regforms_form_fields WHERE id = ' . $x['f_student_name'])['name'] === 'student-name', 'refused rename was stored');
         check(tplRow($x['tpl_perm'])['body'] === '<p>[[student-name]] of [[team-name]]: [[guardian]] [[legacy:old]]</p>', 'refused rename rewrote a template');
-        // Refused: Student's template sends to bare "head-coach-email"; a Student field with that code would take it over
-        $r = saveFieldCode($jar, $token, $x['f_student_name'], $x['student'], 'head-coach-email');
-        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'recipient "head-coach-email"'), 'recipient-capturing rename accepted: ' . json_encode($r));
-        // Allowed: Permission's recipient is prefixed (team:head-coach-email), so a Permission field may use the code
+        // Recipients are ids: a field of another form taking the code of Team's email field changes nobody's mail
         $r = saveFieldCode($jar, $token, $x['f_guardian'], $x['permission'], 'head-coach-email');
-        check(($r['success'] ?? false) === true, 'harmless rename refused: ' . json_encode($r));
+        check(($r['success'] ?? false) === true, 'rename onto a recipient code refused: ' . json_encode($r));
+        foreach (['tpl_perm', 'tpl_student'] as $tpl) {
+            check(json_decode(tplRow($x[$tpl])['recipient_fields'], true) === [['field_id' => $x['f_coach_email']]], "$tpl recipients: " . tplRow($x[$tpl])['recipient_fields']);
+        }
     } finally {
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
@@ -1607,6 +1662,161 @@ $T('[N19] renaming a form code rewrites prefixes and block placeholders; a code 
         q("DELETE FROM jos_regforms_tournaments WHERE id = $dup");
     } finally {
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+/** Import a tournament definition file through the admin; returns the page that follows (its messages). */
+function importDefinition(string $jar, string $token, string $json): string
+{
+    $tmp = tempnam(sys_get_temp_dir(), 'itimp') . '.json';
+    file_put_contents($tmp, $json);
+    $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar,
+        CURLOPT_POSTFIELDS => ['import_file' => new CURLFile($tmp, 'application/json', 'it.json'), $token => 1]]);
+    curl_exec($ch);
+    curl_close($ch);
+    unlink($tmp);
+
+    return http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
+}
+
+/** Field codes a tournament's templates of form $formCode send to (one list per template, by subject), resolved through the stored ids. */
+function recipientCodes(int $tid, string $formCode): array
+{
+    $out = [];
+    $rs = q("SELECT t.subject, t.recipient_fields FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id WHERE fd.tournament_id = $tid AND fd.code = '$formCode' ORDER BY t.id");
+    while ($row = $rs->fetch_assoc()) {
+        $out[$row['subject']] = array_map(function ($r) use ($tid) {
+            $field = one('SELECT ff.name, fd.tournament_id tid FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE ff.id = ' . (int) $r['field_id']);
+            return $field && (int) $field['tid'] === $tid ? $field['name'] : '(' . json_encode($r) . ')';
+        }, json_decode($row['recipient_fields'] ?? '', true) ?: []);
+    }
+
+    return $out;
+}
+
+$T('[N19] a recipient that no longer exists sends nothing and fails loudly; the template editor refuses a recipient that is not an email field', function () {
+    [$jar, $token] = adminSession();
+    $x = renameFixture('rcpt');
+    $other = renameFixture('rcpt2');
+    try {
+        resetThrottle();
+        $root = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['team'], 'uuid' => $root, 'parent_uuid' => null,
+            'fields' => answers([$x['f_team_number'] => '5150', $x['f_coach_email'] => 'rcpt-coach@example.org'])]]]), 'submit');
+        $set = fn (string $json) => q("UPDATE jos_regforms_email_templates SET recipient_fields = '" . $json . "' WHERE id = " . $x['tpl_team']);
+        $before = mailFiles();
+        foreach ([
+            'a flagged row' => '[{"field_id":0,"field_name":"gone"}]',
+            'a deleted field' => '[{"field_id":999999}]',
+            'a field of another tournament' => '[{"field_id":' . $other['f_coach_email'] . '}]',
+        ] as $what => $json) {
+            $set($json);
+            resetThrottle();
+            rejected(api('form.resendEmail', ['submission_uuid' => $root]), 'no valid recipient', "resend with $what");
+        }
+        check(newMail($before) === [], 'an email was sent to a recipient that does not exist');
+
+        // The editor's server side
+        $set('[{"field_id":' . $x['f_coach_email'] . '}]');
+        $save = fn (int $tpl, int $form, string $json) => editorApply($jar, $token, 'emailtemplate', $tpl, ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => 'Saved ' . substr(md5($json), 0, 6),
+            'body' => '<p>x</p>', 'enabled' => 1, 'recipient_fields' => $json], '&form_definition_id=' . $form);
+        foreach ([
+            ['a text field', '[{"field_id":' . $x['f_team_number'] . '}]', 'is not an email field'],
+            ['a field of another tournament', '[{"field_id":' . $other['f_coach_email'] . '}]', 'is not an email field'],
+            ['a field of a child form', '[{"field_id":' . $x['f_guardian'] . '}]', 'is not an email field'],
+            ['a flagged row', '[{"field_id":0,"field_name":"gone"}]', 'is not a field any more'],
+            ['a code instead of an id', '[{"field_name":"head-coach-email"}]', 'is not a field any more'],
+        ] as [$what, $json, $message]) {
+            $page = $save($x['tpl_team'], $x['team'], $json);
+            check(str_contains($page, $message), "$what: no refusal ('$message')");
+            check(tplRow($x['tpl_team'])['recipient_fields'] === '[{"field_id":' . $x['f_coach_email'] . '}]', "$what: stored anyway: " . tplRow($x['tpl_team'])['recipient_fields']);
+        }
+        // An ancestor's email field is allowed (Student's template sends to Team's coach)
+        $page = $save($x['tpl_student'], $x['student'], '[{"field_id":' . $x['f_coach_email'] . ',"entity_type":"root","field_name":"ignored"}]');
+        check(!str_contains($page, 'is not an email field'), 'ancestor recipient refused');
+        check(tplRow($x['tpl_student'])['recipient_fields'] === '[{"field_id":' . $x['f_coach_email'] . '}]', 'stored shape: ' . tplRow($x['tpl_student'])['recipient_fields']);
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id IN (' . $x['t'] . ',' . $other['t'] . ')');
+    }
+});
+
+$T('[N19] a v2 export (recipients by code) imports with the codes resolved to ids; a code that matches nothing is flagged and reported', function () {
+    [$jar, $token] = adminSession();
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");
+    $x = renameFixture('v2');
+    try {
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '3', 'export not v3');
+        // Rewrite the file the way 1.15.0 wrote it
+        $names = [];
+        foreach ($data['form_definitions'] as $fd) {
+            foreach ($fd['fields'] as $field) {
+                $names[$field['ref']] = $field['name'];
+            }
+        }
+        $data['version'] = '2';
+        foreach ($data['form_definitions'] as &$fd) {
+            foreach ($fd['email_templates'] as &$tpl) {
+                $tpl['recipient_fields'] = array_map(fn ($r) => ['entity_type' => 'root', 'field_name' => ($fd['code'] === 'permission' ? 'team:' : '') . $names[$r['field_id']]], $tpl['recipient_fields'] ?? []);
+                if ($fd['code'] === 'team') {
+                    $tpl['recipient_fields'][] = ['entity_type' => 'root', 'field_name' => 'nope'];
+                }
+            }
+            unset($tpl);
+        }
+        unset($fd);
+
+        $page = importDefinition($jar, $token, json_encode($data));
+        $imported = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2-%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        check($imported > 0, 'v2 import did not create a tournament');
+        check(recipientCodes($imported, 'team') === ['Registered - [[team-name]]' => ['head-coach-email', '({"field_id":0,"field_name":"nope"})']], 'team recipients: ' . json_encode(recipientCodes($imported, 'team')));
+        check(recipientCodes($imported, 'permission') === ['Permission' => ['head-coach-email']], 'prefixed recipient: ' . json_encode(recipientCodes($imported, 'permission')));
+        check(recipientCodes($imported, 'student') === ['Student [[student-name]]' => ['head-coach-email']], 'student recipients: ' . json_encode(recipientCodes($imported, 'student')));
+        check(str_contains($page, 'nope') && str_contains($page, 'flagged'), 'import warning missing');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");
+    }
+});
+
+$T('[N19] guard rail: after renaming field codes, recipients and schedule refs still resolve - in the original, a duplicate and an import', function () {
+    [$jar, $token] = adminSession();
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-guard%'");
+    $x = renameFixture('guard');
+    try {
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['variant' => 'single_select', 'blockEvents' => [],
+            'fieldRefs' => ['teamNumberFieldId' => $x['f_team_number'], 'studentNameFieldId' => $x['f_student_name'], 'studentEventsFieldId' => $x['f_team_name']]]) . "' WHERE id = " . $x['sched']);
+        foreach ([[$x['f_team_number'], $x['team'], 'team-id'], [$x['f_coach_email'], $x['team'], 'coach-email'], [$x['f_student_name'], $x['student'], 'pupil-name']] as [$id, $form, $code]) {
+            $r = saveFieldCode($jar, $token, $id, $form, $code);
+            check(($r['success'] ?? false) === true, "rename to $code failed: " . json_encode($r));
+        }
+        $refNames = function (int $tid): array {
+            $refs = json_decode(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE tournament_id = $tid AND code = 'self-scheduling'")['schedule_config'], true)['fieldRefs'];
+
+            return array_map(function ($id) use ($tid) {
+                $f = one('SELECT ff.name, fd.tournament_id tid FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE ff.id = ' . (int) $id);
+                return $f && (int) $f['tid'] === $tid ? $f['name'] : "($id)";
+            }, $refs);
+        };
+        $expect = ['teamNumberFieldId' => 'team-id', 'studentNameFieldId' => 'pupil-name', 'studentEventsFieldId' => 'team-name'];
+        $copies = ['original' => $x['t']];
+
+        http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $x['t'], [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $copies['duplicate'] = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-guard-copy%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        $file = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'];
+        importDefinition($jar, $token, $file);
+        $copies['import'] = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-guard-%' AND slug NOT LIKE 'it-ren-guard-copy%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+
+        foreach ($copies as $what => $tid) {
+            check($tid > 0, "$what not created");
+            check($refNames($tid) === $expect, "$what: schedule refs " . json_encode($refNames($tid)));
+            check(recipientCodes($tid, 'team') === ['Registered - [[team-name]]' => ['coach-email']], "$what: team recipients " . json_encode(recipientCodes($tid, 'team')));
+            check(recipientCodes($tid, 'permission') === ['Permission' => ['coach-email']], "$what: permission recipients " . json_encode(recipientCodes($tid, 'permission')));
+        }
+        check($copies['duplicate'] !== $copies['import'] && $copies['import'] !== $x['t'], 'copies are not distinct');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-guard%'");
     }
 });
 

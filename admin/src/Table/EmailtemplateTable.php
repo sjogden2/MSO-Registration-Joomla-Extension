@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -48,10 +49,60 @@ class EmailtemplateTable extends Table
             $this->recipient_fields = null;
         }
 
+        if (!$this->validateRecipients()) {
+            return false;
+        }
+
         // Validate placeholder usage
         if (!$this->validatePlaceholders()) {
             return false;
         }
+
+        return true;
+    }
+
+    /**
+     * Recipients are EMAIL fields of this form or one of its ancestors, stored by id (RecipientFields).
+     * A flagged row (its field is gone) or a code instead of an id is refused, so a bad recipient is
+     * fixed in the editor rather than skipped silently when the email is sent.
+     */
+    private function validateRecipients(): bool
+    {
+        $rows = RecipientFields::decode($this->recipient_fields);
+        if (!$rows) {
+            $this->recipient_fields = null;
+
+            return true;
+        }
+
+        $db = $this->getDbo();
+        $chain = [];
+        for ($id = (int) $this->form_definition_id; $id && !in_array($id, $chain, true);) {
+            $chain[] = $id;
+            $id = (int) $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('parent_form_id'))
+                ->from($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('id') . ' = ' . $id))->loadResult();
+        }
+        $allowed = array_map('intval', $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName('id'))
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->where($db->quoteName('form_definition_id') . ' IN (' . implode(',', $chain) . ')')
+            ->where($db->quoteName('field_type') . ' = ' . $db->quote('EMAIL')))->loadColumn() ?: []);
+
+        foreach ($rows as $row) {
+            if ($row['field_id'] === 0) {
+                $this->setError('The recipient "' . $row['field_name'] . '" is not a field any more. Choose a field from the list, or remove the row.');
+
+                return false;
+            }
+            if (!in_array($row['field_id'], $allowed, true)) {
+                $this->setError('Recipient field #' . $row['field_id'] . ' is not an email field of this form or its parent forms.');
+
+                return false;
+            }
+        }
+        $this->recipient_fields = RecipientFields::encode($rows);
 
         return true;
     }

@@ -9,6 +9,7 @@
 ```
 com_regforms/
 ├── regforms.xml                         # Component manifest
+├── script.php                           # Install/update script: converts stored recipient codes to field ids
 ├── scripts/
 │   ├── package.php                      # Builds build/com_regforms-<version>.zip
 │   └── build-daypilot.sh                # Minifies the modified DayPilot scheduler
@@ -96,6 +97,7 @@ com_regforms/
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
 │   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
 │   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
+│   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
@@ -200,5 +202,5 @@ Extracted from `FormModel` (~400 lines). Handles schedule field validation.
 | Method | Description |
 |--------|-------------|
 | `duplicate($id)` | Deep-copies a tournament including all form definitions, fields, and email templates; remaps schedule field refs; one transaction |
-| `exportToJson($id)` | Exports full tournament definition (format v2) as JSON. Preserves form tree hierarchy via index references and field `ref`s |
+| `exportToJson($id)` | Exports full tournament definition (format v3) as JSON. Preserves form tree hierarchy via index references and field `ref`s |
 | `importFromJson($data)` | Creates a new draft tournament from exported JSON in one transaction; remaps parent forms and schedule field refs. Auto-appends "(Import)" to title, ensures unique slug |
