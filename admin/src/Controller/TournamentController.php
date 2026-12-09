@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
@@ -72,7 +73,15 @@ class TournamentController extends FormController
             return;
         }
 
-        $deleted = $id ? $this->getModel()->deleteTestEntries($id) : 0;
+        try {
+            TournamentLock::assertEditable(Factory::getContainer()->get('DatabaseDriver'), $id);
+        } catch (\RuntimeException $e) {
+            $app->enqueueMessage($e->getMessage(), 'error');
+            $this->setRedirect($back);
+            return;
+        }
+
+        $deleted = $this->getModel()->deleteTestEntries($id);
         $app->enqueueMessage(Text::plural('COM_REGFORMS_N_TEST_ENTRIES_DELETED', $deleted), 'message');
         $this->setRedirect($back);
     }

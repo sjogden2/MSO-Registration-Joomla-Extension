@@ -10,6 +10,7 @@ use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
 class SubmissionsController extends AdminController
@@ -108,6 +109,7 @@ class SubmissionsController extends AdminController
             if (!$exists) {
                 throw new \RuntimeException('Submission not found.');
             }
+            TournamentLock::assertEditableFor($db, 'submission', $id);
             echo new JsonResponse($action(new SubmissionTree($db), $id));
         } catch (\Exception $e) {
             echo new JsonResponse(null, $e->getMessage(), true);

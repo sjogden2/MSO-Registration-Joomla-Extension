@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
 class EmailtemplateTable extends Table
@@ -211,6 +212,14 @@ class EmailtemplateTable extends Table
 
     public function store($updateNulls = true): bool
     {
+        // Hidden tournaments are locked: the one the row is in and the one it would be in
+        $db = $this->getDbo();
+        $lock = TournamentLock::lockError($db, TournamentLock::tournamentOf($db, 'form', (int) $this->form_definition_id), TournamentLock::tournamentOf($db, 'template', (int) $this->id));
+        if ($lock !== null) {
+            $this->setError($lock);
+            return false;
+        }
+
         $date = Factory::getDate()->toSql();
 
         if (empty($this->id)) {
@@ -220,5 +229,17 @@ class EmailtemplateTable extends Table
         $this->modified = $date;
 
         return parent::store($updateNulls);
+    }
+
+    public function delete($pk = null): bool
+    {
+        $db = $this->getDbo();
+        $lock = TournamentLock::lockError($db, TournamentLock::tournamentOf($db, 'template', (int) ($pk ?? $this->id)));
+        if ($lock !== null) {
+            $this->setError($lock);
+            return false;
+        }
+
+        return parent::delete($pk);
     }
 }

@@ -1704,6 +1704,109 @@ $T('[N16-C] save preview: form code rename, slug change and status to closed/hid
     }
 });
 
+/**
+ * Save through a Joomla editor (FormController apply): opens the record for editing first, as the editor
+ * does, and returns the editor page shown afterwards (its messages). $id 0 = new record.
+ */
+function editorApply(string $jar, string $token, string $ctrl, int $id, array $jform, string $extra = ''): string
+{
+    $A = '/administrator/index.php?option=com_regforms';
+    http('GET', $id ? "$A&task=$ctrl.edit&id=$id$extra" : "$A&task=$ctrl.add$extra", null, [], $jar);
+    http('POST', "$A&layout=edit&id=$id$extra", ['jform' => $jform + ['id' => $id], 'task' => "$ctrl.apply", $token => 1], [], $jar);
+    $page = http('GET', "$A&view=$ctrl&layout=edit&id=$id$extra", null, [], $jar)['body'];
+    http('POST', $A, ['task' => "$ctrl.cancel", 'jform' => ['id' => $id], $token => 1], [], $jar);
+
+    return $page;
+}
+
+$T('[N20] a hidden tournament refuses every admin write; the status-only save unlocks it; reads stay allowed', function () {
+    [$jar, $token] = adminSession();
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-del-lock%'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-del-lock%'");
+    $x = delFixture('lock', 'hidden');
+    $o = delFixture('lock-open', 'open');
+    $row = fn (string $table, int $id) => one("SELECT * FROM jos_regforms_$table WHERE id = $id");
+    $T0 = $row('tournaments', $x['t']);
+    $json = fn (string $task, array $p, string $m = 'POST') => adminJson($jar, $token, $task, $p, $m);
+    $A = '/administrator/index.php?option=com_regforms';
+    // [name, write, probe: did the write take effect?]
+    $writes = [
+        ['tournament editor: title', fn () => editorApply($jar, $token, 'tournament', $x['t'], ['title' => 'Renamed', 'slug' => $T0['slug'], 'status' => $row('tournaments', $x['t'])['status'], 'description' => $row('tournaments', $x['t'])['description'], 'bcc_emails' => '']),
+            fn () => $row('tournaments', $x['t'])['title'] === 'Renamed'],
+        ['form editor: title', fn () => editorApply($jar, $token, 'formdefinition', $x['kid'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['root'], 'relationship_type' => 'sub_form', 'title' => 'Kid 2', 'code' => 'kid', 'max_instances' => 3]),
+            fn () => $row('form_definitions', $x['kid'])['title'] === 'Kid 2'],
+        ['form editor: new form', fn () => editorApply($jar, $token, 'formdefinition', 0, ['tournament_id' => $x['t'], 'parent_form_id' => $x['root'], 'relationship_type' => 'linked', 'title' => 'New Lock Form', 'code' => 'new-lock', 'max_instances' => 1], '&tournament_id=' . $x['t']),
+            fn () => rowCount('form_definitions', "tournament_id = {$x['t']} AND code = 'new-lock'") === 1],
+        ['field editor: label', fn () => editorApply($jar, $token, 'formfield', $x['f_kid_name'], ['form_definition_id' => $x['kid'], 'field_type' => 'TEXT', 'label' => 'Kid Full Name', 'name' => 'kid-name'], '&form_definition_id=' . $x['kid']),
+            fn () => $row('form_fields', $x['f_kid_name'])['label'] === 'Kid Full Name'],
+        ['saveField: help text', fn () => $json('formfields.saveField', ['jform' => ['id' => $x['f_number'], 'form_definition_id' => $x['root'], 'help_text' => 'locked?']]),
+            fn () => $row('form_fields', $x['f_number'])['help_text'] === 'locked?'],
+        ['saveField: new field', fn () => $json('formfields.saveField', ['jform' => ['id' => 0, 'form_definition_id' => $x['root'], 'field_type' => 'TEXT', 'label' => 'Lock New', 'name' => 'lock-new']]),
+            fn () => rowCount('form_fields', "form_definition_id = {$x['root']} AND name = 'lock-new'") === 1],
+        ['saveField: move a field in', fn () => $json('formfields.saveField', ['jform' => ['id' => $o['f_slip'], 'form_definition_id' => $x['slip'], 'name' => 'moved-in']]),
+            fn () => (int) $row('form_fields', $o['f_slip'])['form_definition_id'] === $x['slip']],
+        ['email template editor: subject', fn () => editorApply($jar, $token, 'emailtemplate', $x['tpl_kid'], ['form_definition_id' => $x['kid'], 'event' => 'on_submit', 'subject' => 'Kid mail', 'body' => '<p>[[kid-name]]</p>', 'enabled' => 1], '&form_definition_id=' . $x['kid']),
+            fn () => $row('email_templates', $x['tpl_kid'])['subject'] === 'Kid mail'],
+        ['duplicateTemplate', fn () => $json('emailtemplate.duplicateTemplate', ['template_id' => $x['tpl_root']]),
+            fn () => rowCount('email_templates', "form_definition_id = {$x['root']}") === 2],
+        ['fields reorder', fn () => $json('formfields.reorder', ['field_ids' => [$x['f_email'], $x['f_number']]]),
+            fn () => (int) $row('form_fields', $x['f_email'])['sort_order'] === 0],
+        ['forms reorder', fn () => $json('formdefinitions.reorder', ['form_def_ids' => [$x['sched'], $x['root'], $x['kid'], $x['slip']]]),
+            fn () => (int) $row('form_definitions', $x['sched'])['sort_order'] === 0],
+        ['deleteTemplate', fn () => $json('emailtemplate.deleteTemplate', ['template_id' => $x['tpl_slip']]),
+            fn () => rowCount('email_templates', 'id = ' . $x['tpl_slip']) === 0],
+        ['deleteField', fn () => $json('formfields.deleteField', ['field_id' => $x['f_kid_events'], 'confirm_data_loss' => 1]),
+            fn () => rowCount('form_fields', 'id = ' . $x['f_kid_events']) === 0],
+        ['deleteEntry', fn () => $json('submissions.deleteEntry', ['submission_id' => $x['s_slip']]),
+            fn () => rowCount('submissions', 'id = ' . $x['s_slip']) === 0],
+        ['deleteTestEntries', fn () => http('POST', $A, ['task' => 'tournament.deleteTestEntries', 'id' => $x['t'], $token => 1], [], $jar),
+            fn () => rowCount('submissions', 'id = ' . $x['s_kid2']) === 0],
+        ['deleteForm', fn () => $json('formdefinitions.deleteForm', ['form_id' => $x['slip'], 'confirm_title' => 'Del Slip']),
+            fn () => rowCount('form_definitions', 'id = ' . $x['slip']) === 0],
+        ['tournaments list: delete', fn () => http('POST', $A, ['task' => 'tournaments.delete', 'cid' => [$x['t']], $token => 1], [], $jar),
+            fn () => rowCount('tournaments', 'id = ' . $x['t']) === 0],
+    ];
+    try {
+        foreach ($writes as [$name, $write, $took]) {
+            $r = $write();
+            check(!$took(), "hidden tournament: '$name' went through");
+            if (is_array($r) && isset($r['success'])) {
+                check($r['success'] === false && str_contains($r['message'] ?? '', 'hidden'), "'$name': " . json_encode($r));
+            }
+        }
+        $page = editorApply($jar, $token, 'tournament', $x['t'], ['title' => 'Renamed', 'slug' => $T0['slug'], 'status' => 'hidden', 'description' => '', 'bcc_emails' => '']);
+        check(str_contains($page, 'Change its status first'), 'hidden save not refused with the lock message');
+        // Status change with another change in the same request: refused, nothing saved
+        $page = editorApply($jar, $token, 'tournament', $x['t'], ['title' => 'Renamed', 'slug' => $T0['slug'], 'status' => 'closed', 'description' => '', 'bcc_emails' => '']);
+        check($row('tournaments', $x['t'])['status'] === 'hidden' && str_contains($page, 'Not saved: the change to Title'), 'status + title change not refused');
+
+        // Reads stay allowed: definition export, CSV export, Duplicate (into a new draft)
+        $exp = http('POST', $A, ['task' => 'tournament.export', 'id' => $x['t'], $token => 1], [], $jar);
+        check(($exp['status'] === 200) && (json_decode($exp['body'], true)['tournament']['slug'] ?? '') === $T0['slug'], 'definition export refused (HTTP ' . $exp['status'] . ')');
+        $csv = http('POST', "$A&task=submissions.exportCsv", ['tournament_id' => $x['t'], 'form_ids' => json_encode([$x['root']]), $token => 1], [], $jar);
+        check($csv['status'] === 200 && str_contains($csv['body'], '77'), 'CSV export refused (HTTP ' . $csv['status'] . ')');
+        http('POST', $A, ['task' => 'tournament.duplicate', 'id' => $x['t'], $token => 1], [], $jar);
+        $dup = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-del-lock-copy%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        check($dup > 0 && $row('tournaments', $dup)['status'] === 'draft', 'duplicate of a hidden tournament refused');
+        q("DELETE FROM jos_regforms_tournaments WHERE id = $dup");
+
+        // The way out: a status-only save (textarea line endings as browsers post them)
+        q("UPDATE jos_regforms_tournaments SET description = 'line one\nline two' WHERE id = " . $x['t']);
+        editorApply($jar, $token, 'tournament', $x['t'], ['title' => $T0['title'], 'slug' => $T0['slug'], 'status' => 'closed', 'description' => "line one\r\nline two", 'bcc_emails' => '']);
+        check($row('tournaments', $x['t'])['status'] === 'closed', 'status-only save out of hidden refused');
+
+        foreach ($writes as [$name, $write, $took]) {
+            $r = $write();
+            check($took(), "after the status change: '$name' did not go through: " . (is_string($r) ? (preg_match_all('/<joomla-alert.*?<\/joomla-alert>|<div class="alert[^"]*".*?<\/div>/s', $r, $m) ? implode(' | ', array_map(fn ($a) => preg_replace('/\s+/', ' ', trim(strip_tags($a))), $m[0])) : 'no message; title input: ' . (preg_match('/id="jform_title"[^>]*value="([^"]*)"/', $r, $v) ? $v[1] : (preg_match('/<title>(.*?)<\/title>/s', $r, $v) ? 'page ' . $v[1] : '?'))) : json_encode($r['message'] ?? $r['status'] ?? $r)));
+        }
+    } finally {
+        foreach ([$x['t'], $o['t']] as $t) {
+            q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $t");
+            q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
+        }
+    }
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;

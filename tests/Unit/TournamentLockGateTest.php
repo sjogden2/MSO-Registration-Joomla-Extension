@@ -77,6 +77,20 @@ class TournamentLockGateTest extends TestCase
         $this->assertSame([], $unguarded, 'Admin tasks that write without TournamentLock (add the guard, or list them in NOT_WRITING if they do not write)');
     }
 
+    /** php -l does not see a missing import; a guard without it is a fatal error at the moment it should refuse. */
+    public function testEveryCallerImportsTheLock(): void
+    {
+        $missing = [];
+        foreach (array_merge(glob(dirname(__DIR__, 2) . '/admin/src/*/*.php'), glob(dirname(__DIR__, 2) . '/site/src/*/*.php')) as $file) {
+            $src = file_get_contents($file);
+            if (str_contains($src, 'TournamentLock::') && !str_contains($src, 'use Joomla\\Component\\Regforms\\Site\\Service\\TournamentLock;')
+                && !str_contains($src, 'namespace Joomla\\Component\\Regforms\\Site\\Service;')) {
+                $missing[] = basename($file);
+            }
+        }
+        $this->assertSame([], $missing, 'Files that call TournamentLock without importing it');
+    }
+
     public function testTablesGuardStoreAndDelete(): void
     {
         $missing = [];
