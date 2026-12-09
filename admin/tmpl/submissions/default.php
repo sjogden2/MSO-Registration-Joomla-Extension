@@ -5,8 +5,11 @@ defined('_JEXEC') or die;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissions\HtmlView $this */
+$statusLabels = RegformsHelper::getStatusLabels();
+$statusDescriptions = RegformsHelper::getStatusDescriptions();
 ?>
 
 <div class="row">
@@ -17,7 +20,7 @@ use Joomla\CMS\Router\Route;
                     <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
                 </div>
             <?php else : ?>
-                <table class="table" id="tournamentSubmissionsList">
+                <table class="table rf-rows-middle" id="tournamentSubmissionsList">
                     <thead>
                         <tr>
                             <th scope="col">Tournament</th>
@@ -35,14 +38,7 @@ use Joomla\CMS\Router\Route;
                                     </a>
                                 </td>
                                 <td class="text-center">
-                                    <?php
-                                    $statusClass = match($item->status) {
-                                        'open' => 'bg-success',
-                                        'closed' => 'bg-secondary',
-                                        default => 'bg-warning',
-                                    };
-                                    ?>
-                                    <span class="badge <?php echo $statusClass; ?>"><?php echo $this->escape(ucfirst($item->status)); ?></span>
+                                    <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>" title="<?php echo $this->escape($statusDescriptions[$item->status] ?? ''); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
                                 </td>
                                 <td class="text-center">
                                     <?php echo (int) $item->root_submission_count; ?>

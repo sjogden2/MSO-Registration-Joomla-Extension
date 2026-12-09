@@ -37,6 +37,7 @@ class HtmlView extends BaseHtmlView
 
         $this->addToolbar();
 
+        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
         parent::display($tpl);
     }
 

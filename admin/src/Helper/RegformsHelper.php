@@ -101,15 +101,15 @@ class RegformsHelper
     }
 
     /**
-     * Bootstrap badge classes for a tournament status.
+     * Chip classes for a tournament status (tech_docs/ADMIN.md, "Colours and actions").
      */
     public static function getStatusBadgeClass(string $status): string
     {
-        return match ($status) {
-            TournamentStatus::OPEN => 'badge bg-success',
-            TournamentStatus::CLOSED => 'badge bg-secondary',
-            TournamentStatus::HIDDEN => 'badge bg-dark',
-            default => 'badge bg-warning',
+        return 'badge rf-chip ' . match ($status) {
+            TournamentStatus::OPEN => 'rf-done',
+            TournamentStatus::CLOSED => 'rf-neutral',
+            TournamentStatus::HIDDEN => 'rf-hidden',
+            default => 'rf-pending',
         };
     }
 }

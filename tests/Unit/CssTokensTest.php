@@ -13,6 +13,13 @@ class CssTokensTest extends TestCase
     /** Foreign namespaces our files may declare or read: DayPilot's theme variables and Bootstrap's. */
     private const FOREIGN = '/^--(dp|bs)-/';
 
+    /** Atum theme variables the --rf-admin-* tokens alias; read in vars.css only, so admin CSS goes through tokens. */
+    private const ATUM = [
+        '--body-color', '--body-bg', '--secondary-color', '--secondary-bg', '--tertiary-bg', '--border-color',
+        '--link-color', '--danger', '--danger-bg-subtle', '--danger-text-emphasis', '--success', '--warning',
+        '--white', '--gray-300', '--gray-700', '--gray-900',
+    ];
+
     private static function declaredIn(string $css): array
     {
         preg_match_all('/(?<![A-Za-z0-9_-])(--[A-Za-z][A-Za-z0-9-]*)\s*:/', $css, $m);
@@ -62,8 +69,9 @@ class CssTokensTest extends TestCase
         foreach (self::sources() as $f) {
             // var(--x) in CSS / inline styles, and '--x' strings passed to getPropertyValue() in JS
             preg_match_all('/var\(\s*(--[A-Za-z][A-Za-z0-9-]*)|[\'"`](--[A-Za-z][A-Za-z0-9-]*)[\'"`]/', file_get_contents($f), $m);
+            $host = str_ends_with($f, '/vars.css') ? self::ATUM : [];
             foreach (array_filter(array_merge($m[1], $m[2])) as $n) {
-                if (!isset($declared[$n]) && !preg_match(self::FOREIGN, $n)) {
+                if (!isset($declared[$n]) && !preg_match(self::FOREIGN, $n) && !in_array($n, $host, true)) {
                     $bad[] = basename($f) . ': ' . $n;
                 }
             }

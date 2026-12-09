@@ -1,6 +1,6 @@
 /**
  * Admin Form Builder styles.
- * Colour tokens are defined in vars.css.
+ * Colour tokens are defined in vars.css; shared admin classes in admin.css.
  */
 .form-builder-fields .field-row {
     cursor: grab;
@@ -16,14 +16,7 @@
 }
 
 .form-builder-fields .drag-handle {
-    cursor: grab;
     font-size: 1.2rem;
-    color: var(--rf-drag-handle);
-    user-select: none;
-}
-
-.form-builder-fields .drag-handle:hover {
-    color: var(--rf-drag-handle-hover);
 }
 
 /* Utility: hide elements via class toggle instead of inline style */
@@ -38,15 +31,4 @@
 
 .ts-time-input {
     width: 140px;
-}
-
-/* Block-event paste panel */
-.be-paste-panel {
-    background: var(--rf-surface);
-}
-
-/* Collapsible section inside an options-form fieldset (schedule configuration) */
-.regforms-collapsible > summary {
-    cursor: pointer;
-    color: var(--rf-muted);
 }

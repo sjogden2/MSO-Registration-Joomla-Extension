@@ -2,6 +2,82 @@
 
 ---
 
+## Colours and actions
+
+The admin follows Atum, Joomla's admin template: its light/dark theme and any colours an administrator
+sets in the template style. Component colours are `--rf-admin-*` tokens in `vars.css`, aliases of Atum's
+own variables; the classes are in `media/css/admin.css`. Joomla's toolbar and Yes/No switches are drawn
+by Atum and keep its colours. The design review that produced these rules (mock-ups, measurements) is
+outside the repo; this section is the reference.
+
+### Actions
+
+- **One primary per functional area.** A functional area is a section with its own heading (a fieldset
+  such as Form Fields, Email Templates, Options, Recipients; the block-event list; an open paste panel;
+  a dialog). Its primary is the action on the area as a whole, usually **Add [item]**, drawn as Atum's
+  solid `btn btn-sm btn-primary`. An area whose only actions are per item has none. The toolbar is
+  separate: it holds page-wide actions (Save, Close, Duplicate, Export).
+- **Everything else is secondary**, a neutral outline: `btn btn-sm rf-btn`.
+- **Destructive** actions are a red outline: `btn btn-sm rf-btn-danger`. A dialog's destructive confirm is
+  Atum's solid `btn btn-danger`.
+- **Row actions are never primary.** Where the icon is unambiguous they are icon-only, square
+  (`rf-icon-btn`), with the words in `title` and `aria-label`.
+- **Wording:** "Add [item]", never "+ [item]". One action has one wording and one icon everywhere:
+
+  | Action | Shown as |
+  |---|---|
+  | Add an item | `icon-plus` + **Add [item]** |
+  | Edit | `icon-edit` (icon only) |
+  | Delete / remove | `icon-trash` (icon only), red outline. Tooltip **Delete …** when it deletes a saved record at once (field, email template, entry); **Remove …** when it takes a row out of the form until Save (option, timeslot, recipient, block event) |
+  | Open in a new tab | Atum's own new-tab glyph (it draws one on every `a[target=_blank]`; no icon span) |
+  | Copy to clipboard | `icon-copy` (icon only) |
+  | Paste from Spreadsheet | `icon-clipboard` + words |
+  | Paste panel commit | **Replace** (`icon-upload`, the panel's primary) / **Append** (`icon-plus`) |
+  | Duplicate, Sort A–Z, Cancel, Close | words |
+  | Expand / collapse | chevron (`btn-link rf-toggle`) |
+
+- **Sizes:** every button in page content is `btn-sm`; icon-only buttons are squares of the same height.
+  Dialog footers keep the default size, secondary first, primary last. Tightly packed lists (options,
+  timeslots, block-event timeslots) use one row size: `.form-control-sm` controls in `rf-dense-row`.
+- **Alignment:** text, chips and buttons in one row share a vertical centre (`rf-rows-middle` on tables).
+
+### Chips (badges)
+
+Chips are pill-shaped and filled, never clickable; buttons are rectangles. Class `badge rf-chip` plus:
+
+| Class | Means | Used for |
+|---|---|---|
+| `rf-done` (green) | done / live | Open, Submitted, n/n linked, email template enabled (Yes) |
+| `rf-pending` (amber) | pending / needs attention | Draft, Test, n/m linked (m > n), Not submitted |
+| `rf-error` (red) | failed | errors (red is never "Required" or "Not submitted") |
+| `rf-neutral` (light grey) | inactive state | Closed, No |
+| `rf-hidden` (hollow) | Hidden tournament | Hidden |
+| `rf-tag` (light grey) | a label with no state | Root / Sub-form / Linked, field type, Required, Max N, email event, form codes, counts |
+
+Messages use Atum's alerts (`alert-info`, `-warning`, `-danger`, `-success`); muted text uses `text-muted`.
+
+### Screens still to come
+
+Ported branches adopt the map rather than their own colours: the schedule solver (Solved `rf-done`,
+Partial `rf-pending`, Timed out `rf-error`; Apply proposal is its primary; infeasible cells on
+`--danger-bg-subtle` with `--danger-text-emphasis` text; mismatch cells on `--warning-bg-subtle` with a
+2 px saturated-orange ring and orange "was" text, which need light-mode values of their own because
+Atum's `--warning` is 1.7:1 on white) and the CSV import (mapping Auto (token) / Mapped / Manual
+`rf-done`, Auto (label) and Needs attention `rf-pending`, Ignored `rf-neutral`; row actions
+create/update/skip/unchanged `rf-tag`; Commit is the primary, Dry run secondary). New colours are added
+as `--rf-admin-*` tokens with light and dark values.
+
+### Checks
+
+- `tests/Unit/AdminUiTest.php` — admin templates, `RegformsHelper` and the admin scripts use no Bootstrap
+  colour class outside this map and no inline colours.
+- `tests/browser/admin-ui.cjs` (part of the browser suite) — on every listed admin screen, in Atum light
+  and dark: text contrast ≥ 4.5:1, outline borders, icon-only buttons and drag handles ≥ 3:1, rows
+  vertically aligned, content buttons `btn-sm` height, icon-only buttons square, dense rows
+  `.form-control-sm` height. **A new admin screen is added to its `SCREENS` list.**
+
+---
+
 ### Tournaments List (`view=tournaments`)
 
 List of all tournaments with status badges (hover a badge for what the status means on the public site). The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
@@ -29,7 +105,7 @@ List of all tournaments with status badges (hover a badge for what the status me
   tournament with a status other than Draft while test entries exist shows a warning, because their
   links (sent in the test emails) then reach a live tournament.
 - Shows the form definition tree for this tournament.
-- Inline buttons to add root/sub/linked forms.
+- Per form: Edit, **Add Sub-form**, **Add Linked Form**; below the tree, **Add Root Form**.
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
 - **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 2). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
@@ -70,10 +146,10 @@ List of all tournaments with status badges (hover a badge for what the status me
 - **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand toggle, **Linked** (completion badge, e.g. `1/2`), the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables.
 - **Sorting** — click a column header of the root table to sort ascending, again for descending, a third time for the original order (newest first). Numbers sort naturally (`9` before `10` before `100`), empty values always sort last, and Linked sorts by the exact ratio completed ÷ total (least complete first; rows with no linked forms go last in either direction). An expanded row stays under its parent. The sort is client-side (every root row is on the page) and kept in the URL hash (`#sort=<column>.<asc|desc>`), so a reload or a copied link keeps it.
 - **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
-- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Mismatch highlighting shows warning badges when incomplete (e.g. "1/2" in orange vs "2/2" in green). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
+- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Incomplete counts show an amber chip (e.g. "1/2"), complete ones a green chip ("2/2"). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
-- **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry a yellow **Test** badge.
+- **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.
 - **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

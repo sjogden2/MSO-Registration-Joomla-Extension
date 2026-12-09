@@ -2,6 +2,61 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.12.0] - Unreleased
+
+Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").
+
+### Changes
+- **The admin follows Atum's colours in light and dark.** Every text, button border and icon on the
+  component's admin screens now meets WCAG contrast (4.5:1 text, 3:1 borders and icons). Before, dark
+  mode had near-invisible navy buttons (Edit, View Summary, Paste from Spreadsheet: 1.4:1) and a white
+  paste panel with white text. In light mode the yellow "+ Linked" button was 1.7:1. Component colours
+  are `--rf-admin-*` tokens in `vars.css` that alias Atum's own variables, so an administrator's Atum
+  colour settings carry through.
+- **One colour, one meaning.**
+  - Solid blue marks the main action of each section, usually its Add button: Add Root Form, Add Block
+    Event, Add Field, Add Email Template, Add Option, Add Timeslot, Add Recipient, Replace in a paste
+    panel, Export CSV.
+  - Every other action is a grey outline; delete/remove is a red outline. "Add" is no longer green.
+  - The toolbar is unchanged.
+- **Badges are chips:** pill-shaped and filled, so they no longer look like buttons.
+  - Green = done/live (Open, Submitted, 2/2, Yes).
+  - Amber = pending (Draft, Test, 1/2, Not submitted).
+  - Light grey = inactive (Closed, No) or a plain label (Root/Sub-form/Linked, field type, Required, Max N,
+    email event).
+  - Hollow = Hidden.
+  - "Required" and "Not submitted" are no longer red. The chip text is centred on its capitals.
+- **One wording and one icon per action.**
+  - Delete/remove is a trash icon everywhere: it was "Delete", "Remove", "×" or a trash icon depending on
+    the screen. The tooltip says what it deletes.
+  - Edit is a pencil icon.
+  - "+ Sub-form" / "+ Linked" are now **Add Sub-form** / **Add Linked Form**.
+  - The options paste panel's "Import (Replace)" / "Import (Append)" are now **Replace** / **Append**,
+    like the timeslot panels; all three keep the upload/plus icons.
+  - Paste from Spreadsheet has a clipboard icon (it had the copy icon).
+- **One size per placement.**
+  - All buttons in page content are the small size: Add Field and Add Root Form were larger, the
+    tournaments list's copy-URL button smaller.
+  - Icon-only buttons are squares of the same height.
+  - Option rows are as compact as the timeslot rows.
+  - Dialog buttons keep the normal size, with Cancel/Close first and the action last.
+- **Rows are vertically centred** where text, chips and buttons share a row: the submissions tables and
+  the tournaments list were top-aligned. Action buttons in a table cell no longer wrap onto two lines.
+- The submissions picker shows the **Hidden** status correctly (it fell back to the Draft colour) and uses
+  the translated status labels with their tooltips.
+
+### Fixed
+- Two icons never showed: Sort A–Z used `icon-arrow-down-a-z`, and View Summary / Form Link used
+  `icon-external-link`. Neither exists in Joomla 5. The new-tab buttons show Atum's own new-tab glyph;
+  Sort A–Z is text only.
+
+### Added
+- `media/css/admin.css` (asset `com_regforms.admin`), loaded on every admin screen.
+- Tests: `tests/Unit/AdminUiTest.php` (no colour classes outside the map, no inline colours) and the
+  browser gate `tests/browser/admin-ui.cjs` (contrast, row alignment and sizes on nine admin screens in
+  Atum light and dark; new admin screens are added to it).
+- Upgrades never delete files; nothing was removed in this release.
+
 ## [1.11.1] - Unreleased
 
 ### Fixed

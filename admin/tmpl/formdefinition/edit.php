@@ -171,7 +171,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                         <div class="card-body">
                             <div class="d-flex justify-content-between align-items-start mb-2">
                                 <h6 class="mb-0">Block Event</h6>
-                                <button type="button" class="btn btn-sm btn-outline-danger remove-block-event-btn">&times;</button>
+                                <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-block-event-btn" title="Remove block event" aria-label="Remove block event"><span class="icon-trash" aria-hidden="true"></span></button>
                             </div>
                             <div class="row mb-2">
                                 <div class="col-md-3">
@@ -200,29 +200,29 @@ $wa->useStyle('com_regforms.form-builder-styles');
                                                 $tsDay = $ts['day'] ?? '';
                                                 $tsTime = $ts['startTime'] ?? '';
                                             ?>
-                                            <div class="timeslot-row d-flex align-items-center gap-2 mb-1">
+                                            <div class="timeslot-row rf-dense-row">
                                                 <input type="time" class="form-control form-control-sm ts-time ts-time-input" value="<?php echo $this->escape($tsTime); ?>">
                                                 <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)" value="<?php echo $this->escape($ts['teams'] ?? ''); ?>">
                                                 <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)" value="<?php echo $this->escape($tsDay); ?>">
-                                                <button type="button" class="btn btn-sm btn-outline-danger remove-timeslot-btn" title="Remove">&times;</button>
+                                                <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>
                                             </div>
                                             <?php endforeach; ?>
                                         <?php endif; ?>
                                     </div>
                                     <div class="mt-1 d-flex gap-2">
-                                        <button type="button" class="btn btn-sm btn-outline-success add-timeslot-btn">
+                                        <button type="button" class="btn btn-sm rf-btn add-timeslot-btn">
                                             <span class="icon-plus" aria-hidden="true"></span> Add Timeslot
                                         </button>
-                                        <button type="button" class="btn btn-sm btn-outline-primary toggle-be-paste-btn">
-                                            <span class="icon-copy" aria-hidden="true"></span> Paste from Spreadsheet
+                                        <button type="button" class="btn btn-sm rf-btn toggle-be-paste-btn">
+                                            <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
                                         </button>
                                     </div>
-                                    <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
+                                    <div class="be-paste-panel rf-panel mt-2 p-2 rounded regforms-hidden">
                                         <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
                                         <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                                         <div class="mt-1 d-flex gap-2">
-                                            <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
-                                            <button type="button" class="btn btn-sm btn-outline-success be-paste-append-btn">Append</button>
+                                            <button type="button" class="btn btn-sm btn-primary be-paste-replace-btn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
+                                            <button type="button" class="btn btn-sm rf-btn be-paste-append-btn"><span class="icon-plus" aria-hidden="true"></span> Append</button>
                                         </div>
                                     </div>
                                 </div>
@@ -231,7 +231,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                     </div>
                     <?php endforeach; ?>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-success mb-3" id="addBlockEventBtn">
+                <button type="button" class="btn btn-sm btn-primary mb-3" id="addBlockEventBtn">
                     <span class="icon-plus" aria-hidden="true"></span> Add Block Event
                 </button>
 
@@ -259,15 +259,15 @@ $wa->useStyle('com_regforms.form-builder-styles');
                         <div class="field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
                             <div class="card-body d-flex align-items-center gap-3">
                                 <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
-                                <span class="badge bg-secondary"><?php echo $field->field_type; ?></span>
+                                <span class="badge rf-chip rf-tag"><?php echo $field->field_type; ?></span>
                                 <strong class="flex-grow-1"><?php echo $this->escape($field->label); ?></strong>
                                 <?php if ($field->required) : ?>
-                                    <span class="badge bg-danger">Required</span>
+                                    <span class="badge rf-chip rf-tag">Required</span>
                                 <?php endif; ?>
                                 <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.edit&id=' . $field->id . '&form_definition_id=' . $this->item->id); ?>"
-                                   class="btn btn-sm btn-outline-primary">Edit</a>
-                                <button type="button" class="btn btn-sm btn-outline-danger field-delete-btn"
-                                        data-field-id="<?php echo $field->id; ?>">Delete</button>
+                                   class="btn btn-sm rf-btn rf-icon-btn" title="Edit field" aria-label="Edit field"><span class="icon-edit" aria-hidden="true"></span></a>
+                                <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn field-delete-btn"
+                                        data-field-id="<?php echo $field->id; ?>" title="Delete field" aria-label="Delete field"><span class="icon-trash" aria-hidden="true"></span></button>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -275,7 +275,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
 
                 <div class="mt-3">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.add&form_definition_id=' . $this->item->id); ?>"
-                       class="btn btn-success">
+                       class="btn btn-sm btn-primary">
                         <span class="icon-plus" aria-hidden="true"></span>
                         Add Field
                     </a>
@@ -293,7 +293,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
                 <?php if (empty($this->emailTemplates)) : ?>
                     <div class="alert alert-info">No email templates configured.</div>
                 <?php else : ?>
-                    <table class="table">
+                    <table class="table rf-rows-middle">
                         <thead>
                             <tr>
                                 <th>Event</th>
@@ -305,22 +305,22 @@ $wa->useStyle('com_regforms.form-builder-styles');
                         <tbody>
                             <?php foreach ($this->emailTemplates as $et) : ?>
                                 <tr>
-                                    <td><span class="badge bg-info"><?php echo $et->event; ?></span></td>
+                                    <td><span class="badge rf-chip rf-tag"><?php echo $et->event; ?></span></td>
                                     <td><?php echo $this->escape($et->subject); ?></td>
                                     <td>
                                         <?php if ($et->enabled) : ?>
-                                            <span class="badge bg-success">Yes</span>
+                                            <span class="badge rf-chip rf-done">Yes</span>
                                         <?php else : ?>
-                                            <span class="badge bg-secondary">No</span>
+                                            <span class="badge rf-chip rf-neutral">No</span>
                                         <?php endif; ?>
                                     </td>
                                     <td>
                                         <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.edit&id=' . $et->id); ?>"
-                                           class="btn btn-sm btn-outline-primary">Edit</a>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary email-template-duplicate-btn"
+                                           class="btn btn-sm rf-btn rf-icon-btn" title="Edit email template" aria-label="Edit email template"><span class="icon-edit" aria-hidden="true"></span></a>
+                                        <button type="button" class="btn btn-sm rf-btn email-template-duplicate-btn"
                                                 data-template-id="<?php echo $et->id; ?>">Duplicate</button>
-                                        <button type="button" class="btn btn-sm btn-outline-danger email-template-delete-btn"
-                                                data-template-id="<?php echo $et->id; ?>">Delete</button>
+                                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn email-template-delete-btn"
+                                                data-template-id="<?php echo $et->id; ?>" title="Delete email template" aria-label="Delete email template"><span class="icon-trash" aria-hidden="true"></span></button>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -330,7 +330,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
 
                 <div class="mt-2">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=' . $this->item->id); ?>"
-                       class="btn btn-success btn-sm">
+                       class="btn btn-sm btn-primary">
                         <span class="icon-plus" aria-hidden="true"></span>
                         Add Email Template
                     </a>

@@ -459,7 +459,7 @@ function collectErrors(page, sink) {
             await admin.selectOption('#jform_status', 'hidden');
             await Promise.all([admin.waitForNavigation(), admin.evaluate(() => Joomla.submitbutton('tournament.save'))]);
             const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
-            const badge = row.locator('span.badge.bg-dark');
+            const badge = row.locator('span.badge.rf-hidden');
             assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
             assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
         } finally {
@@ -804,6 +804,8 @@ function collectErrors(page, sink) {
         assert(problems.length === 0, problems.join(' || '));
         assert(declared.length > 0 && declared.every((n) => n.startsWith('--rf-')), 'vars.css declares tokens outside --rf-');
     });
+
+    await require('./admin-ui.cjs').run(browser, { site: SITE, fixture: f, test, assert, watch: (p) => collectErrors(p, jsErrors) });
 
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js

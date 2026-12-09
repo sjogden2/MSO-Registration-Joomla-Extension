@@ -41,11 +41,11 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
-    const TEST_BADGE = '<span class="badge bg-warning text-dark regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
+    const TEST_BADGE = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
 
     function deleteButton(id) {
         return config.canDelete
-            ? `<button type="button" class="btn btn-sm btn-outline-danger delete-entry-btn" data-submission-id="${id}" title="Delete">
+            ? `<button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="${id}" title="Delete entry" aria-label="Delete entry">
                    <span class="icon-trash" aria-hidden="true"></span>
                </button>`
             : '';
@@ -63,8 +63,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function linkedBadge(completed, expected) {
         if (expected === 0) return '<span class="text-muted">&mdash;</span>';
         const mismatch = completed < expected;
-        const cls = mismatch ? 'bg-warning text-dark' : 'bg-success';
-        return `<span class="badge ${cls}">${completed}/${expected}</span>`;
+        const cls = mismatch ? 'rf-pending' : 'rf-done';
+        return `<span class="badge rf-chip ${cls}">${completed}/${expected}</span>`;
     }
 
     // ── Render expanded children ────────────────────────────────
@@ -79,16 +79,15 @@ document.addEventListener('DOMContentLoaded', function () {
             parts.push('<ul class="list-unstyled ms-2">');
             for (const lf of data.linkedForms) {
                 const statusHtml = lf.submitted
-                    ? `<span class="badge bg-success">Submitted</span>
-                       <button type="button" class="btn btn-sm btn-outline-secondary ms-1 view-values-btn"
-                               data-submission-id="${lf.submissionId}" data-submission-uuid="${escapeHtml(lf.submissionUuid)}" title="View Values">
+                    ? `<span class="badge rf-chip rf-done">Submitted</span>
+                       <button type="button" class="btn btn-sm rf-btn rf-icon-btn ms-1 view-values-btn"
+                               data-submission-id="${lf.submissionId}" data-submission-uuid="${escapeHtml(lf.submissionUuid)}" title="View values" aria-label="View values">
                            <span class="icon-eye" aria-hidden="true"></span>
                        </button>`
-                    : '<span class="badge bg-danger">Not submitted</span>';
+                    : '<span class="badge rf-chip rf-pending">Not submitted</span>';
+                // Atum draws the new-tab glyph on a[target=_blank]
                 const linkHtml = `<a href="${escapeHtml(linkedUrl(parentUuid, lf.formDefinitionId))}" target="_blank"
-                           class="btn btn-sm btn-outline-primary" title="Form Link">
-                            <span class="icon-external-link" aria-hidden="true"></span>
-                        </a>`
+                           class="btn btn-sm rf-btn rf-icon-btn" title="Form link" aria-label="Form link"></a>`
                 const dateHtml = lf.submitted
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
@@ -106,7 +105,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (group.entries.length > 0) {
                 parts.push('<div class="table-responsive">');
-                parts.push('<table class="table table-sm table-bordered nested-table">');
+                parts.push('<table class="table table-sm table-bordered nested-table rf-rows-middle">');
                 parts.push('<thead><tr>');
                 parts.push('<th class="w-1"></th>');
                 parts.push('<th class="text-center">Linked</th>');
@@ -122,7 +121,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 for (const entry of group.entries) {
                     parts.push(`<tr class="submission-row" data-submission-id="${entry.id}" data-uuid="${escapeHtml(entry.uuid)}">`);
                     parts.push(`<td class="text-center">
-                        <button type="button" class="btn btn-sm btn-link toggle-expand p-0" title="Expand">
+                        <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
@@ -132,16 +131,14 @@ document.addEventListener('DOMContentLoaded', function () {
                         parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
                     }
                     parts.push(`<td class="text-center">${entry.subFormCount > 0
-                        ? `<span class="badge bg-info">${entry.subFormCount}</span>`
+                        ? `<span class="badge rf-chip rf-tag">${entry.subFormCount}</span>`
                         : '<span class="text-muted">0</span>'
                     }</td>`);
                     parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.created))}</td>`);
                     parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.modified))}</td>`);
                     parts.push(`<td class="text-center">
                         <a href="${escapeHtml(summaryUrl(entry.uuid))}" target="_blank"
-                           class="btn btn-sm btn-outline-primary" title="View Summary">
-                            <span class="icon-external-link" aria-hidden="true"></span>
-                        </a>
+                           class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
                         ${deleteButton(entry.id)}
                     </td>`);
                     parts.push('</tr>');
@@ -400,7 +397,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let html = `<ul${depth > 0 ? '' : ''}>`;
         for (const node of nodes) {
             const typeLabel = node.relationshipType !== 'root'
-                ? ` <span class="badge bg-secondary">${escapeHtml(node.relationshipType)}</span>`
+                ? ` <span class="badge rf-chip rf-tag">${escapeHtml(node.relationshipType)}</span>`
                 : '';
             html += `<li class="mb-1">
                 <label>

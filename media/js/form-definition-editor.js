@@ -70,12 +70,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function createTimeslotRow(day, time, teams) {
         const row = document.createElement('div');
-        row.className = 'timeslot-row d-flex align-items-center gap-2 mb-1';
+        row.className = 'timeslot-row rf-dense-row';
         row.innerHTML = `
             <input type="time" class="form-control form-control-sm ts-time ts-time-input" value="${time || ''}">
             <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)" value="${teams || ''}">
             <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)" value="${day || ''}">
-            <button type="button" class="btn btn-sm btn-outline-danger remove-timeslot-btn" title="Remove">&times;</button>`;
+            <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
         return row;
     }
 
@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <h6 class="mb-0">Block Event</h6>
-                    <button type="button" class="btn btn-sm btn-outline-danger remove-block-event-btn">&times;</button>
+                    <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-block-event-btn" title="Remove block event" aria-label="Remove block event"><span class="icon-trash" aria-hidden="true"></span></button>
                 </div>
                 <div class="row mb-2">
                     <div class="col-md-3">
@@ -142,19 +142,19 @@ document.addEventListener('DOMContentLoaded', function() {
                         <label class="form-label">Timeslots</label>
                         <div class="be-timeslot-list"></div>
                         <div class="mt-1 d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-outline-success add-timeslot-btn">
+                            <button type="button" class="btn btn-sm rf-btn add-timeslot-btn">
                                 <span class="icon-plus" aria-hidden="true"></span> Add Timeslot
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary toggle-be-paste-btn">
-                                <span class="icon-copy" aria-hidden="true"></span> Paste from Spreadsheet
+                            <button type="button" class="btn btn-sm rf-btn toggle-be-paste-btn">
+                                <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
                             </button>
                         </div>
-                        <div class="be-paste-panel mt-2 p-2 border rounded regforms-hidden">
+                        <div class="be-paste-panel rf-panel mt-2 p-2 rounded regforms-hidden">
                             <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
                             <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
                             <div class="mt-1 d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-success be-paste-replace-btn">Replace</button>
-                                <button type="button" class="btn btn-sm btn-outline-success be-paste-append-btn">Append</button>
+                                <button type="button" class="btn btn-sm btn-primary be-paste-replace-btn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
+                                <button type="button" class="btn btn-sm rf-btn be-paste-append-btn"><span class="icon-plus" aria-hidden="true"></span> Append</button>
                             </div>
                         </div>
                     </div>
