@@ -549,10 +549,44 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    // Each placeholder button gets a copy button beside it (clicking the placeholder itself inserts it)
     document.querySelectorAll('.placeholder-btn').forEach(function(btn) {
         btn.addEventListener('click', function() {
             insertIntoTarget(btn.dataset.placeholder);
         });
+
+        var group = document.createElement('span');
+        group.className = 'btn-group placeholder-group mb-1 me-1';
+        group.setAttribute('role', 'group');
+        btn.classList.remove('mb-1');
+        btn.parentNode.insertBefore(group, btn);
+        group.appendChild(btn);
+
+        var copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-sm btn-outline-secondary placeholder-copy-btn';
+        copyBtn.title = 'Copy ' + btn.dataset.placeholder.trim();
+        copyBtn.setAttribute('aria-label', copyBtn.title);
+        var icon = document.createElement('span');
+        icon.className = 'icon-copy';
+        icon.setAttribute('aria-hidden', 'true');
+        copyBtn.appendChild(icon);
+        copyBtn.addEventListener('click', function() {
+            navigator.clipboard.writeText(btn.dataset.placeholder).then(function() {
+                icon.className = 'icon-check';
+                copyBtn.title = 'Copied';
+            }, function() {
+                // no clipboard access (e.g. a non-HTTPS admin): say so rather than look like it worked
+                icon.className = 'icon-times';
+                copyBtn.title = 'Copy failed: the browser denied clipboard access';
+            }).then(function() {
+                setTimeout(function() {
+                    icon.className = 'icon-copy';
+                    copyBtn.title = 'Copy ' + btn.dataset.placeholder.trim();
+                }, 1500);
+            });
+        });
+        group.appendChild(copyBtn);
     });
 
     function insertAtCursor(el, text) {

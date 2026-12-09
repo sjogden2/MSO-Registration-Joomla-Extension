@@ -345,7 +345,7 @@ body:has(.regforms-dialog[open]) {
 
 .spinner {
     border: 8px solid var(--accent);
-    border-top: 8px solid rgba(0,0,0,0);
+    border-top: 8px solid transparent;
     border-radius: 50%;
     width: 40px;
     height: 40px;
@@ -354,8 +354,11 @@ body:has(.regforms-dialog[open]) {
 
 .loadingText {
     background-color: var(--bg);
+    color: var(--text);
     border-radius: 4px;
     padding: 4px 12px;
+    margin: 0;
+    font-size: 1.25rem;
 }
 
 @keyframes regforms-spin {

@@ -74,19 +74,45 @@ document.addEventListener('DOMContentLoaded', function () {
         return h12 + ':' + String(m).padStart(2, '0') + ' ' + ampm;
     }
 
-    // ── Slot state → color map ──
+    // ── Slot state → label, behaviour and colour tokens ──
+    // Colours are CSS variables from vars.css ([back, font, border]), so light and dark mode need no
+    // code here; readTheme() resolves them to the plain colours DayPilot needs.
     const SLOT_CONFIG = {
-        selected:      { text: 'Selected', icon: ' \u2713', back: '#2563eb', font: '#ffffff', border: '#1d4ed8' },
-        preferred:     { text: 'Preferred', icon: ' \u2713', back: '#22c55e', font: '#ffffff', border: '#16a34a' },
-        available:     { text: 'Available', back: '#2563eb', font: '#ffffff', border: '#1d4ed8' },
-        if_needed:     { text: 'If Needed', icon:' ~', back: '#facc15', font: '#1f2937', border: '#eab308' },
-        not_available: { text: 'If Needed', icon:' \u00D7', back: '#ef4444', font: '#ffffff', border: '#dc2626' },
-        conflicted:    { text: 'Conflicted', clickDisabled: true, back: '#fecaca', font: '#9ca3af', border: '#fca5a5' },
-        cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, back: '#fde68a', font: '#9ca3af', border: '#f59e0b' },
-        passing:       { text: 'Overlapping Passing-time', back: '#e0e5d7', font: '#2563eb', border: '#f59e0b' },
-        full:          { text: 'Full', clickDisabled: true, back: '#e5e7eb', font: '#9ca3af', border: '#d1d5db' },
-        open:          { text: 'Open', back: '#dbeafe', font: '#2563eb', border: '#93c5fd' },
+        selected:      { text: 'Selected', icon: ' \u2713', tokens: ['--accent', '--text-white', '--accent-hover'] },
+        preferred:     { text: 'Preferred', icon: ' \u2713', tokens: ['--schedule-preferred', '--text-white', '--schedule-preferred-border'] },
+        available:     { text: 'Available', tokens: ['--accent', '--text-white', '--accent-hover'] },
+        if_needed:     { text: 'If Needed', icon: ' ~', tokens: ['--schedule-if-needed', '--schedule-if-needed-text', '--schedule-if-needed-border'] },
+        not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--schedule-blocked', '--text-white', '--schedule-blocked-border'] },
+        conflicted:    { text: 'Conflicted', clickDisabled: true, tokens: ['--schedule-conflicted', '--schedule-disabled-text', '--schedule-conflicted-border'] },
+        cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, tokens: ['--schedule-cross-blocked', '--schedule-disabled-text', '--schedule-cross-blocked-border'] },
+        passing:       { text: 'Overlapping Passing-time', tokens: ['--schedule-passing-slot-bg', '--accent', '--schedule-cross-blocked-border'] },
+        full:          { text: 'Full', clickDisabled: true, tokens: ['--schedule-full', '--schedule-disabled-text', '--schedule-full-border'] },
+        open:          { text: 'Open', tokens: ['--accent-light', '--accent', '--schedule-open-border'] },
     };
+
+    /**
+     * Resolve the vars.css tokens used by the widget against `el` (so the page's theme applies).
+     * A missing token throws: a widget in default colours would hide that vars.css is not loaded.
+     */
+    function readTheme(el) {
+        const style = getComputedStyle(el);
+        const token = function (name) {
+            const value = style.getPropertyValue(name).trim();
+            if (!value) throw new Error('Schedule widget: CSS variable ' + name + ' is not defined (is vars.css loaded?)');
+            return value;
+        };
+        const slots = {};
+        Object.keys(SLOT_CONFIG).forEach(function (state) {
+            const cfg = SLOT_CONFIG[state];
+            slots[state] = Object.assign({}, cfg, { back: token(cfg.tokens[0]), font: token(cfg.tokens[1]), border: token(cfg.tokens[2]) });
+        });
+        return {
+            slots: slots,
+            busy: { back: token('--schedule-blocked'), font: token('--text-white'), border: token('--schedule-blocked-border') },
+            passingBand: { back: token('--schedule-passing-band'), border: token('--schedule-passing-band-border') },
+            selectRowBack: token('--schedule-select-row-bg'),
+        };
+    }
 
     // possible states based on variant. The order determines which is displayed when multiple states are active.
     const VARIANT_STATES = {
@@ -212,7 +238,7 @@ document.addEventListener('DOMContentLoaded', function () {
             + (editUuid ? '&edit_uuid=' + encodeURIComponent(editUuid) : '');
 
         const prom = fetch(url)
-            .then(function (r) { return r.json(); })
+            .then(function (r) { return RegForms.parseJsonResponse(r); })
             .then(function (resp) {
                 loadingEl.style.display = 'none';
                 if (!resp.success || !resp.data) {
@@ -251,6 +277,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderDayPilotScheduler(widget, data, container) {
+        const theme = readTheme(container);
         var students = data.students;
         var timeslots = data.timeslots;
         var variant = data.variant;
@@ -298,7 +325,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             left: 0,
                             width: bi.passingLength * 80 / 30,
                             // text: 'pstart',
-                            backColor: 'rgba(255, 222, 138, 0.35)',
+                            backColor: theme.passingBand.back,
                         },
                         {
                             start: bi.start,
@@ -308,9 +335,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             left: bi.passingLength * 80 / 30,
                             right: bi.passingLength * 80 / 30,
                             text: bi.abbreviation || 'Busy',
-                            backColor: '#ef4444',
-                            fontColor: '#ffffff',
-                            borderColor: '#dc2626',
+                            backColor: theme.busy.back,
+                            fontColor: theme.busy.font,
+                            borderColor: theme.busy.border,
                             cssClass: 'scheduler_white_event_inner',
                         },
                         {
@@ -322,7 +349,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             width: bi.passingLength * 80 / 30,
                             // width: 60,
                             // text: 'pend',
-                            backColor: 'rgba(255, 222, 138, 0.35)',
+                            backColor: theme.passingBand.back,
                         },
                     ],
                 });
@@ -446,7 +473,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         var legend = document.createElement('div');
         legend.className = 'dp-schedule-legend';
-        legend.innerHTML = getStatePriority(variant).map((state) => constructLegendElement(SLOT_CONFIG[state])).join('');
+        legend.innerHTML = getStatePriority(variant).map((state) => constructLegendElement(theme.slots[state])).join('');
         container.appendChild(legend);
 
         // ── Passing-time warning for the selected slot(s) ──
@@ -492,52 +519,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 var data = args.data;
 
                 if (data._type === 'blocked') {
-                    // data.backColor = '#ef4444';
-                    // data.fontColor = '#ffffff';
-                    // data.borderColor = '#dc2626';
-                    // data.barVisible = false;
-                    // data.cssClass = 'dp-evt-blocked';
-                    // data.clickDisabled = true;
-                    // data.areas = [{
-                    //     right: 7,
-                    //     top: 12,
-                    //     height: 16,
-                    //     width: 16,
-                    //     text: 'test',
-                    // }]
-                    // data.areas = [
-                    //     {
-                    //         start: data._passingStart,
-                    //         end: data.start,
-                    //         top: 0,
-                    //         bottom: 0,
-                    //         width: 20,
-                    //         backColor: 'rgba(255, 222, 138, 0.35)',
-                    //     },
-                    //     {
-                    //         start: data.start,
-                    //         end: data.end,
-                    //         top: 0,
-                    //         bottom: 0,
-                    //         width: 40,
-                    //         backColor: '#ef4444',
-                    //     },
-                    //     {
-                    //         start: data.end,
-                    //         end: data._passingEnd,
-                    //         top: 0,
-                    //         bottom: 0,
-                    //         width: 60,
-                    //         backColor: 'rgba(255, 222, 138, 0.35)',
-                    //     },
-                    // ];
                     return;
                 }
 
                 if (data._type === 'passing') {
-                    data.backColor = 'rgba(255, 222, 138, 0.35)';
+                    data.backColor = theme.passingBand.back;
                     data.fontColor = 'transparent';
-                    data.borderColor = 'rgba(255, 222, 138, 0.5)';
+                    data.borderColor = theme.passingBand.border;
                     data.barVisible = false;
                     data.cssClass = 'dp-evt-passing';
                     data.clickDisabled = true;
@@ -547,7 +535,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (data._type === 'slot') {
                     // if (!!widget.selectedSlots[data._startTime]) data._states.add('selected');
                     const currentState = resolveState(variant, data._states)
-                    const slotConfig = SLOT_CONFIG[currentState];
+                    const slotConfig = theme.slots[currentState];
                     data.text = formatMinutes(data._startMin) + (slotConfig.icon ?? '');
                     data.backColor = slotConfig.back;
                     data.fontColor = slotConfig.font;
@@ -565,7 +553,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // ── Row header rendering ──
             onBeforeRowHeaderRender: function (args) {
                 if (args.row.id === 'select') {
-                    args.row.backColor = '#eff6ff';
+                    args.row.backColor = theme.selectRowBack;
                 }
             },
 
@@ -576,12 +564,42 @@ document.addEventListener('DOMContentLoaded', function () {
         dp.events.list = events;
         dp.init();
         widget.dp = dp;
+        fitHeight(dp, dpEl);
+
+        // The horizontal scrollbar appears or goes away with the container width
+        if (window.ResizeObserver) {
+            var lastWidth = dpEl.clientWidth;
+            new ResizeObserver(function () {
+                if (dpEl.clientWidth === lastWidth) return;   // our own height changes do not count
+                lastWidth = dpEl.clientWidth;
+                fitHeight(dp, dpEl);
+            }).observe(dpEl);
+        }
 
         // ── Cross-event blocking listener ──
         document.addEventListener(CROSS_EVENT, function (e) {
             if (e.detail.sourceFieldId === widget.fieldId || !students.some((s) => e.detail.studentNames.includes(s.name))) return;
             updateCrossEventBlocking(widget, e.detail.changedSlots);
         });
+    }
+
+    /**
+     * Size the grid to its content. DayPilot's Auto height leaves the scroll area short (a
+     * horizontal scrollbar's height is measured as 0 and stacked events extend a few pixels past
+     * the rows), so a vertical bar appears and the last lane is cut off. Measure the overflow and
+     * grow the grid by exactly that much.
+     */
+    function fitHeight(dp, dpEl) {
+        var scroll = dpEl.querySelector('.scheduler_white_scrollable');
+        if (!scroll) return;
+        dp.heightSpec = 'Auto';
+        dp.update();
+        var over = scroll.scrollHeight - scroll.clientHeight;
+        if (over > 0) {
+            dp.heightSpec = 'Fixed';
+            dp.height = scroll.offsetHeight + over;
+            dp.update();
+        }
     }
 
     function handleStateChange(widget, evt, selected) {

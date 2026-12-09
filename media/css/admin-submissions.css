@@ -139,3 +139,29 @@
 .submissions-date {
     min-width: 100px;
 }
+
+/* Sortable root-table headers: the button looks like the header text */
+.submissions-hierarchy th.sortable .sort-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    text-align: inherit;
+}
+
+.submissions-hierarchy th.sortable .sort-btn::after {
+    content: ' \2195';
+    color: var(--muted);
+}
+
+.submissions-hierarchy th.sortable[aria-sort="ascending"] .sort-btn::after {
+    content: ' \25B2';
+    color: var(--accent);
+}
+
+.submissions-hierarchy th.sortable[aria-sort="descending"] .sort-btn::after {
+    content: ' \25BC';
+    color: var(--accent);
+}

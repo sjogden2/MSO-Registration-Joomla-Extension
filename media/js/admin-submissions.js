@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ...params,
         });
         return fetch(baseUrl + '&' + qs.toString())
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (!json.success) throw new Error(json.message || 'Request failed');
                 return json.data;
@@ -109,11 +109,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 parts.push('<table class="table table-sm table-bordered nested-table">');
                 parts.push('<thead><tr>');
                 parts.push('<th class="w-1"></th>');
+                parts.push('<th class="text-center">Linked</th>');
                 for (const f of group.fields) {
                     parts.push(`<th>${escapeHtml(f.label)}</th>`);
                 }
                 parts.push('<th class="text-center">Sub-forms</th>');
-                parts.push('<th class="text-center">Linked</th>');
                 parts.push('<th>Created</th>');
                 parts.push('<th>Modified</th>');
                 parts.push('<th class="text-center">Actions</th>');
@@ -127,6 +127,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
                     </td>`);
+                    parts.push(`<td class="text-center">${linkedBadge(entry.linkedCompleted, entry.linkedExpected)}</td>`);
                     for (const f of group.fields) {
                         parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
                     }
@@ -134,7 +135,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? `<span class="badge bg-info">${entry.subFormCount}</span>`
                         : '<span class="text-muted">0</span>'
                     }</td>`);
-                    parts.push(`<td class="text-center">${linkedBadge(entry.linkedCompleted, entry.linkedExpected)}</td>`);
                     parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.created))}</td>`);
                     parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.modified))}</td>`);
                     parts.push(`<td class="text-center">
@@ -228,6 +228,80 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', () => handleToggle(btn));
     });
 
+    // ── Sorting (root table, client-side) ───────────────────────
+    // All root rows are on the page, so sorting is a reorder in the browser. An expanded
+    // row stays directly under its parent. State lives in the URL hash (#sort=<column>.<asc|desc>).
+
+    function initSorting(table) {
+        const headCells = Array.from(table.tHead.rows[0].cells);
+        const body = table.tBodies[0];
+        const rows = Array.from(body.querySelectorAll(':scope > tr.submission-row'));
+        rows.forEach((tr, i) => { tr.dataset.originalIndex = i; });
+        // Same comparison as the option sorter in the field editor
+        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+        const lastCol = headCells.length - 1;   // first = expand toggle, last = actions: not sortable
+        let state = null;                        // { col, dir } | null (original order)
+
+        const sortKey = (tr, col) => {
+            const td = tr.cells[col];
+            return (td.dataset.sort ?? td.textContent).trim();
+        };
+        const originalOrder = (a, b) => a.dataset.originalIndex - b.dataset.originalIndex;
+
+        function compare(a, b) {
+            if (!state) return originalOrder(a, b);
+            const ka = sortKey(a, state.col);
+            const kb = sortKey(b, state.col);
+            if (ka === '' || kb === '') {
+                return ka === kb ? originalOrder(a, b) : (ka === '' ? 1 : -1);   // empty values last either way
+            }
+            const c = collator.compare(ka, kb);
+            return c !== 0 ? (state.dir === 'asc' ? c : -c) : originalOrder(a, b);
+        }
+
+        function apply() {
+            const pairs = rows.map(tr => {
+                const next = tr.nextElementSibling;
+                return [tr, next && next.classList.contains('expanded-row') ? next : null];
+            });
+            pairs.sort((x, y) => compare(x[0], y[0]));
+            pairs.forEach(([tr, expanded]) => {
+                body.append(tr);
+                if (expanded) body.append(expanded);
+            });
+            headCells.forEach((th, col) => {
+                if (!th.classList.contains('sortable')) return;
+                th.setAttribute('aria-sort', state && state.col === col
+                    ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+            });
+            const hash = state ? '#sort=' + state.col + '.' + state.dir : '';
+            history.replaceState(null, '', location.pathname + location.search + hash);
+        }
+
+        headCells.forEach((th, col) => {
+            if (col === 0 || col === lastCol) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sort-btn';
+            btn.append(...th.childNodes);
+            th.append(btn);
+            th.classList.add('sortable');
+            btn.addEventListener('click', () => {
+                if (!state || state.col !== col) state = { col, dir: 'asc' };
+                else if (state.dir === 'asc') state = { col, dir: 'desc' };
+                else state = null;
+                apply();
+            });
+        });
+
+        const m = /^#sort=(\d+)\.(asc|desc)$/.exec(location.hash);
+        if (m && Number(m[1]) > 0 && Number(m[1]) < lastCol) state = { col: Number(m[1]), dir: m[2] };
+        apply();
+    }
+
+    const rootTable = document.getElementById('rootSubmissionsTable');
+    if (rootTable) initSorting(rootTable);
+
     // ── Delete (entry + everything under it) ─────────────────────
 
     const deleteDialog = document.getElementById('deleteDialog');
@@ -267,7 +341,7 @@ document.addEventListener('DOMContentLoaded', function () {
             method: 'POST',
             body: new URLSearchParams({ submission_id: pendingDeleteId, [config.token]: 1 }),
         })
-            .then(r => r.json())
+            .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (!json.success) throw new Error(json.message || 'Delete failed');
                 window.location.reload();

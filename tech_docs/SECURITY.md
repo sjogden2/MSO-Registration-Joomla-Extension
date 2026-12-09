@@ -16,7 +16,6 @@ delivered in email links:
 | `?edit={uuid}` | Read the summary of that submission **and its descendants** |
 | `?edit_form={uuid}` | Edit that one submission |
 | `?linked_to={uuid}&form={id}` | Add a child entry (linked form / sub-form) under that submission |
-| `/registration/{slug}/roster?team={uuid}` | Read-only roster of that submission's subtree |
 
 Rules that keep a link from granting more than its subtree:
 

@@ -8,32 +8,28 @@ window.RegForms = window.RegForms || {};
  * HTML (e.g. an error page) or an unexpected status code instead.
  */
 RegForms.parseJsonResponse = async function (response) {
-    const contentType = response.headers.get('content-type') || '';
-    const isJson = contentType.includes('application/json');
+    // Read the body once as text: a failed JSON parse cannot then lose it, and an HTML
+    // error page can be summarised by its <title>.
+    const text = await response.text();
+    const titleOf = () => (text.match(/<title>(.*?)<\/title>/i) || [])[1];
 
     if (!response.ok) {
         let detail = 'HTTP ' + response.status;
-        if (isJson) {
-            try {
-                const json = await response.json();
-                if (json.message) detail += ': ' + json.message;
-            } catch (_) { /* ignore parse failure */ }
-        } else {
-            const text = await response.text();
-            const match = text.match(/<title>(.*?)<\/title>/i);
-            detail += match ? ': ' + match[1] : ' (server returned an HTML error page)';
+        try {
+            const json = JSON.parse(text);
+            if (json.message) detail += ': ' + json.message;
+        } catch (_) {
+            const title = titleOf();
+            detail += title ? ': ' + title : ' (server returned an HTML error page)';
         }
         throw new Error(detail);
     }
 
-    if (!isJson) {
-        const text = await response.text();
-        const match = text.match(/<title>(.*?)<\/title>/i);
-        const hint = match ? match[1] : text.substring(0, 200);
-        throw new Error('Expected a JSON response but received: ' + hint);
+    try {
+        return JSON.parse(text);
+    } catch (_) {
+        throw new Error('Expected a JSON response but received: ' + (titleOf() || text.substring(0, 200)));
     }
-
-    return response.json();
 };
 
 RegForms.fetch = function (url, options, timeoutMs) {

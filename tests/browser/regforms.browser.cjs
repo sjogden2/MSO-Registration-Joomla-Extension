@@ -36,6 +36,13 @@ function setStatus(slug, status) {
     execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--status', slug, status]);
 }
 
+/** After a successful submit the page redirects to the saved entry's summary (?edit=<uuid>). Returns that uuid. */
+async function waitForSummary(page) {
+    await page.waitForURL(/[?&]edit=[0-9a-f-]{36}/, { timeout: 15000 });
+    await page.waitForSelector('.summary-section', { timeout: 15000 });
+    return new URL(page.url()).searchParams.get('edit');
+}
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -70,7 +77,7 @@ function collectErrors(page, sink) {
         if (process.env.CAPTCHA_PLUGIN) await page.fill('#regformsCaptchaContainer input', 'pass');
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        assert(await waitForSummary(page) === rootUuid, 'new registration did not redirect to its own summary');
 
         await page.goto(SITE + '/registration/it-open?edit=' + rootUuid);
         const html = await page.content();
@@ -107,7 +114,7 @@ function collectErrors(page, sink) {
         assert(/^Mon 09:\d\d:selected$/.test(value), 'unexpected hidden value: ' + value);
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await waitForSummary(page);
     });
 
     await test('self-schedule edit: widget loads via edit_uuid and restores the selection', async () => {
@@ -198,7 +205,7 @@ function collectErrors(page, sink) {
             if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
             await mgr.click('#submitBtn');
             await confirmDialog(mgr);
-            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(mgr);
 
             // linked form: the schedule widget is built from the test team's students
             await mgr.goto(`${SITE}/registration/it-open?linked_to=${testTeamUuid}&form=${f.sched}`);
@@ -209,7 +216,7 @@ function collectErrors(page, sink) {
             await events.first().click();
             await mgr.click('#submitBtn');
             await confirmDialog(mgr);
-            await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(mgr);
 
             // summary: test mode keeps View/Edit and Resend
             await mgr.goto(`${SITE}/registration/it-open?edit=${testTeamUuid}`);
@@ -227,7 +234,45 @@ function collectErrors(page, sink) {
         await page.fill(`#sf${f.traveler}_1-q0`, 'Traveler One');
         await page.click('#submitBtn');
         await confirmDialog(page);
-        await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        const linkedUuid = await waitForSummary(page);
+        assert(linkedUuid !== rootUuid, 'linked form redirected to the parent summary');
+        assert(/Travel/.test(await page.locator('#titleSection h1').innerText()), 'not the linked form\'s own summary');
+    });
+
+    await test('failed AJAX requests show a readable error, not a JSON parse error', async () => {
+        const errorsBefore = jsErrors.length;
+        // a server error page (HTML) instead of JSON
+        await page.goto(SITE + '/registration/it-open');
+        await page.fill('#primary-q0', '902');
+        await page.fill('#primary-q1', 'ajax-error@example.org');
+        await page.click('#addSubFormBtn_' + f.student);
+        await page.fill(`#sf${f.student}_1-q0`, 'Ajax Student');
+        if (process.env.CAPTCHA_PLUGIN) await page.fill('#regformsCaptchaContainer input', 'pass');
+        await page.route('**/*task=form.submit*', (route) => route.fulfill({
+            status: 500, contentType: 'text/html', body: '<html><head><title>Server Hiccup</title></head><body>oops</body></html>',
+        }));
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        const dlg = page.locator('dialog[open]');
+        await dlg.waitFor({ timeout: 10000 });
+        const text = await dlg.innerText();
+        assert(text.includes('HTTP 500') && text.includes('Server Hiccup'), 'error text: ' + text.slice(0, 200));
+        assert(!/Unexpected token|is not valid JSON/.test(text), 'raw JSON parse error shown: ' + text.slice(0, 200));
+        await page.locator('dialog[open] button', { hasText: 'Close' }).click();
+        await page.unroute('**/*task=form.submit*');
+        // HTTP 200 with an HTML body
+        await page.route('**/*task=form.submit*', (route) => route.fulfill({
+            status: 200, contentType: 'text/html', body: '<html><head><title>Login Required</title></head></html>',
+        }));
+        await page.click('#submitBtn');
+        await confirmDialog(page);
+        const dlg2 = page.locator('dialog[open]');
+        await dlg2.waitFor({ timeout: 10000 });
+        const text2 = await dlg2.innerText();
+        assert(text2.includes('Expected a JSON response') && text2.includes('Login Required'), 'error text: ' + text2.slice(0, 200));
+        await page.unroute('**/*task=form.submit*');
+        // the 500 above is the point of this test: drop the console errors it caused from the final "no JS errors" check
+        jsErrors.splice(errorsBefore);
     });
 
     await test('resend email from the summary page', async () => {
@@ -258,7 +303,7 @@ function collectErrors(page, sink) {
             await page.fill('#regformsCaptchaContainer input', 'pass');
             await page.click('#submitBtn');
             await confirmDialog(page);
-            await page.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+            await waitForSummary(page);
         });
     }
 
@@ -454,9 +499,10 @@ function collectErrors(page, sink) {
         await mgr.fill('#primary-q0', 'Toolbar Cleanup');
         await mgr.click('#addSubFormBtn_' + f.draft_student);
         await mgr.fill(`#sf${f.draft_student}_1-q0`, 'Cleanup Kid');
+        if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
         await mgr.click('#submitBtn');
         await confirmDialog(mgr);
-        await mgr.waitForSelector('text=Thank you for your submission', { timeout: 15000 });
+        await waitForSummary(mgr);
         await mctx.close();
 
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_draft}`);
@@ -486,6 +532,226 @@ function collectErrors(page, sink) {
         assert(m && m[1] !== rootUuid, 'View/Edit href wrong: ' + href);
         assert(await link.getAttribute('target') === '_blank', 'View/Edit does not open a new tab');
         await admin.locator('#valuesDialogCloseBtn').click();
+    });
+
+    await test('self-schedule timeline fits its content: no vertical scrollbar, last lane visible (real scrollbars)', async () => {
+        // Playwright hides scrollbars by default; the bug only exists with real ones.
+        // It shows when the widget is BUILT with a horizontal scrollbar present (a resize re-measures correctly).
+        const sb = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+        const measure = (p) => p.evaluate(() => [...document.querySelectorAll('.schedule-container')].map((c) => {
+            const sc = c.querySelector('.scheduler_white_scrollable');
+            const slotBottom = Math.max(...[...c.querySelectorAll('.dp-evt-slot')].map((e) => e.getBoundingClientRect().bottom));
+            const r = sc.getBoundingClientRect();
+            const hBar = sc.offsetHeight - sc.clientHeight;
+            return {
+                overflow: sc.scrollHeight - sc.clientHeight,
+                vBar: sc.offsetWidth - sc.clientWidth,
+                hidden: Math.round(slotBottom - (r.bottom - hBar)),
+                hasHBar: sc.scrollWidth > sc.clientWidth,
+                slack: sc.offsetHeight - hBar - sc.scrollHeight,
+            };
+        }));
+        const check = (ms, what) => ms.forEach((m) => assert(m.overflow <= 0 && m.vBar === 0 && m.hidden <= 0, `${what}: ${JSON.stringify(m)}`));
+        try {
+            // [form, label, widths to resize through afterwards]
+            for (const [form, label, resizes] of [[f.dense, 'dense', [600]], [f.dense_narrow, 'dense-narrow', [1060, 390, 1060]], [f.sched, 'plain', []]]) {
+                for (const startWidth of [390, 1060]) {
+                    const sctx = await sb.newContext({ viewport: { width: startWidth, height: 900 } });
+                    const sp = await sctx.newPage();
+                    await sp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${form}`);
+                    await sp.locator('.schedule-container .dp-evt-slot').first().waitFor({ timeout: 15000 });
+                    await sp.waitForTimeout(400);
+                    const built = await measure(sp);
+                    if (label === 'dense' || (label === 'dense-narrow' && startWidth === 390)) {
+                        assert(built.some((m) => m.hasHBar), `${label} built at ${startWidth}px has no horizontal scrollbar (test would prove nothing)`);
+                    }
+                    check(built, `${label} built at ${startWidth}px`);
+                    // the scrollbar comes and goes with the width: no clipping, and no blank gap once it is gone
+                    for (const width of resizes) {
+                        await sp.setViewportSize({ width, height: 900 });
+                        await sp.waitForTimeout(500);
+                        const ms = await measure(sp);
+                        check(ms, `${label} resized from ${startWidth}px to ${width}px`);
+                        ms.forEach((m) => assert(m.hasHBar || m.slack <= 1, `${label} at ${width}px: gap under the grid ${JSON.stringify(m)}`));
+                    }
+                    await sctx.close();
+                }
+            }
+        } finally {
+            await sb.close();
+        }
+    });
+
+    await test('self-schedule colours come from vars.css tokens and follow the dark theme', async () => {
+        const src = require('fs').readFileSync(path.join(__dirname, '../../media/js/schedule-timeline.js'), 'utf8');
+        assert(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(src), 'schedule-timeline.js still contains a colour literal');
+        const read = async (theme) => {
+            const tctx = await browser.newContext({ viewport: { width: 1060, height: 900 } });
+            await tctx.addInitScript((t) => {
+                if (t !== 'dark') return;
+                const set = () => document.documentElement.setAttribute('data-bs-theme', 'dark');
+                if (document.documentElement) set();
+                else new MutationObserver((_, o) => { if (document.documentElement) { set(); o.disconnect(); } }).observe(document, { childList: true });
+            }, theme);
+            const tp = await tctx.newPage();
+            await tp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
+            await tp.locator('.schedule-container .dp-evt-slot--passing').first().waitFor({ timeout: 15000 });
+            const out = await tp.evaluate(() => {
+                const token = (v) => {
+                    const d = document.createElement('div');
+                    d.style.background = `var(${v})`;
+                    document.body.append(d);
+                    const c = getComputedStyle(d).backgroundColor;
+                    d.remove();
+                    return c;
+                };
+                const bg = (el) => getComputedStyle(el).backgroundColor;
+                const inner = (cls) => bg(document.querySelector(`.${cls} .scheduler_white_event_inner`));
+                const busy = [...document.querySelectorAll('.scheduler_white_event_inner')].find((e) => e.textContent.trim() === 'WA' && bg(e) !== 'rgba(0, 0, 0, 0)');
+                const selectHeader = [...document.querySelectorAll('.scheduler_white_rowheader_inner')].find((e) => e.textContent.trim() === 'Select');
+                return {
+                    html: document.documentElement.getAttribute('data-bs-theme'),
+                    open: [inner('dp-evt-slot--open'), token('--accent-light')],
+                    passing: [inner('dp-evt-slot--passing'), token('--schedule-passing-slot-bg')],
+                    busy: [bg(busy), token('--schedule-blocked')],
+                    selectRow: [selectHeader.parentElement.style.backgroundColor, token('--schedule-select-row-bg')],
+                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--schedule-full')],
+                };
+            });
+            await tctx.close();
+            return out;
+        };
+        const light = await read('light');
+        const dark = await read('dark');
+        assert(dark.html === 'dark' && light.html === null, 'theme attribute not applied');
+        for (const [name, theme] of [['light', light], ['dark', dark]]) {
+            for (const k of ['open', 'passing', 'busy', 'selectRow', 'swatch']) {
+                assert(theme[k][0] === theme[k][1], `${name} ${k}: widget uses ${theme[k][0]}, token is ${theme[k][1]}`);
+            }
+        }
+        assert(light.open[0] !== dark.open[0] && light.passing[0] !== dark.passing[0] && light.selectRow[0] !== dark.selectRow[0], 'dark theme looks like light');
+    });
+
+    await test('summary tables and loading screen use vars.css tokens in light and dark', async () => {
+        for (const theme of ['light', 'dark']) {
+            const tctx = await browser.newContext();
+            await tctx.addInitScript((t) => {
+                if (t !== 'dark') return;
+                const set = () => document.documentElement.setAttribute('data-bs-theme', 'dark');
+                if (document.documentElement) set();
+                else new MutationObserver((_, o) => { if (document.documentElement) { set(); o.disconnect(); } }).observe(document, { childList: true });
+            }, theme);
+            const tp = await tctx.newPage();
+            await tp.goto(SITE + '/registration/it-open?edit=' + rootUuid);
+            await tp.waitForSelector('.com-regforms-summary table thead th');
+            const r = await tp.evaluate(() => {
+                const token = (v, prop) => {
+                    const d = document.createElement('div');
+                    d.style[prop] = `var(${v})`;
+                    document.body.append(d);
+                    const c = getComputedStyle(d)[prop];
+                    d.remove();
+                    return c;
+                };
+                const th = document.querySelector('.com-regforms-summary thead th');
+                RegForms.Dialogs.loadingScreen.setLoading(true, 'Working');
+                const text = document.querySelector('.loadingText');
+                return {
+                    head: [getComputedStyle(th).backgroundColor, token('--accent', 'backgroundColor')],
+                    headText: [getComputedStyle(th).color, token('--text-white', 'color')],
+                    loadText: [getComputedStyle(text).color, token('--text', 'color')],
+                    loadBox: [getComputedStyle(text).backgroundColor, token('--bg', 'backgroundColor')],
+                    rosterCss: !!document.querySelector('link[href*="roster"]'),
+                };
+            });
+            await tctx.close();
+            for (const k of ['head', 'headText', 'loadText', 'loadBox']) {
+                assert(r[k][0] === r[k][1], `${theme} ${k}: ${r[k][0]} is not its token ${r[k][1]}`);
+            }
+            assert(r.loadText[0] !== r.loadBox[0], `${theme}: loading text is the same colour as its box`);
+            assert(!r.rosterCss, 'roster stylesheet still loaded');
+        }
+    });
+
+    await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        const counts = await admin.evaluate(() => ({
+            insert: document.querySelectorAll('.placeholder-btn').length,
+            copy: document.querySelectorAll('.placeholder-copy-btn').length,
+            paired: document.querySelectorAll('.placeholder-group > .placeholder-btn + .placeholder-copy-btn').length,
+        }));
+        assert(counts.insert > 5 && counts.copy === counts.insert && counts.paired === counts.insert, 'copy buttons: ' + JSON.stringify(counts));
+        // a placeholder whose text has line breaks ([[#each:...]]) is copied intact
+        for (const sel of ['.placeholder-btn[data-placeholder="[[team-number]]"]', '.placeholder-btn[data-placeholder^="[[#each:"]']) {
+            const insertBtn = admin.locator(sel).first();
+            const want = await insertBtn.getAttribute('data-placeholder');
+            const copyBtn = insertBtn.locator('xpath=following-sibling::button[contains(@class,"placeholder-copy-btn")]');
+            await copyBtn.click();
+            const copied = await admin.evaluate(() => navigator.clipboard.readText());
+            assert(copied === want, `copied ${JSON.stringify(copied)}, expected ${JSON.stringify(want)}`);
+            assert(await copyBtn.locator('.icon-check').count() === 1 && (await copyBtn.getAttribute('title')) === 'Copied', 'no Copied state after copying');
+        }
+        // insert-on-click is unchanged
+        await admin.fill('#jform_subject', '');
+        await admin.click('#jform_subject');
+        await admin.locator('.placeholder-btn[data-placeholder="[[team-number]]"]').first().click();
+        assert((await admin.inputValue('#jform_subject')).includes('[[team-number]]'), 'placeholder not inserted into the subject');
+        await toolbar('emailtemplate.cancel');
+    });
+
+    await test('admin: submissions table has Linked right after the toggle, in root and nested tables', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`);
+        const heads = (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
+        assert(heads[1] === 'Linked' && heads[2] === 'Team Number' && heads[3] === 'Sub-forms', 'root header order: ' + heads.join(' | '));
+        const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
+        assert(/1\/2/.test(await row.locator('td').nth(1).innerText()), 'Linked badge (1/2) is not the first data cell');
+        await row.locator('.toggle-expand').click();
+        const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
+        await nested.waitFor({ timeout: 10000 });
+        const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
+        assert(nHeads[1] === 'Linked' && nHeads[2] === 'Student Name' && nHeads[3] === 'Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+    });
+
+    await test('admin: submissions root table sorts by header click (natural order, URL hash, expanded rows follow)', async () => {
+        const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`;
+        await admin.goto(url);
+        const teamCol = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').evaluateAll(
+            (rows) => rows.map((r) => r.cells[2].textContent.trim())));
+        const original = await teamCol();
+        assert(original.slice().sort().join() === ['', '10', '100', '9'].join(), 'unexpected rows: ' + original.join(','));
+        const th = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' });
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === '9,10,100,', 'ascending (natural, blank last): ' + (await teamCol()).join());
+        assert(await th.getAttribute('aria-sort') === 'ascending', 'aria-sort not ascending');
+        assert(new URL(admin.url()).hash === '#sort=2.asc', 'hash: ' + new URL(admin.url()).hash);
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === '100,10,9,', 'descending (blank still last): ' + (await teamCol()).join());
+        await th.locator('.sort-btn').click();
+        assert((await teamCol()).join() === original.join() && new URL(admin.url()).hash === '', 'third click does not restore the original order');
+        // Linked sorts by the ratio completed / total: 9 and blank 0/1, team 10 1/2, team 100 1/1.
+        // (Sorting by completed count would tie 10 and 100 and keep their original order, 100 first.)
+        const linkedTh = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Linked' });
+        await linkedTh.locator('.sort-btn').click();
+        const byRatio = (await teamCol());
+        assert(byRatio.slice(0, 2).sort().join() === ',9' && byRatio.slice(2).join() === '10,100', 'Linked ascending: ' + byRatio.join(','));
+        await linkedTh.locator('.sort-btn').click();
+        const byRatioDesc = (await teamCol());
+        assert(byRatioDesc.slice(0, 2).join() === '100,10' && byRatioDesc.slice(2).sort().join() === ',9', 'Linked descending: ' + byRatioDesc.join(','));
+        // An expanded row moves with its parent
+        await th.locator('.sort-btn').click();   // Team Number ascending: 9, 10, 100, blank
+        await admin.locator('tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) }).locator('.toggle-expand').click();
+        await admin.locator('tr.expanded-row .nested-table').first().waitFor({ timeout: 10000 });
+        await th.locator('.sort-btn').click();   // descending: 100, 10, 9, blank
+        const order = await admin.locator('#rootSubmissionsTable > tbody > tr').evaluateAll(
+            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[2].textContent.trim()));
+        assert(order.join() === '100,10,expanded,9,', 'expanded row detached from its parent: ' + order.join());
+        // The hash survives a reload
+        await admin.goto(url + '#sort=2.desc');
+        await admin.reload();
+        assert((await teamCol()).join() === '100,10,9,', 'hash not applied on load: ' + (await teamCol()).join());
+        assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
     });
 
     await test('no JavaScript errors on any page', async () => {

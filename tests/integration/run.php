@@ -228,6 +228,19 @@ function seed(): array
         'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 10, 'timeslots' => [['day' => 'Mon', 'startTime' => '10:00', 'teams' => '950']]]]]]);
     $f['f_passing_oral'] = $ff($f['passing'], 'SCHEDULE', 'Oral Argument', 'oral-passing', 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 5,
         'timeslots' => [['day' => 'Mon', 'startTime' => '09:00', 'capacity' => 0], ['day' => 'Mon', 'startTime' => '09:40', 'capacity' => 0]]]);
+    // Dense: 30-minute events 6 minutes apart stack into several lanes (the timeline-height test).
+    // 'dense' (09:00-12:54) is wider than the page, so a horizontal scrollbar shows when the widget is built;
+    // 'dense_narrow' (09:00-10:54) only overflows on a phone-sized screen.
+    foreach (['dense' => 40, 'dense_narrow' => 20] as $key => $count) {
+        $f[$key] = $fd(['parent_form_id' => $f['team'], 'relationship_type' => 'linked', 'title' => ucfirst(str_replace('_', ' ', $key)) . ' Schedule', 'code' => str_replace('_', '-', $key) . '-schedule', 'sort_order' => 8, 'max_instances' => 1,
+            'schedule_config' => ['variant' => 'single_select', 'fieldRefs' => $refs, 'blockEvents' => []]]);
+        $denseSlots = [];
+        for ($i = 0; $i < $count; $i++) {
+            $m = 540 + 6 * $i;
+            $denseSlots[] = ['day' => 'Mon', 'startTime' => sprintf('%02d:%02d', intdiv($m, 60), $m % 60), 'capacity' => 0];
+        }
+        $f['f_' . $key] = $ff($f[$key], 'SCHEDULE', 'Oral Argument', 'oral-' . str_replace('_', '-', $key), 0, false, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 30, 'passingTime' => 5, 'timeslots' => $denseSlots]);
+    }
     $f['passing_team_uuid'] = uuid();
     $pt = ins('regforms_submissions', ['uuid' => $f['passing_team_uuid'], 'tournament_id' => $t, 'form_definition_id' => $f['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $pt, 'field_id' => $f['f_team_number'], 'value' => '950']);
@@ -279,6 +292,34 @@ function seed(): array
     ins('regforms_submission_values', ['submission_id' => $ssid, 'field_id' => $f['f_closed_student'], 'value' => 'Closed Kid']);
     $f['closed_linked'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'linked', 'title' => 'Closed Travel', 'code' => 'travel', 'description' => '', 'sort_order' => 2, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $f['f_closed_bus'] = $ff($f['closed_linked'], 'TEXT', 'Bus Company', 'bus', 0, true);
+
+    // Sorting fixture (admin Submissions view): team numbers of different lengths plus a blank one.
+    // Travel (linked, on the root) done for teams 10 and 100; team 10 also has a student who still owes a
+    // permission slip, so its Linked ratio is 1/2, team 100's 1/1, the others' 0/1 (count-sort and ratio-sort differ)
+    $f['t_sort'] = ins('regforms_tournaments', ['title' => 'IT Sort', 'slug' => 'it-sort', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $sfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_sort'], 'description' => '', 'created' => $now, 'modified' => $now]);
+    $f['sort_team'] = $sfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Sort Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['f_sort_number'] = $ff($f['sort_team'], 'TEXT', 'Team Number', 'team-number', 0, false);
+    $f['sort_student'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'sub_form', 'title' => 'Sort Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $f['f_sort_student'] = $ff($f['sort_student'], 'TEXT', 'Student Name', 'student-name', 0, false);
+    $f['sort_permission'] = $sfd(['parent_form_id' => $f['sort_student'], 'relationship_type' => 'linked', 'title' => 'Sort Permission', 'code' => 'permission', 'sort_order' => 3, 'max_instances' => 1]);
+    $f['f_sort_guardian'] = $ff($f['sort_permission'], 'TEXT', 'Guardian Name', 'guardian-name', 0, false);
+    $f['sort_linked'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'linked', 'title' => 'Sort Travel', 'code' => 'travel', 'sort_order' => 2, 'max_instances' => 1]);
+    $f['f_sort_bus'] = $ff($f['sort_linked'], 'TEXT', 'Bus Company', 'bus', 0, false);
+    $f['sort_numbers'] = ['10', '9', '100', ''];   // creation order = the view's original order
+    foreach ($f['sort_numbers'] as $i => $number) {
+        $rid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_team'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s', time() - 100 + $i), 'modified' => $now]);
+        if ($number !== '') {
+            ins('regforms_submission_values', ['submission_id' => $rid, 'field_id' => $f['f_sort_number'], 'value' => $number]);
+        }
+        if ($number === '10') {
+            $sid2 = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_student'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $sid2, 'field_id' => $f['f_sort_student'], 'value' => 'Sorted Kid']);
+        }
+        if ($number === '10' || $number === '100') {
+            ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_linked'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        }
+    }
 
     return $f;
 }
@@ -864,9 +905,9 @@ $T('[N4] hidden tournament: every public page and JSON task is refused, for mana
                 $r = http('GET', '/registration/it-open' . $p, null, [], $jar);
                 check($r['status'] === 404, "$who: hidden page '$p' HTTP {$r['status']}");
             }
-            // The roster view errors for every status (it is due for removal); it must not render
+            // The roster view was removed: its old URL is a plain 404 (never a page showing the team)
             $r = http('GET', "/registration/it-open/roster?team=$root", null, [], $jar);
-            check($r['status'] !== 200 && !str_contains($r['body'], '905'), "$who: hidden roster rendered");
+            check($r['status'] === 404 && !str_contains($r['body'], '905'), "$who: removed roster URL HTTP {$r['status']}");
             resetThrottle();
             $calls = [
                 'getScheduleData' => http('GET', $json . 'form.getScheduleData&field_id=' . $f['f_oral'] . "&parent_uuid=$root", null, [], $jar),

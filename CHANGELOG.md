@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.11.0] - Unreleased
+
+Small features and clean-ups from the working-notes backlog (notes #7, #34, #68, #77; requests U2, U4, U5).
+
+### Added
+- **Saving takes you to the summary page** (notes #77). After a successful submit or edit the page opens the saved entry's summary — the new registration's own summary, a linked form's own summary, or the parent's when you came from there — instead of a "Thank you … you may close this page" message. If an email could not be sent, the dialog explaining it comes first. (Ported from the `future-enhancements` branch; its 3-second countdown was dropped.)
+- **Copy button beside every email-template placeholder** (notes #7). Clicking the placeholder still inserts it; the new button copies it to the clipboard (`[[#each:…]]` blocks keep their line breaks).
+- **Sortable submissions table** (U4). Click a column header in the admin Submissions view to sort ascending / descending / original order. Numbers sort naturally (9 < 10 < 100), blanks go last, **Linked sorts by the ratio completed ÷ total** (so 1/2 comes before 3/4 and 2/2, whatever the totals), expanded rows stay under their parent, and the sort is kept in the URL (`#sort=2.asc`) so a reload keeps it. Filtering is not part of this change.
+
+### Changes
+- **Linked column first** (U5). In the admin Submissions view the Linked badge is now the first column after the expand toggle, in the root table and in the nested sub-form tables.
+- **Readable AJAX errors** (notes #77). `RegForms.parseJsonResponse` reads the response as text first, and every `fetch` in the public and admin JavaScript now goes through it (the submit form, the schedule widget, the summary page's Resend and Delete, the admin builder, field and email-template actions, and the admin submissions view). A server error page or a login redirect now shows "HTTP 500: <page title>" or "Expected a JSON response but received: <page title>" instead of "Unexpected token <". `form-app.js`, `form-builder.js` and `admin-submissions.js` declare `fetch-utils.js` as a dependency.
+- **Self-schedule timeline fits its content** (U2). With a horizontal scrollbar showing (narrow screens, or a long day) the timeline grew a vertical scrollbar and cut off the last row of slots. The widget now grows by exactly the missing height, also when the window is resized.
+- **Schedule widget colours come from `vars.css`** (notes #68). The slot, passing-time, busy-block and "Select" row colours were hex literals in `schedule-timeline.js`; they are now CSS variables with dark-mode values (new tokens `--schedule-blocked-border`, `--schedule-disabled-text`, `--schedule-full-border`, `--schedule-open-border`, `--schedule-passing-slot-bg`, `--schedule-passing-band`, `--schedule-passing-band-border`, `--schedule-select-row-bg`), and the DayPilot grid, headers and lines follow `--bg`, `--surface`, `--border` and `--text`. Light mode looks the same apart from slightly different greys in the grid; dark mode now has a dark grid instead of white cells with dark text on them. A missing token is an error in the console rather than silent default colours.
+- **Summary tables and loading screen restyled** (notes #34). Tables use the page font at a readable size, a header row in `--accent`, the first column as plain bold text instead of another header colour, and the theme's zebra and hover colours; "Linked Forms" no longer looks like a page title. The loading overlay's message was unreadable in dark mode (dark text on `--bg`) and is now `--text` at a normal size. The stylesheet is `summary.css` (was `roster.css`); `--roster-primary` and `--roster-primary-hover` are gone from `vars.css` (the table header uses `--accent`).
+
+### Removed
+- **The roster view** (notes #34): `/registration/<slug>/roster?team=<uuid>`, its template, view, menu item type ("Team Roster") and `FormModel::getRosterData()`. It had been replaced by the summary page (`?edit=<uuid>`) and failed with an error on every request. The old URL is now a 404. A menu item of the "Team Roster" type, if one was created, must be removed.
+- Upgrades never delete files: after updating, the old `media/com_regforms/css/roster.css`, `components/com_regforms/src/View/Roster/` and `components/com_regforms/tmpl/roster/` stay on disk and can be deleted; nothing loads them.
+
 ## [1.10.0] - Unreleased
 
 Tournament status on the public site (notes N3, N4, B8, #90). The rules are in

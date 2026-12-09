@@ -13,7 +13,6 @@
     const { constructDialog, constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
     const { collectResponses, setLoading } = RegForms.Responses;
 
-    const titleSection = document.getElementById('titleSection');
     const form = document.getElementById('regForm');
     const submitBtn = document.getElementById('submitBtn');
     const {openDialog: openSubmitDialog} = constructSubmitDialog(() => submitFormData(form));
@@ -205,7 +204,7 @@
                 body: JSON.stringify(payload),
             });
 
-            const json = await resp.json();
+            const json = await RegForms.parseJsonResponse(resp);
 
             if (json.success && json.data?.status === 'OK') {
                 setLoading(false);
@@ -222,16 +221,20 @@
                     return;
                 }
 
-                while (titleSection.nextSibling) titleSection.nextSibling.remove();
-                let message = document.getElementById('formDescription');
-                if (!message) {
-                    message = document.createElement('p');
-                    titleSection.append(message);
-                }
-                message.textContent = isEdit
-                    ? 'Your changes have been saved. You may now close this page.'
-                    : 'Thank you for your submission. Your response has been recorded. You may now close this page.';
-                showWarnings(warnings);
+                // Go to the summary of the entry just saved: the parent's when we came from
+                // there (above), otherwise the entry's own — the new root registration, or a
+                // linked form's own summary.
+                const ownUuid = isEdit ? config.submissionUuid : responses[0].uuid;
+                const summaryUrl = new URL(window.location.href);
+                summaryUrl.searchParams.delete('edit_form');
+                summaryUrl.searchParams.delete('linked_to');
+                summaryUrl.searchParams.delete('form');
+                summaryUrl.searchParams.delete('return_to');
+                summaryUrl.searchParams.set('edit', ownUuid);
+                showWarnings(warnings, () => {
+                    setLoading(true, 'Saved. Opening your summary...');
+                    window.location.href = summaryUrl.toString();
+                });
             } else {
                 resetCaptcha();
                 throw new Error(json.message || 'Submission failed.');
@@ -299,6 +302,9 @@
             }
         });
     }
+
+    // Back from the summary (bfcache) must not show the page frozen in its "Saved" overlay
+    window.addEventListener('pageshow', (e) => { if (e.persisted) setLoading(false); });
 
     // --- Initialize ---
 
