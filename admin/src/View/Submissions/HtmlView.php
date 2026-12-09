@@ -44,6 +44,7 @@ class HtmlView extends BaseHtmlView
 
         ToolbarHelper::title(Text::_('COM_REGFORMS_SUBMISSIONS'), 'list');
 
+        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
         parent::display($tpl);
     }
 

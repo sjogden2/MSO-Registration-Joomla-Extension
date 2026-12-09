@@ -37,6 +37,7 @@ class HtmlView extends BaseHtmlView
             'baseUrl' => 'index.php?option=com_regforms',
         ]);
 
+        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
         parent::display($tpl);
     }
 

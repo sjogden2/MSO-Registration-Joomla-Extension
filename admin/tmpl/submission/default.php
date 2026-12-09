@@ -23,7 +23,7 @@ $item = $this->item;
             <div class="card-body">
                 <dl class="row">
                     <dt class="col-sm-3">Status</dt>
-                    <dd class="col-sm-9"><span class="badge bg-success"><?php echo $this->escape(ucfirst($item->status)); ?></span></dd>
+                    <dd class="col-sm-9"><span class="badge rf-chip <?php echo $item->status === 'draft' ? 'rf-pending' : 'rf-done'; ?>"><?php echo $this->escape(ucfirst($item->status)); ?></span></dd>
                     <dt class="col-sm-3">Created</dt>
                     <dd class="col-sm-9"><?php echo HTMLHelper::_('date', $item->created, Text::_('DATE_FORMAT_LC2')); ?></dd>
                     <dt class="col-sm-3">Modified</dt>
@@ -45,7 +45,7 @@ $item = $this->item;
                         <?php foreach ($item->values as $val) : ?>
                             <tr>
                                 <td><strong><?php echo $this->escape($val->label); ?></strong></td>
-                                <td><span class="badge bg-secondary"><?php echo $this->escape($val->field_type); ?></span></td>
+                                <td><span class="badge rf-chip rf-tag"><?php echo $this->escape($val->field_type); ?></span></td>
                                 <td><?php echo $this->escape($val->value); ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -66,7 +66,7 @@ $item = $this->item;
                     <a href="<?php echo Route::_('index.php?option=com_regforms&view=submission&id=' . (int) $child->id); ?>"
                        class="list-group-item list-group-item-action">
                         <div class="d-flex justify-content-between">
-                            <span class="badge bg-info"><?php echo $this->escape($child->form_title ?? $child->relationship_type); ?></span>
+                            <span class="badge rf-chip rf-tag"><?php echo $this->escape($child->form_title ?? $child->relationship_type); ?></span>
                             <code><?php echo $this->escape(substr($child->uuid, 0, 8)); ?>...</code>
                         </div>
                         <small class="text-muted"><?php echo $this->escape($child->form_title); ?></small>

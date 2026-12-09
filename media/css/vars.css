@@ -93,9 +93,31 @@
     --rf-schedule-passing-band-border: rgba(255, 222, 138, 0.5);
     --rf-schedule-select-row-bg:       #eff6ff;
 
-    /* --- Admin: drag handles & nesting --- */
-    --rf-drag-handle:              #999999;
-    --rf-drag-handle-hover:        #333333;
+    /* --- Admin (Atum): palette and meanings in tech_docs/ADMIN.md "Colours and actions".
+           Aliases of Atum's theme variables, so the admin follows Atum's light/dark theme
+           and an administrator's Atum colour settings. --- */
+    --rf-admin-text:               var(--body-color);
+    --rf-admin-text-muted:         var(--secondary-color);
+    --rf-admin-link:               var(--link-color);
+    --rf-admin-surface:            var(--body-bg);
+    --rf-admin-border:             var(--border-color);
+    --rf-admin-control-border:     var(--secondary-color);
+    --rf-admin-hover-bg:           var(--secondary-bg);
+    --rf-admin-panel-bg:           var(--tertiary-bg);
+    --rf-admin-handle:             var(--secondary-color);
+    --rf-admin-handle-hover:       var(--body-color);
+    --rf-admin-danger:             var(--danger);
+    --rf-admin-danger-hover-bg:    var(--danger-bg-subtle);
+    --rf-admin-chip-done-bg:       var(--success);
+    --rf-admin-chip-done-text:     var(--white);
+    --rf-admin-chip-pending-bg:    var(--warning);
+    --rf-admin-chip-pending-text:  var(--gray-900);
+    --rf-admin-chip-error-bg:      var(--danger);
+    --rf-admin-chip-error-text:    var(--white);
+    --rf-admin-chip-tag-bg:        var(--gray-300);
+    --rf-admin-chip-tag-text:      var(--gray-900);
+    /* icon-only buttons: square, a .btn-sm's height (line 0.8rem x 1.5 + padding 0.25rem x 2 + border) */
+    --rf-admin-icon-btn:           calc(1.2rem + 0.5rem + 2px);
     --rf-admin-nested-border:      #6c757d;
     --rf-admin-nested-border-deep: #adb5bd;
 }
@@ -167,8 +189,10 @@
     --rf-schedule-passing-band-border: rgba(217, 119, 6, 0.5);
     --rf-schedule-select-row-bg:       #1e293b;
 
-    --rf-drag-handle:              #6b7280;
-    --rf-drag-handle-hover:        #d1d5db;
+    /* Admin (Atum) dark: only where the light alias does not fit */
+    --rf-admin-danger:             var(--danger-text-emphasis);   /* --danger is 3.2:1 on Atum's dark page */
+    --rf-admin-chip-tag-bg:        var(--gray-700);
+    --rf-admin-chip-tag-text:      var(--white);
     --rf-admin-nested-border:      #9ca3af;
     --rf-admin-nested-border-deep: #6b7280;
 }

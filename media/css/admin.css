@@ -1,0 +1,146 @@
+/**
+ * Admin (Atum) component classes. Colour tokens: vars.css (--rf-admin-*).
+ * Rules and the colour-meaning map: tech_docs/ADMIN.md "Colours and actions".
+ */
+
+/* ---- buttons ------------------------------------------------------------
+   Area primary: Atum .btn.btn-sm.btn-primary (one per functional area).
+   Secondary: .rf-btn. Destructive: .rf-btn-danger. Content buttons are .btn-sm;
+   dialog footers keep the default size. */
+.btn.rf-btn {
+    color: var(--rf-admin-text);
+    background: transparent;
+    border: 1px solid var(--rf-admin-control-border);
+}
+.btn.rf-btn:hover,
+.btn.rf-btn:focus-visible {
+    color: var(--rf-admin-text);
+    background: var(--rf-admin-hover-bg);
+    border-color: var(--rf-admin-control-border);
+}
+
+.btn.rf-btn-danger {
+    color: var(--rf-admin-danger);
+    background: transparent;
+    border: 1px solid var(--rf-admin-danger);
+}
+.btn.rf-btn-danger:hover,
+.btn.rf-btn-danger:focus-visible {
+    color: var(--rf-admin-danger);
+    background: var(--rf-admin-danger-hover-bg);
+    border-color: var(--rf-admin-danger);
+}
+
+/* icon-only button: square; aria-label + title carry the words */
+.btn.rf-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--rf-admin-icon-btn);
+    height: var(--rf-admin-icon-btn);
+    padding: 0;
+    line-height: 1;
+    flex: 0 0 auto;
+}
+/* Atum draws a new-tab glyph on a[target=_blank]::before with an end gap: centre it */
+.btn.rf-icon-btn[target=_blank]::before {
+    padding-inline-end: 0;
+}
+
+/* expand/collapse toggle (icon-only .btn-link): Atum's dark .btn-link is 3.3:1 */
+.btn.btn-link.rf-toggle {
+    color: var(--rf-admin-link);
+}
+
+/* ---- chips: pill-shaped, filled, never clickable --------------------------
+   Buttons are rectangles (filled = primary, outlined = secondary); chips are pills. */
+.badge.rf-chip {
+    border-radius: 50rem;
+    border: 1px solid transparent;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: default;
+    /* centre the capitals, not the font's line box */
+    text-box: trim-both cap alphabetic;
+    padding: 0.6em 0.75em;
+}
+@supports not (text-box: trim-both cap alphabetic) {
+    /* measured for Atum's Roboto */
+    .badge.rf-chip {
+        padding: calc(0.45em + 0.5px) 0.75em calc(0.45em - 0.5px);
+    }
+}
+.badge.rf-done {
+    color: var(--rf-admin-chip-done-text);
+    background: var(--rf-admin-chip-done-bg);
+}
+.badge.rf-pending {
+    color: var(--rf-admin-chip-pending-text);
+    background: var(--rf-admin-chip-pending-bg);
+}
+.badge.rf-error {
+    color: var(--rf-admin-chip-error-text);
+    background: var(--rf-admin-chip-error-bg);
+}
+/* inactive state, and tag (a label with no state), share the light-grey fill */
+.badge.rf-neutral,
+.badge.rf-tag {
+    color: var(--rf-admin-chip-tag-text);
+    background: var(--rf-admin-chip-tag-bg);
+    font-weight: 500;
+}
+/* hidden tournament: the only hollow chip */
+.badge.rf-hidden {
+    color: var(--rf-admin-text-muted);
+    background: transparent;
+    border-color: var(--rf-admin-control-border);
+}
+
+/* ---- surfaces and small parts ------------------------------------------ */
+.rf-panel {
+    background: var(--rf-admin-panel-bg);
+    border: 1px solid var(--rf-admin-border);
+    color: var(--rf-admin-text);
+}
+
+.drag-handle {
+    cursor: grab;
+    color: var(--rf-admin-handle);
+    user-select: none;
+}
+.drag-handle:hover {
+    color: var(--rf-admin-handle-hover);
+}
+
+/* dense lists (options, timeslots, block-event timeslots): one row size, .form-control-sm */
+.rf-dense-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+}
+.rf-dense-row .drag-handle {
+    font-size: 1rem;
+    line-height: 1;
+}
+.rf-dense-table > tbody > tr > td {
+    padding-block: 0.125rem;
+    vertical-align: middle;
+}
+
+/* rows that mix text, chips and buttons: centred, never top-aligned */
+.rf-rows-middle > tbody > tr > td,
+.rf-rows-middle > tbody > tr > th {
+    vertical-align: middle;
+}
+/* a cell of row actions keeps its buttons on one line */
+.rf-rows-middle > tbody > tr > td:has(> .btn) {
+    white-space: nowrap;
+}
+
+/* collapsible section inside an options-form fieldset (schedule configuration) */
+.regforms-collapsible > summary {
+    cursor: pointer;
+    color: var(--rf-admin-text-muted);
+}

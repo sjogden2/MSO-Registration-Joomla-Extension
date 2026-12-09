@@ -43,7 +43,7 @@ if (!empty($this->item->recipient_fields)) {
                 </p>
 
                 <div class="mb-3" id="recipientEditor">
-                    <table class="table table-sm" id="recipientTable">
+                    <table class="table table-sm rf-dense-table" id="recipientTable">
                         <thead>
                             <tr>
                                 <th>Field</th>
@@ -54,7 +54,7 @@ if (!empty($this->item->recipient_fields)) {
                             <!-- Populated by JS -->
                         </tbody>
                     </table>
-                    <button type="button" class="btn btn-sm btn-success" onclick="addRecipientRow()">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="addRecipientRow()">
                         <span class="icon-plus" aria-hidden="true"></span> Add Recipient
                     </button>
                 </div>
@@ -75,7 +75,7 @@ if (!empty($this->item->recipient_fields)) {
                     <legend>This Form: <?php echo $this->escape($placeholders['ownTitle']); ?></legend>
                     <div class="mb-2">
                         <?php foreach ($placeholders['own'] as $field) : ?>
-                            <button type="button" class="btn btn-sm btn-secondary mb-1 placeholder-btn"
+                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                     data-placeholder="[[<?php echo $this->escape($field->name); ?>]]"
                                     title="<?php echo $this->escape($field->label); ?>">
                                 <?php echo $this->escape($field->name); ?>
@@ -84,17 +84,17 @@ if (!empty($this->item->recipient_fields)) {
                     </div>
                     <h6 class="mt-2">Block Placeholders</h6>
                     <div class="mb-2">
-                        <button type="button" class="btn btn-sm btn-dark mb-1 placeholder-btn"
+                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                 data-placeholder="[[#list:<?php echo $this->escape($placeholders['ownCode']); ?>]]"
                                 title="Generates a list of all field values for this form (<?php echo $this->escape($placeholders['ownTitle']); ?>)">
                             #list:<?php echo $this->escape($placeholders['ownCode']); ?>
                         </button>
-                        <button type="button" class="btn btn-sm btn-dark mb-1 placeholder-btn"
+                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                 data-placeholder="[[editURL]]"
                                 title="Link for the submitter to edit their response">
                             editURL
                         </button>
-                        <button type="button" class="btn btn-sm btn-dark mb-1 placeholder-btn"
+                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                 data-placeholder="[[baseURL]]"
                                 title="Registration page URL">
                             baseURL
@@ -102,7 +102,7 @@ if (!empty($this->item->recipient_fields)) {
                         <?php
                         $linkedChildren = array_filter($placeholders['children'] ?? [], fn($c) => $c['relationshipType'] === 'linked');
                         foreach ($linkedChildren as $child) : ?>
-                            <button type="button" class="btn btn-sm btn-warning mb-1 placeholder-btn"
+                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                     data-placeholder="[[#linkedFormURL:<?php echo $this->escape($child['code']); ?>]]"
                                     title="Generates a URL for the linked form '<?php echo $this->escape($child['title']); ?>'">
                                 #linkedFormURL:<?php echo $this->escape($child['code']); ?>
@@ -116,13 +116,13 @@ if (!empty($this->item->recipient_fields)) {
                 <fieldset class="options-form mt-2">
                     <legend>
                         <?php echo $parentIdx === 0 ? 'Parent' : 'Ancestor'; ?>
-                        <span class="badge bg-info"><?php echo $this->escape($parentForm['code']); ?></span>
+                        <span class="badge rf-chip rf-tag"><?php echo $this->escape($parentForm['code']); ?></span>
                         <?php echo $this->escape($parentForm['title']); ?>
                     </legend>
                     <?php if (!empty($parentForm['fields'])) : ?>
                         <div class="mb-2">
                             <?php foreach ($parentForm['fields'] as $field) : ?>
-                                <button type="button" class="btn btn-sm btn-info mb-1 placeholder-btn"
+                                <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                         data-placeholder="[[<?php echo $this->escape($parentForm['code'] . ':' . $field->name); ?>]]"
                                         title="<?php echo $this->escape($field->label); ?> (from <?php echo $this->escape($parentForm['title']); ?>)">
                                     <?php echo $this->escape($parentForm['code'] . ':' . $field->name); ?>
@@ -132,7 +132,7 @@ if (!empty($this->item->recipient_fields)) {
                     <?php endif; ?>
                     <h6 class="mt-2">Block Placeholders</h6>
                     <div class="mb-2">
-                        <button type="button" class="btn btn-sm btn-dark mb-1 placeholder-btn"
+                        <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                 data-placeholder="[[#list:<?php echo $this->escape($parentForm['code']); ?>]]"
                                 title="Generates a list of all field values for <?php echo $this->escape($parentForm['title']); ?>">
                             #list:<?php echo $this->escape($parentForm['code']); ?>
@@ -146,19 +146,19 @@ if (!empty($this->item->recipient_fields)) {
             foreach ($subformChildren as $child) : ?>
                 <fieldset class="options-form mt-2">
                     <legend>Child: <?php echo $this->escape($child['title']); ?>
-                        <span class="badge <?php echo $child['relationshipType'] === 'sub_form' ? 'bg-success' : 'bg-warning text-dark'; ?>">
+                        <span class="badge rf-chip rf-tag">
                             <?php echo $child['relationshipType'] === 'sub_form' ? 'Sub-form' : 'Linked'; ?>
                         </span>
                     </legend>
                     <?php if (!empty($child['fields'])) : ?>
                         <h6>Block Placeholders</h6>
                         <div class="mb-2">
-                            <button type="button" class="btn btn-sm btn-success mb-1 placeholder-btn"
+                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                     data-placeholder="[[#table:<?php echo $this->escape($child['code']); ?>]]"
                                     title="Auto-generates an HTML table of all entries for '<?php echo $this->escape($child['title']); ?>'">
                                 #table:<?php echo $this->escape($child['code']); ?>
                             </button>
-                            <button type="button" class="btn btn-sm btn-success mb-1 placeholder-btn"
+                            <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                     data-placeholder="[[#each:<?php echo $this->escape($child['code']); ?>]]&#10;&#10;[[/each]]"
                                     title="Iterate over entries for '<?php echo $this->escape($child['title']); ?>'">
                                 #each:<?php echo $this->escape($child['code']); ?>
@@ -169,7 +169,7 @@ if (!empty($this->item->recipient_fields)) {
                                 <span class="small text-muted">Fields (use inside #each block):</span><br>
                             <?php endif; ?>
                             <?php foreach ($child['fields'] as $field) : ?>
-                                <button type="button" class="btn btn-sm btn-secondary mb-1 placeholder-btn"
+                                <button type="button" class="btn btn-sm rf-btn mb-1 placeholder-btn"
                                         data-placeholder="[[<?php echo $this->escape($field->name); ?>]]"
                                         title="<?php echo $this->escape($field->label); ?>">
                                     <?php echo $this->escape($field->name); ?>
@@ -292,8 +292,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const tdActions = document.createElement('td');
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-sm btn-outline-danger';
-        removeBtn.textContent = 'Remove';
+        removeBtn.className = 'btn btn-sm rf-btn-danger rf-icon-btn';
+        removeBtn.title = 'Remove recipient';
+        removeBtn.setAttribute('aria-label', 'Remove recipient');
+        removeBtn.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
         removeBtn.onclick = function() { tr.remove(); };
         tdActions.appendChild(removeBtn);
 
@@ -564,7 +566,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         var copyBtn = document.createElement('button');
         copyBtn.type = 'button';
-        copyBtn.className = 'btn btn-sm btn-outline-secondary placeholder-copy-btn';
+        copyBtn.className = 'btn btn-sm rf-btn rf-icon-btn placeholder-copy-btn';
         copyBtn.title = 'Copy ' + btn.dataset.placeholder.trim();
         copyBtn.setAttribute('aria-label', copyBtn.title);
         var icon = document.createElement('span');

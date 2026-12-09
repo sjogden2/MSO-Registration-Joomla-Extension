@@ -1,0 +1,194 @@
+/**
+ * Admin UI gate: every listed admin screen, in Atum light and dark, must pass
+ *   - contrast: text >= 4.5:1; outline-button borders, icon-only buttons and drag handles >= 3:1
+ *   - row alignment: chips, buttons, controls and text in one row share a vertical centre (±1.5 px)
+ *   - sizes: content buttons are .btn-sm height, icon-only buttons are square,
+ *            dense list rows (options, timeslots) are .form-control-sm height
+ * Rules and colour map: tech_docs/ADMIN.md ("Colours and actions"). New admin screens join SCREENS.
+ *
+ * Runs inside regforms.browser.cjs, or alone: node tests/browser/admin-ui.cjs (same env vars).
+ */
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+/** Screens to check; `prep` opens the hidden UI (panels, collapsed sections, dialogs). */
+const SCREENS = (site, f) => {
+    const A = `${site}/administrator/index.php?option=com_regforms`;
+    return [
+        ['tournaments list', `${A}&view=tournaments`],
+        ['tournament editor', `${A}&task=tournament.edit&id=${f.t}`],
+        ['form definition (fields, email templates)', `${A}&task=formdefinition.edit&id=${f.team}`],
+        ['form definition (schedule configuration)', `${A}&task=formdefinition.edit&id=${f.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('.toggle-be-paste-btn').first().click();
+        }],
+        ['choice field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`, async (p) => {
+            await p.evaluate(() => window.togglePastePanel());
+        }],
+        ['schedule field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`, async (p) => {
+            await p.locator('#toggleSchedPasteBtn').click();
+        }],
+        ['email template', `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`],
+        ['submissions picker', `${A}&view=submissions`],
+        ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
+            const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
+            for (let i = 0; i < await toggles.count(); i++) {
+                await toggles.nth(i).click();
+            }
+            await p.locator('.nested-table').first().waitFor({ timeout: 10000 });
+            await p.locator('.view-values-btn').first().click();
+            await p.locator('#valuesDialog[open] .btn').first().waitFor({ timeout: 10000 });
+        }],
+    ];
+};
+
+/** In-page measurement. Returns { theme, contrast[], align[], sizes[] } failures. */
+const MEASURE = () => {
+    // Joomla's own controls are drawn by Atum and exempt: toolbar, Yes/No radio groups, the editor,
+    // system messages (they are not the component's)
+    const EXEMPT = '#toolbar, .btn-group.radio, .editor, .js-editor-tinymce, joomla-editor-codemirror, .toggle-editor, #system-message-container';
+    const parse = (c) => { const m = c && c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+    const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
+    const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const bgOf = (el) => { const st = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { st.push(c); if (c.a >= 1) break; } } let bg = { r: 255, g: 255, b: 255, a: 1 }; for (let i = st.length - 1; i >= 0; i--) bg = over(st[i], bg); return bg; };
+    const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width >= 2 && r.height >= 2 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0; };
+    const name = (el) => (el.textContent.trim() || el.getAttribute('aria-label') || el.title || el.className).replace(/\s+/g, ' ').slice(0, 30);
+    const content = document.querySelector('#content') || document.body;
+    const scopes = [content, ...document.querySelectorAll('dialog[open]')];
+    const all = [...new Set(scopes.flatMap((s) => [...s.querySelectorAll('*')]))].filter((e) => !e.closest(EXEMPT));
+
+    // ---- contrast ----
+    const contrast = [];
+    for (const el of all) {
+        if (!visible(el) || el.matches(':disabled, .disabled')) continue;
+        const cs = getComputedStyle(el);
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('').trim();
+        const isBtn = el.matches('.btn, .badge');
+        const iconOnly = el.matches('.btn') && !el.textContent.trim();
+        const isHandle = el.matches('.drag-handle');
+        if (!own && !isBtn) continue;
+        const bg = bgOf(el);
+        const fg = over(parse(cs.color), bg);
+        const min = iconOnly || isHandle ? 3 : 4.5;
+        const v = ratio(fg, bg);
+        if (v < min && (own || iconOnly)) contrast.push(`${name(el)} ${v.toFixed(2)}:1 (needs ${min})`);
+        const border = parse(cs.borderTopColor);
+        if (el.matches('.btn') && parseFloat(cs.borderTopWidth) > 0 && border && border.a > 0 && (parse(cs.backgroundColor) || { a: 0 }).a === 0) {
+            const pbg = bgOf(el.parentElement);
+            const b = ratio(over(border, pbg), pbg);
+            if (b < 3) contrast.push(`${name(el)} border ${b.toFixed(2)}:1 (needs 3)`);
+        }
+    }
+
+    // ---- row alignment ----
+    const align = [];
+    const rows = new Set();
+    scopes.forEach((s) => s.querySelectorAll('tbody > tr, .d-flex.align-items-center, .option-row, .timeslot-row, .rf-dense-row').forEach((r) => rows.add(r)));
+    for (const row of rows) {
+        if (!visible(row) || row.closest(EXEMPT)) continue;
+        const centres = [];
+        for (const cell of row.children) {
+            if (!visible(cell)) continue;
+            const k = cell.matches('.btn, .badge, input, select, .drag-handle') ? cell
+                : cell.querySelector(':scope > .btn, :scope > .badge, :scope > input, :scope > select');
+            let r = null;
+            if (k && visible(k)) r = k.getBoundingClientRect();
+            else if (cell.textContent.trim()) {
+                // text: the cell's whole content block (a two-line title + alias is centred as a block)
+                const rg = document.createRange(); rg.selectNodeContents(cell);
+                const rs = [...rg.getClientRects()].filter((q) => q.width > 0 && q.height > 0);
+                if (rs.length) { const top = Math.min(...rs.map((q) => q.top)); r = { top, height: Math.max(...rs.map((q) => q.bottom)) - top }; }
+            }
+            if (r && r.height > 0) centres.push(r.top + r.height / 2);
+        }
+        if (centres.length < 2) continue;
+        const spread = Math.max(...centres) - Math.min(...centres);
+        if (spread > 1.5) align.push(`${name(row).slice(0, 24)}: centres ${spread.toFixed(1)} px apart`);
+    }
+
+    // ---- sizes ----
+    const probe = (html) => { const d = document.createElement('div'); d.innerHTML = html; content.append(d); const h = d.firstChild.getBoundingClientRect().height; d.remove(); return h; };
+    const btnH = probe('<button type="button" class="btn btn-sm">x</button>');
+    const rowH = probe('<input class="form-control form-control-sm">');
+    const sizes = [];
+    for (const el of content.querySelectorAll('.btn')) {
+        if (!visible(el) || el.closest(EXEMPT) || el.closest('dialog') || el.matches('.btn-link')) continue;
+        const r = el.getBoundingClientRect();
+        if (Math.abs(r.height - btnH) > 1) sizes.push(`button "${name(el)}" is ${r.height.toFixed(1)} px tall (buttons: ${btnH.toFixed(1)})`);
+        if (!el.textContent.trim() && Math.abs(r.width - r.height) > 1) sizes.push(`icon button "${name(el)}" is ${r.width.toFixed(1)} x ${r.height.toFixed(1)} (square)`);
+    }
+    for (const el of content.querySelectorAll('.option-row, .timeslot-row, .rf-dense-row')) {
+        if (!visible(el)) continue;
+        const h = el.getBoundingClientRect().height;
+        if (Math.abs(h - rowH) > 1) sizes.push(`dense row ${el.className.split(' ')[0]} is ${h.toFixed(1)} px tall (dense rows: ${rowH.toFixed(1)})`);
+    }
+
+    return { theme: document.documentElement.getAttribute('data-bs-theme'), contrast, align, sizes };
+};
+
+/** Summarise a list of failure strings: count + distinct examples. */
+const summary = (label, list) => {
+    if (!list.length) return null;
+    const distinct = [...new Set(list)];
+    return `${label} ${list.length} (${distinct.slice(0, 3).join('; ')}${distinct.length > 3 ? '; …' : ''})`;
+};
+
+async function adminPage(browser, site, scheme, watch) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
+    const p = await ctx.newPage();
+    if (watch) watch(p);
+    await p.goto(site + '/administrator/');
+    await p.fill('#mod-login-username', process.env.ADMIN_USER);
+    await p.fill('#mod-login-password', process.env.ADMIN_PASS);
+    await Promise.all([p.waitForNavigation(), p.click('#btn-login-submit')]);
+    return { ctx, p };
+}
+
+/** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
+async function run(browser, { site, fixture, test, assert, watch }) {
+    const pages = {};
+    for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
+    try {
+        for (const [screen, url, prep] of SCREENS(site, fixture)) {
+            await test(`admin UI gate: ${screen} — contrast, row alignment, sizes (light, dark)`, async () => {
+                const problems = [];
+                for (const scheme of ['light', 'dark']) {
+                    const p = pages[scheme].p;
+                    await p.goto(url);
+                    await p.waitForLoadState('networkidle').catch(() => {});
+                    if (prep) await prep(p);
+                    await p.waitForTimeout(200);
+                    const m = await p.evaluate(MEASURE);
+                    assert(m.theme === scheme, `${screen}: Atum theme is ${m.theme}, expected ${scheme}`);
+                    const s = [summary('contrast', m.contrast), summary('misaligned rows', m.align), summary('sizes', m.sizes)].filter(Boolean);
+                    if (s.length) problems.push(`${scheme}: ${s.join(' | ')}`);
+                }
+                assert(problems.length === 0, problems.join(' || '));
+            });
+        }
+    } finally {
+        for (const { ctx } of Object.values(pages)) await ctx.close();
+    }
+}
+
+module.exports = { run, SCREENS, MEASURE };
+
+if (require.main === module) {
+    const { chromium } = require('playwright');
+    const site = (process.env.SITE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
+    const fixture = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--seed']).toString());
+    const results = [];
+    const test = async (name, fn) => {
+        try { await fn(); results.push(true); console.log('PASS  ' + name); } catch (e) { results.push(false); console.log('FAIL  ' + name + '\n      ' + (e && e.message ? e.message.split('\n')[0] : e)); }
+    };
+    const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+    (async () => {
+        const browser = await chromium.launch();
+        await run(browser, { site, fixture, test, assert });
+        await browser.close();
+        const failed = results.filter((r) => !r).length;
+        console.log(`\n${results.length - failed} passed, ${failed} failed`);
+        process.exit(failed ? 1 : 0);
+    })();
+}

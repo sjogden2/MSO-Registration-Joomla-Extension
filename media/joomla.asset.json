@@ -27,11 +27,19 @@
             ]
         },
         {
+            "name": "com_regforms.admin",
+            "type": "style",
+            "uri": "com_regforms/admin.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
             "name": "com_regforms.form-builder-styles",
             "type": "style",
             "uri": "com_regforms/form-builder.css",
             "dependencies": [
-                "com_regforms.vars"
+                "com_regforms.admin"
             ]
         },
         {
@@ -153,7 +161,7 @@
             "type": "style",
             "uri": "com_regforms/admin-submissions.css",
             "dependencies": [
-                "com_regforms.vars"
+                "com_regforms.admin"
             ]
         },
         {

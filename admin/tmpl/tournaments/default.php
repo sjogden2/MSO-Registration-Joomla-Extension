@@ -26,7 +26,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                         <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
                     </div>
                 <?php else : ?>
-                    <table class="table" id="tournamentList">
+                    <table class="table rf-rows-middle" id="tournamentList">
                         <thead>
                             <tr>
                                 <td class="w-1 text-center">
@@ -65,9 +65,9 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                                         <?php $frontendUrl = $this->escape(rtrim(Uri::root(), '/') . '/registration/' . $item->slug); ?>
                                         <div class="small text-muted d-flex align-items-center gap-1">
                                             <a href="<?php echo $frontendUrl; ?>" target="_blank" rel="noopener"><?php echo $frontendUrl; ?></a>
-                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 copy-url-btn"
+                                            <button type="button" class="btn btn-sm rf-btn rf-icon-btn copy-url-btn"
                                                     data-url="<?php echo $frontendUrl; ?>"
-                                                    title="Copy URL to clipboard" style="font-size: 0.7rem; line-height: 1;">
+                                                    title="Copy URL to clipboard" aria-label="Copy URL to clipboard">
                                                 <span class="icon-copy" aria-hidden="true"></span>
                                             </button>
                                         </div>

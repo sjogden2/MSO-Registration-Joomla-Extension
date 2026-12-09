@@ -144,7 +144,15 @@ All stylesheets depend on `vars.css` for CSS custom properties (colour tokens, l
 
 - **Every custom property the component declares is named `--rf-*`** and lives in `vars.css`, with a light and a dark value. The admin (Atum) and site (Cassiopeia) templates read unprefixed variables such as `--success`, `--danger`, `--error`, `--border` and `--btn-bg`; declaring one of those names on `:root` repaints the template's own buttons and badges on every page that loads `vars.css`.
 - Other files only read tokens; they do not declare custom properties, apart from DayPilot's own `--dp-*` theme variables (pointed at `--rf-*` tokens in `schedule-timeline.css`).
+- Admin tokens are `--rf-admin-*` and alias Atum's theme variables (`var(--success)`, `var(--secondary-color)` …). Only `vars.css` reads Atum variables (allow-list in `CssTokensTest::ATUM`); admin CSS reads the `--rf-admin-*` tokens. Colour meanings and classes: [ADMIN.md](ADMIN.md#colours-and-actions).
 - Enforced by `tests/Unit/CssTokensTest.php` (names, and every `var(--…)` / JS token read is declared) and the browser test *vars.css leaves the host template's variables alone*.
+
+### Admin screens
+
+Every admin view loads `media/css/admin.css` (asset `com_regforms.admin`). Buttons, chips, wording and
+sizes follow [ADMIN.md](ADMIN.md#colours-and-actions); `tests/Unit/AdminUiTest.php` rejects other colour
+classes and inline colours. A new admin screen is added to `SCREENS` in `tests/browser/admin-ui.cjs`, the
+contrast/alignment/size gate.
 
 ## Building and testing
 

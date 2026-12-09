@@ -25,7 +25,7 @@ $jsConfig = [
     'formTree' => $this->formTree,
     'canDelete' => $canDelete,
 ];
-$testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
+$testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
 ?>
 
 <div class="row submissions-hierarchy-wrap">
@@ -33,7 +33,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
         <div id="j-main-container" class="j-main-container submissions-hierarchy">
 
             <div class="mb-3 d-flex justify-content-end">
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnExportCsv">
+                <button type="button" class="btn btn-sm btn-primary" id="btnExportCsv">
                     <span class="icon-download" aria-hidden="true"></span> Export CSV
                 </button>
             </div>
@@ -44,7 +44,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                 </div>
             <?php else : ?>
               <div class="table-responsive">
-                <table class="table table-striped" id="rootSubmissionsTable">
+                <table class="table table-striped rf-rows-middle" id="rootSubmissionsTable">
                     <thead>
                         <tr>
                             <th class="w-1"></th>
@@ -62,7 +62,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                         <?php foreach ($submissions as $sub) : ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>">
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-link toggle-expand p-0" title="Expand">
+                                    <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
@@ -75,7 +75,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                                 ?>
                                 <td class="text-center" data-sort="<?php echo $linkedSort; ?>">
                                     <?php if ($le > 0) : ?>
-                                        <span class="badge <?php echo $lc < $le ? 'bg-warning text-dark' : 'bg-success'; ?>">
+                                        <span class="badge rf-chip <?php echo $lc < $le ? 'rf-pending' : 'rf-done'; ?>">
                                             <?php echo (int) $lc . '/' . (int) $le; ?>
                                         </span>
                                     <?php else : ?>
@@ -96,11 +96,9 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                                 <td class="small submissions-date" data-sort="<?php echo $this->escape($sub['modified']); ?>"><?php echo HTMLHelper::_('date', $sub['modified'], Text::_('DATE_FORMAT_LC5')); ?></td>
                                 <td class="text-center">
                                     <a href="<?php echo $this->escape($siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid'])); ?>"
-                                       target="_blank" class="btn btn-sm btn-outline-primary" title="View Summary">
-                                        <span class="icon-external-link" aria-hidden="true"></span>
-                                    </a>
+                                       target="_blank" class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
                                     <?php if ($canDelete) : ?>
-                                        <button type="button" class="btn btn-sm btn-outline-danger delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete">
+                                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete entry" aria-label="Delete entry">
                                             <span class="icon-trash" aria-hidden="true"></span>
                                         </button>
                                     <?php endif; ?>
@@ -125,10 +123,8 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
         <div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>
     </div>
     <div class="dialog-footer">
-        <a class="btn btn-primary" id="valuesDialogEdit" href="#" target="_blank" rel="noopener" hidden>
-            <span class="icon-external-link" aria-hidden="true"></span> View/Edit
-        </a>
-        <button type="button" class="btn btn-secondary" id="valuesDialogCloseBtn">Close</button>
+        <button type="button" class="btn rf-btn" id="valuesDialogCloseBtn">Close</button>
+        <a class="btn btn-primary" id="valuesDialogEdit" href="#" target="_blank" rel="noopener" hidden>View/Edit</a>
     </div>
 </dialog>
 
@@ -140,7 +136,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
     </div>
     <div class="dialog-body" id="deleteDialogBody"></div>
     <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" id="deleteDialogCancel">Cancel</button>
+        <button type="button" class="btn rf-btn" id="deleteDialogCancel">Cancel</button>
         <button type="button" class="btn btn-danger" id="deleteDialogConfirm">
             <span class="icon-trash" aria-hidden="true"></span> Delete permanently
         </button>
@@ -158,7 +154,7 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
         <div id="formTreeContainer"></div>
     </div>
     <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" id="exportDialogCloseBtn">Cancel</button>
+        <button type="button" class="btn rf-btn" id="exportDialogCloseBtn">Cancel</button>
         <button type="button" class="btn btn-primary" id="btnDownloadCsv">
             <span class="icon-download" aria-hidden="true"></span> Download
         </button>

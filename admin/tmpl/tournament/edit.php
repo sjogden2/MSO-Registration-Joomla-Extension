@@ -21,13 +21,7 @@ $wa->useStyle('com_regforms.form-builder-styles');
 $view = $this;
 $renderFormTree = null;
 $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTree) {
-    $badgeClasses = [
-        'root' => 'bg-primary',
-        'sub_form' => 'bg-success',
-        'linked' => 'bg-warning text-dark',
-    ];
     foreach ($nodes as $fd) :
-        $badge = $badgeClasses[$fd->relationship_type] ?? 'bg-secondary';
         $label = match($fd->relationship_type) {
             'root' => 'Root',
             'sub_form' => 'Sub-form',
@@ -38,17 +32,17 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
     <div class="form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="margin-left: <?php echo $depth * 2; ?>rem;">
         <div class="card-body d-flex align-items-center gap-3 flex-wrap">
             <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
-            <span class="badge <?php echo $badge; ?>"><?php echo $label; ?></span>
+            <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>
             <strong class="flex-grow-1"><?php echo $view->escape($fd->title); ?></strong>
             <?php if ($fd->max_instances > 1) : ?>
-                <span class="badge bg-secondary">Max <?php echo (int) $fd->max_instances; ?></span>
+                <span class="badge rf-chip rf-tag">Max <?php echo (int) $fd->max_instances; ?></span>
             <?php endif; ?>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . $fd->id); ?>"
-               class="btn btn-sm btn-outline-primary">Edit</a>
+               class="btn btn-sm rf-btn rf-icon-btn" title="Edit form" aria-label="Edit form"><span class="icon-edit" aria-hidden="true"></span></a>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $fd->tournament_id . '&parent_form_id=' . $fd->id . '&relationship_type=sub_form'); ?>"
-               class="btn btn-sm btn-outline-success" title="Add a sub-form under this form">+ Sub-form</a>
+               class="btn btn-sm rf-btn" title="Add a sub-form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Sub-form</a>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $fd->tournament_id . '&parent_form_id=' . $fd->id . '&relationship_type=linked'); ?>"
-               class="btn btn-sm btn-outline-warning" title="Add a linked form under this form">+ Linked</a>
+               class="btn btn-sm rf-btn" title="Add a linked form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Linked Form</a>
         </div>
     </div>
     <?php if (!empty($fd->children)) : ?>
@@ -100,7 +94,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
 
                 <div class="mt-3">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $this->item->id . '&relationship_type=root'); ?>"
-                       class="btn btn-success">
+                       class="btn btn-sm btn-primary">
                         <span class="icon-plus" aria-hidden="true"></span>
                         Add Root Form
                     </a>

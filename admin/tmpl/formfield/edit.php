@@ -70,19 +70,19 @@ if (!empty($this->item->field_config)) {
                 </div>
 
                 <div class="mt-2 d-flex gap-2 flex-wrap">
-                    <button type="button" class="btn btn-sm btn-success" onclick="addOptionRow('', 0, true)">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="addOptionRow('', 0, true)">
                         <span class="icon-plus" aria-hidden="true"></span> Add Option
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="sortOptionsAlphabetically()" title="Sort options alphabetically">
-                        <span class="icon-arrow-down-a-z" aria-hidden="true"></span> Sort A–Z
+                    <button type="button" class="btn btn-sm rf-btn" onclick="sortOptionsAlphabetically()" title="Sort options alphabetically">
+                        Sort A–Z
                     </button>
-                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="togglePastePanel()" title="Paste options from spreadsheet">
-                        <span class="icon-copy" aria-hidden="true"></span> Paste from Spreadsheet
+                    <button type="button" class="btn btn-sm rf-btn" onclick="togglePastePanel()" title="Paste options from spreadsheet">
+                        <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
                     </button>
                 </div>
 
                 <!-- Paste from spreadsheet panel -->
-                <div id="pastePanel" class="mt-3 p-3 border rounded" style="display:none; background:#f8f9fa;">
+                <div id="pastePanel" class="rf-panel mt-3 p-3 rounded" style="display:none;">
                     <h6>Paste Options from Spreadsheet</h6>
                     <p class="small text-muted mb-2">
                         Paste a list of options. If your data has two columns, the second column will be used as the capacity limit.
@@ -113,12 +113,12 @@ if (!empty($this->item->field_config)) {
                     <textarea id="pasteInput" class="form-control mb-2" rows="5" placeholder="Paste your options here...&#10;&#10;Examples:&#10;Option A&#10;Option B&#9;10&#10;Option C&#9;5"></textarea>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-sm btn-primary" onclick="importPastedOptions(false)">
-                            <span class="icon-upload" aria-hidden="true"></span> Import (Replace)
+                            <span class="icon-upload" aria-hidden="true"></span> Replace
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="importPastedOptions(true)">
-                            <span class="icon-plus" aria-hidden="true"></span> Import (Append)
+                        <button type="button" class="btn btn-sm rf-btn" onclick="importPastedOptions(true)">
+                            <span class="icon-plus" aria-hidden="true"></span> Append
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePastePanel()">Cancel</button>
+                        <button type="button" class="btn btn-sm rf-btn" onclick="togglePastePanel()">Cancel</button>
                     </div>
                 </div>
 
@@ -235,29 +235,29 @@ if (!empty($this->item->field_config)) {
                                 $tsTime = $ts['startTime'] ?? '';
                                 $tsCap = (int) ($ts['capacity'] ?? 1);
                             ?>
-                            <div class="timeslot-row d-flex align-items-center gap-2 mb-1">
+                            <div class="timeslot-row rf-dense-row">
                                 <input type="time" class="form-control form-control-sm ts-time" value="<?php echo $this->escape($tsTime); ?>" style="width:140px;">
                                 <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" value="<?php echo $tsCap; ?>" min="0" style="width:100px;">
                                 <input type="text" class="form-control form-control-sm ts-day" placeholder="Day (optional)" value="<?php echo $this->escape($tsDay); ?>" style="width:120px;">
-                                <button type="button" class="btn btn-sm btn-outline-danger remove-sched-ts-btn" title="Remove">&times;</button>
+                                <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-sched-ts-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>
                             </div>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </div>
                     <div class="mt-1 d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-success" id="addSchedTimeslotBtn">
+                        <button type="button" class="btn btn-sm btn-primary" id="addSchedTimeslotBtn">
                             <span class="icon-plus" aria-hidden="true"></span> Add Timeslot
                         </button>
-                        <button type="button" class="btn btn-sm btn-outline-primary" id="toggleSchedPasteBtn">
-                            <span class="icon-copy" aria-hidden="true"></span> Paste from Spreadsheet
+                        <button type="button" class="btn btn-sm rf-btn" id="toggleSchedPasteBtn">
+                            <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
                         </button>
                     </div>
-                    <div id="schedPastePanel" class="mt-2 p-2 border rounded" style="display:none; background:#f8f9fa;">
+                    <div id="schedPastePanel" class="rf-panel mt-2 p-2 rounded" style="display:none;">
                         <p class="small text-muted mb-1">Paste timeslots: columns are Time, Capacity, Day (tab or comma separated). Capacity and Day are optional.</p>
                         <textarea id="schedPasteInput" class="form-control form-control-sm" rows="3" placeholder="09:00&#9;2&#9;Mon"></textarea>
                         <div class="mt-1 d-flex gap-2">
-                            <button type="button" class="btn btn-sm btn-success" id="schedPasteReplaceBtn">Replace</button>
-                            <button type="button" class="btn btn-sm btn-outline-success" id="schedPasteAppendBtn">Append</button>
+                            <button type="button" class="btn btn-sm btn-primary" id="schedPasteReplaceBtn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
+                            <button type="button" class="btn btn-sm rf-btn" id="schedPasteAppendBtn"><span class="icon-plus" aria-hidden="true"></span> Append</button>
                         </div>
                     </div>
                 </div>
@@ -366,24 +366,23 @@ document.addEventListener('DOMContentLoaded', function() {
     // focus: only when the admin clicks Add Option (not when loading or pasting options)
     window.addOptionRow = function(value, limit, focus = false) {
         const row = document.createElement('div');
-        row.className = 'd-flex gap-2 mb-2 option-row align-items-center';
+        row.className = 'option-row rf-dense-row';
         row.draggable = true;
 
         const handle = document.createElement('span');
         handle.className = 'drag-handle';
         handle.title = 'Drag to reorder';
         handle.innerHTML = '&#x2630;';
-        handle.style.cssText = 'cursor:grab;font-size:1.2rem;color:var(--rf-drag-handle);user-select:none;';
 
         const input = document.createElement('input');
         input.type = 'text';
-        input.className = 'form-control option-input';
+        input.className = 'form-control form-control-sm option-input';
         input.value = value || '';
         input.placeholder = 'Option text';
 
         const limitInput = document.createElement('input');
         limitInput.type = 'number';
-        limitInput.className = 'form-control option-limit';
+        limitInput.className = 'form-control form-control-sm option-limit';
         limitInput.value = (limit !== undefined && limit !== null) ? limit : 0;
         limitInput.min = 0;
         limitInput.placeholder = '0';
@@ -392,8 +391,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
-        removeBtn.className = 'btn btn-sm btn-outline-danger';
-        removeBtn.textContent = 'Remove';
+        removeBtn.className = 'btn btn-sm rf-btn-danger rf-icon-btn';
+        removeBtn.title = 'Remove option';
+        removeBtn.setAttribute('aria-label', 'Remove option');
+        removeBtn.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
         removeBtn.onclick = function() { row.remove(); };
 
         row.appendChild(handle);
@@ -670,12 +671,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Schedule timeslot row management ---
     function createSchedTimeslotRow(day, time, capacity) {
         const row = document.createElement('div');
-        row.className = 'timeslot-row d-flex align-items-center gap-2 mb-1';
+        row.className = 'timeslot-row rf-dense-row';
         row.innerHTML = `
             <input type="time" class="form-control form-control-sm ts-time" style="width:140px;">
             <input type="number" class="form-control form-control-sm ts-capacity" placeholder="Capacity" min="0" style="width:100px;">
             <input type="text" class="form-control form-control-sm ts-day" placeholder="Day (optional)" style="width:120px;">
-            <button type="button" class="btn btn-sm btn-outline-danger remove-sched-ts-btn" title="Remove">&times;</button>`;
+            <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-sched-ts-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
         // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
         row.querySelector('.ts-time').value = time || '';
         const cap = parseInt(capacity, 10);

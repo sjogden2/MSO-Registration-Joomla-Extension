@@ -29,7 +29,7 @@ class HtmlView extends BaseHtmlView
         $this->addToolbar();
 
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
-        $wa->useStyle('com_regforms.vars');
+        $wa->useStyle('com_regforms.admin');
 
         parent::display($tpl);
     }
