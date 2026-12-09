@@ -4,14 +4,23 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Factory;
+use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
 
 class TournamentsController extends AdminController
 {
     protected $text_prefix = 'COM_REGFORMS_TOURNAMENTS';
+
+    /**
+     * AJAX (POST): what saving the posted editor form would do (SaveImpact; shown before the save).
+     */
+    public function saveImpact(): void
+    {
+        SaveImpact::respond('tournament');
+    }
 
     public function getModel($name = 'Tournament', $prefix = 'Administrator', $config = ['ignore_request' => true])
     {

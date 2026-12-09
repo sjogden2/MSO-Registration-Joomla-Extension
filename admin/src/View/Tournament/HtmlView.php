@@ -39,7 +39,7 @@ class HtmlView extends BaseHtmlView
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
-        RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', null, ['tournament.export']);
+        RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export']);
         parent::display($tpl);
     }
 

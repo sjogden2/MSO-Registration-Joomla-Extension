@@ -32,7 +32,7 @@ class HtmlView extends BaseHtmlView
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.formfield-editor');
-        RegformsHelper::useDirtyForm($this->getDocument(), 'formfield');
+        RegformsHelper::useDirtyForm($this->getDocument(), 'formfield', 'formfields.saveImpact');
 
         // Option capacity limits, keyed by option text (media/js/formfield-editor.js)
         $config = $this->item->field_config ?? null;

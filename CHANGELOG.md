@@ -17,6 +17,30 @@ Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).
 - **Unsaved changes are no longer lost silently.** Leaving an editor with unsaved changes asks first:
   links on the page, reload or back, Duplicate, Delete test entries. Close still discards without
   asking. Rules: `tech_docs/ADMIN.md`, "Saving".
+- **Renaming a field or form code keeps the emails working** (N19). The email placeholders and recipients
+  that use the code are rewritten in every template of the tournament: subjects, bodies, and placeholders
+  inside links (`href="[[…]]"`, `mailto:`, `#linkedFormURL`).
+  - A bare placeholder whose code is shared along the form chain (e.g. `team-number` on both the team and
+    the student form) is not changed. It is listed for you to check instead.
+  - A rename onto a code that an existing placeholder or recipient would then pick up is refused, naming
+    the template.
+  - Rules: `tech_docs/EMAIL_SYSTEM.md`, "Renaming codes".
+- **Edits that affect saved data or links are explained before they are saved** (N16, layer C). The
+  field, form definition and tournament editors show a dialog first (*Save anyway* / *Cancel*) when the
+  save would:
+  - rename a code (what gets rewritten, what to check by hand, which linked-form autofill changes);
+  - remove choices that saved answers use (counts per choice);
+  - change the type of a field that has answers;
+  - change the tournament's URL slug (every link already sent stops working);
+  - move the tournament to Closed or Hidden.
+
+### Tests
+- Integration `[N19]` (renames: rewrite, end-to-end email after renames, shared codes, refusals,
+  duplicated tournament) and `[N16-C]` (every preview, plus the consequences it states: a removed choice
+  and a changed type refuse an edit that keeps the old answer; an old slug's links return 404).
+- Browser: save state per editor (load, edit, revert, JS-built payloads, TinyMCE, rejected save, new
+  record), leave prompts, and the impact dialog (refusal, Cancel, Save anyway) in the field, form and
+  tournament editors. Admin UI gate: the open impact dialog (11 screens).
 
 ### Changes
 - Email placeholders have one definition, `site/src/Service/Placeholders.php`. The email sender, the

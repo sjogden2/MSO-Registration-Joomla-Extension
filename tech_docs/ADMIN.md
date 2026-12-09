@@ -163,6 +163,22 @@ The four editors (tournament, form definition, field, email template) share one 
   reload or the browser's back button, and toolbar actions that leave the page (Duplicate, Delete test
   entries). **Close does not ask**: it is the explicit way to discard changes. Save, Close and Export
   JSON never trigger the leave prompt.
+- **Impact check before saving** (field, form definition and tournament editors). Before a save is sent,
+  the editor asks the server what it would change (`<controller>s.saveImpact`, `admin/src/Service/SaveImpact.php`).
+  When something is affected, a dialog lists it:
+
+  | Edit | Dialog shows |
+  |---|---|
+  | Field or form **code renamed** | Every email template whose placeholders or recipients are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
+  | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
+  | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
+  | Tournament **URL slug** changed | The new address, and that every shared or emailed link (registration, edit, summary, linked forms) stops working |
+  | Tournament **status** to Closed or Hidden | What the status means on the site, the registration count; for Hidden, that forms can no longer be deleted |
+
+  *Save anyway* sends the save; *Cancel* keeps the edit unsaved. A **refusal** (a rename onto a code an
+  existing placeholder or recipient would then resolve to) shows only *Close*: the save cannot be sent, and
+  the server refuses it too. A save with no impact goes through without a dialog. The email template editor
+  has no impact check; its placeholders are validated on save (above).
 
 ### Deleting forms and fields
 

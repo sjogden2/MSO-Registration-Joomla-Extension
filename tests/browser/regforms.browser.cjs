@@ -526,6 +526,82 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: saves that rewrite, break or refuse show the impact dialog first (field, form, tournament)', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--ren-fixture', 'browser']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const ictx = await browser.newContext();
+        const ip = await ictx.newPage();
+        collectErrors(ip, jsErrors);
+        ip.on('dialog', (d) => d.accept());
+        const dialog = ip.locator('#saveImpactDialog[open]');
+        const save = async () => { await ip.locator('#toolbar-apply button').click(); await dialog.waitFor({ timeout: 10000 }); return (await dialog.innerText()).replace(/\s+/g, ' '); };
+        const saved = () => ip.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+        try {
+            await ip.goto(SITE + '/administrator/');
+            await ip.fill('#mod-login-username', process.env.ADMIN_USER);
+            await ip.fill('#mod-login-password', process.env.ADMIN_PASS);
+            await Promise.all([ip.waitForNavigation(), ip.click('#btn-login-submit')]);
+
+            // Field: refusal (no way to save), then a rename with rewrites (Cancel keeps it unsaved, Save anyway saves)
+            await ip.goto(`${A}&task=formfield.edit&id=${x.f_student_name}&form_definition_id=${x.student}`);
+            await ip.waitForTimeout(600);
+            await ip.fill('#jform_name', 'team-name');
+            let text = await save();
+            assert(/This cannot be saved/.test(text) && /\[\[team-name\]\]/.test(text) && await dialog.locator('#saveImpactConfirm').count() === 0, 'refusal dialog: ' + text);
+            await dialog.locator('button', { hasText: 'Close' }).click();
+            await ip.fill('#jform_name', 'student-name');
+            await Promise.all([ip.waitForNavigation(), ip.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
+
+            await ip.goto(`${A}&task=formfield.edit&id=${x.f_team_number}&form_definition_id=${x.team}`);
+            await ip.waitForTimeout(600);
+            await ip.fill('#jform_name', 'team-id');
+            text = await save();
+            for (const part of ['Before you save', 'Registered - [[team-name]]', '[[team-number]] → [[team-id]]', 'check these by hand', 'Self Scheduling']) {
+                assert(text.includes(part), `rename dialog lacks "${part}": ${text}`);
+            }
+            await dialog.locator('button', { hasText: 'Cancel' }).click();
+            await ip.waitForTimeout(500);
+            assert(await ip.inputValue('#jform_name') === 'team-id' && await ip.evaluate(() => RegForms.DirtyForm.isDirty()), 'Cancel lost the edit');
+            await save();
+            await Promise.all([ip.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
+            await saved();
+            assert(await ip.inputValue('#jform_name') === 'team-id', 'rename not saved');
+            await Promise.all([ip.waitForNavigation(), ip.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
+
+            // A save with nothing to warn about goes straight through
+            await ip.goto(`${A}&task=formfield.edit&id=${x.f_slot}&form_definition_id=${x.sched}`);
+            await ip.waitForTimeout(600);
+            await ip.fill('#jform_help_text', 'no impact');
+            await Promise.all([ip.waitForNavigation(), ip.locator('#toolbar-apply button').click()]);
+            await saved();
+            await Promise.all([ip.waitForNavigation(), ip.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
+
+            // Form code rename
+            await ip.goto(`${A}&task=formdefinition.edit&id=${x.student}`);
+            await ip.waitForTimeout(600);
+            await ip.fill('#jform_code', 'pupil');
+            text = await save();
+            assert(text.includes('[[#each:student]] → [[#each:pupil]]'), 'form rename dialog: ' + text);
+            await Promise.all([ip.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
+            await saved();
+            assert(await ip.inputValue('#jform_code') === 'pupil', 'form code not saved');
+            await Promise.all([ip.waitForNavigation(), ip.evaluate(() => Joomla.submitbutton('formdefinition.cancel'))]);
+
+            // Tournament: status to Hidden
+            await ip.goto(`${A}&task=tournament.edit&id=${x.t}`);
+            await ip.waitForTimeout(600);
+            await ip.selectOption('#jform_status', 'hidden');
+            text = await save();
+            assert(/to Hidden/.test(text) && /cannot be deleted/.test(text), 'status dialog: ' + text);
+            await Promise.all([ip.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
+            await saved();
+            assert(await ip.inputValue('#jform_status') === 'hidden', 'status not saved');
+            await Promise.all([ip.waitForNavigation(), ip.evaluate(() => Joomla.submitbutton('tournament.cancel'))]);
+        } finally {
+            await ictx.close();
+        }
+    });
+
     await test('admin: choice field editor does not focus an option on load; Add Option does', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`);
         await admin.waitForSelector('.option-row .option-input');
@@ -848,7 +924,9 @@ function collectErrors(page, sink) {
             assert(await help.count() === 4, 'status help items: ' + await help.count());
             assert(/Hidden.*Removed from the public site/.test(await help.nth(3).innerText()), 'Hidden help text wrong');
             await admin.selectOption('#jform_status', 'hidden');
-            await Promise.all([admin.waitForNavigation(), admin.evaluate(() => Joomla.submitbutton('tournament.save'))]);
+            // moving to Hidden shows the save-impact dialog first
+            await admin.evaluate(() => { Joomla.submitbutton('tournament.save'); });   // returns a promise that waits for the dialog
+            await Promise.all([admin.waitForNavigation(), admin.locator('#saveImpactDialog[open] #saveImpactConfirm').click()]);
             const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
             const badge = row.locator('span.badge.rf-hidden');
             assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());

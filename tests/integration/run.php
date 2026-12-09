@@ -8,6 +8,7 @@
  *        php tests/integration/run.php --seed   (seed only; prints fixture IDs as JSON)
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
  *        php tests/integration/run.php --del-fixture <tag>   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
+ *        php tests/integration/run.php --ren-fixture <tag>   (browser tests: fresh code-rename tournament it-ren-<tag>, JSON IDs)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
  * the audit finding it covers.
@@ -395,6 +396,12 @@ if ($filter === '--status') {
     check(str_starts_with($slug, 'it-'), 'only it-* fixtures');
     q("UPDATE jos_regforms_tournaments SET status='" . $db->real_escape_string($status) . "' WHERE slug='" . $db->real_escape_string($slug) . "'");
     check($db->affected_rows === 1 || one("SELECT status FROM jos_regforms_tournaments WHERE slug='" . $db->real_escape_string($slug) . "'")['status'] === $status, "status of $slug not set to $status");
+    exit(0);
+}
+
+if ($filter === '--ren-fixture') {
+    // Browser tests: a fresh code-rename tournament (it-ren-<tag>)
+    echo json_encode(renameFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
     exit(0);
 }
 
@@ -1599,6 +1606,100 @@ $T('[N19] renaming a form code rewrites prefixes and block placeholders; a code 
         check(one("SELECT subject FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions f ON f.id = t.form_definition_id WHERE f.id = $dupTeam")['subject'] === 'Registered - [[squad-name]]', 'copy not rewritten');
         q("DELETE FROM jos_regforms_tournaments WHERE id = $dup");
     } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N16-C] save preview: field rename, removed choices and type change, with the stated consequences checked', function () {
+    [$jar, $token] = adminSession();
+    $x = renameFixture('impact');
+    $now = date('Y-m-d H:i:s');
+    try {
+        $size = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'name' => 'shirt-size', 'help_text' => '',
+            'required' => 0, 'options' => json_encode(['S', 'M', 'L']), 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        $events = ins('regforms_form_fields', ['form_definition_id' => $x['student'], 'field_type' => 'CHECKBOX', 'label' => 'Events', 'name' => 'events', 'help_text' => '',
+            'required' => 0, 'options' => json_encode(['Oral Argument', 'Written']), 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        resetThrottle();
+        $root = uuid();
+        $kid = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [
+            ['form_definition_id' => $x['team'], 'uuid' => $root, 'parent_uuid' => null, 'fields' => answers([$x['f_team_number'] => '12', $x['f_coach_email'] => 'impact@example.org', $x['f_team_name'] => 'Owls', $size => 'S'])],
+            ['form_definition_id' => $x['student'], 'uuid' => $kid, 'parent_uuid' => $root, 'fields' => answers([$x['f_student_name'] => 'Ann', $events => 'Oral Argument | Written'])],
+        ]]), 'submit');
+        $preview = fn (array $jform) => adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform])['data'] ?? null;
+        $text = fn (?array $d) => json_encode($d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        // Nothing changed: nothing to show
+        $d = $preview(['id' => $x['f_team_name'], 'name' => 'team-name', 'field_type' => 'TEXT', 'label' => 'Team Name']);
+        check($d === ['refusals' => [], 'impacts' => []], 'unchanged field: ' . $text($d));
+
+        // Rename: templates listed with counts, shared code listed for review, autofill pair listed
+        $d = $preview(['id' => $x['f_team_number'], 'name' => 'team-id', 'field_type' => 'TEXT', 'label' => 'Team Number']);
+        $all = $text($d);
+        foreach (['Renaming the field code \"team-number\" to \"team-id\"', 'Registered - [[team-name]]', '[[team-number]] → [[team-id]]',
+            '[[team:team-number]] → [[team:team-id]]', 'check these by hand', '[[team-number]] inside [[#each:student]]',
+            '\"Team Number\" in \"Self Scheduling\" is filled from this field'] as $part) {
+            check(str_contains($all, $part), "rename preview lacks '$part': $all");
+        }
+        check($d['refusals'] === [], 'unexpected refusal: ' . $all);
+        // Refusal shown before the save
+        $d = $preview(['id' => $x['f_student_name'], 'name' => 'team-name', 'field_type' => 'TEXT', 'label' => 'Student Name']);
+        check(count($d['refusals']) >= 1 && str_contains($d['refusals'][0], '[[team-name]]'), 'refusal: ' . $text($d));
+
+        // Removed choices with answers (single and multi value)
+        $d = $preview(['id' => $size, 'name' => 'shirt-size', 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'options' => json_encode(['M', 'L', 'XL'])]);
+        check(str_contains($text($d), '\"S\": 1 saved answer') && str_contains($text($d), 'refused'), 'removed option: ' . $text($d));
+        $d = $preview(['id' => $size, 'name' => 'shirt-size', 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'options' => json_encode(['S', 'M'])]);
+        check($d['impacts'] === [], 'removing an unused option warned: ' . $text($d));
+        $d = $preview(['id' => $events, 'name' => 'events', 'field_type' => 'CHECKBOX', 'label' => 'Events', 'options' => json_encode(['Oral Argument'])]);
+        check(str_contains($text($d), '\"Written\": 1 saved answer'), 'multi-value removed option: ' . $text($d));
+        // The stated consequence: after the save, an edit that keeps "S" is refused
+        check((adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $size, 'form_definition_id' => $x['team'], 'options' => json_encode(['M', 'L', 'XL'])]])['success'] ?? false) === true, 'option save failed');
+        $keep = fn (array $extra) => api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_team_number'] => '12', $x['f_coach_email'] => 'impact@example.org'] + $extra)]);
+        rejected($keep([$x['f_team_name'] => 'Owls', $size => 'S']), 'not one of the choices', 'edit keeping a removed choice');
+        check(one("SELECT value FROM jos_regforms_submission_values WHERE field_id = $size")['value'] === 'S', 'stored answer changed by the option removal');
+
+        // Type change with answers, and its consequence
+        $d = $preview(['id' => $x['f_team_name'], 'name' => 'team-name', 'field_type' => 'NUMBER', 'label' => 'Team Name']);
+        check(str_contains($text($d), 'from Text to Number') && str_contains($text($d), '1 saved answer stays'), 'type change: ' . $text($d));
+        check((adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_team_name'], 'form_definition_id' => $x['team'], 'field_type' => 'NUMBER']])['success'] ?? false) === true, 'type save failed');
+        rejected($keep([$x['f_team_name'] => 'Owls', $size => 'M']), 'must be a number', 'edit keeping a non-number');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N16-C] save preview: form code rename, slug change and status to closed/hidden', function () {
+    [$jar, $token] = adminSession();
+    $x = renameFixture('timpact');
+    try {
+        $d = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => ['id' => $x['student'], 'title' => 'Student', 'code' => 'pupil']])['data'];
+        check(str_contains(json_encode($d), '[[#each:student]] \u2192 [[#each:pupil]]') && $d['refusals'] === [], 'form rename preview: ' . json_encode($d));
+        $d = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => ['id' => $x['team'], 'title' => 'Team', 'code' => 'legacy']])['data'];
+        check(count($d['refusals']) === 1, 'form rename refusal: ' . json_encode($d));
+
+        resetThrottle();
+        $root = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['team'], 'uuid' => $root, 'parent_uuid' => null,
+            'fields' => answers([$x['f_team_number'] => '7', $x['f_coach_email'] => 'slug@example.org'])]]]), 'submit');
+        $tp = fn (array $jform) => adminJson($jar, $token, 'tournaments.saveImpact', ['jform' => $jform + ['id' => $x['t'], 'title' => 'IT Rename timpact']])['data'];
+        check($tp(['slug' => 'it-ren-timpact', 'status' => 'open']) === ['refusals' => [], 'impacts' => []], 'unchanged tournament warned');
+        check($tp(['slug' => 'it-ren-timpact', 'status' => 'draft'])['impacts'] === [], 'status to draft warned');
+        $d = $tp(['slug' => 'it-ren-timpact-2026', 'status' => 'open']);
+        check(str_contains(json_encode($d), 'it-ren-timpact-2026') && str_contains(json_encode($d), '1 registration.'), 'slug preview: ' . json_encode($d));
+        $d = $tp(['slug' => 'it ren timpact!', 'status' => 'open']);   // sanitised like the save: "it-ren-timpact"
+        check($d['impacts'] === [], 'slug that sanitises to the same value warned: ' . json_encode($d));
+        foreach (['closed' => 'read-only', 'hidden' => 'cannot be deleted'] as $status => $part) {
+            $d = $tp(['slug' => 'it-ren-timpact', 'status' => $status]);
+            check(count($d['impacts']) === 1 && str_contains(json_encode($d), $part), "status $status preview: " . json_encode($d));
+        }
+        // The stated consequence of a slug change: links already sent stop working
+        check(http('GET', "/registration/it-ren-timpact?edit=$root")['status'] === 200, 'summary link before (precondition)');
+        q("UPDATE jos_regforms_tournaments SET slug = 'it-ren-timpact-2026' WHERE id = " . $x['t']);
+        check(http('GET', "/registration/it-ren-timpact?edit=$root")['status'] === 404, 'old summary link still works after a slug change');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
 });

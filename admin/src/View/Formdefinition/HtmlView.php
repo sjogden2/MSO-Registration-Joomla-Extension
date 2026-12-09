@@ -64,7 +64,7 @@ class HtmlView extends BaseHtmlView
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
-        RegformsHelper::useDirtyForm($this->getDocument(), 'formdefinition');
+        RegformsHelper::useDirtyForm($this->getDocument(), 'formdefinition', 'formdefinitions.saveImpact');
         parent::display($tpl);
     }
 

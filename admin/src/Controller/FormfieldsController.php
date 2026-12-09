@@ -4,15 +4,24 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
 
 class FormfieldsController extends BaseController
 {
+    /**
+     * AJAX (POST): what saving the posted editor form would do (SaveImpact; shown before the save).
+     */
+    public function saveImpact(): void
+    {
+        SaveImpact::respond('field');
+    }
+
     /**
      * Reorder fields via AJAX (drag-and-drop in form builder).
      */
