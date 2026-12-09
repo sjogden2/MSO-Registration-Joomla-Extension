@@ -72,10 +72,14 @@ document.addEventListener('DOMContentLoaded', function() {
         const row = document.createElement('div');
         row.className = 'timeslot-row rf-dense-row';
         row.innerHTML = `
-            <input type="time" class="form-control form-control-sm ts-time ts-time-input" value="${time || ''}">
-            <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)" value="${teams || ''}">
-            <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)" value="${day || ''}">
+            <input type="time" class="form-control form-control-sm ts-time ts-time-input">
+            <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)">
+            <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)">
             <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
+        // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
+        row.querySelector('.ts-time').value = time || '';
+        row.querySelector('.ts-teams').value = teams || '';
+        row.querySelector('.ts-day').value = day || '';
         return row;
     }
 

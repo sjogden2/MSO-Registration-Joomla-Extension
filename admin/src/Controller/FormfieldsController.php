@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Response\JsonResponse;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 
 class FormfieldsController extends BaseController
 {
@@ -66,7 +67,8 @@ class FormfieldsController extends BaseController
             return;
         }
 
-        // Deleting a field cascades to every saved answer for it; require explicit confirmation
+        // Deleting a field cascades to every saved answer for it, and breaks references to it (schedule
+        // field refs, email placeholders and recipients); either one needs an explicit confirmation
         $db = Factory::getContainer()->get('DatabaseDriver');
         $answerCount = (int) $db->setQuery(
             $db->getQuery(true)
@@ -75,10 +77,12 @@ class FormfieldsController extends BaseController
                 ->where($db->quoteName('field_id') . ' = ' . $fieldId)
                 ->where($db->quoteName('value') . ' != ' . $db->quote(''))
         )->loadResult();
+        [, $tournamentId] = DefinitionReferences::formOfField($db, $fieldId);
+        $references = $tournamentId ? (new DefinitionReferences($db, $tournamentId))->fieldDeletion($fieldId) : [];
 
-        if ($answerCount > 0 && !$app->getInput()->getBool('confirm_data_loss', false)) {
-            echo new JsonResponse(['answerCount' => $answerCount, 'needsConfirmation' => true],
-                'This field has ' . $answerCount . ' saved answer(s). Deleting it permanently deletes them.', true);
+        if (($answerCount > 0 || $references) && !$app->getInput()->getBool('confirm_data_loss', false)) {
+            echo new JsonResponse(['answerCount' => $answerCount, 'references' => $references, 'needsConfirmation' => true],
+                'This field has ' . $answerCount . ' saved answer(s) and ' . count($references) . ' reference(s) that would break.', true);
             $app->close();
             return;
         }

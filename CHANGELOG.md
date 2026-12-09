@@ -2,7 +2,81 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [1.12.0] - Unreleased
+## [1.13.0] - Unreleased
+
+Admin UX round 2 (plan Phase 9a; notes N13–N17).
+
+### Changes
+- **Styling lives in the stylesheets** (N17). Templates and scripts no longer write styles: the 24 inline
+  `style="…"` attributes and 21 JavaScript style writes are now classes. Rules: `tech_docs/MAINTENANCE.md`
+  ("Styling").
+  - Show/hide uses one class, `.regforms-hidden`, defined once in `vars.css` (it was defined twice, in
+    `admin-submissions.css` and `form-builder.css`, and absent on the field editor and the public form).
+  - Fixed widths of the timeslot and option-capacity inputs, the recipients Actions column and the image
+    field are classes; the dragged option row uses the `dragging` class like the field and form rows.
+  - The form tree's indent is `--rf-depth` on each row, the margin is in `form-builder.css`.
+  - The self-schedule legend swatches use one class per slot state, coloured by the same token as the slot.
+  - Nothing else looks different (every element on ten admin screens and two public pages measured
+    before/after, light and dark). One intended change: in a block event's timeslot rows, Time and Day
+    had widths in `form-builder.css` that never applied (Bootstrap's `.form-control` width won), so the
+    three inputs were equal thirds. They are now 140 px and 120 px, and Team IDs takes the rest of the row.
+- The field editor's and email template editor's scripts moved out of their templates into
+  `media/js/formfield-editor.js` and `media/js/emailtemplate-editor.js`. Page data comes through
+  `addScriptOptions()`; the buttons no longer use `onclick` attributes. A template override of these two
+  editors that called `addOptionRow()`, `togglePastePanel()`, `importPastedOptions()`,
+  `sortOptionsAlphabetically()` or `addRecipientRow()` must bind its buttons to the new ids instead
+  (`addOptionBtn`, `sortOptionsBtn`, `togglePasteBtn`, `pasteReplaceBtn`, `pasteAppendBtn`,
+  `pasteCancelBtn`, `addRecipientBtn`).
+- **One row design for the lists** (N15). Form Fields, Email Templates and the tournament's form tree use
+  the same card rows: [drag handle] [kind] [title] [state] [actions] (`tech_docs/ADMIN.md`, "Lists of
+  items").
+  - Email templates are no longer a table. Each row shows **On Submit** / **On Edit**, the subject, and
+    **Enabled** / **Disabled** (was Yes/No under an Enabled header).
+  - Field rows show the type's name (Multiple Choice, Grid (Radio)) instead of the stored constant
+    (`MULTIPLE_CHOICE`); email rows show the event's name instead of `on_submit` / `on_edit`.
+  - Removed `RegformsHelper::getFieldTypes()`: an unused second list of field types that had fallen behind
+    (no Number, Phone, Rank or Schedule). The list is `FormfieldModel::getFieldTypes()`.
+- **Shorter placeholder buttons in the email template editor** (N13). Parent and ancestor field buttons
+  show the field code alone (`coach-email`, was `team:coach-email`); `#list`, `#table` and `#each` drop the
+  form code. The section heading already names the form. `#linkedFormURL:<code>` is unchanged. What a
+  button inserts or copies is unchanged (`[[team:coach-email]]`), and its tooltip now starts with that
+  exact placeholder.
+
+### Added
+- **Delete a form** (N14) from the tournament editor's form tree (trash on each row, `core.delete`).
+  - The dialog says what goes: the form and the forms beneath it, their fields and email templates, and
+    their entries with all answers (test entries counted apart).
+  - It lists the references from other forms that will stop working: schedule field references, and
+    email placeholders that name a deleted form.
+  - **Delete permanently** is enabled only when the form's title is typed exactly; the server checks the
+    typed title too.
+  - Refused while the tournament is **Hidden**: hidden tournaments are locked in the admin (new
+    `TournamentLock`; the other admin write paths follow in a later release).
+  - Rules: `tech_docs/ADMIN.md`, "Deleting forms and fields".
+- **Deleting a field lists the references that would break** (schedule field references, placeholders,
+  recipients) in its second confirmation. That confirmation now also appears for a field without saved
+  answers when something refers to it.
+
+### Fixed
+- **A placeholder click could be lost** in the email template editor. Pressing the mouse on a placeholder
+  button near the edge of the window focused the button, the page scrolled it into view, and the release
+  landed beside it, so nothing was inserted. The buttons no longer take the focus on a mouse press, which
+  also keeps the cursor in the subject or body.
+- **Pasting block-event timeslots kept text only up to the first `"`** (form definition → schedule
+  configuration → Paste from Spreadsheet, and rows added there). The rest of the Team IDs or Day text was
+  parsed as HTML, so pasted markup ran in the admin page. Values are now set as text, as the field
+  editor's paste panels already did. A browser test checks all three paste panels.
+
+### Tests
+- `tests/Unit/NoInlineStyleTest.php`: fails on any inline style outside the documented exceptions (HTML
+  email markup). `CssTokensTest` also checks that each legend swatch class matches its slot state's token.
+- Browser tests: the three lists share the row design and row height, chips are words; email template
+  Duplicate and Delete from the rows (they had no test); placeholder labels, tooltips, insert and copy,
+  for parent and ancestor sections too; the delete-form dialog (contents, typed title, hidden refusal).
+- Integration tests `[N14]`: delete a leaf form and a form with children and entries (the delete
+  matches the preview), refusals (wrong title, hidden tournament, no `core.delete`, GET), and field
+  delete references. The admin UI gate covers the open delete-form dialog (ten screens). `TEST_FILTER=<regex>` runs a subset of the suite.
+
 
 Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").
 

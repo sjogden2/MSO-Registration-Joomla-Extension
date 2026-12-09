@@ -103,7 +103,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 .then(json => {
                     if (!json.success && json.data?.needsConfirmation) {
                         const n = json.data.answerCount;
-                        if (!confirm('This field has ' + n + ' saved answer(s) in existing submissions.\n\nDeleting the field PERMANENTLY DELETES those answers. Continue?')) {
+                        const refs = json.data.references || [];
+                        const parts = [];
+                        if (n > 0) {
+                            parts.push('This field has ' + n + ' saved answer(s) in existing submissions.\n\nDeleting the field PERMANENTLY DELETES those answers.');
+                        }
+                        if (refs.length) {
+                            parts.push('These references will stop working:\n' + refs.map((r) => '• ' + r.where + ': ' + r.what).join('\n'));
+                        }
+                        if (!confirm(parts.join('\n\n') + '\n\nContinue?')) {
                             return null;
                         }
                         return sendDelete(true);
@@ -142,7 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (json.success) {
-                    btn.closest('tr').remove();
+                    btn.closest('.email-template-row').remove();
                 } else {
                     alert('Delete failed: ' + json.message);
                 }
@@ -184,5 +192,118 @@ document.addEventListener('DOMContentLoaded', () => {
     if (formDefsList) {
         const token = formDefsList.dataset.token;
         initDragDrop(formDefsList, '.form-def-row', 'formDefId', 'form_def_ids', 'formdefinitions.reorder', token);
+        initDeleteForm(formDefsList, token);
+    }
+
+    /**
+     * Delete form (tournament editor): the dialog shows what goes and which references break
+     * (formdefinitions.deleteFormPreview); Delete is enabled only when the typed text equals the title.
+     */
+    function initDeleteForm(list, token) {
+        const dialog = document.getElementById('deleteFormDialog');
+        if (!dialog) return;
+        const body = document.getElementById('deleteFormDialogBody');
+        const group = document.getElementById('deleteFormConfirmGroup');
+        const input = document.getElementById('deleteFormConfirmInput');
+        const confirmBtn = document.getElementById('deleteFormConfirm');
+        let formId = 0;
+        let title = null;
+
+        const el = (tag, text, cls) => {
+            const e = document.createElement(tag);
+            if (text !== undefined) e.textContent = text;
+            if (cls) e.className = cls;
+            return e;
+        };
+        const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+        const showError = (message) => {
+            body.replaceChildren(el('div', message, 'alert alert-danger mb-0'));
+            group.classList.add('regforms-hidden');
+            confirmBtn.disabled = true;
+        };
+
+        dialog.querySelectorAll('[data-dialog-close]').forEach((b) => b.addEventListener('click', () => dialog.close()));
+        input.addEventListener('input', () => { confirmBtn.disabled = title === null || input.value !== title; });
+
+        list.addEventListener('click', (e) => {
+            const btn = e.target.closest('.form-def-delete-btn');
+            if (!btn) return;
+            formId = btn.dataset.formDefId;
+            title = null;
+            input.value = '';
+            confirmBtn.disabled = true;
+            group.classList.add('regforms-hidden');
+            body.replaceChildren(el('p', 'Loading…', 'text-muted mb-0'));
+            dialog.showModal();
+
+            fetch(baseUrl + '&task=formdefinitions.deleteFormPreview&format=json&form_id=' + encodeURIComponent(formId) + '&' + token + '=1')
+                .then((r) => RegForms.parseJsonResponse(r))
+                .then((json) => {
+                    if (!json.success) throw new Error(json.message);
+                    const d = json.data;
+                    const c = d.counts;
+                    const nodes = [];
+                    const intro = el('p');
+                    intro.append('This permanently deletes ', el('strong', d.title));
+                    intro.append(c.forms > 1 ? ' and the ' + plural(c.forms - 1, 'form', 'forms') + ' beneath it:' : ':');
+                    nodes.push(intro);
+                    const what = el('ul');
+                    if (c.forms > 1) {
+                        what.append(el('li', d.forms.map((f) => f.title).join(', ')));
+                    }
+                    what.append(el('li', plural(c.fields, 'field', 'fields') + ', ' + plural(c.templates, 'email template', 'email templates')));
+                    const entries = el('li');
+                    const n = el('strong', plural(c.submissions, 'entry', 'entries'));
+                    entries.append(n, ' with all their answers' + (c.testSubmissions ? ' (and ' + plural(c.testSubmissions, 'test entry', 'test entries') + ')' : ''));
+                    what.append(entries);
+                    nodes.push(what);
+                    if (d.references.length) {
+                        nodes.push(el('p', 'These references in forms that stay will stop working; fix them after deleting:', 'mb-1'));
+                        const refs = el('ul', undefined, 'delete-form-references');
+                        d.references.forEach((r) => {
+                            const li = el('li');
+                            // placeholders and recipients are code; schedule refs are words
+                            li.append(r.where + ': ', /\[\[|^recipient /.test(r.what) ? el('code', r.what) : r.what);
+                            refs.append(li);
+                        });
+                        nodes.push(refs);
+                    } else {
+                        nodes.push(el('p', 'No other form refers to it.', 'text-muted'));
+                    }
+                    nodes.push(el('p', 'This cannot be undone.', 'mb-0'));
+                    body.replaceChildren(...nodes);
+                    title = d.title;
+                    document.getElementById('deleteFormConfirmTitle').textContent = d.title;
+                    group.classList.remove('regforms-hidden');
+                    input.focus();
+                })
+                .catch((err) => showError(err.message));
+        });
+
+        confirmBtn.addEventListener('click', () => {
+            confirmBtn.disabled = true;
+            const formData = new URLSearchParams();
+            formData.append('form_id', formId);
+            formData.append('confirm_title', input.value);
+            formData.append(token, 1);
+            fetch(baseUrl + '&task=formdefinitions.deleteForm&format=json', { method: 'POST', body: formData })
+                .then((r) => RegForms.parseJsonResponse(r))
+                .then((json) => {
+                    if (!json.success) throw new Error(json.message);
+                    // Remove the row and the rows beneath it (deeper rows that follow it)
+                    const row = list.querySelector(`.form-def-row[data-form-def-id="${CSS.escape(String(formId))}"]`);
+                    const depth = (r) => parseInt(getComputedStyle(r).getPropertyValue('--rf-depth'), 10) || 0;
+                    const own = depth(row);
+                    let next = row.nextElementSibling;
+                    while (next && next.matches('.form-def-row') && depth(next) > own) {
+                        const after = next.nextElementSibling;
+                        next.remove();
+                        next = after;
+                    }
+                    row.remove();
+                    dialog.close();
+                })
+                .catch((err) => showError(err.message));
+        });
     }
 });

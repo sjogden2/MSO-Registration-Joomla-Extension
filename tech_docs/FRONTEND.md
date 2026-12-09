@@ -162,6 +162,12 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - Extracted from inline JavaScript in admin form definition template (265 lines).
 - Handles schedule config UI, field reference dropdowns, block event editing.
 
+### formfield-editor.js / emailtemplate-editor.js (Admin)
+
+- Extracted from the inline scripts of the field and email template editors (1.13.0).
+- Page data comes from `addScriptOptions()` in the view: `com_regforms.formfield` (`optionLimits`) and
+  `com_regforms.emailtemplate` (`emailFields`, `validSimple`, `validBlock`, `eachChildCodes`).
+
 ### dialogs.js
 
 - Namespaced under `RegForms.Dialogs`. The summary page destructures `RegForms.Dialogs` to access `constructSubmitDialog`, `openErrorDialog`, `loadingScreen`.

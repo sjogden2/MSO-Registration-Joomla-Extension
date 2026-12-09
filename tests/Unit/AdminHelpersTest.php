@@ -1,6 +1,7 @@
 <?php
 
 use Joomla\Component\Regforms\Administrator\Controller\SubmissionsController;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\TournamentModel;
 use PHPUnit\Framework\TestCase;
 
@@ -36,5 +37,10 @@ class AdminHelpersTest extends TestCase
         $this->assertSame(['teamNumberFieldId' => 40, 'studentNameFieldId' => 70, 'studentEventsFieldId' => 0], $config['fieldRefs']);
         $this->assertSame(1, $unmapped);
         $this->assertSame('single_select', $config['variant']);
+    }
+
+    public function testEmailEventLabelsComeFromTheEditorField(): void
+    {
+        $this->assertSame(['on_submit' => 'On Submit', 'on_edit' => 'On Edit'], RegformsHelper::getEmailEventLabels());
     }
 }

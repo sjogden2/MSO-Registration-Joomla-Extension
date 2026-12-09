@@ -13,6 +13,12 @@ class CssTokensTest extends TestCase
     /** Foreign namespaces our files may declare or read: DayPilot's theme variables and Bootstrap's. */
     private const FOREIGN = '/^--(dp|bs)-/';
 
+    /**
+     * Data properties: set per element by a template (style="--rf-depth: N"), read by CSS with a fallback.
+     * They carry data, not colours, so they are not vars.css tokens (tech_docs/MAINTENANCE.md, "Styling").
+     */
+    private const DATA = ['--rf-depth'];
+
     /** Atum theme variables the --rf-admin-* tokens alias; read in vars.css only, so admin CSS goes through tokens. */
     private const ATUM = [
         '--body-color', '--body-bg', '--secondary-color', '--secondary-bg', '--tertiary-bg', '--border-color',
@@ -54,7 +60,7 @@ class CssTokensTest extends TestCase
                 continue;
             }
             foreach (self::declaredIn(file_get_contents($f)) as $n) {
-                if (!preg_match(self::FOREIGN, $n)) {
+                if (!preg_match(self::FOREIGN, $n) && !in_array($n, self::DATA, true)) {
                     $bad[] = basename($f) . ': ' . $n;
                 }
             }
@@ -71,11 +77,25 @@ class CssTokensTest extends TestCase
             preg_match_all('/var\(\s*(--[A-Za-z][A-Za-z0-9-]*)|[\'"`](--[A-Za-z][A-Za-z0-9-]*)[\'"`]/', file_get_contents($f), $m);
             $host = str_ends_with($f, '/vars.css') ? self::ATUM : [];
             foreach (array_filter(array_merge($m[1], $m[2])) as $n) {
-                if (!isset($declared[$n]) && !preg_match(self::FOREIGN, $n) && !in_array($n, $host, true)) {
+                if (!isset($declared[$n]) && !preg_match(self::FOREIGN, $n) && !in_array($n, $host, true) && !in_array($n, self::DATA, true)) {
                     $bad[] = basename($f) . ': ' . $n;
                 }
             }
         }
         $this->assertSame([], array_values(array_unique($bad)), 'reads a token vars.css does not declare');
+    }
+
+    /** Each slot state's legend swatch (schedule-timeline.css) uses the state's background token in SLOT_CONFIG. */
+    public function testLegendSwatchesMatchSlotConfig(): void
+    {
+        preg_match('/const SLOT_CONFIG = \{(.*?)\n\s*\};/s', file_get_contents(self::ROOT . '/media/js/schedule-timeline.js'), $block);
+        preg_match_all("/^\s*(\w+):\s*\{.*tokens: \['(--[\w-]+)'/m", $block[1] ?? '', $js, PREG_SET_ORDER);
+        preg_match_all('/\.dp-schedule-legend-swatch--(\w+)\s*\{\s*background:\s*var\((--[\w-]+)\);\s*\}/', file_get_contents(self::ROOT . '/media/css/schedule-timeline.css'), $css, PREG_SET_ORDER);
+        $fromJs = array_column($js, 2, 1);
+        $fromCss = array_column($css, 2, 1);
+        ksort($fromJs);
+        ksort($fromCss);
+        $this->assertCount(10, $fromJs, 'SLOT_CONFIG states not found');
+        $this->assertSame($fromJs, $fromCss, 'legend swatch classes differ from SLOT_CONFIG background tokens');
     }
 }

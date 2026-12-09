@@ -12,6 +12,6 @@ if (!empty($question['answer'])) {
     $value = \Joomla\Component\Regforms\Site\Service\SubmissionValidator::newUuid();
 }
 ?>
-<div class="question uuid" data-field-type="<?= $type ?>" style="display: none;">
+<div class="question uuid regforms-hidden" data-field-type="<?= $type ?>">
     <input type="hidden" id="<?= $qId ?>" name="<?= $name ?>" value="<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>">
 </div>

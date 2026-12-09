@@ -22,15 +22,15 @@ $existingAnswer = $question['answer'] ?? '';
         Loading schedule data...
     </div>
 
-    <div class="schedule-container" style="display:none;">
+    <div class="schedule-container regforms-hidden">
         <!-- Populated by schedule-timeline.js after AJAX load -->
     </div>
 
-    <div class="schedule-empty-state" style="display:none;">
+    <div class="schedule-empty-state regforms-hidden">
         <p class="text-muted">No students are signed up for this event.</p>
     </div>
 
-    <div class="schedule-error" style="display:none;">
+    <div class="schedule-error regforms-hidden">
         <p class="text-danger">Failed to load schedule data. Please refresh and try again.</p>
     </div>
 

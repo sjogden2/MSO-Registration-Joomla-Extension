@@ -45,6 +45,8 @@ com_regforms/
 │   │   │   └── RegformsComponent.php    # Component bootstrap (implements RouterServiceInterface)
 │   │   ├── Helper/
 │   │   │   └── RegformsHelper.php
+│   │   ├── Service/
+│   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
 │   │   │   ├── FormdefinitionModel.php
@@ -91,6 +93,7 @@ com_regforms/
 │   │   │   ├── SubmissionValidator.php  # UUID checks, form/field ownership, required fields, answer formats
 │   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
+│   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
@@ -118,6 +121,8 @@ com_regforms/
     │   ├── daypilot-scheduler.min.js    # Built from vendor/daypilot/daypilot-scheduler.src.js (locally modified)
     │   ├── form-builder.js              # Admin drag-and-drop form builder + field/email template AJAX actions
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
+    │   ├── formfield-editor.js          # Admin field editor: type sections, options + limits, paste, schedule timeslots
+    │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)

@@ -37,6 +37,11 @@
     display: block;
 }
 
+/* image field: never wider than the form */
+.com-regforms .question-media {
+    max-width: 100%;
+}
+
 /* Question container */
 .com-regforms .question {
     margin: 12px 0 12px;

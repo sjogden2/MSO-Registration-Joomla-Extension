@@ -97,6 +97,31 @@
     border-color: var(--rf-admin-control-border);
 }
 
+/* ---- item rows: one design for form fields, email templates and the form tree ----
+   [drag handle if sortable] [kind chip] [title, grows] [state chips] [row actions] */
+.rf-item-row > .card-body {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.rf-item-title {
+    flex-grow: 1;
+}
+.rf-item-row .drag-handle {
+    font-size: 1.2rem;
+}
+.rf-item-row[draggable="true"] {
+    cursor: grab;
+    transition: box-shadow 0.15s, opacity 0.15s;
+}
+.rf-item-row[draggable="true"]:hover {
+    box-shadow: 0 2px 8px var(--rf-shadow);
+}
+.rf-item-row.dragging {
+    opacity: 0.5;
+}
+
 /* ---- surfaces and small parts ------------------------------------------ */
 .rf-panel {
     background: var(--rf-admin-panel-bg);
@@ -124,9 +149,37 @@
     font-size: 1rem;
     line-height: 1;
 }
+/* fixed-width inputs in dense rows (timeslots, option capacity) */
+.rf-dense-row .ts-time-input {
+    width: 140px;
+}
+.rf-dense-row .ts-capacity-input {
+    width: 100px;
+}
+.rf-dense-row .ts-day-input {
+    width: 120px;
+}
+/* block-event timeslots: Team IDs takes the rest of the row */
+.rf-dense-row .ts-teams {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.rf-dense-row .option-limit {
+    width: 90px;
+    flex: 0 0 90px;
+}
+/* the row being dragged */
+.rf-dense-row.dragging {
+    opacity: 0.5;
+}
 .rf-dense-table > tbody > tr > td {
     padding-block: 0.125rem;
     vertical-align: middle;
+}
+
+/* a narrow column of row actions */
+.rf-actions-col {
+    width: 80px;
 }
 
 /* rows that mix text, chips and buttons: centred, never top-aligned */
@@ -143,4 +196,46 @@
 .regforms-collapsible > summary {
     cursor: pointer;
     color: var(--rf-admin-text-muted);
+}
+
+/* ---- dialogs (native <dialog>): delete entry/form, values, export ---------- */
+.regforms-admin-dialog {
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 0.5rem;
+    padding: 0;
+    max-width: 700px;
+    width: 90vw;
+    box-shadow: 0 0.5rem 1rem var(--rf-shadow);
+    background: var(--rf-admin-surface);
+    color: var(--rf-admin-text);
+}
+
+.regforms-admin-dialog::backdrop {
+    background: var(--rf-backdrop);
+}
+
+.regforms-admin-dialog .dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--rf-admin-border);
+}
+
+.regforms-admin-dialog .dialog-header h5 {
+    margin: 0;
+}
+
+.regforms-admin-dialog .dialog-body {
+    padding: 1.25rem;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.regforms-admin-dialog .dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--rf-admin-border);
 }

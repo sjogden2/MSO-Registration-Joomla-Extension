@@ -60,6 +60,13 @@ com_regforms. An unknown status is treated as not visible, with no writes.
 A closed form page shows the same stored values as the summary page for the same UUID, so the
 read-only rendering exposes nothing new.
 
+**Hidden is locked in the admin as well.** Nothing in a hidden tournament may be edited or deleted
+until its status changes. Admin write endpoints call `TournamentLock::assertEditable()`
+(`site/src/Service/TournamentLock.php`) before changing anything. In 1.13.0 only the form delete
+(`formdefinitions.deleteForm` and its preview) does; the other admin write paths follow in plan
+Phase 9d. Every new admin action that writes to a tournament's data must call it. Reads, exports,
+Duplicate and definition import (which create a new tournament) stay allowed.
+
 **Test entries.** Everything submitted in a draft is stored with `is_test = 1`, and anything later
 added under a test entry inherits the flag. Their links (sent in the test emails) keep working once
 the tournament opens, so: the admin Submissions view marks them **Test**, the tournament editor

@@ -7,6 +7,7 @@
  * Usage: php tests/integration/run.php [filter-substring]
  *        php tests/integration/run.php --seed   (seed only; prints fixture IDs as JSON)
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
+ *        php tests/integration/run.php --del-fixture <tag>   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
  * the audit finding it covers.
@@ -394,6 +395,15 @@ if ($filter === '--status') {
     check(str_starts_with($slug, 'it-'), 'only it-* fixtures');
     q("UPDATE jos_regforms_tournaments SET status='" . $db->real_escape_string($status) . "' WHERE slug='" . $db->real_escape_string($slug) . "'");
     check($db->affected_rows === 1 || one("SELECT status FROM jos_regforms_tournaments WHERE slug='" . $db->real_escape_string($slug) . "'")['status'] === $status, "status of $slug not set to $status");
+    exit(0);
+}
+
+if ($filter === '--del-fixture') {
+    // Browser tests: a fresh form-delete tournament (it-del-<tag>) without reseeding the others
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-del-$tag'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-del-$tag'");
+    echo json_encode(delFixture($tag)), "\n";
     exit(0);
 }
 
@@ -1225,6 +1235,201 @@ $T('[N-26] form pages do not ship option remaining counts in the source', functi
     $page = http('GET', '/registration/it-open')['body'];
     check(str_contains($page, 'optionWrapper'), 'form did not render');
     check(!str_contains($page, ' left)') && !str_contains($page, 'optionRemaining'), 'remaining-count markup present in page source');
+});
+
+/**
+ * A small tournament of its own for the form-delete tests (slug it-del-<tag>):
+ *   Del Root (root, code del-root): r-number, r-email      — 1 entry
+ *     Del Kid (sub_form, kid): kid-name, kid-events         — 2 entries under it (1 test entry)
+ *       Del Slip (linked, slip): slip-name                   — 1 entry under the first kid
+ *     Del Schedule (linked, sched): schedule fieldRefs -> r-number, kid-name, kid-events
+ *   Email templates: on Del Root (uses #table:kid, #each:kid with [[kid-name]], [[kid:kid-name]],
+ *   #linkedFormURL:sched), on Del Kid (uses [[kid-name]], recipient r-email), on Del Slip.
+ */
+function delFixture(string $tag, string $status = 'open'): array
+{
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Delete ' . $tag, 'slug' => 'it-del-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
+        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $tpl = fn (int $form, string $subject, string $body, string $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
+        'recipient_fields' => json_encode([['field_name' => $to]]), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $x = ['t' => $t];
+    $x['root'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Del Root', 'code' => 'del-root', 'sort_order' => 0]);
+    $x['f_number'] = $ff($x['root'], 'TEXT', 'r-number', 0);
+    $x['f_email'] = $ff($x['root'], 'EMAIL', 'r-email', 1);
+    $x['kid'] = $fd(['parent_form_id' => $x['root'], 'relationship_type' => 'sub_form', 'title' => 'Del Kid', 'code' => 'kid', 'sort_order' => 1, 'max_instances' => 3]);
+    $x['f_kid_name'] = $ff($x['kid'], 'TEXT', 'kid-name', 0);
+    $x['f_kid_events'] = $ff($x['kid'], 'CHECKBOX', 'kid-events', 1);
+    $x['slip'] = $fd(['parent_form_id' => $x['kid'], 'relationship_type' => 'linked', 'title' => 'Del Slip', 'code' => 'slip', 'sort_order' => 2]);
+    $x['f_slip'] = $ff($x['slip'], 'TEXT', 'slip-name', 0);
+    $x['sched'] = $fd(['parent_form_id' => $x['root'], 'relationship_type' => 'linked', 'title' => 'Del Schedule', 'code' => 'sched', 'sort_order' => 3,
+        'schedule_config' => json_encode(['variant' => 'single_select', 'fieldRefs' => ['teamNumberFieldId' => $x['f_number'], 'studentNameFieldId' => $x['f_kid_name'], 'studentEventsFieldId' => $x['f_kid_events']], 'blockEvents' => []])]);
+    $x['tpl_root'] = $tpl($x['root'], 'Root [[r-number]]', '<p>[[#table:kid]]</p>[[#each:kid]]<p>[[kid-name]]</p>[[/each]]<p>First: [[kid:kid-name]] [[#linkedFormURL:sched]]</p>', 'r-email');
+    $x['tpl_kid'] = $tpl($x['kid'], 'Kid [[kid-name]]', '<p>[[kid-name]] of [[r-number]]</p>', 'r-email');
+    $x['tpl_slip'] = $tpl($x['slip'], 'Slip', '<p>[[slip-name]]</p>', 'r-email');
+    $sub = fn (int $form, ?int $parent, int $test = 0) => ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $form, 'parent_submission_id' => $parent,
+        'status' => 'submitted', 'is_test' => $test, 'created' => $now, 'modified' => $now]);
+    $x['s_root'] = $sub($x['root'], null);
+    ins('regforms_submission_values', ['submission_id' => $x['s_root'], 'field_id' => $x['f_number'], 'value' => '77']);
+    $x['s_kid1'] = $sub($x['kid'], $x['s_root']);
+    ins('regforms_submission_values', ['submission_id' => $x['s_kid1'], 'field_id' => $x['f_kid_name'], 'value' => 'Ann']);
+    $x['s_kid2'] = $sub($x['kid'], $x['s_root'], 1);
+    ins('regforms_submission_values', ['submission_id' => $x['s_kid2'], 'field_id' => $x['f_kid_name'], 'value' => 'Bo']);
+    $x['s_slip'] = $sub($x['slip'], $x['s_kid1']);
+    ins('regforms_submission_values', ['submission_id' => $x['s_slip'], 'field_id' => $x['f_slip'], 'value' => 'Mum']);
+
+    return $x;
+}
+
+/** Admin JSON call: GET with the token in the query, or POST with it in the body. */
+function adminJson(string $jar, string $token, string $task, array $params, string $method = 'POST'): array
+{
+    $url = '/administrator/index.php?option=com_regforms&task=' . $task . '&format=json';
+    $r = $method === 'GET'
+        ? http('GET', $url . '&' . http_build_query($params + [$token => 1]), null, [], $jar)
+        : http('POST', $url, $params + [$token => 1], [], $jar);
+    $j = json_decode($r['body'], true);
+    check(is_array($j), "$task: not JSON (HTTP {$r['status']}): " . substr($r['body'], 0, 300));
+    return $j;
+}
+
+function rowCount(string $table, string $where): int
+{
+    return (int) one("SELECT COUNT(*) c FROM jos_regforms_$table WHERE $where")['c'];
+}
+
+$T('[N14] delete a leaf form: preview counts, wrong title refused, right title deletes only that form', function () {
+    [$jar, $token] = adminSession();
+    $x = delFixture('leaf');
+    try {
+        $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['slip']], 'GET');
+        check(($p['success'] ?? false) === true, 'preview failed: ' . json_encode($p));
+        $d = $p['data'];
+        check($d['title'] === 'Del Slip', 'preview title: ' . json_encode($d['title']));
+        check($d['counts'] === ['forms' => 1, 'fields' => 1, 'templates' => 1, 'submissions' => 1, 'testSubmissions' => 0], 'counts: ' . json_encode($d['counts']));
+        check($d['references'] === [], 'leaf form has no references from other forms: ' . json_encode($d['references']));
+
+        foreach (['', 'del slip', 'Del Slip ', 'Del Root'] as $wrong) {
+            $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['slip'], 'confirm_title' => $wrong]);
+            check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'title'), "wrong title '$wrong' accepted: " . json_encode($r));
+        }
+        check(rowCount('form_definitions', 'id = ' . $x['slip']) === 1, 'form deleted without the right title');
+
+        $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['slip'], 'confirm_title' => 'Del Slip']);
+        check(($r['success'] ?? false) === true, 'delete failed: ' . json_encode($r));
+        check(rowCount('form_definitions', 'id = ' . $x['slip']) === 0 && rowCount('form_fields', 'id = ' . $x['f_slip']) === 0
+            && rowCount('email_templates', 'id = ' . $x['tpl_slip']) === 0 && rowCount('submissions', 'id = ' . $x['s_slip']) === 0, 'slip not fully deleted');
+        check(rowCount('form_definitions', 'tournament_id = ' . $x['t']) === 3 && rowCount('submissions', 'tournament_id = ' . $x['t']) === 3, 'other forms or entries were deleted');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N14] delete a form with children and entries: preview lists what goes and what breaks; the delete matches it', function () {
+    [$jar, $token] = adminSession();
+    $x = delFixture('tree');
+    try {
+        $d = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['kid']], 'GET')['data'] ?? null;
+        check(is_array($d), 'preview failed');
+        check($d['counts'] === ['forms' => 2, 'fields' => 3, 'templates' => 2, 'submissions' => 2, 'testSubmissions' => 1], 'counts: ' . json_encode($d['counts']));
+        check(array_column($d['forms'], 'title') === ['Del Kid', 'Del Slip'], 'forms: ' . json_encode($d['forms']));
+        // Broken references from forms that stay: the schedule's two field refs, and the root template's kid placeholders
+        $refs = array_map(fn ($r) => $r['where'] . ' | ' . $r['what'], $d['references']);
+        $want = [
+            'schedule configuration of "Del Schedule"' => ['Student name field', 'Student events field'],
+            'email template "Root [[r-number]]"' => ['[[#table:kid]]', '[[#each:kid]]', '[[kid:kid-name]]'],
+        ];
+        foreach ($want as $where => $whats) {
+            foreach ($whats as $what) {
+                check((bool) array_filter($refs, fn ($r) => str_contains($r, $where) && str_contains($r, $what)), "reference missing: $where / $what in " . json_encode($refs));
+            }
+        }
+        $whats = array_column($d['references'], 'what');
+        check(!array_filter($whats, fn ($w) => str_contains($w, 'r-number') || str_contains($w, 'sched') || str_contains($w, 'Team number')), 'lists references that do not break: ' . json_encode($whats));
+        check(count($refs) === 5, 'expected 5 references: ' . json_encode($refs));
+
+        $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['kid'], 'confirm_title' => 'Del Kid']);
+        check(($r['success'] ?? false) === true, 'delete failed: ' . json_encode($r));
+        $kidIds = implode(',', [$x['kid'], $x['slip']]);
+        check(rowCount('form_definitions', "id IN ($kidIds)") === 0, 'forms left');
+        check(rowCount('form_fields', "form_definition_id IN ($kidIds)") === 0 && rowCount('form_fields', 'id IN (' . $x['f_kid_name'] . ',' . $x['f_kid_events'] . ',' . $x['f_slip'] . ')') === 0, 'fields left');
+        check(rowCount('email_templates', 'id IN (' . $x['tpl_kid'] . ',' . $x['tpl_slip'] . ')') === 0, 'templates left');
+        check(rowCount('submissions', 'id IN (' . $x['s_kid1'] . ',' . $x['s_kid2'] . ',' . $x['s_slip'] . ')') === 0, 'entries left');
+        check(rowCount('submission_values', 'submission_id IN (' . $x['s_kid1'] . ',' . $x['s_kid2'] . ',' . $x['s_slip'] . ')') === 0, 'answers left');
+        // What stays: root, schedule form, the root entry and its answer, the root template
+        check(rowCount('form_definitions', 'id IN (' . $x['root'] . ',' . $x['sched'] . ')') === 2 && rowCount('submissions', 'id = ' . $x['s_root']) === 1
+            && rowCount('submission_values', 'submission_id = ' . $x['s_root']) === 1 && rowCount('email_templates', 'id = ' . $x['tpl_root']) === 1, 'something that stays was deleted');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N14] deleting a form is refused in a hidden tournament and without core.delete', function () {
+    [$jar, $token] = adminSession();
+    $x = delFixture('hidden', 'hidden');
+    try {
+        foreach (['GET' => 'formdefinitions.deleteFormPreview', 'POST' => 'formdefinitions.deleteForm'] as $method => $task) {
+            $r = adminJson($jar, $token, $task, ['form_id' => $x['slip'], 'confirm_title' => 'Del Slip'], $method);
+            check(($r['success'] ?? true) === false && str_contains(strtolower($r['message'] ?? ''), 'hidden'), "$task in a hidden tournament: " . json_encode($r));
+        }
+        check(rowCount('form_definitions', 'id = ' . $x['slip']) === 1, 'form deleted in a hidden tournament');
+
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = " . $x['t']);
+        withRestrictedManager(['core.delete'], function ($jar2, $token2) use ($x) {
+            $r = adminJson($jar2, $token2, 'formdefinitions.deleteForm', ['form_id' => $x['slip'], 'confirm_title' => 'Del Slip']);
+            check(($r['success'] ?? true) === false, 'delete allowed without core.delete: ' . json_encode($r));
+        });
+        check(rowCount('form_definitions', 'id = ' . $x['slip']) === 1, 'form deleted without core.delete');
+
+        // GET is not enough for the delete itself (token must come by POST)
+        $r = http('GET', '/administrator/index.php?option=com_regforms&task=formdefinitions.deleteForm&format=json&form_id=' . $x['slip'] . '&confirm_title=Del+Slip&' . $token . '=1', null, [], $jar);
+        check(rowCount('form_definitions', 'id = ' . $x['slip']) === 1, 'form deleted by a GET request');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N14] deleting a field lists the references that would break, even without saved answers', function () {
+    [$jar, $token] = adminSession();
+    $x = delFixture('field');
+    try {
+        // kid-name: no confirmation flag -> refused with the answer count and the references
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_kid_name']]);
+        check(($r['success'] ?? true) === false && ($r['data']['needsConfirmation'] ?? false) === true, 'no confirmation asked: ' . json_encode($r));
+        check(($r['data']['answerCount'] ?? null) === 2, 'answer count: ' . json_encode($r['data'] ?? null));
+        $refs = array_map(fn ($ref) => $ref['where'] . ' | ' . $ref['what'], $r['data']['references'] ?? []);
+        foreach ([['Del Schedule', 'Student name field'], ['Root [[r-number]]', '[[kid:kid-name]]'], ['Root [[r-number]]', '[[kid-name]] inside [[#each:kid]]'], ['Kid [[kid-name]]', '[[kid-name]]']] as [$where, $what]) {
+            check((bool) array_filter($refs, fn ($ref) => str_contains($ref, $where) && str_contains($ref, $what)), "reference missing: $where / $what in " . json_encode($refs));
+        }
+        check(rowCount('form_fields', 'id = ' . $x['f_kid_name']) === 1, 'field deleted without confirmation');
+
+        // slip-name: no answers would need no confirmation, but a template uses it -> confirmation asked
+        q('DELETE FROM jos_regforms_submission_values WHERE field_id = ' . $x['f_slip']);
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_slip']]);
+        check(($r['data']['needsConfirmation'] ?? false) === true && ($r['data']['answerCount'] ?? null) === 0 && count($r['data']['references'] ?? []) === 1, 'slip-name: ' . json_encode($r));
+
+        // r-email is a recipient of the root and kid templates; r-number is only used by the schedule ref and placeholders
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_email']]);
+        $refs = array_map(fn ($ref) => $ref['where'] . ' | ' . $ref['what'], $r['data']['references'] ?? []);
+        check(count(array_filter($refs, fn ($ref) => str_contains($ref, 'recipient'))) === 3, 'r-email recipient references: ' . json_encode($refs));
+
+        // A field nobody uses and nobody answered is deleted at once, as before
+        $now = date('Y-m-d H:i:s');
+        $lone = ins('regforms_form_fields', ['form_definition_id' => $x['root'], 'field_type' => 'TEXT', 'label' => 'Lone', 'name' => 'lone', 'help_text' => '', 'required' => 0, 'sort_order' => 9, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $lone]);
+        check(($r['success'] ?? false) === true && rowCount('form_fields', "id = $lone") === 0, 'unused field: ' . json_encode($r));
+
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_kid_name'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? false) === true && rowCount('form_fields', 'id = ' . $x['f_kid_name']) === 0, 'confirmed delete failed: ' . json_encode($r));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
 });
 
 // ───────────────────────────── runner ─────────────────────────────

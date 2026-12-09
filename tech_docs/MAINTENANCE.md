@@ -147,6 +147,28 @@ All stylesheets depend on `vars.css` for CSS custom properties (colour tokens, l
 - Admin tokens are `--rf-admin-*` and alias Atum's theme variables (`var(--success)`, `var(--secondary-color)` …). Only `vars.css` reads Atum variables (allow-list in `CssTokensTest::ATUM`); admin CSS reads the `--rf-admin-*` tokens. Colour meanings and classes: [ADMIN.md](ADMIN.md#colours-and-actions).
 - Enforced by `tests/Unit/CssTokensTest.php` (names, and every `var(--…)` / JS token read is declared) and the browser test *vars.css leaves the host template's variables alone*.
 
+### Styling
+
+Styling lives in the stylesheets; templates and scripts only name classes.
+- **Show/hide** with the `.regforms-hidden` class (defined once, in `vars.css`, which every component
+  stylesheet loads): `el.classList.toggle('regforms-hidden', !visible)`. No `style="display:none"`, no
+  `el.style.display`.
+- **Sizes and states** are classes in the stylesheet of the page (`admin.css`: `.ts-time-input`,
+  `.ts-capacity-input`, `.ts-day-input`, `.option-limit`, `.rf-actions-col`, `.rf-dense-row.dragging`;
+  `form.css`: `.question-media`; `schedule-timeline.css`: one `.dp-schedule-legend-swatch--<state>` per
+  slot state, kept equal to `SLOT_CONFIG` by `CssTokensTest`).
+- **Data the CSS needs** is a custom property in a `style` attribute that holds nothing else:
+  `style="--rf-depth: 2"` on a form-tree row, read as `calc(var(--rf-depth, 0) * 2rem)` in
+  `form-builder.css`. Allowed data properties are listed in `CssTokensTest::DATA`.
+- **Page data for a script** goes through `addScriptOptions()` in the view and `Joomla.getOptions()` in
+  the script (asset dependency `core`), not PHP inside an inline `<script>`. The field and email template
+  editors follow this (`formfield-editor.js`, `emailtemplate-editor.js`).
+- **Exceptions:** HTML email markup in `site/src/Service/EmailService.php` (mail clients drop
+  stylesheets), and styles a third-party widget writes through its own API (DayPilot's `backColor` etc.).
+- Enforced by `tests/Unit/NoInlineStyleTest.php`: it fails on any `style="…"` (in markup, PHP or JS
+  strings), `.style`, `cssText` or `setAttribute('style', …)` in `admin/`, `site/` and `media/js/`
+  outside those exceptions. A new exception goes in its `ALLOWED_FILES` with the reason.
+
 ### Admin screens
 
 Every admin view loads `media/css/admin.css` (asset `com_regforms.admin`). Buttons, chips, wording and

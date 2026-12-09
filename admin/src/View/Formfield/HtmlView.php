@@ -30,6 +30,14 @@ class HtmlView extends BaseHtmlView
 
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin');
+        $wa->useScript('com_regforms.formfield-editor');
+
+        // Option capacity limits, keyed by option text (media/js/formfield-editor.js)
+        $config = $this->item->field_config ?? null;
+        $config = is_string($config) ? json_decode($config, true) : (array) $config;
+        $this->getDocument()->addScriptOptions('com_regforms.formfield', [
+            'optionLimits' => (object) ($config['optionLimits'] ?? []),
+        ]);
 
         parent::display($tpl);
     }

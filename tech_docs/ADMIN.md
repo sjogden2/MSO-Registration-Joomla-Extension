@@ -41,16 +41,33 @@ outside the repo; this section is the reference.
   timeslots, block-event timeslots) use one row size: `.form-control-sm` controls in `rf-dense-row`.
 - **Alignment:** text, chips and buttons in one row share a vertical centre (`rf-rows-middle` on tables).
 
+### Lists of items
+
+Lists of like records share one row design, `rf-item-row` (a card row; styles in `admin.css`): Form Fields
+and Email Templates in the form definition editor, and the form tree in the tournament editor. A new list
+of records uses it too; data tables (tournaments list, submissions) and inline editors (options,
+timeslots, recipients) stay tables or dense rows.
+
+| Part | Markup | Notes |
+|---|---|---|
+| Drag handle | `span.drag-handle` | only if the list is sortable (fields, forms; email templates have no order) |
+| Kind | `badge rf-chip rf-tag` | a word, never a stored value: field type label (Multiple Choice), Root / Sub-form / Linked, On Submit / On Edit |
+| Title | `strong.rf-item-title` | grows to fill the row: field label, form title, email subject |
+| State chips | `badge rf-chip …` | words of their own, since there is no column header: Required, Max N, **Enabled** / **Disabled** |
+| Row actions | buttons, right | Edit, then other actions (Duplicate, Add Sub-form …), Delete last |
+
+Script hooks are separate classes on the same element (`.field-row`, `.form-def-row`, `.email-template-row`).
+
 ### Chips (badges)
 
 Chips are pill-shaped and filled, never clickable; buttons are rectangles. Class `badge rf-chip` plus:
 
 | Class | Means | Used for |
 |---|---|---|
-| `rf-done` (green) | done / live | Open, Submitted, n/n linked, email template enabled (Yes) |
+| `rf-done` (green) | done / live | Open, Submitted, n/n linked, email template Enabled |
 | `rf-pending` (amber) | pending / needs attention | Draft, Test, n/m linked (m > n), Not submitted |
 | `rf-error` (red) | failed | errors (red is never "Required" or "Not submitted") |
-| `rf-neutral` (light grey) | inactive state | Closed, No |
+| `rf-neutral` (light grey) | inactive state | Closed, email template Disabled |
 | `rf-hidden` (hollow) | Hidden tournament | Hidden |
 | `rf-tag` (light grey) | a label with no state | Root / Sub-form / Linked, field type, Required, Max N, email event, form codes, counts |
 
@@ -71,6 +88,8 @@ as `--rf-admin-*` tokens with light and dark values.
 
 - `tests/Unit/AdminUiTest.php` — admin templates, `RegformsHelper` and the admin scripts use no Bootstrap
   colour class outside this map and no inline colours.
+- `tests/Unit/NoInlineStyleTest.php` — no inline styles at all: show/hide with `.regforms-hidden`, sizes
+  and states are classes ([MAINTENANCE.md](MAINTENANCE.md#styling)).
 - `tests/browser/admin-ui.cjs` (part of the browser suite) — on every listed admin screen, in Atum light
   and dark: text contrast ≥ 4.5:1, outline borders, icon-only buttons and drag handles ≥ 3:1, rows
   vertically aligned, content buttons `btn-sm` height, icon-only buttons square, dense rows
@@ -105,7 +124,8 @@ List of all tournaments with status badges (hover a badge for what the status me
   tournament with a status other than Draft while test entries exist shows a warning, because their
   links (sent in the test emails) then reach a live tournament.
 - Shows the form definition tree for this tournament.
-- Per form: Edit, **Add Sub-form**, **Add Linked Form**; below the tree, **Add Root Form**.
+- Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Root Form**.
+- **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
 - **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 2). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
@@ -120,7 +140,34 @@ List of all tournaments with status badges (hover a badge for what the status me
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
-- Embedded email template list with delete and duplicate buttons per template (both use AJAX, not nested forms).
+- Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
+
+### Deleting forms and fields
+
+- **Form** (tournament editor, trash on the form's row). The dialog shows what goes: the form and every
+  form beneath it, their fields and email templates, and their entries with all answers (test entries
+  counted separately). It then lists the **references from forms that stay** that will stop working.
+  These are listed, not blocked or cleaned up:
+  - other forms' schedule configuration field references (Team number / Student name / Student events
+    field) pointing at a field that goes;
+  - email template placeholders naming a form that goes: `[[code:field]]`, `[[#list:code]]`,
+    `[[#table:code]]`, `[[#each:code]]`, `[[#linkedFormURL:code]]`.
+
+  Recipients cannot break: they resolve up the entry's own parent chain, which never reaches a form
+  beneath the one deleted. **Delete permanently** is enabled only when the form's title is typed
+  exactly, and the server checks the typed title again (`formdefinitions.deleteFormPreview` /
+  `formdefinitions.deleteForm`, POST + token for the delete). Refused while the tournament is
+  **hidden** (`TournamentLock`). The form row and the rows beneath it disappear without a reload, so
+  unsaved tournament edits stay.
+- **Field** (form definition editor, trash on the field's row). A first confirmation is always asked. A
+  second one appears when the field has saved answers or when references to it would break; it states
+  the answer count and lists those references:
+  - schedule field references to the field;
+  - `[[form:field]]` anywhere in the tournament;
+  - the bare `[[field]]` and recipients in templates whose parent chain resolves the code to this field,
+    i.e. no nearer form has a field with the same code;
+  - `[[field]]` inside `[[#each:form]]` blocks of the parent's templates.
+- Code: `admin/src/Service/DefinitionReferences.php`.
 
 ### Form Field Editor (`view=formfield&layout=edit`)
 
@@ -135,7 +182,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 - Event selector, subject, HTML body editor.
 - Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time).
-- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Clicking a placeholder inserts it at the cursor (subject or body); the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
+- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Buttons are labelled without the form code — the section's legend names the form: a parent field shows `coach-email`, block placeholders show `#list`, `#table`, `#each`. `#linkedFormURL:<code>` keeps its code (several linked forms share one section). The button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body) without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
 - **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
 - **Recipient validation** — cannot save without at least one recipient selected.
 - Enable/disable toggle.

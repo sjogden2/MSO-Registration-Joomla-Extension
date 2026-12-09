@@ -29,11 +29,11 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
             default => $fd->relationship_type,
         };
 ?>
-    <div class="form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="margin-left: <?php echo $depth * 2; ?>rem;">
-        <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <div class="rf-item-row form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
+        <div class="card-body">
             <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
             <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>
-            <strong class="flex-grow-1"><?php echo $view->escape($fd->title); ?></strong>
+            <strong class="rf-item-title"><?php echo $view->escape($fd->title); ?></strong>
             <?php if ($fd->max_instances > 1) : ?>
                 <span class="badge rf-chip rf-tag">Max <?php echo (int) $fd->max_instances; ?></span>
             <?php endif; ?>
@@ -43,6 +43,8 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
                class="btn btn-sm rf-btn" title="Add a sub-form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Sub-form</a>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $fd->tournament_id . '&parent_form_id=' . $fd->id . '&relationship_type=linked'); ?>"
                class="btn btn-sm rf-btn" title="Add a linked form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Linked Form</a>
+            <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn form-def-delete-btn" data-form-def-id="<?php echo (int) $fd->id; ?>"
+                    title="Delete form" aria-label="Delete form"><span class="icon-trash" aria-hidden="true"></span></button>
         </div>
     </div>
     <?php if (!empty($fd->children)) : ?>
@@ -111,3 +113,24 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
     <input type="hidden" name="task" value="">
     <?php echo HTMLHelper::_('form.token'); ?>
 </form>
+
+<!-- Delete form: filled by form-builder.js from formdefinitions.deleteFormPreview -->
+<dialog id="deleteFormDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="deleteFormDialogTitle">
+    <div class="dialog-header">
+        <h5 id="deleteFormDialogTitle">Delete form</h5>
+        <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+    </div>
+    <div class="dialog-body">
+        <div id="deleteFormDialogBody"></div>
+        <div id="deleteFormConfirmGroup" class="mt-3 regforms-hidden">
+            <label for="deleteFormConfirmInput" class="form-label">Type the form's title, <strong id="deleteFormConfirmTitle"></strong>, to confirm:</label>
+            <input type="text" id="deleteFormConfirmInput" class="form-control" autocomplete="off" spellcheck="false">
+        </div>
+    </div>
+    <div class="dialog-footer">
+        <button type="button" class="btn rf-btn" data-dialog-close>Cancel</button>
+        <button type="button" class="btn btn-danger" id="deleteFormConfirm" disabled>
+            <span class="icon-trash" aria-hidden="true"></span> Delete permanently
+        </button>
+    </div>
+</dialog>

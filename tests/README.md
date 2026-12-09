@@ -38,6 +38,7 @@ The tests write to the database directly and clear `#__regforms_throttle` betwee
 npm i playwright && npx playwright install chromium
 node tests/browser/regforms.browser.cjs
 CAPTCHA_PLUGIN=<plugin> node tests/browser/regforms.browser.cjs   # with a captcha whose answer is "pass"
+TEST_FILTER='admin: login|editors' node tests/browser/regforms.browser.cjs   # only tests whose name matches
 ```
 
 Uses the same environment variables (it runs `run.php --seed` for its fixture).

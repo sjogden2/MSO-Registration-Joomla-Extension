@@ -103,6 +103,18 @@
     flex-shrink: 0;
 }
 
+/* one swatch per slot state: the state's background token in SLOT_CONFIG (schedule-timeline.js) */
+.dp-schedule-legend-swatch--selected      { background: var(--rf-accent); }
+.dp-schedule-legend-swatch--preferred     { background: var(--rf-schedule-preferred); }
+.dp-schedule-legend-swatch--available     { background: var(--rf-accent); }
+.dp-schedule-legend-swatch--if_needed     { background: var(--rf-schedule-if-needed); }
+.dp-schedule-legend-swatch--not_available { background: var(--rf-schedule-blocked); }
+.dp-schedule-legend-swatch--conflicted    { background: var(--rf-schedule-conflicted); }
+.dp-schedule-legend-swatch--cross_blocked { background: var(--rf-schedule-cross-blocked); }
+.dp-schedule-legend-swatch--passing       { background: var(--rf-schedule-passing-slot-bg); }
+.dp-schedule-legend-swatch--full          { background: var(--rf-schedule-full); }
+.dp-schedule-legend-swatch--open          { background: var(--rf-accent-light); }
+
 /* ── Hidden Input ── */
 .schedule-value {
     display: none;

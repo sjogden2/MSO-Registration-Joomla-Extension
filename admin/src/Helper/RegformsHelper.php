@@ -21,30 +21,21 @@ class RegformsHelper
     }
 
     /**
-     * Get the supported field types with metadata.
+     * Email template event => label (On Submit, On Edit), read from the editor's event field
+     * (admin/forms/emailtemplate.xml) so the list and the editor use the same words.
      */
-    public static function getFieldTypes(): array
+    public static function getEmailEventLabels(): array
     {
-        return [
-            'TEXT' => 'Text',
-            'EMAIL' => 'Email',
-            'PARAGRAPH_TEXT' => 'Paragraph Text',
-            'MULTIPLE_CHOICE' => 'Multiple Choice',
-            'CHECKBOX' => 'Checkboxes',
-            'LIST' => 'Dropdown',
-            'GRID' => 'Grid (Radio)',
-            'CHECKBOX_GRID' => 'Grid (Checkbox)',
-            'SCALE' => 'Scale',
-            'RATING' => 'Rating',
-            'DATE' => 'Date',
-            'DATETIME' => 'Date & Time',
-            'TIME' => 'Time',
-            'DURATION' => 'Duration',
-            'SECTION_HEADER' => 'Section Header',
-            'PAGE_BREAK' => 'Page Break',
-            'IMAGE' => 'Image',
-            'VIDEO' => 'Video',
-        ];
+        static $labels = null;
+        if ($labels === null) {
+            $labels = [];
+            $xml = simplexml_load_file(__DIR__ . '/../../forms/emailtemplate.xml');
+            foreach ($xml->xpath('//field[@name="event"]/option') as $option) {
+                $labels[(string) $option['value']] = trim((string) $option);
+            }
+        }
+
+        return $labels;
     }
 
     /**

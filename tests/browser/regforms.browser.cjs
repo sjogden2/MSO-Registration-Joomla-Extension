@@ -13,7 +13,13 @@ const SITE = (process.env.SITE_URL || 'http://127.0.0.1:8080').replace(/\/$/, ''
 const fixture = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--seed']).toString());
 
 const results = [];
+// TEST_FILTER=<regex>: run only matching tests (include 'admin: login' for admin tests)
+const FILTER = process.env.TEST_FILTER ? new RegExp(process.env.TEST_FILTER) : null;
 async function test(name, fn) {
+    if (FILTER && !FILTER.test(name)) {
+        results.push(['SKIP', name]);
+        return;
+    }
     try {
         await fn();
         results.push(['PASS', name]);
@@ -328,10 +334,12 @@ function collectErrors(page, sink) {
     await test('admin: deleting a field with saved answers asks twice', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.team}`);
         const prompts = [];
-        admin.on('dialog', async (d) => { prompts.push(d.message()); await d.accept(); });
+        const onDialog = async (d) => { prompts.push(d.message()); await d.accept(); };
+        admin.on('dialog', onDialog);
         const row = admin.locator(`.field-row[data-field-id="${f.f_notes}"]`);
         await row.locator('.field-delete-btn').click();
         await row.waitFor({ state: 'detached', timeout: 15000 });
+        admin.off('dialog', onDialog);
         assert(prompts.length === 2, 'expected 2 confirmations, got ' + prompts.length + ': ' + JSON.stringify(prompts));
         assert(/PERMANENTLY DELETES/.test(prompts[1]) && /1 saved answer/.test(prompts[1]), 'second prompt wrong: ' + prompts[1]);
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
@@ -371,6 +379,230 @@ function collectErrors(page, sink) {
             return document.activeElement === inputs[inputs.length - 1];
         });
         assert(addedFocused, 'new option input not focused after Add Option');
+        await toolbar('formfield.cancel');
+    });
+
+    await test('admin: field and email template editors (scripts in media/js, classes not inline styles) keep their behaviour', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const saved = () => admin.locator('#system-message-container .alert-success, joomla-alert[type="success"]').first().waitFor({ timeout: 10000 });
+        const apply = async () => { await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]); await saved(); };
+        const json = JSON.stringify;
+
+        // Field editor: stored options load with their limits (limits come through addScriptOptions)
+        const rows = () => admin.$$eval('.option-row', (rs) => rs.map((r) => [r.querySelector('.option-input').value, r.querySelector('.option-limit').value]));
+        const shown = () => admin.evaluate(() => ['optionsSection', 'numberSection', 'gridSection', 'scaleSection', 'mediaSection', 'scheduleSection']
+            .filter((id) => getComputedStyle(document.getElementById(id)).display !== 'none'));
+        const original = [['Ticket', '1'], ['None', '0']];
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_lottery}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(original), 'options on load: ' + json(await rows()));
+        assert(json(await shown()) === '["optionsSection"]', 'sections on load: ' + json(await shown()));
+        await admin.selectOption('#jform_field_type', 'NUMBER');
+        assert(json(await shown()) === '["numberSection"]', 'sections for NUMBER: ' + json(await shown()));
+        await admin.selectOption('#jform_field_type', 'MULTIPLE_CHOICE');
+        assert(json(await shown()) === '["optionsSection"]', 'sections back on MULTIPLE_CHOICE: ' + json(await shown()));
+
+        // Paste panel opens and closes; Append, Sort A–Z, Save keep the options and limits
+        const panel = admin.locator('#pastePanel');
+        assert(!(await panel.isVisible()), 'paste panel open on load');
+        await admin.locator('#togglePasteBtn').click();
+        assert(await panel.isVisible(), 'paste panel did not open');
+        await admin.fill('#pasteInput', 'Alpha\t2\nBeta');
+        await admin.locator('#pasteAppendBtn').click();
+        assert(!(await panel.isVisible()), 'paste panel still open after Append');
+        await admin.locator('#sortOptionsBtn').click();
+        const sorted = [['Alpha', '2'], ['Beta', '0'], ['None', '0'], ['Ticket', '1']];
+        assert(json(await rows()) === json(sorted), 'after append + sort: ' + json(await rows()));
+        const limitWidth = await admin.locator('.option-limit').first().evaluate((el) => el.getBoundingClientRect().width);
+        assert(Math.round(limitWidth) === 90, 'option limit input width ' + limitWidth);
+        await apply();
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(sorted), 'after save: ' + json(await rows()));
+        // Replace restores the fixture's options
+        await admin.locator('#togglePasteBtn').click();
+        await admin.fill('#pasteInput', 'Ticket\t1\nNone');
+        await admin.locator('#pasteReplaceBtn').click();
+        await apply();
+        await admin.waitForSelector('.option-row');
+        assert(json(await rows()) === json(original), 'after Replace + save: ' + json(await rows()));
+        await toolbar('formfield.cancel');
+
+        // Schedule field: timeslot inputs keep their widths (stored rows and an added one)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`);
+        await admin.locator('#addSchedTimeslotBtn').click();
+        const widths = await admin.$$eval('#schedTimeslotList .timeslot-row', (rs) => rs.map((r) => ['.ts-time', '.ts-capacity', '.ts-day']
+            .map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)).join()));
+        assert(widths.length >= 2 && widths.every((w) => w === '140,100,120'), 'timeslot input widths: ' + json(widths));
+        await toolbar('formfield.cancel');
+
+        // Email template: recipients load and Add Recipient adds a row; an unknown placeholder blocks Save
+        // (validation sets come through addScriptOptions); a valid save keeps the recipients
+        const recipients = () => admin.$$eval('#recipientRows .recipient-field', (ss) => ss.map((s) => s.value));
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        assert(json(await recipients()) === '["coach-email"]', 'recipients on load: ' + json(await recipients()));
+        await admin.locator('#addRecipientBtn').click();
+        assert((await recipients()).length === 2, 'Add Recipient did not add a row');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.fill('#jform_subject', 'Updated [[no-such-field]]');
+        await admin.evaluate(() => Joomla.submitbutton('emailtemplate.apply'));
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.length === 1 && /\[\[no-such-field\]\]/.test(alerts[0]), 'validation message: ' + json(alerts));
+        await admin.fill('#jform_subject', 'Updated [[team:team-number]]');
+        await apply();
+        assert(json(await recipients()) === '["coach-email"]', 'recipients after save: ' + json(await recipients()));
+        assert(await admin.inputValue('#jform_subject') === 'Updated [[team:team-number]]', 'subject not saved');
+        await admin.fill('#jform_subject', 'Updated [[team-number]]');
+        await apply();
+        await toolbar('emailtemplate.cancel');
+
+        // Tournament editor: the form tree indents by depth (--rf-depth); the list's import form stays hidden
+        await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
+        const indent = await admin.evaluate((ids) => ids.map((id) => parseFloat(getComputedStyle(document.querySelector(`.form-def-row[data-form-def-id="${id}"]`)).marginLeft)), [f.team, f.student, f.permission]);
+        const rem = await admin.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        assert(json(indent) === json([0, 2 * rem, 4 * rem]), `tree indent ${json(indent)} (1rem = ${rem}px)`);
+        await toolbar('tournament.cancel');
+        assert(!(await admin.locator('#importForm').isVisible()), 'import form visible on the tournaments list');
+    });
+
+    await test('admin: fields, email templates and the form tree share one row design; template Duplicate/Delete work from the rows', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const json = JSON.stringify;
+        // [chips text, title] per row, and the row heights
+        const rowsOf = (list) => admin.$$eval(`${list} > .rf-item-row`, (rs) => rs.map((r) => ({
+            chips: [...r.querySelectorAll('.rf-chip')].map((c) => c.textContent.trim()),
+            title: r.querySelector('.rf-item-title')?.textContent.trim(),
+            h: Math.round(r.getBoundingClientRect().height),
+        })));
+
+        await admin.goto(`${A}&task=formdefinition.edit&id=${f.team}`);
+        const fields = await rowsOf('#formFieldsList');
+        const templates = await rowsOf('#emailTemplatesList');
+        assert(fields.length >= 5 && templates.length >= 2, `rows: ${fields.length} fields, ${templates.length} templates`);
+        assert(await admin.locator('#emailTemplatesList table, #formFieldsList table').count() === 0, 'a list is still a table');
+        const constant = /^[A-Z]+(_[A-Z]+)+$|^[a-z]+_[a-z]+$|^(Yes|No)$/;   // MULTIPLE_CHOICE, on_submit, Yes/No
+        for (const r of [...fields, ...templates]) {
+            assert(r.title, 'row without a title: ' + json(r));
+            assert(!r.chips.some((c) => constant.test(c)), 'chip shows a stored value, not a word: ' + json(r));
+        }
+        assert(fields.some((r) => r.chips[0] === 'Multiple Choice'), 'field type label missing: ' + json(fields.map((r) => r.chips)));
+        const team = templates.find((r) => r.title === 'Updated [[team-number]]');
+        assert(team && json(team.chips) === '["On Edit","Enabled"]', 'template row chips: ' + json(team));
+        const heights = new Set([...fields, ...templates].map((r) => r.h));
+        assert(heights.size === 1, 'row heights differ: ' + json([...heights]));
+
+        // Duplicate from the row opens the copy; saved as disabled it shows "Disabled"; Delete removes the row
+        await Promise.all([admin.waitForNavigation(), admin.locator('#emailTemplatesList > .rf-item-row', { hasText: 'Updated [[team-number]]' }).locator('.email-template-duplicate-btn').click()]);
+        assert(/task=emailtemplate.edit|view=emailtemplate/.test(admin.url()), 'Duplicate landed on ' + admin.url());
+        await admin.fill('#jform_subject', 'N15 copy [[team-number]]');
+        await admin.locator('label[for="jform_enabled0"]').click();
+        await toolbar('emailtemplate.save');
+        assert(/view=formdefinition/.test(admin.url()), 'Save & Close landed on ' + admin.url());
+        const copy = (await rowsOf('#emailTemplatesList')).find((r) => r.title === 'N15 copy [[team-number]]');
+        assert(copy && json(copy.chips) === '["On Edit","Disabled"]', 'copy row: ' + json(copy));
+        admin.once('dialog', (d) => d.accept());
+        const copyRow = admin.locator('#emailTemplatesList > .rf-item-row', { hasText: 'N15 copy' });
+        await copyRow.locator('.email-template-delete-btn').click();
+        await copyRow.waitFor({ state: 'detached', timeout: 10000 });
+        assert((await rowsOf('#emailTemplatesList')).length === templates.length, 'template count after delete');
+        await toolbar('formdefinition.cancel');
+
+        // Tournament form tree: same row parts, same height as the definition editor's rows
+        await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
+        const tree = await rowsOf('#formDefinitionsList');
+        assert(tree.length >= 5 && tree.every((r) => r.title && ['Root', 'Sub-form', 'Linked'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
+        assert(tree.every((r) => r.h === [...heights][0]), `form tree row heights ${json([...new Set(tree.map((r) => r.h))])}, editor rows ${[...heights][0]}`);
+        await toolbar('tournament.cancel');
+    });
+
+    await test('admin: delete form - dialog lists what goes and what breaks, Delete needs the typed title, rows beneath go too; refused while hidden', async () => {
+        const json = JSON.stringify;
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--del-fixture', 'browser']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const titles = () => admin.$$eval('#formDefinitionsList .form-def-row .rf-item-title', (ts) => ts.map((t) => t.textContent.trim()));
+        const dialog = admin.locator('#deleteFormDialog');
+        const confirmBtn = admin.locator('#deleteFormConfirm');
+        const openFor = async (formId) => {
+            await admin.locator(`.form-def-row[data-form-def-id="${formId}"] .form-def-delete-btn`).click();
+            await dialog.locator('#deleteFormDialogBody p').first().waitFor();
+            await admin.waitForFunction(() => !document.querySelector('#deleteFormDialogBody').textContent.includes('Loading'));
+        };
+
+        await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+        assert(json(await titles()) === '["Del Root","Del Kid","Del Slip","Del Schedule"]', 'tree: ' + json(await titles()));
+        await openFor(x.kid);
+        const text = (await dialog.locator('#deleteFormDialogBody').innerText()).replace(/\s+/g, ' ');
+        for (const part of ['Del Kid and the 1 form beneath it', 'Del Kid, Del Slip', '3 fields, 2 email templates', '2 entries with all their answers (and 1 test entry)',
+            'Student name field', '[[#each:kid]]', '[[kid:kid-name]]', 'This cannot be undone']) {
+            assert(text.includes(part), `dialog lacks "${part}": ${text}`);
+        }
+        assert(await dialog.locator('.delete-form-references li').count() === 5, 'reference count');
+        assert(await confirmBtn.isDisabled(), 'Delete enabled before typing');
+        await admin.fill('#deleteFormConfirmInput', 'Del Ki');
+        assert(await confirmBtn.isDisabled(), 'Delete enabled for a partial title');
+        await admin.fill('#deleteFormConfirmInput', 'Del Kid');
+        assert(await confirmBtn.isEnabled(), 'Delete still disabled for the exact title');
+        await confirmBtn.click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert(json(await titles()) === '["Del Root","Del Schedule"]', 'tree after delete: ' + json(await titles()));
+        await admin.reload();
+        assert(json(await titles()) === '["Del Root","Del Schedule"]', 'tree after reload: ' + json(await titles()));
+
+        // Hidden tournament: the preview is refused, the dialog says why, nothing can be confirmed
+        await toolbar('tournament.cancel');
+        setStatus('it-del-browser', 'hidden');
+        try {
+            await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+            await openFor(x.sched);
+            const msg = await dialog.locator('.alert-danger').innerText();
+            assert(/hidden/i.test(msg), 'hidden message: ' + msg);
+            assert(await confirmBtn.isDisabled() && !(await admin.locator('#deleteFormConfirmInput').isVisible()), 'hidden: confirm possible');
+            await dialog.locator('.dialog-footer [data-dialog-close]').click();
+            await toolbar('tournament.cancel');
+        } finally {
+            setStatus('it-del-browser', 'draft');
+        }
+    });
+
+    await test('admin: pasted text is kept as typed in every paste panel (quotes and markup are not parsed)', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const json = JSON.stringify;
+        const tricky = `"q" <img src=x onerror="window.__pwned=1"> & 'x'`;
+        const values = (sel, cls) => admin.$$eval(sel, (rs, cls) => rs.map((r) => cls.map((c) => r.querySelector(c).value)), cls);
+        const clean = () => admin.evaluate(() => ({ imgs: document.querySelectorAll('#adminForm img').length, pwned: !!window.__pwned }));
+        const check = async (where, got, want) => {
+            assert(json(got) === json(want), `${where}: ${json(got)}, pasted ${json(want)}`);
+            const c = await clean();
+            assert(c.imgs === 0 && !c.pwned, `${where}: pasted markup was parsed ${json(c)}`);
+        };
+
+        // Form definition: block-event timeslots (Time, Team IDs, Day)
+        await admin.goto(`${A}&task=formdefinition.edit&id=${f.sched}`);
+        await admin.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        const card = admin.locator('.block-event-entry').first();
+        await card.locator('.toggle-be-paste-btn').click();
+        await card.locator('.be-paste-input').fill(`09:00\t101,${tricky}\tMon ${tricky}`);
+        await card.locator('.be-paste-replace-btn').click();
+        await check('block-event timeslot', await values('.block-event-entry:first-child .timeslot-row', ['.ts-time', '.ts-teams', '.ts-day']),
+            [['09:00', `101,${tricky}`, `Mon ${tricky}`]]);
+        // Time and Day keep their widths, Team IDs takes the rest
+        const w = await card.locator('.timeslot-row').first().evaluate((r) => ['.ts-time', '.ts-teams', '.ts-day'].map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)));
+        assert(w[0] === 140 && w[2] === 120 && w[1] > 300, 'block-event timeslot widths ' + json(w));
+        await toolbar('formdefinition.cancel');
+
+        // Field editor: options paste (text + capacity)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_lottery}&form_definition_id=${f.team}`);
+        await admin.locator('#togglePasteBtn').click();
+        await admin.fill('#pasteInput', `${tricky}\t3`);
+        await admin.locator('#pasteReplaceBtn').click();
+        await check('option paste', await values('.option-row', ['.option-input', '.option-limit']), [[tricky, '3']]);
+        await toolbar('formfield.cancel');
+
+        // Field editor: schedule timeslot paste (Time, Capacity, Day)
+        await admin.goto(`${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`);
+        await admin.locator('#toggleSchedPasteBtn').click();
+        await admin.fill('#schedPasteInput', `09:30\t2\t${tricky}`);
+        await admin.locator('#schedPasteReplaceBtn').click();
+        await check('schedule timeslot paste', await values('#schedTimeslotList .timeslot-row', ['.ts-time', '.ts-capacity', '.ts-day']), [['09:30', '2', tricky]]);
         await toolbar('formfield.cancel');
     });
 
@@ -585,6 +817,8 @@ function collectErrors(page, sink) {
     await test('self-schedule colours come from vars.css tokens and follow the dark theme', async () => {
         const src = require('fs').readFileSync(path.join(__dirname, '../../media/js/schedule-timeline.js'), 'utf8');
         assert(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(src), 'schedule-timeline.js still contains a colour literal');
+        // state -> background token, from SLOT_CONFIG
+        const slotTokens = Object.fromEntries([...src.matchAll(/^\s*(\w+):\s*\{.*tokens: \['(--[\w-]+)'/gm)].map((m) => [m[1], m[2]]));
         const read = async (theme) => {
             const tctx = await browser.newContext({ viewport: { width: 1060, height: 900 } });
             await tctx.addInitScript((t) => {
@@ -596,7 +830,7 @@ function collectErrors(page, sink) {
             const tp = await tctx.newPage();
             await tp.goto(`${SITE}/registration/it-open?linked_to=${f.passing_team_uuid}&form=${f.passing}`);
             await tp.locator('.schedule-container .dp-evt-slot--passing').first().waitFor({ timeout: 15000 });
-            const out = await tp.evaluate(() => {
+            const out = await tp.evaluate((slotTokens) => {
                 const token = (v) => {
                     const d = document.createElement('div');
                     d.style.background = `var(${v})`;
@@ -615,9 +849,14 @@ function collectErrors(page, sink) {
                     passing: [inner('dp-evt-slot--passing'), token('--rf-schedule-passing-slot-bg')],
                     busy: [bg(busy), token('--rf-schedule-blocked')],
                     selectRow: [selectHeader.parentElement.style.backgroundColor, token('--rf-schedule-select-row-bg')],
-                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--rf-schedule-full')],
+                    swatch: [bg(document.querySelector('.dp-schedule-legend-swatch')), token('--rf-schedule-full')],
+                    // every legend swatch: [state, its colour, its SLOT_CONFIG token's colour]
+                    swatches: [...document.querySelectorAll('.dp-schedule-legend-swatch')].map((el) => {
+                        const state = [...el.classList].find((c) => c.startsWith('dp-schedule-legend-swatch--')).slice(27);
+                        return [state, bg(el), token(slotTokens[state])];
+                    }),
                 };
-            });
+            }, slotTokens);
             await tctx.close();
             return out;
         };
@@ -627,6 +866,10 @@ function collectErrors(page, sink) {
         for (const [name, theme] of [['light', light], ['dark', dark]]) {
             for (const k of ['open', 'passing', 'busy', 'selectRow', 'swatch']) {
                 assert(theme[k][0] === theme[k][1], `${name} ${k}: widget uses ${theme[k][0]}, token is ${theme[k][1]}`);
+            }
+            assert(theme.swatches.length >= 5, `${name}: legend has ${theme.swatches.length} swatches`);
+            for (const [state, colour, expected] of theme.swatches) {
+                assert(colour === expected, `${name} legend swatch ${state}: ${colour}, token is ${expected}`);
             }
         }
         assert(light.open[0] !== dark.open[0] && light.passing[0] !== dark.passing[0] && light.selectRow[0] !== dark.selectRow[0], 'dark theme looks like light');
@@ -671,6 +914,53 @@ function collectErrors(page, sink) {
             assert(r.loadText[0] !== r.loadBox[0], `${theme}: loading text is the same colour as its box`);
             assert(!r.rosterCss, 'roster stylesheet still loaded');
         }
+    });
+
+    await test('admin: placeholder buttons are labelled without the form code; the exact placeholder is in the tooltip and is what gets inserted and copied', async () => {
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+        const json = JSON.stringify;
+        const buttons = () => admin.$$eval('.placeholder-btn', (bs) => bs.map((b) => ({
+            label: b.textContent.trim(), ph: b.dataset.placeholder, title: b.title,
+            section: b.closest('fieldset').querySelector('legend').textContent.replace(/\s+/g, ' ').trim(),
+        })));
+        const firstLine = (ph) => ph.split('\n')[0];
+
+        // New template on Permission Slip: Parent = Student, Ancestor = Team
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=${f.permission}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        let bs = await buttons();
+        const inherited = bs.filter((b) => /^(Parent|Ancestor)\b/.test(b.section));
+        assert(inherited.some((b) => b.section.startsWith('Parent')) && inherited.some((b) => b.section.startsWith('Ancestor')), 'parent/ancestor sections missing: ' + json([...new Set(bs.map((b) => b.section))]));
+        for (const b of inherited) {
+            assert(!b.label.includes(':'), `${b.section}: label "${b.label}" still carries the form code`);
+            assert(b.title.startsWith(firstLine(b.ph)), `${b.section}: title "${b.title}" does not start with ${firstLine(b.ph)}`);
+        }
+        const coachEmail = inherited.find((b) => b.ph === '[[team:coach-email]]');
+        assert(coachEmail && coachEmail.label === 'coach-email' && coachEmail.section.startsWith('Ancestor'), 'ancestor field button: ' + json(coachEmail));
+        assert(inherited.filter((b) => b.ph.startsWith('[[#list:')).every((b) => b.label === '#list'), 'ancestor #list labels: ' + json(inherited.filter((b) => b.ph.startsWith('[[#list:'))));
+        // insert and copy still use the full placeholder
+        await admin.fill('#jform_subject', '');
+        await admin.click('#jform_subject');
+        await admin.locator('.placeholder-btn[data-placeholder="[[team:coach-email]]"]').click();
+        assert(await admin.inputValue('#jform_subject') === '[[team:coach-email]]', 'inserted: ' + await admin.inputValue('#jform_subject'));
+        await admin.locator('.placeholder-btn[data-placeholder="[[team:coach-email]]"] + .placeholder-copy-btn').click();
+        assert(await admin.evaluate(() => navigator.clipboard.readText()) === '[[team:coach-email]]', 'copied text wrong');
+        await toolbar('emailtemplate.cancel');
+
+        // Team template: own #list, child #table/#each drop the code; #linkedFormURL keeps it; every title starts with the placeholder
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        await admin.waitForSelector('.placeholder-copy-btn');
+        bs = await buttons();
+        for (const b of bs) {
+            assert(b.title.startsWith(firstLine(b.ph)), `title "${b.title}" does not start with ${firstLine(b.ph)}`);
+        }
+        const labelsOf = (prefix) => [...new Set(bs.filter((b) => b.ph.startsWith(prefix)).map((b) => b.label))];
+        assert(json(labelsOf('[[#list:')) === '["#list"]', '#list labels ' + json(labelsOf('[[#list:')));
+        assert(json(labelsOf('[[#table:')) === '["#table"]', '#table labels ' + json(labelsOf('[[#table:')));
+        assert(json(labelsOf('[[#each:')) === '["#each"]', '#each labels ' + json(labelsOf('[[#each:')));
+        const linked = bs.filter((b) => b.ph.startsWith('[[#linkedFormURL:'));
+        assert(linked.length >= 2 && linked.every((b) => b.label === b.ph.slice(2, -2)), '#linkedFormURL labels changed: ' + json(linked));
+        await toolbar('emailtemplate.cancel');
     });
 
     await test('admin: email template placeholders have a copy button; clicking the placeholder still inserts it', async () => {
@@ -815,6 +1105,7 @@ function collectErrors(page, sink) {
 
     await browser.close();
     const failed = results.filter((r) => r[0] === 'FAIL').length;
-    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    const skipped = results.filter((r) => r[0] === 'SKIP').length;
+    console.log(`\n${results.length - failed - skipped} passed, ${failed} failed` + (skipped ? `, ${skipped} skipped (TEST_FILTER)` : ''));
     process.exit(failed ? 1 : 0);
 })();
