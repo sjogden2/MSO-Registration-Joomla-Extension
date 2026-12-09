@@ -706,7 +706,7 @@ function collectErrors(page, sink) {
         const heads = (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
         assert(heads[1] === 'Linked' && heads[2] === 'Team Number' && heads[3] === 'Sub-forms', 'root header order: ' + heads.join(' | '));
         const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
-        assert(/1\/1/.test(await row.locator('td').nth(1).innerText()), 'Linked badge is not the first data cell');
+        assert(/1\/2/.test(await row.locator('td').nth(1).innerText()), 'Linked badge (1/2) is not the first data cell');
         await row.locator('.toggle-expand').click();
         const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
         await nested.waitFor({ timeout: 10000 });
@@ -730,10 +730,15 @@ function collectErrors(page, sink) {
         assert((await teamCol()).join() === '100,10,9,', 'descending (blank still last): ' + (await teamCol()).join());
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === original.join() && new URL(admin.url()).hash === '', 'third click does not restore the original order');
-        // Linked: least complete first; equal rows keep their original order
-        await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Linked' }).locator('.sort-btn').click();
-        const incompleteFirst = (await teamCol());
-        assert(incompleteFirst.slice(0, 2).sort().join() === ',9' && incompleteFirst.slice(2).sort().join() === '10,100', 'Linked sort: ' + incompleteFirst.join(','));
+        // Linked sorts by the ratio completed / total: 9 and blank 0/1, team 10 1/2, team 100 1/1.
+        // (Sorting by completed count would tie 10 and 100 and keep their original order, 100 first.)
+        const linkedTh = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Linked' });
+        await linkedTh.locator('.sort-btn').click();
+        const byRatio = (await teamCol());
+        assert(byRatio.slice(0, 2).sort().join() === ',9' && byRatio.slice(2).join() === '10,100', 'Linked ascending: ' + byRatio.join(','));
+        await linkedTh.locator('.sort-btn').click();
+        const byRatioDesc = (await teamCol());
+        assert(byRatioDesc.slice(0, 2).join() === '100,10' && byRatioDesc.slice(2).sort().join() === ',9', 'Linked descending: ' + byRatioDesc.join(','));
         // An expanded row moves with its parent
         await th.locator('.sort-btn').click();   // Team Number ascending: 9, 10, 100, blank
         await admin.locator('tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) }).locator('.toggle-expand').click();

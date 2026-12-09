@@ -9,7 +9,7 @@ Small features and clean-ups from the working-notes backlog (notes #7, #34, #68,
 ### Added
 - **Saving takes you to the summary page** (notes #77). After a successful submit or edit the page opens the saved entry's summary — the new registration's own summary, a linked form's own summary, or the parent's when you came from there — instead of a "Thank you … you may close this page" message. If an email could not be sent, the dialog explaining it comes first. (Ported from the `future-enhancements` branch; its 3-second countdown was dropped.)
 - **Copy button beside every email-template placeholder** (notes #7). Clicking the placeholder still inserts it; the new button copies it to the clipboard (`[[#each:…]]` blocks keep their line breaks).
-- **Sortable submissions table** (U4). Click a column header in the admin Submissions view to sort ascending / descending / original order. Numbers sort naturally (9 < 10 < 100), blanks go last, expanded rows stay under their parent, and the sort is kept in the URL (`#sort=2.asc`) so a reload keeps it. Filtering is not part of this change.
+- **Sortable submissions table** (U4). Click a column header in the admin Submissions view to sort ascending / descending / original order. Numbers sort naturally (9 < 10 < 100), blanks go last, **Linked sorts by the ratio completed ÷ total** (so 1/2 comes before 3/4 and 2/2, whatever the totals), expanded rows stay under their parent, and the sort is kept in the URL (`#sort=2.asc`) so a reload keeps it. Filtering is not part of this change.
 
 ### Changes
 - **Linked column first** (U5). In the admin Submissions view the Linked badge is now the first column after the expand toggle, in the root table and in the nested sub-form tables.

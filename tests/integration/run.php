@@ -293,14 +293,17 @@ function seed(): array
     $f['closed_linked'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => $f['closed_team'], 'relationship_type' => 'linked', 'title' => 'Closed Travel', 'code' => 'travel', 'description' => '', 'sort_order' => 2, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $f['f_closed_bus'] = $ff($f['closed_linked'], 'TEXT', 'Bus Company', 'bus', 0, true);
 
-    // Sorting fixture (admin Submissions view): team numbers of different lengths plus a blank one,
-    // linked forms complete for two of the four roots, one student under team 10
+    // Sorting fixture (admin Submissions view): team numbers of different lengths plus a blank one.
+    // Travel (linked, on the root) done for teams 10 and 100; team 10 also has a student who still owes a
+    // permission slip, so its Linked ratio is 1/2, team 100's 1/1, the others' 0/1 (count-sort and ratio-sort differ)
     $f['t_sort'] = ins('regforms_tournaments', ['title' => 'IT Sort', 'slug' => 'it-sort', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $sfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_sort'], 'description' => '', 'created' => $now, 'modified' => $now]);
     $f['sort_team'] = $sfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Sort Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_sort_number'] = $ff($f['sort_team'], 'TEXT', 'Team Number', 'team-number', 0, false);
     $f['sort_student'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'sub_form', 'title' => 'Sort Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $f['f_sort_student'] = $ff($f['sort_student'], 'TEXT', 'Student Name', 'student-name', 0, false);
+    $f['sort_permission'] = $sfd(['parent_form_id' => $f['sort_student'], 'relationship_type' => 'linked', 'title' => 'Sort Permission', 'code' => 'permission', 'sort_order' => 3, 'max_instances' => 1]);
+    $f['f_sort_guardian'] = $ff($f['sort_permission'], 'TEXT', 'Guardian Name', 'guardian-name', 0, false);
     $f['sort_linked'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'linked', 'title' => 'Sort Travel', 'code' => 'travel', 'sort_order' => 2, 'max_instances' => 1]);
     $f['f_sort_bus'] = $ff($f['sort_linked'], 'TEXT', 'Bus Company', 'bus', 0, false);
     $f['sort_numbers'] = ['10', '9', '100', ''];   // creation order = the view's original order

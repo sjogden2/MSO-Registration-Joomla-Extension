@@ -70,8 +70,8 @@ $testBadge = '<span class="badge bg-warning text-dark regforms-test-badge" title
                                 <?php
                                 $lc = $sub['linkedCompleted'];
                                 $le = $sub['linkedExpected'];
-                                // Sort key: share completed (per mille); entries with no linked forms sort last when ascending
-                                $linkedSort = $le > 0 ? (int) round($lc / $le * 1000) : 2000;
+                                // Sort key: completed / total, exact. No linked forms = empty key (always sorts last)
+                                $linkedSort = $le > 0 ? sprintf('%.6F', $lc / $le) : '';
                                 ?>
                                 <td class="text-center" data-sort="<?php echo $linkedSort; ?>">
                                     <?php if ($le > 0) : ?>
