@@ -146,7 +146,7 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - Updates a hidden `<input>` with the selected value(s) for form submission.
 - **Read-only**: when `RegFormsConfig.displayMode === 'locked'` (closed tournament) slot clicks are disabled; the stored selection is still shown.
 - New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.
-- **Colours** come from `vars.css` tokens (`--accent`, `--schedule-*`, …), mapped per slot state in `SLOT_CONFIG`; `readTheme()` resolves them with `getComputedStyle` when a widget is built, so light and dark mode need no code and a missing token throws instead of falling back to default colours. DayPilot's own theme variables (grid, header, lines) are pointed at the same tokens in `schedule-timeline.css`. No colour literals in the JS.
+- **Colours** come from `vars.css` tokens (`--rf-accent`, `--rf-schedule-*`, …), mapped per slot state in `SLOT_CONFIG`; `readTheme()` resolves them with `getComputedStyle` when a widget is built, so light and dark mode need no code and a missing token throws instead of falling back to default colours. DayPilot's own theme variables (grid, header, lines) are pointed at the same tokens in `schedule-timeline.css`. No colour literals in the JS.
 - **Height**: DayPilot's `Auto` height ignores the horizontal scrollbar and the full height of stacked events, so a vertical bar would appear and the last lane be cut off. `fitHeight()` measures the overflow after rendering (and again when the container width changes) and grows the grid by that amount.
 - Styled via `schedule-timeline.css`.
 
@@ -176,11 +176,11 @@ After a successful save it goes to a summary page: the parent's when the page wa
 
 ### vars.css
 
-Centralized CSS custom properties and colour tokens. All stylesheets (`form.css`, `summary.css`, `admin-submissions.css`, `form-builder.css`, `schedule-timeline.css`) and the schedule widget's JavaScript reference these variables instead of hard-coded colour values. New colours are added as tokens (with a dark value) rather than as literals.
+Centralized CSS custom properties and colour tokens. All stylesheets (`form.css`, `summary.css`, `admin-submissions.css`, `form-builder.css`, `schedule-timeline.css`) and the schedule widget's JavaScript reference these variables instead of hard-coded colour values. New colours are added as tokens (with a dark value) rather than as literals. Every token is named `--rf-*` (see MAINTENANCE.md, *Colour tokens*).
 
 - Registered in `joomla.asset.json` as a dependency for all style assets.
 - Dark mode follows Joomla's `[data-bs-theme="dark"]` attribute on `<html>`. (The `prefers-color-scheme` block at the end of the file is commented out.)
-- `summary.css` styles the submission summary page (`.com-regforms-summary`): table headers use `--accent`, rows alternate with `--surface`. The loading overlay (`.loadingBackdrop`, in `form.css`) uses `--backdrop`, `--bg` and `--text`.
+- `summary.css` styles the submission summary page (`.com-regforms-summary`): table headers use `--rf-accent`, rows alternate with `--rf-surface`. The loading overlay (`.loadingBackdrop`, in `form.css`) uses `--rf-backdrop`, `--rf-bg` and `--rf-text`.
 
 ---
 

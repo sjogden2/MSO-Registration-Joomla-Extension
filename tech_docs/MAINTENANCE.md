@@ -140,6 +140,12 @@ JavaScript and CSS are registered in `media/joomla.asset.json` and loaded via Jo
 
 All stylesheets depend on `vars.css` for CSS custom properties (colour tokens, light/dark mode). DayPilot vendor assets are registered separately and loaded only when SCHEDULE fields are present. The scheduler is a locally modified DayPilot build: edit `vendor/daypilot/daypilot-scheduler.src.js` and regenerate the shipped file with `scripts/build-daypilot.sh` (see `vendor/daypilot/README.md`).
 
+### Colour tokens
+
+- **Every custom property the component declares is named `--rf-*`** and lives in `vars.css`, with a light and a dark value. The admin (Atum) and site (Cassiopeia) templates read unprefixed variables such as `--success`, `--danger`, `--error`, `--border` and `--btn-bg`; declaring one of those names on `:root` repaints the template's own buttons and badges on every page that loads `vars.css`.
+- Other files only read tokens; they do not declare custom properties, apart from DayPilot's own `--dp-*` theme variables (pointed at `--rf-*` tokens in `schedule-timeline.css`).
+- Enforced by `tests/Unit/CssTokensTest.php` (names, and every `var(--…)` / JS token read is declared) and the browser test *vars.css leaves the host template's variables alone*.
+
 ## Building and testing
 
 - `php scripts/package.php` → `build/com_regforms-<version>.zip` (installable package).

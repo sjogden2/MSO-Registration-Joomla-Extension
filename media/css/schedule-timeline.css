@@ -8,7 +8,7 @@
 /* ── Container ── */
 
 .com-regforms .schedule-container .scheduler_white_main {
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     border-radius: 6px;
     overflow: hidden;
 }
@@ -16,14 +16,14 @@
 /* DayPilot's theme reads these custom properties; pointing them at vars.css gives the grid,
    headers and lines the page's light/dark colours. */
 .com-regforms .schedule-container .scheduler_white_main {
-    --dp-scheduler-border-color: var(--border);
-    --dp-scheduler-border-inner-color: var(--border-light);
-    --dp-scheduler-grid-line-color: var(--border-light);
-    --dp-scheduler-cell-bg-color: var(--surface);
-    --dp-scheduler-cell-business-bg-color: var(--bg);
-    --dp-scheduler-header-bg-color: var(--surface);
-    --dp-scheduler-header-color: var(--text);
-    --dp-scheduler-event-color: var(--text);
+    --dp-scheduler-border-color: var(--rf-border);
+    --dp-scheduler-border-inner-color: var(--rf-border-light);
+    --dp-scheduler-grid-line-color: var(--rf-border-light);
+    --dp-scheduler-cell-bg-color: var(--rf-surface);
+    --dp-scheduler-cell-business-bg-color: var(--rf-bg);
+    --dp-scheduler-header-bg-color: var(--rf-surface);
+    --dp-scheduler-header-color: var(--rf-text);
+    --dp-scheduler-event-color: var(--rf-text);
 }
 
 /* ── Slot event states ── */
@@ -55,7 +55,7 @@
 .com-regforms .schedule-warning {
     margin: 6px 0 0;
     font-size: 0.85rem;
-    color: var(--warning-text);
+    color: var(--rf-warning-text);
     white-space: pre-line;
 }
 
@@ -86,7 +86,7 @@
     margin-top: 10px;
     margin-bottom: 4px;
     font-size: 0.8rem;
-    color: var(--muted);
+    color: var(--rf-muted);
 }
 
 .dp-schedule-legend-item {
@@ -99,7 +99,7 @@
     width: 14px;
     height: 14px;
     border-radius: 3px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--rf-border);
     flex-shrink: 0;
 }
 

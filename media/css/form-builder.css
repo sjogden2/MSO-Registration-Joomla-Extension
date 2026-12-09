@@ -8,7 +8,7 @@
 }
 
 .form-builder-fields .field-row:hover {
-    box-shadow: 0 2px 8px var(--shadow);
+    box-shadow: 0 2px 8px var(--rf-shadow);
 }
 
 .form-builder-fields .field-row.dragging {
@@ -18,12 +18,12 @@
 .form-builder-fields .drag-handle {
     cursor: grab;
     font-size: 1.2rem;
-    color: var(--drag-handle);
+    color: var(--rf-drag-handle);
     user-select: none;
 }
 
 .form-builder-fields .drag-handle:hover {
-    color: var(--drag-handle-hover);
+    color: var(--rf-drag-handle-hover);
 }
 
 /* Utility: hide elements via class toggle instead of inline style */
@@ -42,11 +42,11 @@
 
 /* Block-event paste panel */
 .be-paste-panel {
-    background: var(--surface);
+    background: var(--rf-surface);
 }
 
 /* Collapsible section inside an options-form fieldset (schedule configuration) */
 .regforms-collapsible > summary {
     cursor: pointer;
-    color: var(--muted);
+    color: var(--rf-muted);
 }

@@ -373,7 +373,7 @@ document.addEventListener('DOMContentLoaded', function() {
         handle.className = 'drag-handle';
         handle.title = 'Drag to reorder';
         handle.innerHTML = '&#x2630;';
-        handle.style.cssText = 'cursor:grab;font-size:1.2rem;color:var(--drag-handle);user-select:none;';
+        handle.style.cssText = 'cursor:grab;font-size:1.2rem;color:var(--rf-drag-handle);user-select:none;';
 
         const input = document.createElement('input');
         input.type = 'text';

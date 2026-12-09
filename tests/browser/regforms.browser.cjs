@@ -611,11 +611,11 @@ function collectErrors(page, sink) {
                 const selectHeader = [...document.querySelectorAll('.scheduler_white_rowheader_inner')].find((e) => e.textContent.trim() === 'Select');
                 return {
                     html: document.documentElement.getAttribute('data-bs-theme'),
-                    open: [inner('dp-evt-slot--open'), token('--accent-light')],
-                    passing: [inner('dp-evt-slot--passing'), token('--schedule-passing-slot-bg')],
-                    busy: [bg(busy), token('--schedule-blocked')],
-                    selectRow: [selectHeader.parentElement.style.backgroundColor, token('--schedule-select-row-bg')],
-                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--schedule-full')],
+                    open: [inner('dp-evt-slot--open'), token('--rf-accent-light')],
+                    passing: [inner('dp-evt-slot--passing'), token('--rf-schedule-passing-slot-bg')],
+                    busy: [bg(busy), token('--rf-schedule-blocked')],
+                    selectRow: [selectHeader.parentElement.style.backgroundColor, token('--rf-schedule-select-row-bg')],
+                    swatch: [document.querySelector('.dp-schedule-legend-swatch').style.background, token('--rf-schedule-full')],
                 };
             });
             await tctx.close();
@@ -657,10 +657,10 @@ function collectErrors(page, sink) {
                 RegForms.Dialogs.loadingScreen.setLoading(true, 'Working');
                 const text = document.querySelector('.loadingText');
                 return {
-                    head: [getComputedStyle(th).backgroundColor, token('--accent', 'backgroundColor')],
-                    headText: [getComputedStyle(th).color, token('--text-white', 'color')],
-                    loadText: [getComputedStyle(text).color, token('--text', 'color')],
-                    loadBox: [getComputedStyle(text).backgroundColor, token('--bg', 'backgroundColor')],
+                    head: [getComputedStyle(th).backgroundColor, token('--rf-accent', 'backgroundColor')],
+                    headText: [getComputedStyle(th).color, token('--rf-text-white', 'color')],
+                    loadText: [getComputedStyle(text).color, token('--rf-text', 'color')],
+                    loadBox: [getComputedStyle(text).backgroundColor, token('--rf-bg', 'backgroundColor')],
                     rosterCss: !!document.querySelector('link[href*="roster"]'),
                 };
             });
@@ -752,6 +752,57 @@ function collectErrors(page, sink) {
         await admin.reload();
         assert((await teamCol()).join() === '100,10,9,', 'hash not applied on load: ' + (await teamCol()).join());
         assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
+    });
+
+    await test('vars.css leaves the host template\'s variables alone (Atum admin, Cassiopeia site; light and dark)', async () => {
+        const src = require('fs').readFileSync(path.join(__dirname, '../../media/css/vars.css'), 'utf8');
+        const declared = [...src.matchAll(/(?<![\w-])(--[A-Za-z][\w-]*)\s*:/g)].map((m) => m[1]);
+        // the names a host template could read if our prefix were missing
+        const bare = [...new Set(declared.map((n) => n.replace(/^--rf-/, '--')))];
+        const probe = (names) => {
+            const html = document.documentElement;
+            const initial = html.getAttribute('data-bs-theme');
+            const samples = ['btn btn-success', 'btn btn-danger', 'btn btn-outline-danger', 'badge bg-success', 'badge bg-danger', 'badge bg-warning'];
+            const host = document.querySelector('#content, main') || document.body;
+            const read = () => {
+                const out = {};
+                for (const theme of ['light', 'dark']) {
+                    html.setAttribute('data-bs-theme', theme);
+                    const root = getComputedStyle(html);
+                    for (const n of names) out[`${theme} ${n}`] = root.getPropertyValue(n).trim();
+                    for (const cls of samples) {
+                        const el = document.createElement('span');
+                        el.className = cls;
+                        el.textContent = 'x';
+                        host.append(el);
+                        const s = getComputedStyle(el);
+                        out[`${theme} .${cls.replace(/ /g, '.')}`] = [s.color, s.backgroundColor, s.borderTopColor].join(' / ');
+                        el.remove();
+                    }
+                }
+                return out;
+            };
+            const links = [...document.querySelectorAll('link[rel="stylesheet"][href*="com_regforms/css/vars"]')];
+            if (!links.length) return { error: 'vars.css is not loaded on ' + location.href };
+            const withVars = read();
+            links.forEach((l) => l.remove());
+            const without = read();
+            if (initial === null) html.removeAttribute('data-bs-theme'); else html.setAttribute('data-bs-theme', initial);
+            // rendered buttons/badges first, they are what a user sees
+            return { diff: Object.keys(withVars).filter((k) => withVars[k] !== without[k]).sort((x, y) => y.includes(' .') - x.includes(' .')).map((k) => `${k}: ${without[k] || '(unset)'} -> ${withVars[k]}`) };
+        };
+        const problems = [];
+        for (const [where, pg, url] of [
+            ['admin', admin, `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`],
+            ['site', page, `${SITE}/registration/it-open`],
+        ]) {
+            await pg.goto(url);
+            const r = await pg.evaluate(probe, bare);
+            if (r.error) problems.push(r.error);
+            else if (r.diff.length) problems.push(`${where}: vars.css changes ${r.diff.length} host values, e.g. ${r.diff.slice(0, 3).join('; ')}`);
+        }
+        assert(problems.length === 0, problems.join(' || '));
+        assert(declared.length > 0 && declared.every((n) => n.startsWith('--rf-')), 'vars.css declares tokens outside --rf-');
     });
 
     await test('no JavaScript errors on any page', async () => {

@@ -78,16 +78,16 @@ document.addEventListener('DOMContentLoaded', function () {
     // Colours are CSS variables from vars.css ([back, font, border]), so light and dark mode need no
     // code here; readTheme() resolves them to the plain colours DayPilot needs.
     const SLOT_CONFIG = {
-        selected:      { text: 'Selected', icon: ' \u2713', tokens: ['--accent', '--text-white', '--accent-hover'] },
-        preferred:     { text: 'Preferred', icon: ' \u2713', tokens: ['--schedule-preferred', '--text-white', '--schedule-preferred-border'] },
-        available:     { text: 'Available', tokens: ['--accent', '--text-white', '--accent-hover'] },
-        if_needed:     { text: 'If Needed', icon: ' ~', tokens: ['--schedule-if-needed', '--schedule-if-needed-text', '--schedule-if-needed-border'] },
-        not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--schedule-blocked', '--text-white', '--schedule-blocked-border'] },
-        conflicted:    { text: 'Conflicted', clickDisabled: true, tokens: ['--schedule-conflicted', '--schedule-disabled-text', '--schedule-conflicted-border'] },
-        cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, tokens: ['--schedule-cross-blocked', '--schedule-disabled-text', '--schedule-cross-blocked-border'] },
-        passing:       { text: 'Overlapping Passing-time', tokens: ['--schedule-passing-slot-bg', '--accent', '--schedule-cross-blocked-border'] },
-        full:          { text: 'Full', clickDisabled: true, tokens: ['--schedule-full', '--schedule-disabled-text', '--schedule-full-border'] },
-        open:          { text: 'Open', tokens: ['--accent-light', '--accent', '--schedule-open-border'] },
+        selected:      { text: 'Selected', icon: ' \u2713', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
+        preferred:     { text: 'Preferred', icon: ' \u2713', tokens: ['--rf-schedule-preferred', '--rf-text-white', '--rf-schedule-preferred-border'] },
+        available:     { text: 'Available', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
+        if_needed:     { text: 'If Needed', icon: ' ~', tokens: ['--rf-schedule-if-needed', '--rf-schedule-if-needed-text', '--rf-schedule-if-needed-border'] },
+        not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--rf-schedule-blocked', '--rf-text-white', '--rf-schedule-blocked-border'] },
+        conflicted:    { text: 'Conflicted', clickDisabled: true, tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
+        cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
+        passing:       { text: 'Overlapping Passing-time', tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
+        full:          { text: 'Full', clickDisabled: true, tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
+        open:          { text: 'Open', tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
     };
 
     /**
@@ -108,9 +108,9 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         return {
             slots: slots,
-            busy: { back: token('--schedule-blocked'), font: token('--text-white'), border: token('--schedule-blocked-border') },
-            passingBand: { back: token('--schedule-passing-band'), border: token('--schedule-passing-band-border') },
-            selectRowBack: token('--schedule-select-row-bg'),
+            busy: { back: token('--rf-schedule-blocked'), font: token('--rf-text-white'), border: token('--rf-schedule-blocked-border') },
+            passingBand: { back: token('--rf-schedule-passing-band'), border: token('--rf-schedule-passing-band-border') },
+            selectRowBack: token('--rf-schedule-select-row-bg'),
         };
     }
 
