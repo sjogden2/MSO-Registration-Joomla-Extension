@@ -16,6 +16,8 @@ document.addEventListener('DOMContentLoaded', () => {
      * @param {string} token - CSRF token name
      */
     function initDragDrop(container, rowSelector, idAttr, paramName, task, token) {
+        // Hidden tournament: the page is read-only (data-locked, or inside the locked fieldset)
+        if (container.dataset.locked || container.closest('fieldset[disabled]')) return;
         let draggedEl = null;
 
         container.addEventListener('dragstart', (e) => {

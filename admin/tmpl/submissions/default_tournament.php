@@ -15,7 +15,9 @@ $submissions = $this->rootData['submissions'] ?? [];
 $slug = $this->slug;
 $siteRoot = $this->siteRoot;
 $tournamentId = $this->tournamentId;
-$canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms');
+// Entries of a hidden tournament cannot be deleted (TournamentLock): no Delete buttons
+$canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')
+    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
 
 $jsConfig = [
     'token' => Session::getFormToken(),

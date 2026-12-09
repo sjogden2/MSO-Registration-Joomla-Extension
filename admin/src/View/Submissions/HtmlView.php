@@ -70,6 +70,9 @@ class HtmlView extends BaseHtmlView
 
         $this->slug = $this->tournament->slug;
         $this->siteRoot = rtrim(Uri::root(), '/');
+        if ($this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN) {
+            Factory::getApplication()->enqueueMessage('This tournament is hidden, so its entries cannot be deleted. Viewing and exporting still work.', 'warning');
+        }
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
         $model = $this->getModel();

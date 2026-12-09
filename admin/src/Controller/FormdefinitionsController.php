@@ -42,6 +42,13 @@ class FormdefinitionsController extends BaseController
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $input = $app->getInput();
         $formDefIds = $input->get('form_def_ids', [], 'array');
+        try {
+            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'form', ...array_map('intval', $formDefIds));
+        } catch (\RuntimeException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+            $app->close();
+            return;
+        }
 
         $db = Factory::getContainer()->get('DatabaseDriver');
 

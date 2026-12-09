@@ -10,9 +10,14 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Site\Service\Placeholders;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
+use Joomla\Database\DatabaseInterface;
 
 class HtmlView extends BaseHtmlView
 {
+    /** Hidden tournament: read-only, Close only (RegformsHelper::lockEditor). */
+    public bool $locked = false;
+
     public $item;
     public $form;
     public $formDefinitionId;
@@ -26,6 +31,7 @@ class HtmlView extends BaseHtmlView
 
         $this->formDefinitionId = $this->item->form_definition_id
             ?? Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
+        $this->locked = RegformsHelper::lockEditor($this->form, TournamentLock::tournamentOf(Factory::getContainer()->get(DatabaseInterface::class), 'form', (int) $this->formDefinitionId));
 
         // Load available placeholders and email fields
         if ($this->formDefinitionId) {
@@ -102,6 +108,10 @@ class HtmlView extends BaseHtmlView
         $title = $isNew ? Text::_('COM_REGFORMS_EMAILTEMPLATE_NEW') : Text::_('COM_REGFORMS_EMAILTEMPLATE_EDIT');
 
         ToolbarHelper::title($title, 'envelope');
+        if ($this->locked) {
+            ToolbarHelper::cancel('emailtemplate.cancel', 'JTOOLBAR_CLOSE');
+            return;
+        }
         ToolbarHelper::apply('emailtemplate.apply');
         ToolbarHelper::save('emailtemplate.save');
         ToolbarHelper::cancel('emailtemplate.cancel');

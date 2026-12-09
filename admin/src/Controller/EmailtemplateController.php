@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 
 class EmailtemplateController extends FormController
 {
@@ -70,10 +71,22 @@ class EmailtemplateController extends FormController
             return;
         }
 
-        $table = $this->getModel('Emailtemplate')->getTable();
-        $table->delete($templateId);
+        try {
+            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'template', $templateId);
+        } catch (\RuntimeException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+            $app->close();
+            return;
+        }
 
-        echo new \Joomla\CMS\Response\JsonResponse(null, 'Email template deleted.');
+        $table = $this->getModel('Emailtemplate')->getTable();
+        if (!$table->delete($templateId)) {
+            echo new JsonResponse(null, 'Delete failed: ' . $table->getError(), true);
+            $app->close();
+            return;
+        }
+
+        echo new JsonResponse(null, 'Email template deleted.');
         $app->close();
     }
 
@@ -101,6 +114,7 @@ class EmailtemplateController extends FormController
         }
 
         try {
+            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'template', $templateId);
             $model = $this->getModel('Emailtemplate');
             $newId = $model->duplicate($templateId);
 

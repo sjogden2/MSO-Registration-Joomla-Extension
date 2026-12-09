@@ -21,8 +21,15 @@ $wa->useStyle('com_regforms.form-builder-styles');
 $eventLabels = RegformsHelper::getEmailEventLabels();
 ?>
 
+<?php
+// Row link: Edit, or View in a hidden (locked) tournament, where the editors open read-only
+$viewOrEdit = fn (string $what) => $this->locked
+    ? 'title="View ' . $what . '" aria-label="View ' . $what . '"><span class="icon-eye" aria-hidden="true"></span>'
+    : 'title="Edit ' . $what . '" aria-label="Edit ' . $what . '"><span class="icon-edit" aria-hidden="true"></span>';
+?>
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) $this->item->id); ?>"
       method="post" name="adminForm" id="adminForm" class="form-validate">
+    <?php if ($this->locked) : ?><fieldset class="rf-locked" disabled><?php endif; ?>
 
     <div class="row">
         <div class="col-lg-8">
@@ -261,21 +268,24 @@ $eventLabels = RegformsHelper::getEmailEventLabels();
                     <?php foreach ($this->fields as $field) : ?>
                         <div class="rf-item-row field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
                             <div class="card-body">
-                                <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
+                                <?php if (!$this->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span><?php endif; ?>
                                 <span class="badge rf-chip rf-tag"><?php echo $this->escape($this->fieldTypes[$field->field_type]['label'] ?? $field->field_type); ?></span>
                                 <strong class="rf-item-title"><?php echo $this->escape($field->label); ?></strong>
                                 <?php if ($field->required) : ?>
                                     <span class="badge rf-chip rf-tag">Required</span>
                                 <?php endif; ?>
                                 <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.edit&id=' . $field->id . '&form_definition_id=' . $this->item->id); ?>"
-                                   class="btn btn-sm rf-btn rf-icon-btn" title="Edit field" aria-label="Edit field"><span class="icon-edit" aria-hidden="true"></span></a>
+                                   class="btn btn-sm rf-btn rf-icon-btn" <?php echo $viewOrEdit('field'); ?></a>
+                                <?php if (!$this->locked) : ?>
                                 <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn field-delete-btn"
                                         data-field-id="<?php echo $field->id; ?>" title="Delete field" aria-label="Delete field"><span class="icon-trash" aria-hidden="true"></span></button>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
 
+                <?php if (!$this->locked) : ?>
                 <div class="mt-3">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.add&form_definition_id=' . $this->item->id); ?>"
                        class="btn btn-sm btn-primary">
@@ -283,6 +293,7 @@ $eventLabels = RegformsHelper::getEmailEventLabels();
                         Add Field
                     </a>
                 </div>
+                <?php endif; ?>
             </fieldset>
         </div>
     </div>
@@ -308,17 +319,20 @@ $eventLabels = RegformsHelper::getEmailEventLabels();
                                         <span class="badge rf-chip rf-neutral">Disabled</span>
                                     <?php endif; ?>
                                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.edit&id=' . $et->id); ?>"
-                                       class="btn btn-sm rf-btn rf-icon-btn" title="Edit email template" aria-label="Edit email template"><span class="icon-edit" aria-hidden="true"></span></a>
+                                       class="btn btn-sm rf-btn rf-icon-btn" <?php echo $viewOrEdit('email template'); ?></a>
+                                    <?php if (!$this->locked) : ?>
                                     <button type="button" class="btn btn-sm rf-btn email-template-duplicate-btn"
                                             data-template-id="<?php echo $et->id; ?>">Duplicate</button>
                                     <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn email-template-delete-btn"
                                             data-template-id="<?php echo $et->id; ?>" title="Delete email template" aria-label="Delete email template"><span class="icon-trash" aria-hidden="true"></span></button>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
 
+                <?php if (!$this->locked) : ?>
                 <div class="mt-2">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=' . $this->item->id); ?>"
                        class="btn btn-sm btn-primary">
@@ -326,11 +340,13 @@ $eventLabels = RegformsHelper::getEmailEventLabels();
                         Add Email Template
                     </a>
                 </div>
+                <?php endif; ?>
             </fieldset>
         </div>
     </div>
     <?php endif; ?>
 
+    <?php if ($this->locked) : ?></fieldset><?php endif; ?>
     <?php echo $this->form->renderField('id'); ?>
     <?php echo $this->form->renderField('tournament_id'); ?>
     <input type="hidden" name="task" value="">

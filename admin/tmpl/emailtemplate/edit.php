@@ -35,6 +35,7 @@ if (!empty($this->item->recipient_fields)) {
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) ($this->item->id ?? 0)); ?>"
       method="post" name="adminForm" id="adminForm" class="form-validate">
+    <?php if ($this->locked) : ?><fieldset class="rf-locked" disabled><?php endif; ?>
 
     <div class="row">
         <div class="col-lg-8">
@@ -168,6 +169,7 @@ if (!empty($this->item->recipient_fields)) {
         </div>
     </div>
 
+    <?php if ($this->locked) : ?></fieldset><?php endif; ?>
     <?php echo $this->form->renderField('id'); ?>
     <input type="hidden" name="jform[form_definition_id]" value="<?php echo (int) $this->formDefinitionId; ?>">
     <input type="hidden" name="form_definition_id" value="<?php echo (int) $this->formDefinitionId; ?>">

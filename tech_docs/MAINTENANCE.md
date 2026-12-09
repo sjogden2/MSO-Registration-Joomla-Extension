@@ -79,6 +79,16 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 
 7. **Testing**: Submit a team registration with students assigned to events, then open the self-schedule linked form to verify timelines and conflicts render correctly.
 
+## Hidden tournaments (admin lock)
+
+A hidden tournament is read-only in the admin ([SECURITY.md](SECURITY.md#tournament-status)). A new
+admin task that writes to a tournament's data calls `TournamentLock::assertEditable($db, $tournamentId)` or
+`TournamentLock::assertEditableFor($db, 'form'|'field'|'template'|'submission', ...$ids)` before it changes
+anything; writes through the four definition tables are already checked in `store()`/`delete()`. A task
+that only reads, or creates a new tournament, goes in `NOT_WRITING` in `tests/Unit/TournamentLockGateTest.php`
+(that gate fails otherwise). A new editor calls `RegformsHelper::lockEditor()` and drops its write
+controls when it returns true.
+
 ## Adding a custom admin controller action (AJAX pattern)
 
 Joomla's admin views wrap page content in a single `<form id="adminForm">`. You **cannot** nest a second `<form>` inside it — browsers ignore inner forms, so submitting one silently submits the outer `adminForm` instead (typically causing a redirect to the list view with no action taken and no error).

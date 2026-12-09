@@ -37,6 +37,7 @@ if (!empty($this->item->field_config)) {
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) ($this->item->id ?? 0)); ?>"
       method="post" name="adminForm" id="adminForm" class="form-validate">
+    <?php if ($this->locked) : ?><fieldset class="rf-locked" disabled><?php endif; ?>
 
     <div class="row">
         <!-- Main field settings -->
@@ -270,6 +271,7 @@ if (!empty($this->item->field_config)) {
         </div>
     </div>
 
+    <?php if ($this->locked) : ?></fieldset><?php endif; ?>
     <?php echo $this->form->renderField('id'); ?>
     <input type="hidden" name="jform[form_definition_id]" value="<?php echo (int) $this->formDefinitionId; ?>">
     <input type="hidden" name="form_definition_id" value="<?php echo (int) $this->formDefinitionId; ?>">

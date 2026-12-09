@@ -31,20 +31,24 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
 ?>
     <div class="rf-item-row form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
         <div class="card-body">
-            <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
+            <?php if (!$view->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span><?php endif; ?>
             <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>
             <strong class="rf-item-title"><?php echo $view->escape($fd->title); ?></strong>
             <?php if ($fd->max_instances > 1) : ?>
                 <span class="badge rf-chip rf-tag">Max <?php echo (int) $fd->max_instances; ?></span>
             <?php endif; ?>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . $fd->id); ?>"
-               class="btn btn-sm rf-btn rf-icon-btn" title="Edit form" aria-label="Edit form"><span class="icon-edit" aria-hidden="true"></span></a>
+               class="btn btn-sm rf-btn rf-icon-btn" <?php echo $view->locked
+                ? 'title="View form" aria-label="View form"><span class="icon-eye" aria-hidden="true"></span>'
+                : 'title="Edit form" aria-label="Edit form"><span class="icon-edit" aria-hidden="true"></span>'; ?></a>
+            <?php if (!$view->locked) : ?>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $fd->tournament_id . '&parent_form_id=' . $fd->id . '&relationship_type=sub_form'); ?>"
                class="btn btn-sm rf-btn" title="Add a sub-form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Sub-form</a>
             <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $fd->tournament_id . '&parent_form_id=' . $fd->id . '&relationship_type=linked'); ?>"
                class="btn btn-sm rf-btn" title="Add a linked form under this form"><span class="icon-plus" aria-hidden="true"></span> Add Linked Form</a>
             <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn form-def-delete-btn" data-form-def-id="<?php echo (int) $fd->id; ?>"
                     title="Delete form" aria-label="Delete form"><span class="icon-trash" aria-hidden="true"></span></button>
+            <?php endif; ?>
         </div>
     </div>
     <?php if (!empty($fd->children)) : ?>
@@ -90,10 +94,12 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
 
                 <div id="formDefinitionsList" class="form-builder-fields"
                      data-tournament-id="<?php echo (int) $this->item->id; ?>"
+                     <?php echo $this->locked ? 'data-locked="1"' : ''; ?>
                      data-token="<?php echo \Joomla\CMS\Session\Session::getFormToken(); ?>">
                     <?php $renderFormTree($this->formTree, 0); ?>
                 </div>
 
+                <?php if (!$this->locked) : ?>
                 <div class="mt-3">
                     <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $this->item->id . '&relationship_type=root'); ?>"
                        class="btn btn-sm btn-primary">
@@ -101,6 +107,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
                         Add Root Form
                     </a>
                 </div>
+                <?php endif; ?>
             </fieldset>
         </div>
     </div>

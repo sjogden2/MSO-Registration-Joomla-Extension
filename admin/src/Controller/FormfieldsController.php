@@ -11,6 +11,7 @@ use Joomla\CMS\Response\JsonResponse;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 
 class FormfieldsController extends BaseController
 {
@@ -39,6 +40,13 @@ class FormfieldsController extends BaseController
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $input = $app->getInput();
         $fieldIds = $input->get('field_ids', [], 'array');
+        try {
+            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'field', ...array_map('intval', $fieldIds));
+        } catch (\RuntimeException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+            $app->close();
+            return;
+        }
 
         $db = Factory::getContainer()->get('DatabaseDriver');
 
@@ -73,6 +81,13 @@ class FormfieldsController extends BaseController
 
         if (!$fieldId) {
             echo new JsonResponse(null, 'Invalid field ID.', true);
+            $app->close();
+            return;
+        }
+        try {
+            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'field', $fieldId);
+        } catch (\RuntimeException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
             $app->close();
             return;
         }
@@ -124,6 +139,20 @@ class FormfieldsController extends BaseController
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $data = $app->getInput()->get('jform', [], 'array');
+        // The field's tournament and, for a new or moved field, the target form's (the table checks both too)
+        try {
+            $db = Factory::getContainer()->get('DatabaseDriver');
+            if ((int) ($data['id'] ?? 0)) {
+                TournamentLock::assertEditableFor($db, 'field', (int) $data['id']);
+            }
+            if ((int) ($data['form_definition_id'] ?? 0)) {
+                TournamentLock::assertEditableFor($db, 'form', (int) $data['form_definition_id']);
+            }
+        } catch (\RuntimeException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+            $app->close();
+            return;
+        }
 
         $model = $this->getModel('Formfield');
 

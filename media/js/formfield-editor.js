@@ -83,10 +83,12 @@ document.addEventListener('DOMContentLoaded', function() {
     function addOptionRow(value, limit, focus = false) {
         const row = document.createElement('div');
         row.className = 'option-row rf-dense-row';
-        row.draggable = true;
+        // Hidden tournament: read-only, no reordering (the list sits in the locked fieldset)
+        const locked = !!document.querySelector('#adminForm fieldset.rf-locked');
+        row.draggable = !locked;
 
         const handle = document.createElement('span');
-        handle.className = 'drag-handle';
+        handle.className = 'drag-handle' + (locked ? ' regforms-hidden' : '');
         handle.title = 'Drag to reorder';
         handle.innerHTML = '&#x2630;';
 

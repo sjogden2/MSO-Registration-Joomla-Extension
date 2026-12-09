@@ -180,6 +180,20 @@ The four editors (tournament, form definition, field, email template) share one 
   the server refuses it too. A save with no impact goes through without a dialog. The email template editor
   has no impact check; its placeholders are validated on save (above).
 
+### Hidden tournaments
+
+A **hidden** tournament is locked: nothing in it can be changed or deleted until its status changes. The
+server refuses every write ([SECURITY.md](SECURITY.md#tournament-status)); the editors show it up front:
+
+| Screen | While hidden |
+|---|---|
+| Tournament editor | Notice. Title, slug, description and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export JSON; no Delete test entries |
+| Form definition, field and email template editors | Notice. Everything disabled (the rich-text body read-only); toolbar Close only. Lists: no Add, Delete, Duplicate or drag; row links are **View** |
+| Submissions (one tournament) | Notice. Entries can be expanded and exported; no Delete |
+
+To edit again: open the tournament, choose another status, Save. A save that changes the status *and*
+something else is refused, naming the other change.
+
 ### Deleting forms and fields
 
 - **Form** (tournament editor, trash on the form's row). The dialog shows what goes: the form and every
@@ -195,7 +209,7 @@ The four editors (tournament, form definition, field, email template) share one 
   beneath the one deleted. **Delete permanently** is enabled only when the form's title is typed
   exactly, and the server checks the typed title again (`formdefinitions.deleteFormPreview` /
   `formdefinitions.deleteForm`, POST + token for the delete). Refused while the tournament is
-  **hidden** (`TournamentLock`). The form row and the rows beneath it disappear without a reload, so
+  **hidden** (`TournamentLock`; the locked editor shows no Delete). The form row and the rows beneath it disappear without a reload, so
   unsaved tournament edits stay.
 - **Field** (form definition editor, trash on the field's row). A first confirmation is always asked. A
   second one appears when the field has saved answers or when references to it would break; it states

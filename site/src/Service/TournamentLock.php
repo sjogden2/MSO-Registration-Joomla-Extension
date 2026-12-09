@@ -8,15 +8,75 @@ use Joomla\Database\DatabaseInterface;
 
 /**
  * A hidden tournament is fully locked: nothing in it may be edited or deleted in the admin until its
- * status changes (tech_docs/SECURITY.md, "Tournament status"). Admin write endpoints call
- * assertEditable() before they change anything.
+ * status changes (tech_docs/SECURITY.md, "Tournament status"). Every admin write path checks it: the
+ * tables in store()/delete() (lockError), the AJAX and raw-SQL tasks up front (assertEditable*).
+ * tests/Unit/TournamentLockGateTest.php fails on a write task without the check.
  */
 final class TournamentLock
 {
+    public const MESSAGE = 'This tournament is hidden, so nothing in it can be changed or deleted. Change its status first.';
+
+    /** How a record of each kind reaches its tournament. */
+    private const KINDS = [
+        'form' => 'SELECT f.tournament_id FROM #__regforms_form_definitions f WHERE f.id = %d',
+        'field' => 'SELECT f.tournament_id FROM #__regforms_form_fields ff JOIN #__regforms_form_definitions f ON f.id = ff.form_definition_id WHERE ff.id = %d',
+        'template' => 'SELECT f.tournament_id FROM #__regforms_email_templates t JOIN #__regforms_form_definitions f ON f.id = t.form_definition_id WHERE t.id = %d',
+        'submission' => 'SELECT s.tournament_id FROM #__regforms_submissions s WHERE s.id = %d',
+    ];
+
     /**
      * @throws \RuntimeException when the tournament is hidden or does not exist
      */
     public static function assertEditable(DatabaseInterface $db, int $tournamentId): void
+    {
+        $status = self::status($db, $tournamentId);
+        if ($status === null) {
+            throw new \RuntimeException('Tournament not found.');
+        }
+        if ($status === TournamentStatus::HIDDEN) {
+            throw new \RuntimeException(self::MESSAGE);
+        }
+    }
+
+    /**
+     * The same check for records of a tournament ($kind: form, field, template or submission).
+     *
+     * @throws \RuntimeException when one of them is in a hidden tournament or does not exist
+     */
+    public static function assertEditableFor(DatabaseInterface $db, string $kind, int ...$ids): void
+    {
+        foreach (array_unique($ids) as $id) {
+            $tournamentId = self::tournamentOf($db, $kind, $id);
+            if (!$tournamentId) {
+                throw new \RuntimeException('Not found: ' . $kind . ' ' . $id . '.');
+            }
+            self::assertEditable($db, $tournamentId);
+        }
+    }
+
+    /** For tables (setError + false): the lock message when one of the tournaments is hidden, else null. */
+    public static function lockError(DatabaseInterface $db, int ...$tournamentIds): ?string
+    {
+        foreach (array_unique(array_filter($tournamentIds)) as $id) {
+            if (self::status($db, $id) === TournamentStatus::HIDDEN) {
+                return self::MESSAGE;
+            }
+        }
+
+        return null;
+    }
+
+    /** The tournament a record belongs to; 0 when the record does not exist. */
+    public static function tournamentOf(DatabaseInterface $db, string $kind, int $id): int
+    {
+        if (!isset(self::KINDS[$kind])) {
+            throw new \InvalidArgumentException('Unknown record kind: ' . $kind);
+        }
+
+        return $id > 0 ? (int) $db->setQuery(sprintf(self::KINDS[$kind], $id))->loadResult() : 0;
+    }
+
+    private static function status(DatabaseInterface $db, int $tournamentId): ?string
     {
         $status = $db->setQuery(
             $db->getQuery(true)
@@ -25,11 +85,6 @@ final class TournamentLock
                 ->where($db->quoteName('id') . ' = ' . $tournamentId)
         )->loadResult();
 
-        if ($status === null) {
-            throw new \RuntimeException('Tournament not found.');
-        }
-        if ($status === TournamentStatus::HIDDEN) {
-            throw new \RuntimeException('This tournament is hidden, so nothing in it can be changed or deleted. Change its status first.');
-        }
+        return $status === null ? null : (string) $status;
     }
 }

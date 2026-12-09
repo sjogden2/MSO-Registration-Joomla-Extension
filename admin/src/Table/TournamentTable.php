@@ -8,6 +8,8 @@ use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\Database\DatabaseDriver;
 
 class TournamentTable extends Table
@@ -62,8 +64,31 @@ class TournamentTable extends Table
         return $slug;
     }
 
+    /** Columns a save may not change while the tournament is hidden, with the editor's labels. */
+    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'description' => 'Description', 'bcc_emails' => 'BCC emails'];
+
     public function store($updateNulls = false): bool
     {
+        // A hidden tournament is locked; the one save allowed changes only its status, away from hidden
+        if ((int) $this->id) {
+            $stored = $this->getDbo()->setQuery($this->getDbo()->getQuery(true)
+                ->select('*')->from($this->getDbo()->quoteName($this->_tbl))->where('id = ' . (int) $this->id))->loadAssoc();
+            if ($stored && $stored['status'] === TournamentStatus::HIDDEN) {
+                if ($this->status === TournamentStatus::HIDDEN) {
+                    $this->setError(TournamentLock::MESSAGE);
+                    return false;
+                }
+                // Compared as the editor posts them (textarea line breaks, surrounding blanks)
+                $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
+                $changed = array_keys(array_filter(self::LOCKED_COLUMNS, fn ($label, $col) => $norm($this->{$col}) !== $norm($stored[$col]), ARRAY_FILTER_USE_BOTH));
+                if ($changed) {
+                    $this->setError('This tournament is hidden, so only its status can change. Not saved: the change to '
+                        . implode(', ', array_map(fn ($c) => self::LOCKED_COLUMNS[$c], $changed)) . '. Save the status change alone first.');
+                    return false;
+                }
+            }
+        }
+
         $date = Factory::getDate()->toSql();
 
         if (empty($this->id)) {
@@ -73,5 +98,16 @@ class TournamentTable extends Table
         $this->modified = $date;
 
         return parent::store($updateNulls);
+    }
+
+    public function delete($pk = null): bool
+    {
+        $lock = TournamentLock::lockError($this->getDbo(), (int) ($pk ?? $this->id));
+        if ($lock !== null) {
+            $this->setError($lock);
+            return false;
+        }
+
+        return parent::delete($pk);
     }
 }

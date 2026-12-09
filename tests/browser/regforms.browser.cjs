@@ -782,20 +782,86 @@ function collectErrors(page, sink) {
         await admin.reload();
         assert(json(await titles()) === '["Del Root","Del Schedule"]', 'tree after reload: ' + json(await titles()));
 
-        // Hidden tournament: the preview is refused, the dialog says why, nothing can be confirmed
+        // Hidden after the page was opened: the preview is refused, the dialog says why, nothing can be
+        // confirmed; once reloaded, the locked editor has no Delete at all
         await toolbar('tournament.cancel');
+        await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         setStatus('it-del-browser', 'hidden');
         try {
-            await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
             await openFor(x.sched);
             const msg = await dialog.locator('.alert-danger').innerText();
             assert(/hidden/i.test(msg), 'hidden message: ' + msg);
             assert(await confirmBtn.isDisabled() && !(await admin.locator('#deleteFormConfirmInput').isVisible()), 'hidden: confirm possible');
             await dialog.locator('.dialog-footer [data-dialog-close]').click();
+            await admin.reload();
+            assert(await admin.locator('.form-def-delete-btn').count() === 0, 'locked editor still offers Delete form');
             await toolbar('tournament.cancel');
         } finally {
             setStatus('it-del-browser', 'draft');
         }
+    });
+
+    await test('admin: a hidden tournament opens read-only everywhere; only Status can change, and saving a new status unlocks it', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--del-fixture', 'browser-lock', 'hidden']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const notice = async () => (await admin.locator('#system-message-container').innerText()).replace(/\s+/g, ' ');
+        const toolbarTasks = () => admin.$$eval('#toolbar joomla-toolbar-button[task]', (bs) => bs.map((b) => b.getAttribute('task')));
+        const json = JSON.stringify;
+
+        // Tournament editor: only Status editable; Save waits for a status change and says why
+        await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+        await admin.waitForTimeout(600);
+        assert((await notice()).includes('only its status can change'), 'tournament notice: ' + await notice());
+        for (const id of ['#jform_title', '#jform_slug', '#jform_description', '#jform_bcc_emails']) {
+            assert(await admin.locator(id).getAttribute('readonly') !== null, id + ' editable');
+        }
+        assert(await admin.locator('#jform_status').isEnabled(), 'status disabled');
+        assert(await admin.locator('.form-def-delete-btn, .drag-handle, a[href*="formdefinition.add"]').count() === 0, 'tree write controls shown');
+        assert(await admin.locator('.form-def-row[draggable="true"]').count() === 0, 'tree rows draggable');
+        assert(await admin.locator('.form-def-row a[title="View form"] .icon-eye').count() === 4, 'View links');
+        const tasks = await toolbarTasks();
+        assert(tasks.includes('tournament.duplicate') && tasks.includes('tournament.export') && !tasks.includes('tournament.deleteTestEntries'), 'toolbar: ' + json(tasks));
+        assert(await admin.locator('#toolbar-apply button').getAttribute('title') === 'Hidden tournament: only the status can change', 'Save tooltip');
+
+        // Child editors: everything disabled, Close only; Close still works
+        const child = async (url, back, extra = async () => {}) => {
+            await admin.goto(url);
+            await admin.waitForTimeout(600);
+            assert((await notice()).includes('nothing in it can be changed'), url + ' notice: ' + await notice());
+            assert(await admin.locator('#adminForm fieldset.rf-locked[disabled]').count() === 1, url + ': not locked');
+            assert(json(await toolbarTasks()) === json([back]), url + ' toolbar: ' + json(await toolbarTasks()));
+            await extra();
+            await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-cancel button').click()]);
+        };
+        await child(`${A}&task=formdefinition.edit&id=${x.kid}`, 'formdefinition.cancel', async () => {
+            assert(await admin.locator('.field-delete-btn, .email-template-delete-btn, .email-template-duplicate-btn, a[href*="formfield.add"], a[href*="emailtemplate.add"], #formFieldsList .drag-handle').count() === 0, 'form editor write controls shown');
+            assert(await admin.locator('#formFieldsList a[title="View field"]').count() === 2, 'field View links');
+        });
+        await child(`${A}&task=formfield.edit&id=${x.f_kid_events}&form_definition_id=${x.kid}`, 'formfield.cancel', async () => {
+            assert(await admin.locator('#addOptionBtn').isDisabled() && await admin.locator('#jform_label').getAttribute('readonly') !== null, 'field editor editable');
+        });
+        await child(`${A}&task=emailtemplate.edit&id=${x.tpl_kid}&form_definition_id=${x.kid}`, 'emailtemplate.cancel', async () => {
+            await admin.waitForFunction(() => window.tinymce && tinymce.get('jform_body'));
+            assert(await admin.evaluate(() => tinymce.get('jform_body').mode.isReadOnly()), 'email body editable');
+            assert(await admin.locator('#addRecipientBtn').isDisabled(), 'recipients editable');
+        });
+
+        // Entries: viewable, not deletable
+        await admin.goto(`${A}&view=submissions&tournament_id=${x.t}`);
+        assert((await notice()).includes('entries cannot be deleted'), 'submissions notice');
+        await admin.locator('#rootSubmissionsTable .toggle-expand').first().click();
+        await admin.locator('.nested-table').first().waitFor({ timeout: 10000 });
+        assert(await admin.locator('.delete-entry-btn').count() === 0, 'Delete entry shown');
+
+        // The way out: a new status, saved alone
+        await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+        await admin.waitForTimeout(600);
+        await admin.selectOption('#jform_status', 'open');
+        await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+        await admin.waitForTimeout(600);
+        assert(!(await notice()).includes('locked') && await admin.locator('#jform_title').getAttribute('readonly') === null, 'still locked after the status change');
+        assert(await admin.locator('.form-def-delete-btn').count() === 4 && await admin.locator('a[href*="formdefinition.add"]').count() > 0, 'write controls not back');
+        await toolbar('tournament.cancel');
     });
 
     await test('admin: pasted text is kept as typed in every paste panel (quotes and markup are not parsed)', async () => {
