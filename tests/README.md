@@ -40,5 +40,9 @@ node tests/browser/regforms.browser.cjs
 CAPTCHA_PLUGIN=<plugin> node tests/browser/regforms.browser.cjs   # with a captcha whose answer is "pass"
 ```
 
-Uses the same environment variables (it runs `run.php --seed` for its fixture). Disable Joomla's
+Uses the same environment variables (it runs `run.php --seed` for its fixture).
+
+The admin UI gate (`tests/browser/admin-ui.cjs`: contrast, row alignment and button/row sizes on every
+listed admin screen, Atum light and dark) runs as part of the suite, or alone:
+`node tests/browser/admin-ui.cjs`. Disable Joomla's
 Guided Tours system plugin on the test site: its auto-start tour navigates away from admin pages.
