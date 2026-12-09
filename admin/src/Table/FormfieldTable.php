@@ -7,10 +7,15 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\Component\Regforms\Administrator\Service\CodeRename;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Database\DatabaseDriver;
 
 class FormfieldTable extends Table
 {
+    /** Placeholder/recipient rewrite for a code rename, planned in check() and applied in store(). */
+    private ?array $renamePlan = null;
+
     public function __construct(DatabaseDriver $db)
     {
         parent::__construct('#__regforms_form_fields', 'id', $db);
@@ -55,6 +60,18 @@ class FormfieldTable extends Table
             return false;
         }
 
+        // A changed code rewrites the email placeholders and recipients that use it (CodeRename)
+        $this->renamePlan = null;
+        if ((int) $this->id) {
+            $tournamentId = DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id);
+            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name);
+            if ($plan['refusals']) {
+                $this->setError('The field code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
+                return false;
+            }
+            $this->renamePlan = $plan;
+        }
+
         return true;
     }
 
@@ -94,7 +111,24 @@ class FormfieldTable extends Table
             }
         }
 
-        return parent::store($updateNulls);
-    }
+        if (empty($this->renamePlan['templates'])) {
+            return parent::store($updateNulls);
+        }
+        $db = $this->getDbo();
+        $db->transactionStart();
+        try {
+            if (!parent::store($updateNulls)) {
+                $db->transactionRollback();
+                return false;
+            }
+            CodeRename::apply($db, $this->renamePlan);
+            $db->transactionCommit();
+        } catch (\Throwable $e) {
+            $db->transactionRollback();
+            throw $e;
+        }
+        $this->renamePlan = null;
 
+        return true;
+    }
 }

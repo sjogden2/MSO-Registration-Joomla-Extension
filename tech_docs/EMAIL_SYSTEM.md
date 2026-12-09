@@ -26,6 +26,29 @@
 
 `buildReplacementMap()` walks the submission's full parent chain recursively (parent, grandparent, etc.). Child values override parent values when codes collide. This means a template on a student form can reference `[[team-name]]` from the parent team submission, or use the explicit `[[team-registration:team-name]]` form to avoid ambiguity.
 
+Inside `[[#each:form-code]] … [[/each]]` a bare `[[field-code]]` is looked up in that child form first; codes it does not have fall through to the template's own chain. The syntax has one definition, `site/src/Service/Placeholders.php`; the sender, the editor's validation and the admin checks all use it.
+
+---
+
+## Renaming codes
+
+Changing a **field code** or a **form code** in the admin rewrites the placeholders and recipients that use it, in every email template of the tournament (subject, body, recipients — including placeholders inside `href="…"` and `mailto:` links). Text outside `[[…]]` is never changed. The same rules decide what is rewritten as what the sender would resolve (`admin/src/Service/CodeRename.php`):
+
+- **Field `x` of form `F` renamed to `y`:**
+  - `[[F:x]]` is rewritten everywhere.
+  - A bare `[[x]]`, and a recipient `x`, is rewritten where `F` is the only form on its lookup path with
+    a field `x`. The path is the template's form and its parents; inside `#each:C` it is `C` first.
+  - **Shared code:** where another form on that path also has a field `x` (e.g. `team-number` on both the
+    team and the student form), the token is **not changed**. It is listed for you to check, because
+    which value it shows depends on the entry.
+- **Form code renamed:** `[[old:…]]`, `[[#list|#table|#each|#linkedFormURL:old]]` and recipients
+  `old:…` are rewritten.
+- **Refused:** a rename onto a code that an existing placeholder or recipient already uses, where that
+  placeholder would then start to mean the renamed field or form. The save is refused with the template
+  named; change that placeholder first.
+- **Linked-form autofill** (a field with the same code as an ancestor's field is filled from it) is not
+  rewritten; the save dialog lists the pairs a field rename breaks or creates.
+
 ---
 
 ## Validation
