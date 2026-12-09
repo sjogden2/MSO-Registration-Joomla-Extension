@@ -1,25 +1,8 @@
 /**
- * Admin Form Builder styles.
- * Colour tokens are defined in vars.css; shared admin classes in admin.css.
+ * Admin form tree (tournament editor). Row design: .rf-item-row in admin.css.
  */
-.form-builder-fields .field-row {
-    cursor: grab;
-    transition: box-shadow 0.15s, opacity 0.15s;
-}
 
-.form-builder-fields .field-row:hover {
-    box-shadow: 0 2px 8px var(--rf-shadow);
-}
-
-.form-builder-fields .field-row.dragging {
-    opacity: 0.5;
-}
-
-.form-builder-fields .drag-handle {
-    font-size: 1.2rem;
-}
-
-/* form tree: each level is indented; templates set --rf-depth (0 = root) on the row */
+/* each level is indented; templates set --rf-depth (0 = root) on the row */
 .form-def-row {
     margin-left: calc(var(--rf-depth, 0) * 2rem);
 }

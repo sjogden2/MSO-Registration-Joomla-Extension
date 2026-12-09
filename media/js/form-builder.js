@@ -142,7 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
                 if (json.success) {
-                    btn.closest('tr').remove();
+                    btn.closest('.email-template-row').remove();
                 } else {
                     alert('Delete failed: ' + json.message);
                 }

@@ -6,6 +6,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\FormDefinition\HtmlView $this */
 
@@ -16,6 +17,8 @@ HTMLHelper::_('behavior.keepalive');
 $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
 $wa->useScript('com_regforms.form-builder-script');
 $wa->useStyle('com_regforms.form-builder-styles');
+
+$eventLabels = RegformsHelper::getEmailEventLabels();
 ?>
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) $this->item->id); ?>"
@@ -256,11 +259,11 @@ $wa->useStyle('com_regforms.form-builder-styles');
                      data-field-types="<?php echo $this->escape(json_encode($this->fieldTypes)); ?>">
 
                     <?php foreach ($this->fields as $field) : ?>
-                        <div class="field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
-                            <div class="card-body d-flex align-items-center gap-3">
+                        <div class="rf-item-row field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
+                            <div class="card-body">
                                 <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
-                                <span class="badge rf-chip rf-tag"><?php echo $field->field_type; ?></span>
-                                <strong class="flex-grow-1"><?php echo $this->escape($field->label); ?></strong>
+                                <span class="badge rf-chip rf-tag"><?php echo $this->escape($this->fieldTypes[$field->field_type]['label'] ?? $field->field_type); ?></span>
+                                <strong class="rf-item-title"><?php echo $this->escape($field->label); ?></strong>
                                 <?php if ($field->required) : ?>
                                     <span class="badge rf-chip rf-tag">Required</span>
                                 <?php endif; ?>
@@ -293,39 +296,27 @@ $wa->useStyle('com_regforms.form-builder-styles');
                 <?php if (empty($this->emailTemplates)) : ?>
                     <div class="alert alert-info">No email templates configured.</div>
                 <?php else : ?>
-                    <table class="table rf-rows-middle">
-                        <thead>
-                            <tr>
-                                <th>Event</th>
-                                <th>Subject</th>
-                                <th>Enabled</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($this->emailTemplates as $et) : ?>
-                                <tr>
-                                    <td><span class="badge rf-chip rf-tag"><?php echo $et->event; ?></span></td>
-                                    <td><?php echo $this->escape($et->subject); ?></td>
-                                    <td>
-                                        <?php if ($et->enabled) : ?>
-                                            <span class="badge rf-chip rf-done">Yes</span>
-                                        <?php else : ?>
-                                            <span class="badge rf-chip rf-neutral">No</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.edit&id=' . $et->id); ?>"
-                                           class="btn btn-sm rf-btn rf-icon-btn" title="Edit email template" aria-label="Edit email template"><span class="icon-edit" aria-hidden="true"></span></a>
-                                        <button type="button" class="btn btn-sm rf-btn email-template-duplicate-btn"
-                                                data-template-id="<?php echo $et->id; ?>">Duplicate</button>
-                                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn email-template-delete-btn"
-                                                data-template-id="<?php echo $et->id; ?>" title="Delete email template" aria-label="Delete email template"><span class="icon-trash" aria-hidden="true"></span></button>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                    <div id="emailTemplatesList">
+                        <?php foreach ($this->emailTemplates as $et) : ?>
+                            <div class="rf-item-row email-template-row card mb-2" data-template-id="<?php echo (int) $et->id; ?>">
+                                <div class="card-body">
+                                    <span class="badge rf-chip rf-tag"><?php echo $this->escape($eventLabels[$et->event] ?? $et->event); ?></span>
+                                    <strong class="rf-item-title"><?php echo $this->escape($et->subject); ?></strong>
+                                    <?php if ($et->enabled) : ?>
+                                        <span class="badge rf-chip rf-done">Enabled</span>
+                                    <?php else : ?>
+                                        <span class="badge rf-chip rf-neutral">Disabled</span>
+                                    <?php endif; ?>
+                                    <a href="<?php echo Route::_('index.php?option=com_regforms&task=emailtemplate.edit&id=' . $et->id); ?>"
+                                       class="btn btn-sm rf-btn rf-icon-btn" title="Edit email template" aria-label="Edit email template"><span class="icon-edit" aria-hidden="true"></span></a>
+                                    <button type="button" class="btn btn-sm rf-btn email-template-duplicate-btn"
+                                            data-template-id="<?php echo $et->id; ?>">Duplicate</button>
+                                    <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn email-template-delete-btn"
+                                            data-template-id="<?php echo $et->id; ?>" title="Delete email template" aria-label="Delete email template"><span class="icon-trash" aria-hidden="true"></span></button>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
 
                 <div class="mt-2">

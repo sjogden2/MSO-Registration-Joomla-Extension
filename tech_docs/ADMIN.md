@@ -41,16 +41,33 @@ outside the repo; this section is the reference.
   timeslots, block-event timeslots) use one row size: `.form-control-sm` controls in `rf-dense-row`.
 - **Alignment:** text, chips and buttons in one row share a vertical centre (`rf-rows-middle` on tables).
 
+### Lists of items
+
+Lists of like records share one row design, `rf-item-row` (a card row; styles in `admin.css`): Form Fields
+and Email Templates in the form definition editor, and the form tree in the tournament editor. A new list
+of records uses it too; data tables (tournaments list, submissions) and inline editors (options,
+timeslots, recipients) stay tables or dense rows.
+
+| Part | Markup | Notes |
+|---|---|---|
+| Drag handle | `span.drag-handle` | only if the list is sortable (fields, forms; email templates have no order) |
+| Kind | `badge rf-chip rf-tag` | a word, never a stored value: field type label (Multiple Choice), Root / Sub-form / Linked, On Submit / On Edit |
+| Title | `strong.rf-item-title` | grows to fill the row: field label, form title, email subject |
+| State chips | `badge rf-chip …` | words of their own, since there is no column header: Required, Max N, **Enabled** / **Disabled** |
+| Row actions | buttons, right | Edit, then other actions (Duplicate, Add Sub-form …), Delete last |
+
+Script hooks are separate classes on the same element (`.field-row`, `.form-def-row`, `.email-template-row`).
+
 ### Chips (badges)
 
 Chips are pill-shaped and filled, never clickable; buttons are rectangles. Class `badge rf-chip` plus:
 
 | Class | Means | Used for |
 |---|---|---|
-| `rf-done` (green) | done / live | Open, Submitted, n/n linked, email template enabled (Yes) |
+| `rf-done` (green) | done / live | Open, Submitted, n/n linked, email template Enabled |
 | `rf-pending` (amber) | pending / needs attention | Draft, Test, n/m linked (m > n), Not submitted |
 | `rf-error` (red) | failed | errors (red is never "Required" or "Not submitted") |
-| `rf-neutral` (light grey) | inactive state | Closed, No |
+| `rf-neutral` (light grey) | inactive state | Closed, email template Disabled |
 | `rf-hidden` (hollow) | Hidden tournament | Hidden |
 | `rf-tag` (light grey) | a label with no state | Root / Sub-form / Linked, field type, Required, Max N, email event, form codes, counts |
 
@@ -122,7 +139,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
-- Embedded email template list with delete and duplicate buttons per template (both use AJAX, not nested forms).
+- Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
 
 ### Form Field Editor (`view=formfield&layout=edit`)
 

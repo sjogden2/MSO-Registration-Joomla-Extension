@@ -97,6 +97,31 @@
     border-color: var(--rf-admin-control-border);
 }
 
+/* ---- item rows: one design for form fields, email templates and the form tree ----
+   [drag handle if sortable] [kind chip] [title, grows] [state chips] [row actions] */
+.rf-item-row > .card-body {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.rf-item-title {
+    flex-grow: 1;
+}
+.rf-item-row .drag-handle {
+    font-size: 1.2rem;
+}
+.rf-item-row[draggable="true"] {
+    cursor: grab;
+    transition: box-shadow 0.15s, opacity 0.15s;
+}
+.rf-item-row[draggable="true"]:hover {
+    box-shadow: 0 2px 8px var(--rf-shadow);
+}
+.rf-item-row.dragging {
+    opacity: 0.5;
+}
+
 /* ---- surfaces and small parts ------------------------------------------ */
 .rf-panel {
     background: var(--rf-admin-panel-bg);

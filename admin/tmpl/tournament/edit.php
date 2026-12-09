@@ -29,11 +29,11 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
             default => $fd->relationship_type,
         };
 ?>
-    <div class="form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
-        <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <div class="rf-item-row form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
+        <div class="card-body">
             <span class="drag-handle" title="Drag to reorder">&#x2630;</span>
             <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>
-            <strong class="flex-grow-1"><?php echo $view->escape($fd->title); ?></strong>
+            <strong class="rf-item-title"><?php echo $view->escape($fd->title); ?></strong>
             <?php if ($fd->max_instances > 1) : ?>
                 <span class="badge rf-chip rf-tag">Max <?php echo (int) $fd->max_instances; ?></span>
             <?php endif; ?>

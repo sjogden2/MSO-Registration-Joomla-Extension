@@ -28,6 +28,16 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
   (`addOptionBtn`, `sortOptionsBtn`, `togglePasteBtn`, `pasteReplaceBtn`, `pasteAppendBtn`,
   `pasteCancelBtn`, `addRecipientBtn`).
 
+- **One row design for the lists** (N15). Form Fields, Email Templates and the tournament's form tree use
+  the same card rows: [drag handle] [kind] [title] [state] [actions] (`tech_docs/ADMIN.md`, "Lists of
+  items").
+  - Email templates are no longer a table. Each row shows **On Submit** / **On Edit**, the subject, and
+    **Enabled** / **Disabled** (was Yes/No under an Enabled header).
+  - Field rows show the type's name (Multiple Choice, Grid (Radio)) instead of the stored constant
+    (`MULTIPLE_CHOICE`); email rows show the event's name instead of `on_submit` / `on_edit`.
+  - Removed `RegformsHelper::getFieldTypes()`: an unused second list of field types that had fallen behind
+    (no Number, Phone, Rank or Schedule). The list is `FormfieldModel::getFieldTypes()`.
+
 ### Fixed
 - **Pasting block-event timeslots kept text only up to the first `"`** (form definition → schedule
   configuration → Paste from Spreadsheet, and rows added there). The rest of the Team IDs or Day text was
@@ -37,6 +47,8 @@ Admin UX round 2 (plan Phase 9a; notes N13–N17).
 ### Added
 - `tests/Unit/NoInlineStyleTest.php`: fails on any inline style outside the documented exceptions (HTML
   email markup). `CssTokensTest` also checks that each legend swatch class matches its slot state's token.
+- Browser tests: the three lists share the row design and row height, chips are words; email template
+  Duplicate and Delete from the rows (they had no test). `TEST_FILTER=<regex>` runs a subset of the suite.
 
 
 Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` ("Colours and actions").

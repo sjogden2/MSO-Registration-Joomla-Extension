@@ -334,10 +334,12 @@ function collectErrors(page, sink) {
     await test('admin: deleting a field with saved answers asks twice', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.team}`);
         const prompts = [];
-        admin.on('dialog', async (d) => { prompts.push(d.message()); await d.accept(); });
+        const onDialog = async (d) => { prompts.push(d.message()); await d.accept(); };
+        admin.on('dialog', onDialog);
         const row = admin.locator(`.field-row[data-field-id="${f.f_notes}"]`);
         await row.locator('.field-delete-btn').click();
         await row.waitFor({ state: 'detached', timeout: 15000 });
+        admin.off('dialog', onDialog);
         assert(prompts.length === 2, 'expected 2 confirmations, got ' + prompts.length + ': ' + JSON.stringify(prompts));
         assert(/PERMANENTLY DELETES/.test(prompts[1]) && /1 saved answer/.test(prompts[1]), 'second prompt wrong: ' + prompts[1]);
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
@@ -460,6 +462,56 @@ function collectErrors(page, sink) {
         assert(json(indent) === json([0, 2 * rem, 4 * rem]), `tree indent ${json(indent)} (1rem = ${rem}px)`);
         await toolbar('tournament.cancel');
         assert(!(await admin.locator('#importForm').isVisible()), 'import form visible on the tournaments list');
+    });
+
+    await test('admin: fields, email templates and the form tree share one row design; template Duplicate/Delete work from the rows', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const json = JSON.stringify;
+        // [chips text, title] per row, and the row heights
+        const rowsOf = (list) => admin.$$eval(`${list} > .rf-item-row`, (rs) => rs.map((r) => ({
+            chips: [...r.querySelectorAll('.rf-chip')].map((c) => c.textContent.trim()),
+            title: r.querySelector('.rf-item-title')?.textContent.trim(),
+            h: Math.round(r.getBoundingClientRect().height),
+        })));
+
+        await admin.goto(`${A}&task=formdefinition.edit&id=${f.team}`);
+        const fields = await rowsOf('#formFieldsList');
+        const templates = await rowsOf('#emailTemplatesList');
+        assert(fields.length >= 5 && templates.length >= 2, `rows: ${fields.length} fields, ${templates.length} templates`);
+        assert(await admin.locator('#emailTemplatesList table, #formFieldsList table').count() === 0, 'a list is still a table');
+        const constant = /^[A-Z]+(_[A-Z]+)+$|^[a-z]+_[a-z]+$|^(Yes|No)$/;   // MULTIPLE_CHOICE, on_submit, Yes/No
+        for (const r of [...fields, ...templates]) {
+            assert(r.title, 'row without a title: ' + json(r));
+            assert(!r.chips.some((c) => constant.test(c)), 'chip shows a stored value, not a word: ' + json(r));
+        }
+        assert(fields.some((r) => r.chips[0] === 'Multiple Choice'), 'field type label missing: ' + json(fields.map((r) => r.chips)));
+        const team = templates.find((r) => r.title === 'Updated [[team-number]]');
+        assert(team && json(team.chips) === '["On Edit","Enabled"]', 'template row chips: ' + json(team));
+        const heights = new Set([...fields, ...templates].map((r) => r.h));
+        assert(heights.size === 1, 'row heights differ: ' + json([...heights]));
+
+        // Duplicate from the row opens the copy; saved as disabled it shows "Disabled"; Delete removes the row
+        await Promise.all([admin.waitForNavigation(), admin.locator('#emailTemplatesList > .rf-item-row', { hasText: 'Updated [[team-number]]' }).locator('.email-template-duplicate-btn').click()]);
+        assert(/task=emailtemplate.edit|view=emailtemplate/.test(admin.url()), 'Duplicate landed on ' + admin.url());
+        await admin.fill('#jform_subject', 'N15 copy [[team-number]]');
+        await admin.locator('label[for="jform_enabled0"]').click();
+        await toolbar('emailtemplate.save');
+        assert(/view=formdefinition/.test(admin.url()), 'Save & Close landed on ' + admin.url());
+        const copy = (await rowsOf('#emailTemplatesList')).find((r) => r.title === 'N15 copy [[team-number]]');
+        assert(copy && json(copy.chips) === '["On Edit","Disabled"]', 'copy row: ' + json(copy));
+        admin.once('dialog', (d) => d.accept());
+        const copyRow = admin.locator('#emailTemplatesList > .rf-item-row', { hasText: 'N15 copy' });
+        await copyRow.locator('.email-template-delete-btn').click();
+        await copyRow.waitFor({ state: 'detached', timeout: 10000 });
+        assert((await rowsOf('#emailTemplatesList')).length === templates.length, 'template count after delete');
+        await toolbar('formdefinition.cancel');
+
+        // Tournament form tree: same row parts, same height as the definition editor's rows
+        await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
+        const tree = await rowsOf('#formDefinitionsList');
+        assert(tree.length >= 5 && tree.every((r) => r.title && ['Root', 'Sub-form', 'Linked'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
+        assert(tree.every((r) => r.h === [...heights][0]), `form tree row heights ${json([...new Set(tree.map((r) => r.h))])}, editor rows ${[...heights][0]}`);
+        await toolbar('tournament.cancel');
     });
 
     await test('admin: pasted text is kept as typed in every paste panel (quotes and markup are not parsed)', async () => {
