@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -75,6 +76,10 @@ class FormdefinitionTable extends Table
             return false;
         }
 
+        if (!$this->checkScheduleConfig()) {
+            return false;
+        }
+
         // A changed code rewrites the email placeholders that use it (CodeRename)
         $this->renamePlan = null;
         if ((int) $this->id) {
@@ -84,6 +89,35 @@ class FormdefinitionTable extends Table
                 return false;
             }
             $this->renamePlan = $plan;
+        }
+
+        return true;
+    }
+
+    /**
+     * The schedule configuration must be JSON, and its block-event team lists must parse with no team in two
+     * timeslots of one block event (TeamList::blockEventErrors). Empty = no schedule configuration.
+     */
+    private function checkScheduleConfig(): bool
+    {
+        $raw = $this->schedule_config;
+        if (is_array($raw) || is_object($raw)) {
+            $raw = json_encode($raw);
+            $this->schedule_config = $raw;
+        }
+        $raw = trim((string) $raw);
+        if ($raw === '' || $raw === '{}' || $raw === 'null') {
+            return true;
+        }
+        $config = json_decode($raw, true);
+        if (!is_array($config)) {
+            $this->setError('The schedule configuration is not valid (not JSON). Nothing was saved.');
+            return false;
+        }
+        $errors = TeamList::blockEventErrors(is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : []);
+        if ($errors) {
+            $this->setError('Block schedule team lists: ' . implode(' ', $errors));
+            return false;
         }
 
         return true;

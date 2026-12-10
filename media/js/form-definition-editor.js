@@ -1,6 +1,8 @@
 /**
  * Form Definition Editor — handles relationship type toggle, code auto-generation,
- * and schedule configuration UI in the admin form definition edit page.
+ * and schedule configuration UI in the admin form definition edit page: block-event team lists are
+ * checked as typed (RegForms.TeamList; the server repeats the check on save) and counted against the
+ * teams that registered a student for the event (formdefinitions.teamRegistrations, U12).
  */
 document.addEventListener('DOMContentLoaded', function() {
     const DEFAULT_EVENT_LENGTH = 30;
@@ -73,7 +75,7 @@ document.addEventListener('DOMContentLoaded', function() {
         row.className = 'timeslot-row rf-dense-row';
         row.innerHTML = `
             <input type="time" class="form-control form-control-sm ts-time ts-time-input">
-            <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)">
+            <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs, e.g. 1-15, 22, 63-87">
             <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)">
             <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
         // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
@@ -144,6 +146,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <div class="row">
                     <div class="col-12">
                         <label class="form-label">Timeslots</label>
+                        <p class="small text-muted mb-1 be-team-summary" aria-live="polite"></p>
                         <div class="be-timeslot-list"></div>
                         <div class="mt-1 d-flex gap-2">
                             <button type="button" class="btn btn-sm rf-btn add-timeslot-btn">
@@ -155,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         </div>
                         <div class="be-paste-panel rf-panel mt-2 p-2 rounded regforms-hidden">
                             <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
-                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
+                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;1-15, 22&#9;Mon"></textarea>
                             <div class="mt-1 d-flex gap-2">
                                 <button type="button" class="btn btn-sm btn-primary be-paste-replace-btn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
                                 <button type="button" class="btn btn-sm rf-btn be-paste-append-btn"><span class="icon-plus" aria-hidden="true"></span> Append</button>
@@ -256,6 +259,164 @@ document.addEventListener('DOMContentLoaded', function() {
             schedHidden.value = JSON.stringify(config);
         }
     }
+
+    // --- Block-event team lists: checks as typed, counts of registered teams ---
+    const TL = RegForms.TeamList;
+    const pageOpts = Joomla.getOptions('com_regforms.formdefinition') || {};
+    let registrations = null;     // {teams: {team key: [events]}, testEntries} from the server, or null
+    let registrationsNote = '';   // why there are no counts (no field refs, request failed)
+    const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+    const listText = (teams, max) => teams.slice(0, max).join(', ') + (teams.length > max ? ' and ' + (teams.length - max) + ' more' : '');
+
+    /** Per block event: its name and, per timeslot row, the parsed list and slot label. */
+    function readBlockEvents() {
+        return Array.from(document.querySelectorAll('.block-event-entry')).map(function(card, i) {
+            const fullName = card.querySelector('.be-fullName')?.value?.trim() || '';
+            const name = fullName || card.querySelector('.be-abbreviation')?.value?.trim() || 'block event ' + (i + 1);
+            const rows = Array.from(card.querySelectorAll('.timeslot-row')).map(function(row) {
+                return {
+                    row: row,
+                    parsed: TL.parse(row.querySelector('.ts-teams')?.value || ''),
+                    label: TL.slotLabel(row.querySelector('.ts-day')?.value, row.querySelector('.ts-time')?.value),
+                };
+            });
+            const slotsOf = new Map();   // team key => labels of the slots listing it
+            rows.forEach(function(r) {
+                r.parsed.teams.forEach(function(team) {
+                    const k = TL.key(team);
+                    if (!slotsOf.has(k)) slotsOf.set(k, []);
+                    slotsOf.get(k).push(r.label);
+                });
+            });
+            return { card, fullName, name, rows, slotsOf };
+        });
+    }
+
+    /** The messages the server would refuse the save with (TeamList::blockEventErrors). */
+    function teamListProblems() {
+        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        const problems = [];
+        readBlockEvents().forEach(function(be) {
+            be.rows.forEach(function(r) {
+                r.parsed.errors.forEach(function(err) { problems.push(be.name + ' at ' + r.label + ': ' + err); });
+            });
+            be.slotsOf.forEach(function(labels, team) {
+                if (labels.length > 1) {
+                    problems.push('Team ' + team + ' is in ' + be.name + ' at ' + labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1] + '.');
+                }
+            });
+        });
+        return problems;
+    }
+
+    function setChip(row, kind, text, title) {
+        let chip = row.querySelector('.ts-teams-chip');
+        if (!text) {
+            if (chip) chip.remove();
+            return;
+        }
+        if (!chip) {
+            chip = document.createElement('span');
+            row.querySelector('.ts-teams').after(chip);
+        }
+        const cls = 'badge rf-chip ts-teams-chip ' + kind;
+        if (chip.className !== cls) chip.className = cls;
+        if (chip.textContent !== text) chip.textContent = text;
+        if (chip.title !== title) chip.title = title;
+    }
+
+    function refreshTeamLists() {
+        observer.disconnect();
+        readBlockEvents().forEach(function(be) {
+            const registeredFor = (k) => !!registrations && be.fullName !== '' && (registrations.teams[k] || []).includes(be.fullName);
+            let listed = 0;
+            let registered = 0;
+            be.rows.forEach(function(r) {
+                const input = r.row.querySelector('.ts-teams');
+                const own = r.parsed.errors.slice();
+                r.parsed.teams.forEach(function(team) {
+                    const others = be.slotsOf.get(TL.key(team)).filter((l) => l !== r.label);
+                    if (be.slotsOf.get(TL.key(team)).length > 1) {
+                        own.push('Team ' + TL.key(team) + ' is also in this event at ' + (others.join(', ') || r.label) + '.');
+                    }
+                });
+                input.classList.toggle('is-invalid', own.length > 0);
+                input.setAttribute('aria-invalid', own.length > 0 ? 'true' : 'false');
+                const teams = r.parsed.teams.map(TL.key);
+                listed += teams.length;
+                if (own.length) {
+                    setChip(r.row, 'rf-error', 'Check teams', own.join(' '));
+                } else if (!teams.length) {
+                    setChip(r.row, '', '', '');
+                } else if (registrations && be.fullName) {
+                    const missing = teams.filter((k) => !registeredFor(k)).sort(natural);
+                    registered += teams.length - missing.length;
+                    setChip(r.row, 'rf-tag', (teams.length - missing.length) + ' of ' + teams.length + ' registered',
+                        teams.length + ' teams listed; ' + (teams.length - missing.length) + ' have a student registered for ' + be.fullName + '.'
+                        + (missing.length ? ' Not registered: ' + listText(missing, 40) + '.' : ''));
+                } else {
+                    setChip(r.row, 'rf-tag', teams.length + (teams.length === 1 ? ' team' : ' teams'), 'Listed: ' + listText(teams.slice().sort(natural), 40));
+                }
+            });
+
+            const summary = be.card.querySelector('.be-team-summary');
+            if (!summary) return;
+            let text = '';
+            if (registrations && be.fullName) {
+                const unlisted = Object.keys(registrations.teams).filter((k) => registeredFor(k) && !be.slotsOf.has(k)).sort(natural);
+                text = registered + ' of ' + listed + ' listed teams have a student registered for ' + be.fullName + '.'
+                    + (unlisted.length ? ' Registered but in no timeslot: ' + listText(unlisted, 40) + '.' : '')
+                    + (registrations.testEntries ? ' (Draft: test entries count.)' : '');
+            } else if (registrationsNote) {
+                text = registrationsNote;
+            } else if (listed) {
+                text = listed + ' teams listed.';
+            }
+            if (summary.textContent !== text) summary.textContent = text;
+        });
+        if (blockContainer) observer.observe(blockContainer, { childList: true, subtree: true });
+    }
+
+    let refreshPending = false;
+    function scheduleRefresh() {
+        if (refreshPending) return;
+        refreshPending = true;
+        setTimeout(function() { refreshPending = false; refreshTeamLists(); }, 0);
+    }
+    const observer = new MutationObserver(scheduleRefresh);
+
+    function loadRegistrations() {
+        const teamRef = parseInt(document.getElementById('schedRefTeamNumber')?.value) || 0;
+        const eventsRef = parseInt(document.getElementById('schedRefStudentEvents')?.value) || 0;
+        if (!pageOpts.teamRegistrationsUrl || !enableSchedCb || !enableSchedCb.checked) {
+            registrations = null;
+            registrationsNote = '';
+            scheduleRefresh();
+            return;
+        }
+        RegForms.fetch(pageOpts.teamRegistrationsUrl + '&team_field_id=' + teamRef + '&events_field_id=' + eventsRef)
+            .then(function(json) {
+                if (!json.success) throw new Error(json.message);
+                registrations = json.data;
+                registrationsNote = '';
+            })
+            .catch(function(err) {
+                registrations = null;
+                registrationsNote = 'Registered teams are not shown: ' + err.message;
+            })
+            .finally(scheduleRefresh);
+    }
+
+    if (blockContainer) {
+        blockContainer.addEventListener('input', scheduleRefresh);
+        ['schedRefTeamNumber', 'schedRefStudentEvents'].forEach(function(id) {
+            document.getElementById(id)?.addEventListener('change', loadRegistrations);
+        });
+        if (enableSchedCb) enableSchedCb.addEventListener('change', loadRegistrations);
+        refreshTeamLists();
+        loadRegistrations();
+    }
+    RegForms.DirtyForm.addCheck(teamListProblems);
 
     // Serialize before form submission, and before every save-state comparison
     RegForms.DirtyForm.addSerializer(serializeScheduleConfig);

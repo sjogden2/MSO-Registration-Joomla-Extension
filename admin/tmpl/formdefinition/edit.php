@@ -204,6 +204,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                             <div class="row">
                                 <div class="col-12">
                                     <label class="form-label">Timeslots</label>
+                                    <p class="small text-muted mb-1 be-team-summary" aria-live="polite"></p>
                                     <div class="be-timeslot-list">
                                         <?php if (!empty($be['timeslots'])) : ?>
                                             <?php foreach ($be['timeslots'] as $ts) :
@@ -212,7 +213,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                                             ?>
                                             <div class="timeslot-row rf-dense-row">
                                                 <input type="time" class="form-control form-control-sm ts-time ts-time-input" value="<?php echo $this->escape($tsTime); ?>">
-                                                <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs (e.g. 101,102)" value="<?php echo $this->escape($ts['teams'] ?? ''); ?>">
+                                                <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs, e.g. 1-15, 22, 63-87" value="<?php echo $this->escape($ts['teams'] ?? ''); ?>">
                                                 <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)" value="<?php echo $this->escape($tsDay); ?>">
                                                 <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>
                                             </div>
@@ -229,7 +230,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                                     </div>
                                     <div class="be-paste-panel rf-panel mt-2 p-2 rounded regforms-hidden">
                                         <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
-                                        <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;101,102,103&#9;Mon"></textarea>
+                                        <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;1-15, 22&#9;Mon"></textarea>
                                         <div class="mt-1 d-flex gap-2">
                                             <button type="button" class="btn btn-sm btn-primary be-paste-replace-btn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
                                             <button type="button" class="btn btn-sm rf-btn be-paste-append-btn"><span class="icon-plus" aria-hidden="true"></span> Append</button>

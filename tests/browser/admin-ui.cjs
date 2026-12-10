@@ -27,6 +27,14 @@ const SCREENS = (site, f) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
             await p.locator('.toggle-be-paste-btn').first().click();
         }],
+        ['form definition (block-event team lists: counts, a duplicate team)', `${A}&task=formdefinition.edit&id=${f.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('.block-event-entry .add-timeslot-btn').first().click();
+            const row = p.locator('.block-event-entry').first().locator('.timeslot-row').last();
+            await row.locator('.ts-time').fill('10:30');
+            await row.locator('.ts-teams').fill('100-102');   // 101 is also at 10:00
+            await p.locator('.ts-teams-chip.rf-error').first().waitFor({ timeout: 5000 });
+        }],
         ['choice field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`, async (p) => {
             await p.locator('#togglePasteBtn').click();
         }],

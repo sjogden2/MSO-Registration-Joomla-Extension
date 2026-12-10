@@ -149,6 +149,14 @@
             }
         },
         {
+            "name": "com_regforms.team-list",
+            "type": "script",
+            "uri": "com_regforms/team-list.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.form-definition-editor",
             "type": "script",
             "uri": "com_regforms/form-definition-editor.js",
@@ -156,7 +164,9 @@
                 "defer": true
             },
             "dependencies": [
-                "com_regforms.dirty-form"
+                "core",
+                "com_regforms.dirty-form",
+                "com_regforms.team-list"
             ]
         },
         {

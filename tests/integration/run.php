@@ -9,6 +9,7 @@
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
  *        php tests/integration/run.php --del-fixture <tag> [status]   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
  *        php tests/integration/run.php --ren-fixture <tag>   (browser tests: fresh code-rename tournament it-ren-<tag>, JSON IDs)
+ *        php tests/integration/run.php --team-fixture <tag>   (browser tests: fresh team-list tournament it-team-<tag> with registrations, JSON IDs)
  *        php tests/integration/run.php --recipients <template id> <json>   (browser tests: store a recipient_fields value on an it-* template)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
@@ -421,6 +422,13 @@ if ($filter === '--status') {
     check(str_starts_with($slug, 'it-'), 'only it-* fixtures');
     q("UPDATE jos_regforms_tournaments SET status='" . $db->real_escape_string($status) . "' WHERE slug='" . $db->real_escape_string($slug) . "'");
     check($db->affected_rows === 1 || one("SELECT status FROM jos_regforms_tournaments WHERE slug='" . $db->real_escape_string($slug) . "'")['status'] === $status, "status of $slug not set to $status");
+    exit(0);
+}
+
+if ($filter === '--team-fixture') {
+    // Browser tests: teams 101 and 12-B registered for Written Advocacy (listed at 9:00), 63 too (in no timeslot), 106 only for Rocks
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    echo json_encode(teamFixture($tag, ['101' => ['Written Advocacy'], '12-B' => ['Written Advocacy', 'Rocks'], '63' => ['Written Advocacy'], '106' => ['Rocks']])), "\n";
     exit(0);
 }
 
@@ -2011,6 +2019,178 @@ $T('[N20] a hidden tournament refuses every admin write; the status-only save un
         }
     } finally {
         foreach ([$x['t'], $o['t']] as $t) {
+            q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $t");
+            q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
+        }
+    }
+});
+
+/**
+ * A tournament of its own for the team-list tests (slug it-team-<tag>):
+ *   Team (root): team-number, coach-email · Student (sub_form): student-name, events (Oral Argument,
+ *   Written Advocacy, Rocks) · Schedule (linked): SCHEDULE field Oral Argument, schedule_config with refs to
+ *   the three fields and block events WA (09:00 "100-105, 12-B", 10:00 "106") and Rocks (11:00 "001-003,").
+ * $teams = [team number => [events of its one student]] are entered as submissions (is_test 0).
+ */
+function teamFixture(string $tag, array $teams = [], string $status = 'open'): array
+{
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-team-$tag%'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-team-$tag%'");
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Teams ' . $tag, 'slug' => 'it-team-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
+        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x = ['t' => $t];
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['f_number'] = $ff($x['team'], 'TEXT', 'team-number', 0);
+    $x['f_email'] = $ff($x['team'], 'EMAIL', 'coach-email', 1);
+    $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $x['f_name'] = $ff($x['student'], 'TEXT', 'student-name', 0);
+    $x['f_events'] = $ff($x['student'], 'CHECKBOX', 'events', 1, ['Oral Argument', 'Written Advocacy', 'Rocks']);
+    $x['config'] = ['variant' => 'single_select',
+        'fieldRefs' => ['teamNumberFieldId' => $x['f_number'], 'studentNameFieldId' => $x['f_name'], 'studentEventsFieldId' => $x['f_events']],
+        'blockEvents' => [
+            ['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 0, 'timeslots' => [
+                ['day' => '', 'startTime' => '09:00', 'teams' => '100-105, 12-B'], ['day' => '', 'startTime' => '10:00', 'teams' => '106']]],
+            ['fullName' => 'Rocks', 'abbreviation' => 'R', 'length' => 20, 'passingTime' => 0, 'timeslots' => [['day' => '', 'startTime' => '11:00', 'teams' => '001-003,']]],
+        ]];
+    $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'sort_order' => 2, 'schedule_config' => $x['config']]);
+    $x['f_oral'] = $ff($x['sched'], 'SCHEDULE', 'oral', 0, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 0,
+        'timeslots' => [['day' => '', 'startTime' => '13:00', 'capacity' => 0]]]);
+    foreach ($teams as $number => $events) {
+        $x['uuid'][$number] = $u = uuid();
+        $sid = ins('regforms_submissions', ['uuid' => $u, 'tournament_id' => $t, 'form_definition_id' => $x['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $x['f_number'], 'value' => (string) $number]);
+        $kid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $x['student'], 'parent_submission_id' => $sid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $x['f_name'], 'value' => "Kid of $number"]);
+        ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $x['f_events'], 'value' => implode(' | ', $events)]);
+        $x['sub'][$number] = $sid;
+    }
+
+    return $x;
+}
+
+$T('[N10] block-event team lists take ranges; padded and literal ids match; an empty team number matches nothing', function () {
+    // '' is a team whose number was left empty (the field is not required here)
+    $x = teamFixture('rng', ['0103' => ['Written Advocacy'], '12-B' => ['Written Advocacy'], '106' => ['Written Advocacy'], '107' => ['Written Advocacy'], '2' => ['Rocks'], '' => ['Rocks']]);
+    try {
+        $blocked = function (string $team) use ($x): array {
+            $r = ok(api('form.getScheduleData', null, 'GET', "&field_id={$x['f_oral']}&parent_uuid={$x['uuid'][$team]}"), "schedule data of team '$team'");
+            return array_map(fn ($i) => $i['abbreviation'] . ' ' . $i['startTime'], $r['data']['students'][0]['blockedIntervals'] ?? []);
+        };
+        // Students are listed only when registered for the SCHEDULE field's event; register them for it too
+        q("UPDATE jos_regforms_submission_values SET value = CONCAT(value, ' | Oral Argument') WHERE field_id = {$x['f_events']}");
+        foreach (['0103' => ['WA 09:00'], '12-B' => ['WA 09:00'], '106' => ['WA 10:00'], '107' => [], '2' => ['R 11:00'], '' => []] as $team => $want) {
+            check($blocked((string) $team) === $want, "team '$team' blocked by " . json_encode($blocked((string) $team)) . ', expected ' . json_encode($want));
+        }
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N11] the form-definition save refuses a team in two slots of one block event and bad ranges, naming event, team and slots', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('save');
+    $stored = fn () => one('SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = ' . $x['sched'])['schedule_config'];
+    $before = $stored();
+    $save = function (string $config) use ($jar, $token, $x): string {
+        return editorApply($jar, $token, 'formdefinition', $x['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked',
+            'title' => 'Schedule', 'code' => 'schedule', 'max_instances' => 1, 'schedule_config' => $config]);
+    };
+    $with = function (array $edit) use ($x): string {
+        $c = $x['config'];
+        foreach ($edit as [$be, $slot, $teams]) {
+            $c['blockEvents'][$be]['timeslots'][$slot]['teams'] = $teams;
+        }
+        return json_encode($c);
+    };
+    try {
+        foreach ([
+            'duplicate after expansion' => [$with([[0, 1, '104, 106']]), 'Team 104 is in Written Advocacy at 9:00 and 10:00.'],
+            'reversed range' => [$with([[1, 0, '3-1']]), 'Rocks at 11:00: "3-1" is a range that runs backwards; write it as 1-3.'],
+            'huge range' => [$with([[1, 0, '1-5000']]), 'covers more than 1000 teams'],
+            'space instead of comma' => [$with([[1, 0, '1 2']]), 'contains a space; separate team ids with commas'],
+            'not JSON' => ['{"blockEvents": [', 'schedule configuration is not valid'],
+        ] as $what => [$config, $message]) {
+            $page = $save($config);
+            check(str_contains(html_entity_decode($page, ENT_QUOTES), $message), "$what: message '$message' missing");
+            check($stored() === $before, "$what: stored anyway: " . $stored());
+        }
+        // Same team in two block events (even with the same full name) is fine; ranges are stored as typed
+        $c = $x['config'];
+        $c['blockEvents'][] = ['fullName' => 'Written Advocacy', 'abbreviation' => 'WA2', 'length' => 20, 'passingTime' => 0, 'timeslots' => [['day' => '', 'startTime' => '14:00', 'teams' => '100-106']]];
+        $save(json_encode($c));
+        check(json_decode($stored(), true)['blockEvents'][2]['timeslots'][0]['teams'] === '100-106', 'valid config not stored: ' . $stored());
+        check(json_decode($stored(), true)['blockEvents'][0]['timeslots'][0]['teams'] === '100-105, 12-B', 'range not stored as typed: ' . $stored());
+    } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N11] importing a definition with a team in two slots of one block event fails, naming the event and the team', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('imp');
+    try {
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        foreach ($data['form_definitions'] as &$fd) {
+            if ($fd['code'] === 'schedule') {
+                $fd['schedule_config']['blockEvents'][0]['timeslots'][1]['teams'] = '106, 101';
+            }
+        }
+        unset($fd);
+        $count = fn () => (int) one("SELECT COUNT(*) c FROM jos_regforms_tournaments WHERE slug LIKE 'it-team-imp%'")['c'];
+        $page = importDefinition($jar, $token, json_encode($data));
+        check($count() === 1, 'the import created a tournament');
+        check(str_contains($page, 'Team 101 is in Written Advocacy at 9:00 and 10:00.') && str_contains($page, 'Schedule'), 'import message missing the form, event or team');
+        // The unchanged file imports
+        $data['form_definitions'] = array_map(fn ($fd) => $fd['code'] === 'schedule' ? array_replace_recursive($fd, ['schedule_config' => ['blockEvents' => [0 => ['timeslots' => [1 => ['teams' => '106']]]]]]) : $fd, $data['form_definitions']);
+        importDefinition($jar, $token, json_encode($data));
+        check($count() === 2, 'a valid file did not import');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-team-imp%'");
+    }
+});
+
+$T('[U12] team registrations for the block-event counts: per team, the events its students registered for', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('u12', ['101' => ['Written Advocacy'], '0102' => ['Rocks', 'Written Advocacy'], '12-B' => ['Oral Argument'], '999' => ['Rocks']]);
+    $other = teamFixture('u12-other');
+    try {
+        // A second student of 101, and a test entry of team 103 (left over from testing the draft)
+        $now = date('Y-m-d H:i:s');
+        $kid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['student'], 'parent_submission_id' => $x['sub']['101'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $x['f_events'], 'value' => 'Rocks']);
+        $test = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['team'], 'status' => 'submitted', 'is_test' => 1, 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $test, 'field_id' => $x['f_number'], 'value' => '103']);
+        $kid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['student'], 'parent_submission_id' => $test, 'status' => 'submitted', 'is_test' => 1, 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $x['f_events'], 'value' => 'Written Advocacy']);
+
+        $get = fn (array $p) => adminJson($jar, $token, 'formdefinitions.teamRegistrations', $p + ['form_id' => $x['sched']], 'GET');
+        $r = $get(['team_field_id' => $x['f_number'], 'events_field_id' => $x['f_events']]);
+        check(($r['success'] ?? false) === true, 'not answered: ' . json_encode($r));
+        $teams = (array) $r['data']['teams'];
+        ksort($teams);
+        foreach ($teams as &$events) {
+            sort($events);
+        }
+        unset($events);
+        check($teams === ['101' => ['Rocks', 'Written Advocacy'], '102' => ['Rocks', 'Written Advocacy'], '12-B' => ['Oral Argument'], '999' => ['Rocks']], 'teams: ' . json_encode($teams));
+        check(($r['data']['testEntries'] ?? null) === false, 'test entries counted in an open tournament');
+
+        // In a draft, test entries are what there is
+        q('UPDATE jos_regforms_tournaments SET status = \'draft\' WHERE id = ' . $x['t']);
+        $r = $get(['team_field_id' => $x['f_number'], 'events_field_id' => $x['f_events']]);
+        check(($r['data']['teams']['103'] ?? null) === ['Written Advocacy'] && ($r['data']['testEntries'] ?? null) === true, 'draft: ' . json_encode($r['data']));
+
+        // Fields of another tournament, or no fields, are refused
+        $r = $get(['team_field_id' => $other['f_number'], 'events_field_id' => $x['f_events']]);
+        check(($r['success'] ?? true) === false, 'a field of another tournament was accepted');
+        $r = $get(['team_field_id' => 0, 'events_field_id' => $x['f_events']]);
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'Team Number Field'), 'missing ref: ' . json_encode($r));
+    } finally {
+        foreach ([$x['t'], $other['t']] as $t) {
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $t");
             q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
         }

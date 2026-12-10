@@ -137,6 +137,19 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 - Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
 - **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. The section is collapsed by default (expand "Variant, field references and block events"); ticking the enable toggle opens it, and a field in it that fails browser validation opens it too. Day field is at the end of timeslot rows; paste from spreadsheet expects tab-separated columns in order: Time, Teams, Day.
+  - **Block-event team lists** take ranges: `1-15, 22, 63-87` (items separated by commas; `a-b` with whole
+    numbers is inclusive; anything else, e.g. `12-B`, is one team id; `012` and `12` are the same team).
+    Checked as you type, and refused on save by the server too (and by the definition import), with the
+    event, team and slots named: a team in two timeslots of one block event ("Team 12 is in Oral Argument
+    at 9:00 and 9:30."), a range that runs backwards, a range of more than 1000 teams, a space instead of a
+    comma. Two block events with the same full name are separate events. The list is stored as typed.
+  - **Registered counts** (U12): each timeslot shows a chip "n of m registered" — of the m teams it lists,
+    how many have a student registered for the event (the Student Events Field includes the block event's
+    full name, on an entry beneath the team's entry); hover names the teams with none. Above the rows, the
+    event's total, and the teams registered for the event that are in no timeslot. Counts follow the field
+    references selected on the page (`formdefinitions.teamRegistrations`, read on load and when they
+    change) and the lists as typed. Test entries count only while the tournament is a draft. Without the
+    Team Number or Student Events field the chips show the team count and the line says what to set.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.

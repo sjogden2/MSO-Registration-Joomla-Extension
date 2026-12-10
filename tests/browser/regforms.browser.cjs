@@ -960,6 +960,73 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: the editor parses team lists exactly as the server does (shared cases)', async () => {
+        const json = JSON.stringify;
+        const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/team-list-cases.json'), 'utf8'));
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.sched}`);
+        const got = await admin.evaluate((c) => ({
+            parse: c.parse.map((x) => RegForms.TeamList.parse(x.in)),
+            key: c.key.map(([k]) => RegForms.TeamList.key(k)),
+        }), cases);
+        cases.parse.forEach((c, i) => {
+            const teams = typeof c.teams === 'string' ? got.parse[i].teams.length === parseInt(c.teams, 10) : json(got.parse[i].teams) === json(c.teams);
+            assert(teams && json(got.parse[i].errors) === json(c.errors), `"${c.in}": ${json(got.parse[i])}`);
+        });
+        cases.key.forEach(([k, want], i) => assert(got.key[i] === want, `key("${k}") = ${got.key[i]}`));
+        await toolbar('formdefinition.cancel');
+    });
+
+    await test('admin: block-event team lists show registered counts; a duplicate or bad range blocks Save', async () => {
+        const json = JSON.stringify;
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--team-fixture', 'browser']).toString());
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${x.sched}`);
+        await admin.locator('details#scheduleConfigDetails summary').click();
+        const cards = admin.locator('.block-event-entry');
+        const chips = (card) => cards.nth(card).locator('.timeslot-row').evaluateAll((rows) => rows.map((r) => {
+            const c = r.querySelector('.ts-teams-chip');
+            return c ? c.className.replace('badge rf-chip ts-teams-chip ', '') + ': ' + c.textContent : '';
+        }));
+        const summary = (card) => cards.nth(card).locator('.be-team-summary').innerText();
+        await admin.waitForFunction(() => /registered for/.test(document.querySelector('.be-team-summary').textContent), null, { timeout: 10000 });
+        // WA: 9:00 "100-105, 12-B" (101 and 12-B registered), 10:00 "106" (registered for Rocks only); 63 registered but unlisted
+        assert(json(await chips(0)) === json(['rf-tag: 2 of 7 registered', 'rf-tag: 0 of 1 registered']), 'WA chips: ' + json(await chips(0)));
+        assert(await summary(0) === '2 of 8 listed teams have a student registered for Written Advocacy. Registered but in no timeslot: 63.', 'WA summary: ' + await summary(0));
+        const title = await cards.nth(0).locator('.ts-teams-chip').first().getAttribute('title');
+        assert(/Not registered: 100, 102, 103, 104, 105\./.test(title), 'hover list: ' + title);
+        assert(json(await chips(1)) === json(['rf-tag: 0 of 3 registered']), 'Rocks chips (001-003,): ' + json(await chips(1)));
+
+        // Typing updates the counts; a team in two slots marks both rows and blocks Save with the server's wording
+        const teams = (card, row) => cards.nth(card).locator('.timeslot-row').nth(row).locator('.ts-teams');
+        await teams(0, 1).fill('104, 63');
+        await admin.waitForFunction(() => document.querySelectorAll('.ts-teams-chip.rf-error').length === 2, null, { timeout: 5000 });
+        assert(await teams(0, 0).evaluate((el) => el.classList.contains('is-invalid')), 'first row not marked');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        const url = admin.url();
+        await admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); });
+        let alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.length === 1 && alerts[0].includes('Team 104 is in Written Advocacy at 9:00 and 10:00.') && admin.url() === url, 'duplicate: ' + json(alerts));
+        // A range that runs backwards, too
+        await teams(0, 1).fill('63');
+        await teams(1, 0).fill('3-1');
+        await admin.evaluate(() => { window.__alerts = []; Joomla.submitbutton('formdefinition.apply'); });
+        alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.length === 1 && alerts[0].includes('Rocks at 11:00: "3-1" is a range that runs backwards; write it as 1-3.'), 'reversed: ' + json(alerts));
+        // Fixed: saves, the range is stored as typed, and 63 now counts in its slot
+        await teams(1, 0).fill('1-3');
+        await Promise.all([admin.waitForNavigation(), admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); })]);
+        await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+        await admin.locator('details#scheduleConfigDetails summary').click();
+        assert(await teams(1, 0).inputValue() === '1-3' && await teams(0, 1).inputValue() === '63', 'not stored as typed');
+        await admin.waitForFunction(() => /registered for/.test(document.querySelector('.be-team-summary').textContent), null, { timeout: 10000 });
+        assert(await summary(0) === '3 of 8 listed teams have a student registered for Written Advocacy.', 'after save: ' + await summary(0));
+
+        // Without the Student Events Field there are no counts, and the summary says why
+        await admin.locator('#schedRefStudentEvents').selectOption('0');
+        await admin.waitForFunction(() => /not shown/.test(document.querySelector('.be-team-summary').textContent), null, { timeout: 10000 });
+        assert(/Set the Student Events Field/.test(await summary(0)) && json(await chips(0)) === json(['rf-tag: 7 teams', 'rf-tag: 1 team']), 'no ref: ' + await summary(0) + ' ' + json(await chips(0)));
+        await toolbar('formdefinition.cancel');
+    });
+
     await test('admin: field and email template Close discard a rejected save (standard cancel runs)', async () => {
         const cases = [
             { name: 'field', ctrl: 'formfield', id: f.f_shirt, input: '#jform_label', stored: 'Shirt',

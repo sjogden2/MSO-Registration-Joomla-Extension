@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 
@@ -65,6 +66,11 @@ class HtmlView extends BaseHtmlView
 
         $this->getDocument()->addScriptOptions('com_regforms', [
             'baseUrl' => 'index.php?option=com_regforms',
+        ]);
+        // Block-event counts (U12): who registered for what, read once per load and when the field refs change
+        $this->getDocument()->addScriptOptions('com_regforms.formdefinition', [
+            'teamRegistrationsUrl' => empty($this->item->id) ? '' : 'index.php?option=com_regforms&task=formdefinitions.teamRegistrations&format=json&form_id='
+                . (int) $this->item->id . '&' . Session::getFormToken() . '=1',
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');

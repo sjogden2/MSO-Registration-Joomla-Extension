@@ -17,6 +17,7 @@ class TournamentLockGateTest extends TestCase
         'export',      // definition download
         'duplicate',   // copies into a new draft tournament; the source is untouched
         'import',      // creates a new tournament
+        'teamRegistrations', // reads answers for the block-event counts
     ];
 
     /**

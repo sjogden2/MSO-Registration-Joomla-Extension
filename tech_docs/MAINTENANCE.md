@@ -44,7 +44,7 @@ It remaps `parent_form_id` references to the newly created form definition IDs a
 
 **Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `3`) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
 
-**Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Version 1/2 files name recipients by field code; they are resolved to the new tournament's fields (`RecipientFields::migrateDatabase`), unresolvable ones kept flagged with a warning. Auto-appends "(Import)" to the title and ensures a unique slug.
+**Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Version 1/2 files name recipients by field code; they are resolved to the new tournament's fields (`RecipientFields::migrateDatabase`), unresolvable ones kept flagged with a warning. Auto-appends "(Import)" to the title and ensures a unique slug. A file whose block-event team lists the form editor would refuse (a team in two timeslots of one block event, a bad range) is not imported; the message names the form, event and team.
 
 ## References to fields, forms and options
 
@@ -81,7 +81,7 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 3. **Configure the schedule**:
    - Set the **variant** (Single Timeslot Selection or Availability Marking).
    - Select **field references** from grouped dropdowns (shows all tournament fields by form): team number field, student name field, and student events field.
-   - Add **block schedule events**: each with a full name (must match checkbox option text), abbreviation, length (default 30 min), passing time (default 10 min), and timeslots with team number assignments.
+   - Add **block schedule events**: each with a full name (must match checkbox option text), abbreviation, length (default 30 min), passing time (default 10 min), and timeslots with team number assignments (`1-15, 22, 63-87`; each team in one timeslot per block event). Each timeslot shows how many of its teams have a student registered for the event.
 
 4. **Add SCHEDULE fields**: For each self-schedule event, add a field with type SCHEDULE. Configure its full name (must match the checkbox option in the student events field), abbreviation, length (default 30 min), passing time (default 10 min), and available timeslots.
 

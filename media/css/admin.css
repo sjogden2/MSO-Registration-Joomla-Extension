@@ -164,6 +164,10 @@
     flex: 1 1 0;
     min-width: 0;
 }
+/* its count / problem chip keeps its width */
+.rf-dense-row .ts-teams-chip {
+    flex: 0 0 auto;
+}
 .rf-dense-row .option-limit {
     width: 90px;
     flex: 0 0 90px;
