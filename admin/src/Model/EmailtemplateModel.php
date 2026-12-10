@@ -143,7 +143,7 @@ class EmailtemplateModel extends AdminModel
     /**
      * Get EMAIL-type fields accessible from this form's submission context.
      * Only includes fields from this form and its parent chain (not siblings or children),
-     * since recipients are resolved from buildReplacementMap() which walks the parent chain.
+     * since a recipient is read from the submission's own answers and its parent submissions'.
      */
     public function getEmailFields(int $formDefinitionId): array
     {
@@ -172,7 +172,7 @@ class EmailtemplateModel extends AdminModel
 
         $query = $db->getQuery(true)
             ->select([
-                $db->quoteName('fd.relationship_type', 'entity_type'),
+                $db->quoteName('ff.id', 'field_id'),
                 $db->quoteName('fd.title', 'form_title'),
                 $db->quoteName('ff.name', 'field_code'),
                 $db->quoteName('ff.label', 'field_label'),

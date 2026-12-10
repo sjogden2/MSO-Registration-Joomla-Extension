@@ -5,6 +5,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 defined('_JEXEC') or die;
 
 use Joomla\Component\Regforms\Site\Service\Placeholders;
+use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -14,7 +15,8 @@ use Joomla\Database\DatabaseInterface;
  *  - inside [[#each:c]] … [[/each]] keys resolve against T's direct child form with code c first, then
  *    fall through to T's chain;
  *  - [[form:field]] resolves only when that form is on the path.
- * Used by DefinitionReferences (what a delete breaks) and CodeRename (what a code change rewrites).
+ * Used by DefinitionReferences (what a delete breaks) and CodeRename (what a code change rewrites; recipients
+ * are field ids and need no rewriting).
  */
 class DefinitionSnapshot
 {
@@ -172,10 +174,10 @@ class DefinitionSnapshot
         return $tokens;
     }
 
-    /** A template's recipient rows ([['field_name' => …, 'entity_type' => …], …]). */
+    /** A template's recipient rows (RecipientFields::decode: field_id, field_name, legacy). */
     public function recipients(object $tpl): array
     {
-        return json_decode($tpl->recipient_fields ?? '', true) ?: [];
+        return RecipientFields::decode($tpl->recipient_fields);
     }
 
     /** "the email template "Subject" of "Form"" */

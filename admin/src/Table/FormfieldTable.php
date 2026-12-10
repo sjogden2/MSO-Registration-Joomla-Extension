@@ -14,7 +14,7 @@ use Joomla\Database\DatabaseDriver;
 
 class FormfieldTable extends Table
 {
-    /** Placeholder/recipient rewrite for a code rename, planned in check() and applied in store(). */
+    /** Placeholder rewrite for a code rename, planned in check() and applied in store(). */
     private ?array $renamePlan = null;
 
     public function __construct(DatabaseDriver $db)
@@ -61,7 +61,7 @@ class FormfieldTable extends Table
             return false;
         }
 
-        // A changed code rewrites the email placeholders and recipients that use it (CodeRename)
+        // A changed code rewrites the email placeholders that use it (CodeRename)
         $this->renamePlan = null;
         if ((int) $this->id) {
             $tournamentId = DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id);

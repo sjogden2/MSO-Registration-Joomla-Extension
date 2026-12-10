@@ -30,20 +30,30 @@ Inside `[[#each:form-code]] … [[/each]]` a bare `[[field-code]]` is looked up 
 
 ---
 
+## Recipients
+
+A template's recipients are **EMAIL fields**, chosen in the editor from the fields of the template's form and its ancestors, and stored by **field id** (`email_templates.recipient_fields`, `[{"field_id": 12}]`; `site/src/Service/RecipientFields.php`). The code and label in the editor are display only, so renaming a field, or giving another field its old code, never changes who is emailed. At send time each id is looked up in the answers of the submission and its parent submissions (`EmailService::getChainValuesByFieldId`); an empty or invalid address is skipped, and a template with no usable recipient sends nothing (logged; a resend reports "no valid recipient").
+
+- **Flagged recipient:** when the field a row points at is deleted (or the row came from an old file/database and matched no field), the row is kept as `{"field_id": 0, "field_name": "<what it was>"}`. The editor shows it with a **Field not found** chip and blocks Save until it is replaced or removed; the server refuses it too (`EmailtemplateTable::check`). It sends nothing meanwhile.
+- **Duplicate and import:** copies point at the copied fields (ids remapped like `schedule_config.fieldRefs`). Export format **v3** carries ids; v1/v2 files carry codes (`{"field_name": "…"}`, optionally prefixed `form-code:`), which the import resolves within each template's form and its ancestors — a code that matches nothing becomes a flagged row and an import warning.
+- **Upgrade from before 1.16.0:** `script.php` converts stored codes to ids after every install/update (`RecipientFields::migrateDatabase`, repeatable): a bare code takes the nearest form's field (what the old sender did), `form-code:field` that form's field. Rows that match nothing stay flagged and are listed in the installer messages and the Joomla log.
+- **Not recipients:** email-body placeholders (`[[…]]`) stay text and are rewritten on a code rename (below).
+
+---
+
 ## Renaming codes
 
-Changing a **field code** or a **form code** in the admin rewrites the placeholders and recipients that use it, in every email template of the tournament (subject, body, recipients — including placeholders inside `href="…"` and `mailto:` links). Text outside `[[…]]` is never changed. The same rules decide what is rewritten as what the sender would resolve (`admin/src/Service/CodeRename.php`):
+Changing a **field code** or a **form code** in the admin rewrites the placeholders that use it, in every email template of the tournament (subject and body — including placeholders inside `href="…"` and `mailto:` links). Recipients need no rewriting: they are stored by id (above). Text outside `[[…]]` is never changed. The same rules decide what is rewritten as what the sender would resolve (`admin/src/Service/CodeRename.php`):
 
 - **Field `x` of form `F` renamed to `y`:**
   - `[[F:x]]` is rewritten everywhere.
-  - A bare `[[x]]`, and a recipient `x`, is rewritten where `F` is the only form on its lookup path with
+  - A bare `[[x]]` is rewritten where `F` is the only form on its lookup path with
     a field `x`. The path is the template's form and its parents; inside `#each:C` it is `C` first.
   - **Shared code:** where another form on that path also has a field `x` (e.g. `team-number` on both the
     team and the student form), the token is **not changed**. It is listed for you to check, because
     which value it shows depends on the entry.
-- **Form code renamed:** `[[old:…]]`, `[[#list|#table|#each|#linkedFormURL:old]]` and recipients
-  `old:…` are rewritten.
-- **Refused:** a rename onto a code that an existing placeholder or recipient already uses, where that
+- **Form code renamed:** `[[old:…]]` and `[[#list|#table|#each|#linkedFormURL:old]]` are rewritten.
+- **Refused:** a rename onto a code that an existing placeholder already uses, where that
   placeholder would then start to mean the renamed field or form. The save is refused with the template
   named; change that placeholder first.
 - **Linked-form autofill** (a field with the same code as an ancestor's field is filled from it) is not
@@ -54,7 +64,7 @@ Changing a **field code** or a **form code** in the admin rewrites the placehold
 ## Validation
 
 - **Placeholder validation** — On save, subject and body are scanned for `[[...]]` tokens that don't map to any real field code. Invalid placeholders are listed and must be fixed before saving. Validates inside `#each` blocks against child form fields.
-- **Recipient validation** — Templates cannot be saved without at least one recipient field selected.
+- **Recipient validation** — Templates cannot be saved without at least one recipient field selected, nor with a flagged recipient. The server accepts only ids of EMAIL fields of the template's form or its ancestors.
 - **Accessible fields only** — The recipient field selector only shows email fields from the current form and its parent chain (fields actually resolvable at send time), not all email fields in the tournament.
 
 ---

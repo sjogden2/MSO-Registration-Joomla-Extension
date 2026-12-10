@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_templates` (
     `event` ENUM('on_submit', 'on_edit') NOT NULL DEFAULT 'on_submit',
     `subject` VARCHAR(255) NOT NULL DEFAULT '',
     `body` TEXT NOT NULL COMMENT 'HTML body with [[placeholder]] tokens',
-    `recipient_fields` JSON DEFAULT NULL COMMENT 'Array of {field_name} for To addresses',
+    `recipient_fields` JSON DEFAULT NULL COMMENT 'Array of {field_id} (an EMAIL field of the form or an ancestor) for To addresses',
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

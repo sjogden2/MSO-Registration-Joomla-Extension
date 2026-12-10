@@ -672,9 +672,9 @@ function collectErrors(page, sink) {
 
         // Email template: recipients load and Add Recipient adds a row; an unknown placeholder blocks Save
         // (validation sets come through addScriptOptions); a valid save keeps the recipients
-        const recipients = () => admin.$$eval('#recipientRows .recipient-field', (ss) => ss.map((s) => s.value));
+        const recipients = () => admin.$$eval('#recipientRows .recipient-field', (ss) => ss.map((s) => s.options[s.selectedIndex].textContent));
         await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
-        assert(json(await recipients()) === '["coach-email"]', 'recipients on load: ' + json(await recipients()));
+        assert(json(await recipients()) === '["Coach Email (coach-email)"]', 'recipients on load: ' + json(await recipients()));
         await admin.locator('#addRecipientBtn').click();
         assert((await recipients()).length === 2, 'Add Recipient did not add a row');
         await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
@@ -684,10 +684,32 @@ function collectErrors(page, sink) {
         assert(alerts.length === 1 && /\[\[no-such-field\]\]/.test(alerts[0]), 'validation message: ' + json(alerts));
         await admin.fill('#jform_subject', 'Updated [[team:team-number]]');
         await apply();
-        assert(json(await recipients()) === '["coach-email"]', 'recipients after save: ' + json(await recipients()));
+        assert(json(await recipients()) === '["Coach Email (coach-email)"]', 'recipients after save: ' + json(await recipients()));
         assert(await admin.inputValue('#jform_subject') === 'Updated [[team:team-number]]', 'subject not saved');
         await admin.fill('#jform_subject', 'Updated [[team-number]]');
         await apply();
+        await toolbar('emailtemplate.cancel');
+
+        // Recipients are field ids: a stored recipient whose field is gone shows flagged, blocks Save until
+        // it is replaced or removed, and the stored value then holds ids only
+        const rc = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--ren-fixture', 'rcptui']).toString());
+        const setRecipients = (json) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--recipients', String(rc.tpl_team), json]);
+        setRecipients(JSON.stringify([{ field_id: rc.f_coach_email }, { field_id: 0, field_name: 'gone' }, { field_id: 999999 }]));
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${rc.tpl_team}&form_definition_id=${rc.team}`);
+        assert(json(await recipients()) === json(['Head Coach Email (head-coach-email)', '⚠ gone (field not found)', '⚠ field #999999 (field not found)']), 'flagged recipients: ' + json(await recipients()));
+        assert(await admin.locator('#recipientRows .recipient-missing').count() === 2, 'flagged chips');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.fill('#jform_subject', 'Updated [[team-number]] again');   // Save is only enabled for a changed form
+        const urlBefore = admin.url();
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        const flaggedAlert = await admin.evaluate(() => window.__alerts);
+        assert(flaggedAlert.length === 1 && /gone/.test(flaggedAlert[0]) && /#999999/.test(flaggedAlert[0]) && admin.url() === urlBefore, 'flagged recipients did not block Save: ' + json(flaggedAlert));
+        // Replace one by choosing a field, remove the other
+        await admin.locator('#recipientRows tr').nth(1).locator('select').selectOption({ label: 'Head Coach Email (head-coach-email)' });
+        await admin.locator('#recipientRows tr').nth(2).locator('button').click();
+        assert(await admin.locator('#recipientRows .recipient-missing').count() === 0, 'replaced or removed rows still flagged');
+        await apply();
+        assert(json(await recipients()) === json(['Head Coach Email (head-coach-email)', 'Head Coach Email (head-coach-email)']), 'recipients after fixing: ' + json(await recipients()));
         await toolbar('emailtemplate.cancel');
 
         // Tournament editor: the form tree indents by depth (--rf-depth); the list's import form stays hidden

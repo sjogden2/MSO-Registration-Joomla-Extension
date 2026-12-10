@@ -126,12 +126,12 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Shows the form definition tree for this tournament.
 - Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Root Form**.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
-- **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references are remapped to the copied fields.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 2). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 3). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
-- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references are remapped; files exported before version 2 cannot be remapped — the import shows a warning and those references must be re-selected.
+- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning.
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
@@ -169,14 +169,14 @@ The four editors (tournament, form definition, field, email template) share one 
 
   | Edit | Dialog shows |
   |---|---|
-  | Field or form **code renamed** | Every email template whose placeholders or recipients are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
+  | Field or form **code renamed** | Every email template whose placeholders are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
   | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
   | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
   | Tournament **URL slug** changed | The new address, and that every shared or emailed link (registration, edit, summary, linked forms) stops working |
   | Tournament **status** to Closed or Hidden | What the status means on the site, the registration count; for Hidden, that forms can no longer be deleted |
 
   *Save anyway* sends the save; *Cancel* keeps the edit unsaved. A **refusal** (a rename onto a code an
-  existing placeholder or recipient would then resolve to) shows only *Close*: the save cannot be sent, and
+  existing placeholder would then resolve to) shows only *Close*: the save cannot be sent, and
   the server refuses it too. A save with no impact goes through without a dialog. The email template editor
   has no impact check; its placeholders are validated on save (above).
 
@@ -205,8 +205,8 @@ something else is refused, naming the other change.
   - email template placeholders naming a form that goes: `[[code:field]]`, `[[#list:code]]`,
     `[[#table:code]]`, `[[#each:code]]`, `[[#linkedFormURL:code]]`.
 
-  Recipients cannot break: they resolve up the entry's own parent chain, which never reaches a form
-  beneath the one deleted. **Delete permanently** is enabled only when the form's title is typed
+  Recipients cannot break: a template's recipients are fields of its own form or its ancestors, never of a
+  form beneath the one deleted. **Delete permanently** is enabled only when the form's title is typed
   exactly, and the server checks the typed title again (`formdefinitions.deleteFormPreview` /
   `formdefinitions.deleteForm`, POST + token for the delete). Refused while the tournament is
   **hidden** (`TournamentLock`; the locked editor shows no Delete). The form row and the rows beneath it disappear without a reload, so
@@ -216,8 +216,10 @@ something else is refused, naming the other change.
   the answer count and lists those references:
   - schedule field references to the field;
   - `[[form:field]]` anywhere in the tournament;
-  - the bare `[[field]]` and recipients in templates whose parent chain resolves the code to this field,
+  - the bare `[[field]]` in templates whose parent chain resolves the code to this field,
     i.e. no nearer form has a field with the same code;
+  - email templates that send to the field (recipients are stored by field id; deleting it leaves a flagged
+    recipient to fix in the template editor);
   - `[[field]]` inside `[[#each:form]]` blocks of the parent's templates.
 - Code: `admin/src/Service/DefinitionReferences.php`.
 
@@ -233,10 +235,10 @@ something else is refused, naming the other change.
 ### Email Template Editor (`view=emailtemplate&layout=edit`)
 
 - Event selector, subject, HTML body editor.
-- Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time).
+- Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time); the choice is stored by field id. A recipient whose field no longer exists shows as **Field not found** and blocks Save until replaced or removed.
 - Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Buttons are labelled without the form code — the section's legend names the form: a parent field shows `coach-email`, block placeholders show `#list`, `#table`, `#each`. `#linkedFormURL:<code>` keeps its code (several linked forms share one section). The button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body) without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
 - **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
-- **Recipient validation** — cannot save without at least one recipient selected.
+- **Recipient validation** — cannot save without at least one recipient selected, or with one whose field is not found.
 - Enable/disable toggle.
 
 ### Submissions View (`view=submissions`)

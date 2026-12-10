@@ -111,7 +111,7 @@ Email templates tied to a form definition, triggered by events.
 | `event` | ENUM(`on_submit`, `on_edit`) | When to send |
 | `subject` | VARCHAR(255) | Supports `[[placeholder]]` tokens (no block placeholders) |
 | `body` | TEXT | HTML body with `[[placeholder]]` and `[[#block]]` tokens |
-| `recipient_fields` | JSON | Array of `{"field_name": "..."}` identifying EMAIL fields for To: |
+| `recipient_fields` | JSON | Array of `{"field_id": N}` — EMAIL fields of the form or an ancestor, for To:. `{"field_id": 0, "field_name": "…"}` is a flagged row whose field is gone ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#recipients)) |
 | `enabled` | TINYINT(1) | |
 | `created` / `modified` | DATETIME | |
 

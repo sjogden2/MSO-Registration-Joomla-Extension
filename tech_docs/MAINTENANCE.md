@@ -36,15 +36,27 @@ Choice fields (MULTIPLE_CHOICE, CHECKBOX, LIST) can have per-option capacity lim
 - The tournament record (new slug with `-copy` suffix)
 - All form definitions (preserving parent-child relationships)
 - All form fields
-- All email templates
+- All email templates (their recipients point at the copied fields)
 
 It remaps `parent_form_id` references to the newly created form definition IDs and `schedule_config.fieldRefs` to the copied field IDs, in one transaction. Triggered by the tournament editor's **Duplicate** toolbar button (`TournamentController::duplicate()`).
 
 ## Tournament export/import
 
-**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `2`) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` can be remapped. Submissions are not included.
+**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `3`) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
 
-**Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Auto-appends "(Import)" to the title and ensures a unique slug.
+**Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Version 1/2 files name recipients by field code; they are resolved to the new tournament's fields (`RecipientFields::migrateDatabase`), unresolvable ones kept flagged with a warning. Auto-appends "(Import)" to the title and ensures a unique slug.
+
+## References to fields, forms and options
+
+**Configuration that points at a field, form or option stores its id and gets a selector** — never a typed or stored code or label. A code is editable; an id is not, so a rename can never silently disconnect the configuration. Today's references: schedule `fieldRefs`, `parent_form_id`, answer rows (`field_id`) and email recipients (`field_id`).
+
+When adding a reference:
+1. Store the id; show the code/label for display only (picker from the existing records; a stored id that no longer resolves is shown flagged and blocks save).
+2. Carry it through **duplicate** and **export/import** (remap through the old → new id map, like `TournamentModel::remapScheduleFieldRefs` / `RecipientFields::remap`; an unmappable id becomes a flagged value and an import warning, never a silent drop).
+3. List it in `DefinitionReferences` so deleting its target says what breaks.
+4. Add it to the guard-rail test (`[N19] guard rail …` in `tests/integration/run.php`): rename the target's code and assert the reference still resolves in the original, a duplicate and an import.
+
+Exceptions that are still text, each documented where it lives: `[[placeholders]]` in email text (rewritten on a code rename, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes)), event names in schedule definitions and team ids (data), and the implicit linked-form autofill by field code ([Linked form auto-fill](#linked-form-auto-fill); to be replaced by an explicit selector).
 
 ## Linked form auto-fill
 
@@ -192,3 +204,4 @@ contrast/alignment/size gate.
 - Unit tests: `JOOMLA_ROOT=/path/to/joomla5 php phpunit.phar` (PHPUnit 11; `tests/Unit`).
 - Integration and browser tests run against a live Joomla site with the component installed — see `tests/README.md`.
 - A schema change needs both `admin/sql/install.mysql.sql` and a new `admin/sql/updates/mysql/<version>.sql`, plus the manifest `<version>` bump.
+- A change to *stored data* that SQL cannot express (e.g. the 1.16.0 recipients: codes → ids) goes in `script.php` (`postflight`, repeatable, packed by `scripts/package.php`), with the pure logic in a Joomla-free class that has unit tests.

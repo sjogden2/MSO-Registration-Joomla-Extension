@@ -1,5 +1,5 @@
 /**
- * Email template editor (admin emailtemplate edit page): recipients list, placeholder insert/copy
+ * Email template editor (admin emailtemplate edit page): recipients list (fields by id), placeholder insert/copy
  * buttons, and placeholder validation before save. Data from PHP:
  * Joomla.getOptions('com_regforms.emailtemplate').
  */
@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Data from the Emailtemplate HtmlView
     const options = Joomla.getOptions('com_regforms.emailtemplate') || {};
     const availableEmailFields = options.emailFields || [];
+    const MISSING = 'missing';
 
     // Valid placeholders for validation
     const validSimplePlaceholders = new Set(options.validSimple || []);
@@ -17,7 +18,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Placeholder syntax: the same patterns EmailService resolves with (Placeholders.php)
     const pattern = (name, extra) => new RegExp(options.patterns[name].source, options.patterns[name].flags + (extra || ''));
 
-    function addRecipientRow(entityType, fieldName) {
+    // A stored recipient is a field id (0 = flagged: its field no longer exists, `fieldName` says what it was)
+    function addRecipientRow(fieldId, fieldName) {
         const tr = document.createElement('tr');
 
         const tdField = document.createElement('td');
@@ -36,23 +38,49 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!grouped[ef.form_title]) grouped[ef.form_title] = [];
             grouped[ef.form_title].push(ef);
         });
+        let found = false;
         Object.keys(grouped).forEach(function(formTitle) {
             const optgroup = document.createElement('optgroup');
             optgroup.label = formTitle;
             grouped[formTitle].forEach(function(ef) {
                 const opt = document.createElement('option');
-                opt.value = ef.field_code;
+                opt.value = String(ef.field_id);
                 opt.textContent = ef.field_label + ' (' + ef.field_code + ')';
-                opt.dataset.entityType = ef.entity_type;
-                if (ef.field_code === fieldName) {
+                if (fieldId && Number(ef.field_id) === Number(fieldId)) {
                     opt.selected = true;
+                    found = true;
                 }
                 optgroup.appendChild(opt);
             });
             selectField.appendChild(optgroup);
         });
 
-        tdField.appendChild(selectField);
+        // A stored recipient that is not an email field of this form or its parents is shown, flagged, and blocks Save
+        const missing = (fieldId || fieldName) && !found;
+        if (missing) {
+            const lost = document.createElement('option');
+            lost.value = MISSING;
+            lost.textContent = '⚠ ' + (fieldName || 'field #' + fieldId) + ' (field not found)';
+            lost.dataset.fieldName = fieldName || 'field #' + fieldId;
+            lost.selected = true;
+            selectField.insertBefore(lost, selectField.firstChild);
+            const chip = document.createElement('span');
+            chip.className = 'badge rf-chip rf-error recipient-missing';
+            chip.textContent = 'Field not found';
+            // choosing a real field clears the flag
+            selectField.addEventListener('change', function() {
+                if (selectField.value !== MISSING) chip.remove();
+            });
+            // select and chip side by side, centred on one line
+            const line = document.createElement('div');
+            line.className = 'd-flex align-items-center gap-2';
+            selectField.classList.add('flex-grow-1');
+            line.appendChild(selectField);
+            line.appendChild(chip);
+            tdField.appendChild(line);
+        } else {
+            tdField.appendChild(selectField);
+        }
 
         const tdActions = document.createElement('td');
         const removeBtn = document.createElement('button');
@@ -78,7 +106,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const recipients = JSON.parse(existing);
             if (Array.isArray(recipients)) {
                 recipients.forEach(function(r) {
-                    addRecipientRow(r.entity_type || '', r.field_name || '');
+                    addRecipientRow(Number(r.field_id) || 0, r.field_name || '');
                 });
             }
         }
@@ -90,11 +118,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const recipients = [];
         rows.forEach(function(row) {
             const selectField = row.querySelector('.recipient-field');
-            const field = selectField.value.trim();
-            if (field) {
-                const selected = selectField.options[selectField.selectedIndex];
-                const entityType = selected ? (selected.dataset.entityType || '') : '';
-                recipients.push({ entity_type: entityType, field_name: field });
+            const value = selectField.value.trim();
+            if (value === MISSING) {
+                // kept as it was (flagged); the server refuses it until it is fixed
+                recipients.push({ field_id: 0, field_name: selectField.options[selectField.selectedIndex].dataset.fieldName });
+            } else if (value) {
+                recipients.push({ field_id: Number(value) });
             }
         });
         recipientTextarea.value = JSON.stringify(recipients);
@@ -200,10 +229,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
         serializeRecipients();
 
-        // Validate at least one recipient
+        // Validate at least one recipient, and none whose field is gone
         const parsed = JSON.parse(recipientTextarea.value || '[]');
         if (!Array.isArray(parsed) || parsed.length === 0) {
             alert('Please add at least one recipient before saving.');
+            return;
+        }
+        const gone = parsed.filter(function(r) { return !r.field_id; });
+        if (gone.length > 0) {
+            alert('These recipients are not email fields any more: ' + gone.map(function(r) { return r.field_name; }).join(', ')
+                + '\n\nChoose another field for each, or remove the row, before saving.');
             return;
         }
 

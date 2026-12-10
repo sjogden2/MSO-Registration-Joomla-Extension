@@ -2,6 +2,31 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.16.0] - Unreleased
+
+Email recipients are stored by field, not by field code (plan Phase 4, note N19 step R1: no reference works on a plain code alone).
+
+### Changed
+- **An email template's recipients are the fields themselves** (stored as field ids). Renaming a field's code, or giving another field that code, no longer changes who an email goes to; before, either made the recipient resolve to nothing and the email silently went to fewer people (or nobody). The editor's field list is unchanged.
+- **Renaming a field or form code no longer rewrites recipients** (there is nothing to rewrite). The rename dialog and its refusals now concern email placeholders only.
+- Duplicating a tournament and importing a definition point each template's recipients at the **copied** fields.
+- **Definition export is format v3** (recipients carry the field's `ref`). v1 and v2 files still import: their recipient field codes are resolved within each template's form and its parent forms.
+- A recipient whose field no longer exists (the field was deleted, or an old file named a code that matches nothing) is **kept as a flagged recipient**, never dropped: the template editor shows it with a "Field not found" chip and will not save until it is replaced or removed, the server refuses it too, and no email goes to it meanwhile (logged). Deleting a field lists the templates that send to it.
+- The template server-side check now refuses a recipient that is not an email field of the template's form or its parent forms.
+
+### Added
+- `script.php` (install/update script, packed by `scripts/package.php`): after every install or update it converts stored recipient codes to field ids. A bare code takes the nearest form's field; `form-code:field` that form's field. Rows that match nothing stay flagged and are listed in the installer messages and the Joomla log. Repeatable.
+- `RecipientFields` (`site/src/Service`): the one place that reads and writes recipient rows.
+- `tech_docs/MAINTENANCE.md` "References to fields, forms and options": configuration that points at a field, form or option stores its id and gets a selector; how to carry such a reference through duplicate, import and delete checks.
+
+### Tests
+- Unit `RecipientFieldsTest` (decode/encode, bare and prefixed code resolution, flagged rows, remap).
+- Integration `[N19]`: a flagged, deleted or foreign-tournament recipient sends nothing and a resend says so; the template editor refuses a text field, another tournament's field, a child form's field, a flagged row and a code; a v2 export imports with its codes resolved (and an unmatched code flagged with a warning); guard rail — after renaming field codes, recipients and schedule references resolve in the original, a duplicate and an import. `[B5]` compares every template's recipients between source, duplicate and import.
+- Browser: flagged recipients show a chip and block Save until replaced or removed; the admin UI gate covers that state.
+
+### Upgrade
+- The recipients of existing templates are converted when this version is installed over an older one. Check the installer messages for rows listed as matching no field.
+
 ## [1.15.0] - Unreleased
 
 Hidden tournaments locked in the admin (plan Phase 9d; note N20).

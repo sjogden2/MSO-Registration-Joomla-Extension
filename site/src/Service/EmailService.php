@@ -155,10 +155,15 @@ class EmailService
         }
 
         // Resolve recipient addresses; invalid addresses are dropped, not passed to the mailer
-        $recipientFields = json_decode($template->recipient_fields ?? '', true) ?: [];
+        $recipientFields = RecipientFields::decode($template->recipient_fields);
+        $recipientValues = $this->getChainValuesByFieldId($submissionId, RecipientFields::fieldIds($recipientFields));
         $toAddresses = [];
         foreach ($recipientFields as $rf) {
-            $address = trim((string) ($replacements[$rf['field_name'] ?? ''] ?? ''));
+            if ($rf['field_id'] === 0) {
+                ErrorLog::warning('Template ' . (int) $template->id . ': recipient "' . $rf['field_name'] . '" is not a field any more; fix it in the template editor');
+                continue;
+            }
+            $address = trim((string) ($recipientValues[$rf['field_id']] ?? ''));
             if ($address === '') {
                 continue;
             }
@@ -248,6 +253,36 @@ class EmailService
         }
 
         return $map;
+    }
+
+    /**
+     * The answers to the given fields on a submission and its parent submissions, by field id.
+     * A field belongs to one form, so at most one submission of the chain holds its answer.
+     *
+     * @param int[] $fieldIds
+     * @return array<int, string>
+     */
+    private function getChainValuesByFieldId(int $submissionId, array $fieldIds): array
+    {
+        if (!$fieldIds) {
+            return [];
+        }
+        $db = $this->db;
+        $chain = [];
+        for ($id = $submissionId; $id && !in_array($id, $chain, true);) {
+            $chain[] = $id;
+            $id = (int) $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('parent_submission_id'))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('id') . ' = ' . $id))->loadResult();
+        }
+        $rows = $db->setQuery($db->getQuery(true)
+            ->select([$db->quoteName('field_id'), $db->quoteName('value')])
+            ->from($db->quoteName('#__regforms_submission_values'))
+            ->where($db->quoteName('submission_id') . ' IN (' . implode(',', $chain) . ')')
+            ->where($db->quoteName('field_id') . ' IN (' . implode(',', array_map('intval', $fieldIds)) . ')'))->loadObjectList() ?: [];
+
+        return array_column($rows, 'value', 'field_id');
     }
 
     /**
