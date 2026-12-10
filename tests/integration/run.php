@@ -9,6 +9,7 @@
  *        php tests/integration/run.php --status <it-slug> <status>   (browser tests: set a fixture tournament's status)
  *        php tests/integration/run.php --del-fixture <tag> [status]   (browser tests: fresh form-delete tournament it-del-<tag>, JSON IDs)
  *        php tests/integration/run.php --ren-fixture <tag>   (browser tests: fresh code-rename tournament it-ren-<tag>, JSON IDs)
+ *        php tests/integration/run.php --n9-fixture <tag>   (browser tests: team-list tournament whose event names are not choices, JSON IDs)
  *        php tests/integration/run.php --team-fixture <tag>   (browser tests: fresh team-list tournament it-team-<tag> with registrations, JSON IDs)
  *        php tests/integration/run.php --recipients <template id> <json>   (browser tests: store a recipient_fields value on an it-* template)
  *
@@ -425,6 +426,11 @@ if ($filter === '--status') {
     exit(0);
 }
 
+if ($filter === '--n9-fixture') {
+    echo json_encode(staleEventsFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
+    exit(0);
+}
+
 if ($filter === '--team-fixture') {
     // Browser tests: teams 101 and 12-B registered for Written Advocacy (listed at 9:00), 63 too (in no timeslot), 106 only for Rocks
     $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
@@ -456,7 +462,8 @@ if ($filter === '--del-fixture') {
 
 $f = seed();
 if ($filter === '--seed') {
-    // Fixture for the browser tests
+    // Fixture for the browser tests (+ stale schedule event names for the admin UI gate)
+    $f['n9'] = staleEventsFixture('gate');
     echo json_encode($f), "\n";
     exit(0);
 }
@@ -2071,6 +2078,17 @@ function teamFixture(string $tag, array $teams = [], string $status = 'open'): a
     return $x;
 }
 
+/** teamFixture() whose SCHEDULE field is named "Oral argument" and block event 2 "Rock Hound": neither is a choice (as after a choice was renamed). */
+function staleEventsFixture(string $tag): array
+{
+    $x = teamFixture('n9-' . $tag);
+    $x['config']['blockEvents'][1]['fullName'] = 'Rock Hound';
+    q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config']) . "' WHERE id = " . $x['sched']);
+    q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.fullName', 'Oral argument') WHERE id = " . $x['f_oral']);
+
+    return $x;
+}
+
 $T('[N10] block-event team lists take ranges; padded and literal ids match; an empty team number matches nothing', function () {
     // '' is a team whose number was left empty (the field is not required here)
     $x = teamFixture('rng', ['0103' => ['Written Advocacy'], '12-B' => ['Written Advocacy'], '106' => ['Written Advocacy'], '107' => ['Written Advocacy'], '2' => ['Rocks'], '' => ['Rocks']]);
@@ -2194,6 +2212,94 @@ $T('[U12] team registrations for the block-event counts: per team, the events it
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $t");
             q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
         }
+    }
+});
+
+$T('[N9] a SCHEDULE field saves only with an event name that is a choice of the Student Events Field', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('n9f');
+    $stored = fn () => json_decode(one('SELECT field_config FROM jos_regforms_form_fields WHERE id = ' . $x['f_oral'])['field_config'], true)['fullName'];
+    $save = fn (string $name) => adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_oral'], 'form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE',
+        'field_config' => json_encode(['fullName' => $name, 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 0, 'timeslots' => [['day' => '', 'startTime' => '13:00', 'capacity' => 0]]])]]);
+    try {
+        foreach ([
+            'typo' => ['Oral argument', 'Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events". Choose one of its choices.'],
+            'empty' => ['', 'Full Event Name: choose its event.'],
+        ] as $what => [$name, $message]) {
+            $r = $save($name);
+            check(($r['success'] ?? true) === false && ($r['message'] ?? '') === $message, "$what: " . json_encode($r));
+            check($stored() === 'Oral Argument', "$what: stored anyway");
+        }
+        $r = $save('Rocks');
+        check(($r['success'] ?? false) === true && $stored() === 'Rocks', 'a choice was refused: ' . json_encode($r));
+        // Without the ref in the form's schedule configuration, nothing can be checked: refused, saying what to set
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.studentEventsFieldId', 0) WHERE id = " . $x['sched']);
+        $r = $save('Rocks');
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', "set the Student Events Field in the form's schedule configuration first"), 'no ref: ' . json_encode($r));
+        // Other field types are not affected
+        $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_name'], 'form_definition_id' => $x['student'], 'label' => 'Student Full Name']]);
+        check(($r['success'] ?? false) === true, 'a text field save was refused: ' . json_encode($r));
+    } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N9] the form-definition save refuses a block event whose name is not a choice (checked against the posted field refs)', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('n9b');
+    $stored = fn () => one('SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = ' . $x['sched'])['schedule_config'];
+    $before = $stored();
+    $save = fn (array $config) => editorApply($jar, $token, 'formdefinition', $x['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked',
+        'title' => 'Schedule', 'code' => 'schedule', 'max_instances' => 1, 'schedule_config' => json_encode($config)]);
+    try {
+        $c = $x['config'];
+        $c['blockEvents'][1]['fullName'] = 'Rock Hound';
+        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'Block event 2 (R): "Rock Hound" is not a choice of the Student Events Field "Events".'), 'typo not refused');
+        check($stored() === $before, 'stored anyway');
+        // The refs posted in the same save count: pointing the events ref at a field without those choices is refused
+        $c = $x['config'];
+        $c['fieldRefs']['studentEventsFieldId'] = $x['f_name'];
+        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'the Student Events Field "Student Name" has no choices'), 'ref to a text field not refused');
+        // No block events: no ref needed
+        $c = $x['config'];
+        $c['blockEvents'] = [];
+        $c['fieldRefs']['studentEventsFieldId'] = 0;
+        $save($c);
+        check(json_decode($stored(), true)['blockEvents'] === [], 'a config without block events was refused');
+    } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N9] removing or renaming an event choice lists the schedule fields and block events that use it; afterwards they must be fixed', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('n9i');
+    $now = date('Y-m-d H:i:s');
+    $wa = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE', 'label' => 'WA Self', 'name' => 'wa-self', 'help_text' => '', 'required' => 0,
+        'field_config' => json_encode(['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 15, 'passingTime' => 0, 'timeslots' => []]), 'sort_order' => 1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    try {
+        // "Written Advocacy" renamed to "Written Argument", "Rocks" removed
+        $preview = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_events'], 'name' => 'events', 'label' => 'Events', 'field_type' => 'CHECKBOX',
+            'options' => json_encode(['Oral Argument', 'Written Argument'])]])['data'];
+        $text = json_encode($preview, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        check($preview['refusals'] === [], 'refused: ' . $text);
+        foreach (['Removing or renaming choices that the schedule uses as event names', '\"Written Advocacy\": schedule field \"WA Self\" of \"Schedule\", block event 1 (WA) of \"Schedule\"',
+            '\"Rocks\": block event 2 (R) of \"Schedule\"', 'not changed'] as $part) {
+            check(str_contains($text, $part), "preview lacks '$part': $text");
+        }
+        check(!str_contains($text, 'Oral Argument'), 'a kept choice was listed: ' . $text);
+        // A choice nobody uses by name: nothing to say
+        $none = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_events'], 'name' => 'events', 'label' => 'Events', 'field_type' => 'CHECKBOX',
+            'options' => json_encode(['Oral Argument', 'Written Advocacy', 'Rocks', 'Extra'])]])['data'];
+        check($none === ['refusals' => [], 'impacts' => []], 'adding a choice: ' . json_encode($none));
+
+        // The save goes through; the schedule field cannot be saved again until its event is chosen
+        $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_events'], 'form_definition_id' => $x['student'], 'options' => json_encode(['Oral Argument', 'Written Argument'])]]);
+        check(($r['success'] ?? false) === true, 'option save refused: ' . json_encode($r));
+        $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $wa, 'form_definition_id' => $x['sched'], 'label' => 'WA Self (renamed)']]);
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Written Advocacy" is not a choice'), 'stale schedule field saved: ' . json_encode($r));
+    } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
 });
 

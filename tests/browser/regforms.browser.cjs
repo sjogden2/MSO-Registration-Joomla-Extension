@@ -1027,6 +1027,53 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: schedule event names are choices of the Student Events Field; a name that is not one is flagged and blocks Save', async () => {
+        const json = JSON.stringify;
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n9-fixture', 'browser']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const optionTexts = (sel) => admin.locator(sel).evaluate((s) => Array.from(s.options).map((o) => o.textContent));
+        const saveAndWait = (task) => Promise.all([admin.waitForNavigation(), admin.evaluate((t) => { Joomla.submitbutton(t); }, task)]);
+
+        // SCHEDULE field: stored "Oral argument" (not a choice) shown flagged; the raw JSON is under a closed Advanced
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_oral}&form_definition_id=${x.sched}`);
+        assert(json(await optionTexts('#schedEventFullName')) === json(['— Select event —', '⚠ Oral argument (not a choice)', 'Oral Argument', 'Written Advocacy', 'Rocks']), 'field options: ' + json(await optionTexts('#schedEventFullName')));
+        assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 1, 'no chip on the stale name');
+        assert(!(await admin.locator('details#rawConfigDetails').evaluate((d) => d.open)) && !(await admin.locator('#jform_field_config').isVisible()), 'raw JSON not collapsed');
+        await admin.fill('#jform_label', 'Oral (edited)');
+        let alerts = await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); return window.__alerts; });
+        assert(alerts.length === 1 && alerts[0].includes('Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events".'), 'field save not blocked: ' + json(alerts));
+        await admin.locator('#schedEventFullName').selectOption('Oral Argument');
+        assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 0, 'chip kept after picking a choice');
+        await saveAndWait('formfield.apply');
+        await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+        assert(await admin.locator('#schedEventFullName').inputValue() === 'Oral Argument', 'choice not stored');
+        await toolbar('formfield.cancel');
+
+        // Block events: the select lists the choices of the Student Events Field selected on the page
+        await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+        await admin.locator('details#scheduleConfigDetails summary').click();
+        const be = (i) => `.block-event-entry:nth-child(${i}) .be-fullName`;
+        assert(json(await optionTexts(be(1))) === json(['— Select event —', 'Oral Argument', 'Written Advocacy', 'Rocks']) && await admin.locator(be(1)).inputValue() === 'Written Advocacy', 'block event 1: ' + json(await optionTexts(be(1))));
+        assert((await optionTexts(be(2)))[1] === '⚠ Rock Hound (not a choice)' && await admin.locator('.block-event-entry .rf-event-missing').count() === 1, 'block event 2 not flagged: ' + json(await optionTexts(be(2))));
+        await admin.locator('.be-abbreviation').first().fill('WA2');   // a change, so Save is enabled
+        alerts = await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formdefinition.apply'); return window.__alerts; });
+        assert(alerts.length === 1 && alerts[0].includes('Block event 2 (R): "Rock Hound" is not a choice of the Student Events Field "Events".'), 'form save not blocked: ' + json(alerts));
+        // Without a Student Events Field there is nothing to choose; the names stay, flagged
+        await admin.locator('#schedRefStudentEvents').selectOption('0');
+        assert((await optionTexts(be(1)))[0] === '— Set the Student Events Field first —' && await admin.locator('.block-event-entry .rf-event-missing').count() === 2, 'no ref: ' + json(await optionTexts(be(1))));
+        await admin.locator('#schedRefStudentEvents').selectOption(String(x.f_events));
+        assert(await admin.locator(be(1)).inputValue() === 'Written Advocacy' && await admin.locator('.block-event-entry .rf-event-missing').count() === 1, 'ref restored: names lost');
+        // A new block event offers the choices; fixing block event 2 lets the save through
+        await admin.locator('#addBlockEventBtn').click();
+        assert(json(await optionTexts(be(3))) === json(['— Select event —', 'Oral Argument', 'Written Advocacy', 'Rocks']), 'new block event: ' + json(await optionTexts(be(3))));
+        await admin.locator(be(2)).selectOption('Rocks');
+        await saveAndWait('formdefinition.apply');
+        await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+        await admin.locator('details#scheduleConfigDetails summary').click();
+        assert(await admin.locator(be(2)).inputValue() === 'Rocks' && await admin.locator('.block-event-entry').count() === 2, 'after save: ' + await admin.locator(be(2)).inputValue());
+        await toolbar('formdefinition.cancel');
+    });
+
     await test('admin: field and email template Close discard a rejected save (standard cancel runs)', async () => {
         const cases = [
             { name: 'field', ctrl: 'formfield', id: f.f_shirt, input: '#jform_label', stored: 'Shirt',

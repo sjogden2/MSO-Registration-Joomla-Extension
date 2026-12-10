@@ -10,6 +10,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
@@ -43,8 +44,11 @@ class HtmlView extends BaseHtmlView
         // Option capacity limits, keyed by option text (media/js/formfield-editor.js)
         $config = $this->item->field_config ?? null;
         $config = is_string($config) ? json_decode($config, true) : (array) $config;
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->getDocument()->addScriptOptions('com_regforms.formfield', [
             'optionLimits' => (object) ($config['optionLimits'] ?? []),
+            // SCHEDULE "Full Event Name" (N9): choices of the form's Student Events Field; null = none set
+            'scheduleEvents' => ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->formDefinitionId)),
         ]);
 
         parent::display($tpl);

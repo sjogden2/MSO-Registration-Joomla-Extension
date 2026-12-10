@@ -1,0 +1,129 @@
+<?php
+
+namespace Joomla\Component\Regforms\Administrator\Service;
+
+defined('_JEXEC') or die;
+
+use Joomla\Database\DatabaseInterface;
+
+/**
+ * Schedule event names (a SCHEDULE field's "Full Event Name", a block event's full name) must be a choice of
+ * the Student Events Field named by the form's schedule configuration (`fieldRefs.studentEventsFieldId`):
+ * the schedule matches them to students' answers by text (ScheduleValidator). Choices have no ids, so the
+ * name is stored as text; the editors offer the choices as a dropdown, and saves are refused when a name is
+ * not a choice (tech_docs/ADMIN.md, "Schedule event names"; plan Phase 4, N9).
+ */
+final class ScheduleEvents
+{
+    /**
+     * Why $name cannot be saved as an event name, or null. $options: the Student Events Field's choices, or null
+     * when the form's schedule configuration names no such field. $what: the thing being saved, for the message.
+     */
+    public static function nameError(string $name, ?array $options, string $eventsLabel, string $what): ?string
+    {
+        if ($options === null) {
+            return $what . ": set the Student Events Field in the form's schedule configuration first.";
+        }
+        if (!$options) {
+            return $what . ': the Student Events Field "' . $eventsLabel . '" has no choices.';
+        }
+        $name = trim($name);
+        if ($name === '') {
+            return $what . ': choose its event.';
+        }
+        if (!in_array($name, array_map(fn ($o) => trim((string) $o), $options), true)) {
+            return $what . ': "' . $name . '" is not a choice of the Student Events Field "' . $eventsLabel . '". Choose one of its choices.';
+        }
+
+        return null;
+    }
+
+    /** nameError() for each block event of a schedule configuration ("Block event 2 (RH)"). @return string[] */
+    public static function blockEventErrors(array $blockEvents, ?array $options, string $eventsLabel): array
+    {
+        $errors = [];
+        foreach (array_values($blockEvents) as $i => $be) {
+            if (!is_array($be)) {
+                continue;
+            }
+            $abbr = trim((string) ($be['abbreviation'] ?? ''));
+            $error = self::nameError((string) ($be['fullName'] ?? ''), $options, $eventsLabel, 'Block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : ''));
+            if ($error !== null) {
+                $errors[] = $error;
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * The Student Events Field a schedule configuration names: ['id', 'label', 'options' => [string]], or null
+     * when it names none or the field is gone. Options are [] for a field that is not a choice field.
+     */
+    public static function eventsField(DatabaseInterface $db, array $scheduleConfig): ?array
+    {
+        $id = (int) ($scheduleConfig['fieldRefs']['studentEventsFieldId'] ?? 0);
+        $row = $id ? $db->setQuery($db->getQuery(true)
+            ->select([$db->quoteName('id'), $db->quoteName('label'), $db->quoteName('options')])
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->where($db->quoteName('id') . ' = ' . $id))->loadObject() : null;
+        if (!$row) {
+            return null;
+        }
+        $options = json_decode((string) $row->options, true);
+
+        return ['id' => (int) $row->id, 'label' => (string) $row->label, 'options' => is_array($options) ? array_values(array_map('strval', $options)) : []];
+    }
+
+    /** The stored schedule configuration of a form ([] when it has none). */
+    public static function configOfForm(DatabaseInterface $db, int $formId): array
+    {
+        $json = $formId ? $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName('schedule_config'))->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('id') . ' = ' . $formId))->loadResult() : null;
+
+        return json_decode((string) $json, true) ?: [];
+    }
+
+    /**
+     * Where a tournament's schedules use any of $names as an event name of Student Events Field $fieldId:
+     * [name => ['schedule field "Label" of "Form"', 'block event 2 (R) of "Form"', …]].
+     */
+    public static function usages(DatabaseInterface $db, int $tournamentId, int $fieldId, array $names): array
+    {
+        $names = array_map(fn ($n) => trim((string) $n), $names);
+        $found = [];
+        $forms = $db->setQuery($db->getQuery(true)
+            ->select([$db->quoteName('id'), $db->quoteName('title'), $db->quoteName('schedule_config')])
+            ->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
+            ->order(['sort_order', 'id']))->loadObjectList() ?: [];
+        foreach ($forms as $form) {
+            $config = json_decode((string) $form->schedule_config, true) ?: [];
+            if ((int) ($config['fieldRefs']['studentEventsFieldId'] ?? 0) !== $fieldId) {
+                continue;
+            }
+            $fields = $db->setQuery($db->getQuery(true)
+                ->select([$db->quoteName('label'), $db->quoteName('field_config')])
+                ->from($db->quoteName('#__regforms_form_fields'))
+                ->where($db->quoteName('form_definition_id') . ' = ' . (int) $form->id)
+                ->where($db->quoteName('field_type') . ' = ' . $db->quote('SCHEDULE'))
+                ->order(['sort_order', 'id']))->loadObjectList() ?: [];
+            foreach ($fields as $field) {
+                $name = trim((string) ((json_decode((string) $field->field_config, true) ?: [])['fullName'] ?? ''));
+                if (in_array($name, $names, true)) {
+                    $found[$name][] = 'schedule field "' . $field->label . '" of "' . $form->title . '"';
+                }
+            }
+            foreach (array_values(is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : []) as $i => $be) {
+                $name = trim((string) ($be['fullName'] ?? ''));
+                if (in_array($name, $names, true)) {
+                    $abbr = trim((string) ($be['abbreviation'] ?? ''));
+                    $found[$name][] = 'block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : '') . ' of "' . $form->title . '"';
+                }
+            }
+        }
+
+        return $found;
+    }
+}

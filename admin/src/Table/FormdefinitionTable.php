@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -95,8 +96,9 @@ class FormdefinitionTable extends Table
     }
 
     /**
-     * The schedule configuration must be JSON, and its block-event team lists must parse with no team in two
-     * timeslots of one block event (TeamList::blockEventErrors). Empty = no schedule configuration.
+     * The schedule configuration must be JSON, each block event must name a choice of the Student Events Field
+     * it refers to (ScheduleEvents), and its team lists must parse with no team in two timeslots of one block
+     * event (TeamList::blockEventErrors). Empty = no schedule configuration.
      */
     private function checkScheduleConfig(): bool
     {
@@ -114,7 +116,15 @@ class FormdefinitionTable extends Table
             $this->setError('The schedule configuration is not valid (not JSON). Nothing was saved.');
             return false;
         }
-        $errors = TeamList::blockEventErrors(is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : []);
+        $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
+        if ($blockEvents) {
+            $events = ScheduleEvents::eventsField($this->getDbo(), $config);
+            if ($errors = ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? '')) {
+                $this->setError('Block schedule events: ' . implode(' ', $errors));
+                return false;
+            }
+        }
+        $errors = TeamList::blockEventErrors($blockEvents);
         if ($errors) {
             $this->setError('Block schedule team lists: ' . implode(' ', $errors));
             return false;

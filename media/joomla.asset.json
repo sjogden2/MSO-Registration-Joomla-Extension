@@ -149,6 +149,14 @@
             }
         },
         {
+            "name": "com_regforms.event-names",
+            "type": "script",
+            "uri": "com_regforms/event-names.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.team-list",
             "type": "script",
             "uri": "com_regforms/team-list.js",
@@ -166,7 +174,8 @@
             "dependencies": [
                 "core",
                 "com_regforms.dirty-form",
-                "com_regforms.team-list"
+                "com_regforms.team-list",
+                "com_regforms.event-names"
             ]
         },
         {
@@ -187,7 +196,8 @@
             "uri": "com_regforms/formfield-editor.js",
             "dependencies": [
                 "core",
-                "com_regforms.dirty-form"
+                "com_regforms.dirty-form",
+                "com_regforms.event-names"
             ],
             "attributes": {
                 "defer": true

@@ -49,6 +49,7 @@ com_regforms/
 │   │   ├── Service/
 │   │   │   ├── DefinitionSnapshot.php   # A tournament's forms/fields/templates + placeholder resolution path
 │   │   │   ├── TeamRegistrations.php    # Per team, the events its students registered for (block-event counts)
+│   │   │   ├── ScheduleEvents.php       # Schedule event names must be choices of the Student Events Field; where a choice is used
 │   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
@@ -130,6 +131,7 @@ com_regforms/
     │   ├── formfield-editor.js          # Admin field editor: type sections, options + limits, paste, schedule timeslots
     │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
     │   ├── team-list.js                 # RegForms.TeamList: the editor's twin of TeamList.php
+    │   ├── event-names.js               # RegForms.EventNames: schedule event-name dropdowns (flagged non-choices)
     │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)

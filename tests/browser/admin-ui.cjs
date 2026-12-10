@@ -35,6 +35,10 @@ const SCREENS = (site, f) => {
             await row.locator('.ts-teams').fill('100-102');   // 101 is also at 10:00
             await p.locator('.ts-teams-chip.rf-error').first().waitFor({ timeout: 5000 });
         }],
+        ['schedule field (event name that is not a choice)', `${A}&task=formfield.edit&id=${f.n9.f_oral}&form_definition_id=${f.n9.sched}`],
+        ['form definition (block event whose name is not a choice)', `${A}&task=formdefinition.edit&id=${f.n9.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        }],
         ['choice field (paste panel open)', `${A}&task=formfield.edit&id=${f.f_shirt}&form_definition_id=${f.team}`, async (p) => {
             await p.locator('#togglePasteBtn').click();
         }],
