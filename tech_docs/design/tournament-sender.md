@@ -1,6 +1,6 @@
 # Sender per tournament (#30)
 
-**Status:** proposed (2026-12-09). Decision 1 in [README.md](README.md).
+**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decision 1 in [README.md](README.md).
 
 ## Today
 
@@ -44,8 +44,9 @@ of the Global Configuration From email. Configurable because the host may send f
 sender name or the global one; Reply-To = the tournament's, else the global one. Applies to every
 email of the tournament: submit, edit, resend, test emails in a draft, and later the bulk resend (U8).
 
-**Carried by** duplicate and definition export/import. The hidden-tournament lock covers it already
-(tournament table).
+**Carried by** duplicate and definition export/import (export format v4; v1–v3 files import with the
+three fields empty). The hidden-tournament lock covers it already (tournament table). The Schedule
+Solver's Apply sends no emails, so it is not affected.
 
 **Not done:** a DNS check at save time. SPF include chains and host changes make it unreliable; the
 domain allow-list is a rule an admin can read and change.

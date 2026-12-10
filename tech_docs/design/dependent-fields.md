@@ -1,6 +1,6 @@
 # Dependent fields: show a question only for some answers (#6)
 
-**Status:** proposed (2026-12-09). Decision 7 in [README.md](README.md).
+**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decision 7 in [README.md](README.md).
 Decided earlier: show/hide by another answer; option lists that depend on an answer are a separate,
 low-priority follow-up (not in this note).
 
@@ -51,7 +51,8 @@ answers, with the same rule:
   and the emails. An option or timeslot it held is freed.
 
 One rule, two implementations (PHP and JS): a shared JSON file of test cases is run by PHPUnit and by
-the browser suite, so they cannot drift apart.
+the browser suite, so they cannot drift apart — the pattern `TeamList` / `team-list.js` use since
+1.17.0 (`tests/Unit/team-list-cases.json`).
 
 ### In the admin
 
@@ -61,18 +62,32 @@ the browser suite, so they cannot drift apart.
   rule ("Shown when Student Grade is 5th grade").
 - **Guards, all refused with the names involved:**
   - moving a question above its source (field reorder);
-  - removing or renaming a source option that a rule uses — change the rule first (a renamed option
-    looks like a removed one; options have no ids);
+  - removing or renaming a source option that a rule uses — change the rule first. Checked in the
+    field editor's save preview (`SaveImpact::field()`, which since 1.18.0 already detects removed and
+    renamed choices for schedule event names). Schedule names are only *listed* there; a show rule is
+    *refused*, because a rule whose option is gone hides its question, and the next edit of each entry
+    would then delete that answer;
   - changing the source question to a type without options.
-- **Deleting a source question:** the delete preview (N14) lists the questions whose rule uses it;
-  confirming removes those rules, so those questions become always shown. That is said in the preview.
-- **Duplicate and export/import** remap `showWhen.fieldId` like the schedule `fieldRefs`.
+- **Not allowed to carry a rule** (first version): SCHEDULE questions and the fields the schedule
+  configuration points at (Team Number, Student Name, Student Events). The Schedule Solver (1.19.0)
+  and the schedule widget read those for every team; a rule would make them evaluate show rules too.
+  A SCHEDULE question that some teams skip stays a non-required SCHEDULE question (the solver places
+  those after the required ones). Choice questions on the self-schedule form (e.g. *Can your team do
+  either Crash Car build time?*) can still be a *source* for other questions.
+- **Deleting a source question:** the delete preview (N14) lists the questions whose rule uses it
+  (`DefinitionReferences::fieldDeletion()`); confirming removes those rules, so those questions become
+  always shown. That is said in the preview.
+- **Duplicate and export/import** remap `showWhen.fieldId` through the field id map, as
+  `remapScheduleFieldRefs` and `RecipientFields::remap` do; an id that cannot be mapped becomes a
+  flagged rule and an import warning (`MAINTENANCE.md`, "References to fields, forms and options").
+  Export format v4 (v3 is taken by 1.16.0). Added to the `[N19] guard rail` test.
 
 ### Results
 
 A hidden question has no stored answer: the summary, CSV, admin values dialog and emails show it like
 an unanswered optional question. Option limits count stored answers only, so hidden answers never use
-capacity.
+capacity. Clearing goes through `ValueWriter` ([value-history.md](value-history.md)), so a cleared
+answer is in the entry's history.
 
 ## Tests
 

@@ -2,6 +2,13 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.21.0] - Unreleased
+
+### Documentation
+- New `tech_docs/design/`: design notes agreed before a feature is built. First set (plan Phase 5,
+  decided 2026-12-10): sender per tournament (#30), answer history (#81), dependent fields (#6), fields
+  that use a parent form's answer (#78, #79–80), and invitation links (`invitation-links.md`).
+
 ## [1.20.0] - Unreleased
 
 Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6; notes #87-#89).
@@ -216,13 +223,6 @@ Hidden tournaments locked in the admin (plan Phase 9d; note N20).
   allowed; the status-only save unlocks, after which all 17 go through.
 - Browser: the read-only editors, Submissions without Delete, and unlocking by status. Admin UI gate:
   the four editors of a hidden tournament (15 screens).
-
-### Documentation
-- New `tech_docs/design/`: design notes agreed before a feature is built. First set (plan Phase 5,
-  proposed, nothing built yet): sender per tournament (#30), answer history (#81), dependent fields
-  (#6), fields that use a parent form's answer (#78, #79–80), and a finding — an invitation link
-  (`#linkedFormURL`) carries the parent entry's UUID, so its holder can view, edit and (for sub-form
-  entries) delete that entry (`invitation-links.md`).
 
 ## [1.14.0] - Unreleased
 

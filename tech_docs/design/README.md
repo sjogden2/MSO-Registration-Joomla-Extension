@@ -36,9 +36,29 @@ write above itself.
 Every new admin screen or section joins the `tests/browser/admin-ui.cjs` gate and uses the colour map
 in `ADMIN.md` ("Colours and actions"). Every new admin write goes through `TournamentLock`.
 
-**Overlap with Phase 4:** Phase 4 step N19/R1 (recipients by field id) also changes the tournament
-export format. Whichever ships first takes format **v3**; the other extends it. Item 5 above closes
-N19/R2.
+**Export format:** v3 is taken by 1.16.0 (recipients by field id). The Phase 5 items share **v4**: the
+first one to ship bumps it, the others add to it. Files without the new keys (v1–v3) still import.
+Item 5 above closes N19/R2 (the last reference matched by code).
+
+### Revised after Phase 4 (2026-12-10)
+
+Phase 4 steps 0–3 merged as 1.16–1.19 before these notes were decided. What changed in the notes:
+
+| Phase 4 change | Effect on the notes |
+|---|---|
+| Export format v3 (1.16.0) | New references go in v4; the fill-from conversion also runs for v3 files |
+| `script.php` + `RecipientFields::migrateDatabase()` (1.16.0) | The fill-from migration (and A2, if chosen) uses the same install/update hook |
+| `MAINTENANCE.md` "References to fields, forms and options", `DefinitionReferences`, `[N19] guard rail` | `showWhen`, `fillFrom`, `sourceFieldId` follow its four steps |
+| `EmailService::getChainValuesByFieldId()` (1.16.0) | It is the by-id resolver #78–80 need; moved to a shared service |
+| Recipients stored as field ids | Decision 5's "is this a recipient" check is an exact lookup |
+| Save preview for removed/renamed choices (`SaveImpact`, 1.18.0) | The show-rule option guard lives there; refused, not only listed (why: `dependent-fields.md`) |
+| Shared PHP/JS case files (`team-list-cases.json`, 1.17.0) | Same pattern for the show-rule evaluator |
+| Schedule Solver Apply writes answers (1.19.0) | It moves to `ValueWriter` and records history as `solver`; SCHEDULE questions and the schedule reference fields cannot carry a show rule; write-back to the Team Number Field is refused |
+| Stephen's `1574748` (autofill on linked-form edit), not ported by 1.19.0 | *Fill from* also fills an unanswered question on an edit page |
+| Public pages unchanged | Invitation finding re-reproduced on 1.19.0 |
+
+Phase 4 steps 4–7 (#88 passing time as a hard constraint, #87, #89, U9) are still open and do not
+touch these notes.
 
 ### Decisions needed (recommendation first)
 
@@ -62,6 +82,11 @@ N19/R2.
    its child): A — invitation tokens, with links already sent left as they are (A1) *(recommended)* or
    rotated (A2) / B — accept, and document what an invitation grants.
 
-Judgment calls made in the notes, open to veto: write-back keeps a copy in the child entry (no live
-link), see `parent-fields.md`; a parent's "on edit" emails are not sent for a write-back; an answer
-posted for a hidden question is refused; removing an option that a show-rule uses is refused.
+Judgment calls made in the notes, open to veto:
+- write-back keeps a copy in the child entry (no live link), see `parent-fields.md`;
+- a parent's "on edit" emails are not sent for a write-back;
+- write-back to the schedule's Team Number Field is refused (a family could move its team);
+- an answer posted for a hidden question is refused;
+- removing an option that a show-rule uses is refused (schedule event names are only listed);
+- SCHEDULE questions and the schedule reference fields cannot carry a show rule;
+- *Fill from* fills unanswered questions on edit pages too (Stephen's `1574748`).

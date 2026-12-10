@@ -3,7 +3,10 @@
 **Status:** finding + options (2026-12-09). Decision 9 in [README.md](README.md). Found while designing
 write-back (#80); not part of the notes list.
 
-## Finding (reproduced on the dev site, 2026-12-09)
+## Finding (reproduced on the dev site on 1.15.0, 2026-12-09; again on 1.19.0, 2026-12-10)
+
+Phase 4 (1.16–1.19) did not touch the public view, controller or link building; it only moved the
+tournament lock into `TournamentMutex`.
 
 `[[#linkedFormURL:<form>]]` renders `…?linked_to=<UUID of this entry>&form=<id>`
 (`EmailService::resolveLinkedFormUrlPlaceholders`). A UUID is a full capability (`SECURITY.md`,
@@ -46,11 +49,14 @@ creates only that linked form under that entry.
   Two ways to handle them:
   - *A1 — leave them.* New emails use tokens; links already sent keep working as before until the
     tournament is over. Nothing breaks. Simplest.
-  - *A2 — rotate sub-form and linked entries.* Those entries get a new UUID; the old one becomes an
-    invitation token for each of their linked forms, so old invitations still open the linked form.
-    The coach reaches the entry from the team summary as before. Team (root) entries are **not**
-    rotated: their UUID is the coach's own edit link. Breaks any email that sent such an entry's UUID
-    as its edit link (`[[editURL]]` in that form's own templates); the update lists those templates.
+  - *A2 — rotate the entries invitations were sent for.* Every non-team entry whose form has a
+    linked form under it (in Stephen's tournament: Student entries) gets a new UUID; the old one
+    becomes an invitation token for each of those linked forms, so old invitations still open the
+    linked form. The coach reaches the entry from the team summary as before. Team (root) entries are
+    **not** rotated: their UUID is the coach's own edit link, and the self-schedule invitation goes to
+    the coach. Breaks any email that sent such an entry's UUID as its edit link (`[[editURL]]` in that
+    form's own templates); the update lists those templates. Run from `script.php` like the 1.16.0
+    recipient migration.
 - Size **M** (A2 adds a migration and its tests). Tests: each row of the table above refused with an
   invitation token; old links still open the linked form; with A2, the rotated entry is still
   reachable from the team summary and its old UUID no longer edits it.

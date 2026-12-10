@@ -1,6 +1,6 @@
 # Change history of answers (#81)
 
-**Status:** proposed (2026-12-09). Decisions 2 and 3 in [README.md](README.md).
+**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decisions 2 and 3 in [README.md](README.md).
 Decided earlier: configurable per tournament.
 
 ## Today
@@ -22,7 +22,7 @@ answer.
 | `old_value` | TEXT, NULL | NULL = no answer before |
 | `new_value` | TEXT, NULL | NULL = answer removed |
 | `changed_at` | DATETIME | UTC |
-| `source` | VARCHAR(20) | `edit`, `write_back`, `rule` (dependent field hidden), later `import` (Phase 6), `solver` (Phase 4) |
+| `source` | VARCHAR(20) | `edit`, `write_back`, `rule` (dependent field hidden), `solver` (Schedule Solver Apply, 1.19.0), later `import` (Phase 6) |
 | `via_submission_id` | INT UNSIGNED, NULL, FK | write-back: the child entry that made the change; SET NULL on delete |
 | `user_id` | INT UNSIGNED, NULL | Joomla user, when one was logged in |
 
@@ -32,8 +32,9 @@ without a schema change.
 ### What is recorded
 
 - Every change to a stored answer **after** the entry was first submitted: public edits, manager edits
-  in test mode, write-back from a child entry, answers removed because a question became hidden, and
-  later imports and solver Apply.
+  in test mode, write-back from a child entry, answers removed because a question became hidden, the
+  Schedule Solver's Apply (picks replaced or cleared, *Will not participate*; by the admin who applied),
+  and later imports. Entries that Apply creates are new entries: their first answers are not history.
 - Only answers that actually changed (compared as stored). The first submit is not recorded; the first
   edit's `old_value` is the original answer.
 - **Who:** families have no accounts, so the record says *how* (public edit link, write-back from
@@ -43,16 +44,23 @@ without a schema change.
 
 ### One writer
 
-New `site/src/Service/ValueWriter.php`: the only code that inserts, updates or deletes rows of
-`#__regforms_submission_values`, and it writes the history rows in the caller's transaction (so a value
-and its history commit or roll back together). Submit, update, write-back, rule clearing, and later
-import and solver all call it. A unit gate test, like `TournamentLockGateTest`, fails on any other SQL
-that writes to the values table.
+New `site/src/Service/ValueWriter.php` (site namespace, shared with the admin like `TournamentMutex`):
+the only code that inserts, updates or deletes rows of `#__regforms_submission_values`, and it writes
+the history rows in the caller's transaction (so a value and its history commit or roll back together).
+
+Today three places write answers: `FormModel` submit (`insertObject`) and update (`INSERT … ON DUPLICATE
+KEY UPDATE`), and `SchedulesolverModel::upsertSubmissionValue()` (Apply, 1.19.0). All three move to
+`ValueWriter`; write-back, rule clearing and Phase 6 import use it from the start. A unit gate test,
+like `TournamentLockGateTest`, scans `site/src` and `admin/src` and fails on any other code that writes
+the values table (`insertObject`/`INSERT`/`UPDATE`/`DELETE` naming it, or `SubmissionValueTable`
+stores) — shown failing on today's three writers first. Apply already skips unchanged values, so it
+records only real changes.
 
 ### Setting
 
 Tournament field **Record answer history** (Yes/No), column `track_history` TINYINT, default Yes.
-Off = no new rows; existing rows stay. Duplicate and export/import carry the setting, not the history.
+Off = no new rows; existing rows stay. Duplicate and export/import carry the setting, not the history
+(export format v4, shared with the other Phase 5 notes — v3 is taken by 1.16.0).
 
 ### Admin view
 
@@ -71,7 +79,10 @@ tournament deletes its history (FK cascade), test entries included. Nothing else
 - Integration: edit two answers → two rows with old/new and `source = edit`; an unchanged save adds
   none; `track_history = 0` adds none; deleting the entry removes its rows.
 - Integration: a failing edit (validation, capacity) leaves no history row.
-- Unit gate: SQL writing the values table outside `ValueWriter` fails the suite — shown failing first.
+- Integration `[Solver]`: Apply records each replaced or cleared pick as `source = solver` with the
+  admin's user id; values it leaves unchanged and entries it creates add none; a refused Apply (changed
+  proposal, hidden) adds none.
+- Unit gate: code writing the values table outside `ValueWriter` fails the suite — shown failing first.
 - Browser: the History section in the values dialog; admin UI gate on the dialog, both themes.
 
 ## Docs when built

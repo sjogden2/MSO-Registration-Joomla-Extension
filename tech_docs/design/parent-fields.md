@@ -1,6 +1,6 @@
 # Fields that use a parent form's answer (#78, #79–80)
 
-**Status:** proposed (2026-12-09). Decisions 4, 5 and 6 in [README.md](README.md).
+**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decisions 4, 5 and 6 in [README.md](README.md).
 Decided earlier: explicit "fill from parent field" selector with **no code-matching fallback** (plan
 N19 / R2); write-back is **opt-in per field**; it is a change to the capability-link model and is
 documented in `SECURITY.md`.
@@ -41,13 +41,16 @@ while both are on one page — more code, and two ways for the same feature to b
 
 **Picker:** a grouped dropdown like the schedule field references — one group per earlier form, each
 option "Label (code / type)". The stored value is the **field id**. A stored id that no longer points
-at a question of an earlier form shows flagged and blocks save. The delete preview of a question
-(N14) lists the questions that read from it.
+at a question of an earlier form shows flagged and blocks save. Both references (`sourceFieldId`,
+`fillFrom`) follow the four steps of `MAINTENANCE.md` "References to fields, forms and options" (1.16.0):
+picker + flagged, remap on duplicate/import, listed by `DefinitionReferences::fieldDeletion()` in the
+delete preview, and added to the `[N19] guard rail` test.
 
-**Resolver:** one server function returns the answers of the saved parent chain **by field id** (not
-by code). New entries resolve from the parent link's entry; edit pages from the entry's own parent,
-on the server — the parent's link is still never put in the page (`SECURITY.md`, "No ancestor is ever
-exposed").
+**Resolver:** the answers of the saved parent chain **by field id** (not by code).
+`EmailService::getChainValuesByFieldId()` (1.16.0, used for recipients) already does this; it moves to
+a shared site service and the form renderer uses it too. New entries resolve from the parent link's
+entry; edit pages from the entry's own parent, on the server — the parent's link is still never put
+in the page (`SECURITY.md`, "No ancestor is ever exposed").
 
 ## #78 Show a parent's answer (new field type)
 
@@ -65,20 +68,27 @@ exposed").
   options this question lacks; such a value is not filled in.
 - On a **new** entry the question starts with the parent's current answer and stays editable. It is
   stored as this entry's own answer, so the summary, CSV, emails and resend work unchanged.
-- Edit pages show the entry's own stored answer; they do not refill.
+- On an **edit** page a stored answer is shown as stored; a *Fill from* question with **no** stored
+  answer starts with the parent's current answer. This is what Stephen's branch commit `1574748`
+  ("allow linked field autofill on linked form edit") asked for; 1.19.0 did not port it and left it to
+  this design. It covers questions added to a form after entries were made, answers left blank, and
+  the self-schedule entries the Schedule Solver's Apply creates (they hold only schedule answers).
+  The parent is resolved on the server from the entry itself, as above.
 - **No code matching**, no fallback.
 
-**Migration (no silent change on upgrade).** The update sets *Fill from* on every question that code
-matching fills today: questions of linked forms, matched to the nearest parent question with the same
-code — exactly today's behaviour. Pairs whose types differ are not converted; they are written to the
-update log and listed in the changelog's upgrade note. The same conversion runs when an older
-definition file (format v1/v2) is imported, so Stephen's tournament file keeps its three autofills.
-Export format v3 carries `fillFrom` as a field reference and remaps it on import and duplicate, like
-the schedule `fieldRefs`.
+**Migration (no silent change on upgrade).** Run from `script.php` after every install and update,
+like `RecipientFields::migrateDatabase()` (1.16.0), and repeatable: it sets *Fill from* on every
+question that code matching fills today — questions of linked forms, matched to the nearest parent
+question with the same code, exactly today's behaviour. Pairs whose types differ are not converted;
+they are listed in the installer messages and the Joomla log. The same conversion runs when a
+definition file without `fillFrom` (format v1–v3; v3 is the 1.16.0 format) is imported, so Stephen's
+tournament file keeps its three autofills. Export format **v4** carries `fillFrom` and `sourceFieldId`
+as field references and remaps them on import and duplicate.
 
 After this, renaming a code cannot break autofill: the rename dialog drops its autofill list
-(`CodeRename`), and `SECURITY.md`'s exposure note changes from "questions whose code matches" to
-"questions set to fill from an earlier form".
+(`CodeRename`, `ADMIN.md` save-impact table), `MAINTENANCE.md` drops autofill from its list of
+references that are still text, and `SECURITY.md`'s exposure note changes from "questions whose code
+matches" to "questions set to fill from an earlier form".
 
 ## #80 Write-back: "Changes here update the earlier form"
 
@@ -111,20 +121,32 @@ that **receives the parent form's emails**, changing it redirects mail that carr
 link — the child link holder could climb to the parent entry. So write-back is **refused** for any
 question used as an email recipient by a template of the tournament: in the field editor (opt-in
 blocked, with the template named) and in the email template editor (that question cannot be added as a
-recipient while it accepts write-back). The server checks it again when saving either editor.
+recipient while it accepts write-back). The server checks it again when saving either editor. Since
+1.16.0 recipients are stored as field ids (`RecipientFields`), so "is this question a recipient" is an
+exact lookup, not a code match.
 In Stephen's tournament this rules out write-back for Parent Email (it receives the Student emails);
 Student Name and Parent Name are unaffected.
+
+Also refused: write-back to the schedule configuration's **Team Number Field**. The team number decides
+which block-event timeslots a team is in (ranges, 1.17.0) and how the Schedule Solver places it; a
+family must not be able to move its team. (The solver's Apply would refuse a proposal whose inputs
+changed, but the team would still have moved.) Student Name is only displayed by the schedule and may
+write back.
 `SECURITY.md` gets a "Write-back" section stating all of this.
 
 ## Tests
 
 - Unit: the "earlier forms" rule on the fixture tree (table above); the resolver by id.
-- Integration (fixture definition): migration sets *Fill from* for the three Student → Student
-  Information pairs and autofill still works; renaming one code changes nothing; a v2 file import
-  converts the same way; duplicate/export→import remap to the new ids.
+- Integration (fixture definition): the `script.php` migration sets *Fill from* for the three Student →
+  Student Information pairs and autofill still works; running it twice changes nothing; renaming one
+  code changes nothing; v2 and v3 file imports convert the same way; duplicate/export→import remap to
+  the new ids; the `[N19] guard rail` covers both references.
+- Integration: an edit page fills an unanswered *Fill from* question from the parent (and leaves a
+  stored answer alone), including a self-schedule entry created by the solver's Apply.
 - Integration: write-back on submit and on edit changes the parent answer and writes history; a value
   the parent question rejects fails the whole save; a question that is not opted in never touches the
-  parent; write-back to a recipient email is refused by both editors and the server.
+  parent; write-back to a recipient email or to the Team Number Field is refused by the editors and
+  the server.
 - Integration: `DISPLAY` shows the current parent answer on new and edit pages, posts nothing, and the
   page source holds no parent UUID.
 - Browser: the picker groups, flagged stale reference, opt-in checkbox and its refusal; admin UI gate
