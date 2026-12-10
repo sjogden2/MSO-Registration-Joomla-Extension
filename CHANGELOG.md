@@ -24,8 +24,9 @@ branch commits are cherry-picked with their authorship; this release reworks the
 ### Changed (from the branch)
 - **Apply is guarded like every admin write:** form token, `core.edit`, refused in a hidden tournament, and run
   under the tournament's lock that public submissions take (`TournamentMutex`, moved out of the site
-  `FormModel`). It re-solves and refuses when the result is not the proposal the admin reviewed (a team edited
-  its picks meanwhile) — before, it wrote whatever a second solve produced. It is a form POST with a message
+  `FormModel`). It writes the proposal the admin reviewed (kept in the session with a hash of its inputs) and
+  refuses when any input changed meanwhile — before, it re-solved and wrote whatever that produced. The search
+  never runs inside the lock. It is a form POST with a message
   instead of a JSON call with `alert()`.
 - **Teams follow the rest of the component:** block-event team lists take ranges (`TeamList`; the branch split on
   commas, so `1-15` blocked nobody), team numbers compare as keys (`012` = `12`, also in pairings), test entries
@@ -56,14 +57,19 @@ branch commits are cherry-picked with their authorship; this release reworks the
   (`crypto.randomUUID()` needs HTTPS). The `FormModel` autofill-on-edit change is left to the parent-field
   autofill design (#79–80). The `ScheduleValidator` slot-count fix was already on main (1.9.0).
 
-### Known limitation
-- The solver places events one at a time and does not move an earlier placement to make room, so an event
-  marked as not placed may fit in another arrangement. Measured on 500 small random instances against an
-  exhaustive search: optimal in 431, fewer placements than possible in 69, never an invalid proposal.
-  Documented in `tech_docs/ADMIN.md`.
+- **A real search** (decided with Stephen). The branch's search never revisited a placement (it was greedy:
+  against an exhaustive search on 500 small instances it placed fewer events than possible in 69). Now: the
+  greedy pass, then branch and bound (most events placed, required first; lower bound from empty choices and
+  capacity, sharpened at the start per event and per team), then a repair pass when the search stops early.
+  The page says whether the result is proven best. The budget is in search steps (250,000, about 12 s for 84
+  teams), so identical entries give an identical proposal. On Stephen's definition with corrected capacities
+  and 84 teams, all eight test runs returned the optimum (confirmed with an external solver, CP-SAT); the branch's
+  search left 0–12 more events unplaced (7–12 when every team enters every event). Every proposal is checked against an independent rule check before it
+  is shown.
 
 ### Tests
-- Unit `ScheduleSolverTest`: capacity, students, block events, cutoffs (with days), pair overlap, multi-phase and
+- Unit `ScheduleSolverTest`: the search against an exhaustive one (400 small instances, proven and equal), the
+  repair pass (only adds, valid, never better than the full search); capacity, students, block events, cutoffs (with days), pair overlap, multi-phase and
   optional events, determinism, every rule checked on 300 random instances, the apply plan and its fingerprint,
   the settings messages.
 - Integration `[Solver]`: the proposal (block events, capacity, test entries, teams without a number, nothing

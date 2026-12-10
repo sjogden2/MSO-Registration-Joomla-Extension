@@ -26,13 +26,19 @@ use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 class SchedulesolverModel extends BaseDatabaseModel
 {
     /** Apply refused because the proposal is not the one the admin reviewed. */
-    public const CHANGED = 'The proposal has changed since this page was opened (entries or the schedule were edited). Nothing was written. Review the new proposal and apply it again.';
+    public const CHANGED = 'The proposal you reviewed is no longer current (entries or the schedule changed since the page was opened, or it was opened in another session). Nothing was written. Open the Schedule Solver again and review the new proposal.';
+
+    /** Session key of the solved proposals (input hash => solver result), so Apply writes what was reviewed. */
+    private const SESSION_KEY = 'com_regforms.schedulesolver.results';
+
+    /** Solved proposals kept per admin session (each about 50 KB for 80 teams). */
+    private const SESSION_KEEP = 3;
 
     /**
      * Everything the view needs: tournament, the schedule forms and the one solved, events, teams, the solver
      * result, warnings, stored values and the apply plan.
      */
-    public function buildReport(int $tournamentId, int $formId = 0): array
+    public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true): array
     {
         $db = $this->getDatabase();
 
@@ -291,19 +297,30 @@ class SchedulesolverModel extends BaseDatabaseModel
         foreach ($teams as $key => $team) {
             $solverTeams[(string) $key] = ['teamNumber' => (string) $key] + $team;
         }
-        $result = (new ScheduleSolver())->solve([
+        $solverInput = [
             'events' => $events,
             'teams' => $solverTeams,
             'blockedIntervalsByTeam' => $blockedByTeam,
             'cutoffs' => $cutoffs,
             'pairings' => $pairings,
             'pairingRequiredEvents' => $pairingRequiredEvents,
-        ]);
+        ];
+        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+
+        // Everything the proposal and the apply plan depend on: identical input, identical result
+        $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,
+            $solverInput, $existingValues, $eventFieldIds], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        $result = $this->solved($report['inputHash'], $solverInput, $solve);
+        if ($result === null) {
+            $report['stale'] = true;   // not solved for this input in this session (Apply refuses)
+            $report['teams'] = $teams;
+            $report['blockers'] = self::blockers($problems, []);
+            return $report;
+        }
         foreach (($result['pairingWarnings'] ?? []) as $w) {
             $report['warnings'][] = $w;
         }
 
-        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
         $existing = [];
         foreach ($existingValues as $key => $byEvent) {
             foreach ($byEvent as $evKey => $raw) {
@@ -323,6 +340,31 @@ class SchedulesolverModel extends BaseDatabaseModel
         $report['blockers'] = self::blockers($problems, $result);
 
         return $report;
+    }
+
+    /**
+     * The solver result for this input: from the admin's session when this input was solved before (Apply writes
+     * the proposal that was reviewed, and reopening the page is instant), else solved now ($solve) or null.
+     */
+    private function solved(string $hash, array $solverInput, bool $solve): ?array
+    {
+        $session = Factory::getApplication()->getSession();
+        $cache = (array) $session->get(self::SESSION_KEY, []);
+        if (isset($cache[$hash])) {
+            return $cache[$hash];
+        }
+        if (!$solve) {
+            return null;
+        }
+        if (function_exists('set_time_limit')) {
+            @set_time_limit((int) ScheduleSolver::DEFAULT_TIME_BUDGET + 30);
+        }
+        $result = (new ScheduleSolver())->solve($solverInput);
+        if (empty($result['stats']['timedOut'])) {
+            $cache[$hash] = $result;
+            $session->set(self::SESSION_KEY, array_slice($cache, -self::SESSION_KEEP, null, true));
+        }
+        return $result;
     }
 
     /**
@@ -400,12 +442,17 @@ class SchedulesolverModel extends BaseDatabaseModel
         $db = $this->getDatabase();
 
         return TournamentMutex::run($db, $tournamentId, function () use ($db, $tournamentId, $formId, $fingerprint) {
-            $report = $this->buildReport($tournamentId, $formId);
+            // Inputs read again under the lock; the result comes from the session, never solved here (the lock
+            // would be held for the whole search while public submissions wait)
+            $report = $this->buildReport($tournamentId, $formId, false);
             if ($report['tournament']->status === TournamentStatus::HIDDEN) {
                 throw new ValidationException(TournamentLock::MESSAGE);   // hidden since the controller checked
             }
             if ($report['blockers']) {
                 throw new ValidationException(implode(' ', $report['blockers']));
+            }
+            if (!empty($report['stale'])) {
+                throw new ValidationException(self::CHANGED);
             }
             $form = $report['selfScheduleFormDef'];
             if (!$form || !$report['events'] || !$report['teams']) {

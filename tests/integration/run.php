@@ -2433,7 +2433,7 @@ $T('[Solver] the proposal keeps block events and capacity, leaves out test entri
         check(count($placed) === 3 && count(array_unique($placed)) === 3, 'Oral slots: ' . json_encode($placed));
         check(($oral['1']['slot'] ?? '') !== '09:00', 'team 1 is in Written Advocacy at 09:00 but got Oral at 09:00');
         $unplaced = array_keys(array_filter($oral, fn ($c) => $c['slot'] === null));
-        check(count($unplaced) === 1 && str_contains($oral[$unplaced[0]]['class'], 'ss-infeasible') && str_contains($oral[$unplaced[0]]['text'], 'capacity'), 'unplaced Oral cell: ' . json_encode($oral));
+        check(count($unplaced) === 1 && str_contains($oral[$unplaced[0]]['class'], 'ss-infeasible') && str_contains($oral[$unplaced[0]]['text'], 'No timeslot left'), 'unplaced Oral cell: ' . json_encode($oral));
         foreach (['1', '2', '4'] as $team) {
             check($cells[$team][$x['f_rocks']]['class'] === 'ss-absent', "team $team Rocks: " . json_encode($cells[$team][$x['f_rocks']]));
         }
@@ -2481,7 +2481,7 @@ $T('[Solver] Apply writes the reviewed proposal; without a token, without core.e
         q("UPDATE jos_regforms_submission_values SET value = '07:00:selected' WHERE submission_id = {$x['sched_sub2']} AND field_id = {$x['f_oral']}");
         $changed = solverSnapshot($x);
         $after = solverApply($jar, $token, $x['t'], $x['sched'], $fp);
-        check(str_contains($after, 'The proposal has changed since this page was opened'), 'stale proposal not refused');
+        check(str_contains($after, 'The proposal you reviewed is no longer current'), 'stale proposal not refused');
         check(solverSnapshot($x) === $changed, 'a stale proposal was written');
 
         // The reviewed proposal
@@ -2507,6 +2507,23 @@ $T('[Solver] Apply writes the reviewed proposal; without a token, without core.e
         check(str_contains($after, 'Nothing to apply') && !str_contains($after, 'id="applyProposalBtn"'), 'Apply still offered after applying');
     } finally {
         q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        dropSolverFixture($x);
+    }
+});
+
+$T('[Solver] Apply writes only a proposal solved in this session; the page shows whether it is the best possible', function () {
+    [$jar] = adminSession();
+    [$jar2, $token2] = adminSession();
+    $x = solverFixture('session');
+    try {
+        $page = solverPage($jar, $x['t']);
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'No schedule places more.'), 'proof not shown (four teams, three places)');
+        $before = solverSnapshot($x);
+        // Another admin session has not solved this input: nothing is written (and nothing is solved under the lock)
+        $after = solverApply($jar2, $token2, $x['t'], $x['sched'], fingerprintOf($page));
+        check(str_contains($after, 'The proposal you reviewed is no longer current'), 'applied from another session');
+        check(solverSnapshot($x) === $before, 'written from another session');
+    } finally {
         dropSolverFixture($x);
     }
 });

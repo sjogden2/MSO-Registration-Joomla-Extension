@@ -50,11 +50,16 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
             <?php else : ?>
                 <span class="badge rf-chip rf-pending"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_STATUS_PARTIAL'); ?></span>
             <?php endif; ?>
-            <span class="text-muted small">
+            <span class="text-muted small" id="solverSummary">
                 <?php echo $this->escape($form->title); ?>:
                 <?php echo $n((int) ($stats['cellsAssigned'] ?? 0), 'event placed', 'events placed'); ?>,
-                <?php echo (int) ($stats['cellsInfeasible'] ?? 0); ?> not placed,
-                <?php echo (int) ($stats['elapsedMs'] ?? 0); ?> ms
+                <?php echo (int) ($stats['cellsInfeasible'] ?? 0); ?> not placed.
+                <?php if (empty($stats['timedOut']) && (int) ($stats['cellsInfeasible'] ?? 0) > 0) :
+                    $more = (int) $stats['cellsInfeasible'] - (int) ($stats['unplacedLowerBound'] ?? 0); ?>
+                    <?php echo !empty($stats['optimal']) ? Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIMAL')
+                        : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_NOT_PROVEN', $more); ?>
+                <?php endif; ?>
+                (<?php echo round(((int) ($stats['elapsedMs'] ?? 0)) / 1000, 1); ?> s)
             </span>
         </div>
         <?php if ($this->canApply && $plan['writes'] && !$report['blockers']) : ?>

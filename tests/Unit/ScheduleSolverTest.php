@@ -66,7 +66,9 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame(1, $r['stats']['cellsAssigned']);
         $this->assertSame(1, $r['stats']['cellsInfeasible']);
         $unplaced = isset($r['conflicts'][1]) ? 1 : 2;
-        $this->assertStringContainsString('capacity or student conflict', $r['conflicts'][$unplaced]['oa']);
+        $this->assertSame('No timeslot left: each is full or clashes with this team\'s other events.', $r['conflicts'][$unplaced]['oa']);
+        $this->assertTrue($r['stats']['optimal'], 'one place for two teams: one unplaced is the best there is');
+        $this->assertSame(1, $r['stats']['unplacedLowerBound']);
     }
 
     public function testAStudentIsNeverInTwoEventsAtOnceButTeammatesMayBe(): void
@@ -122,7 +124,9 @@ class ScheduleSolverTest extends TestCase
             'pairings' => [['1', '8'], ['2', '7']],
             'pairingRequiredEvents' => ['Bridge'],
         ]);
-        // (Every team could be placed here; the solver does not always find that, see tech_docs/ADMIN.md)
+        // The greedy pass left a team out here; the search places all eight
+        $this->assertSame('solved', $r['status']);
+        $this->assertTrue($r['stats']['optimal']);
         $min = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
         $pairs = 0;
         foreach ([[1, 8], [2, 7]] as [$a, $b]) {
@@ -293,6 +297,130 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame(['The solver ran out of time, so this proposal is incomplete. Open the page again; if it keeps happening, the schedule is too large for the solver.'],
             SchedulesolverModel::blockers([], $r));
         $this->assertSame(['x'], SchedulesolverModel::blockers(['x'], ['stats' => ['timedOut' => false]]));
+    }
+
+    /**
+     * The search against an exhaustive one: on small random instances (up to 9 cells, capacity 1, pairs) the solver
+     * proves its result optimal and places as many cells as the best assignment there is, required first.
+     */
+    public function testTheSearchFindsTheBestScheduleOnSmallInstances(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(42));
+        $compared = $short = 0;
+        for ($n = 0; $n < 400; $n++) {
+            $events = [];
+            foreach (['A', 'B', 'C'] as $k => $name) {
+                $slots = [];
+                foreach (range(0, $rng->getInt(0, 2)) as $_) {
+                    $m = 540 + 10 * $rng->getInt(0, 6);
+                    $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = 1;
+                }
+                $events["e$k"] = self::event($name, 20, $slots, $k < 2);
+            }
+            $teams = [];
+            foreach (range(1, $rng->getInt(2, 4)) as $t) {
+                $teams[(string) $t] = self::team(["S$t" => array_values(array_filter(['A', 'B', 'C'], fn () => $rng->getInt(0, 1) === 1))]);
+            }
+            $input = ['events' => $events, 'teams' => $teams, 'pairings' => $rng->getInt(0, 1) ? [['1', '2']] : [], 'pairingRequiredEvents' => ['A']];
+            $cells = [];
+            foreach ($teams as $t => $team) {
+                foreach ($events as $ek => $ev) {
+                    if (in_array($ev['fullName'], $team['students'][0]['events'], true)) $cells[] = [(string) $t, $ek];
+                }
+            }
+            if (count($cells) > 9) continue;
+            $best = $this->exhaustive($input, $cells);
+            $r = (new ScheduleSolver(5.0))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "instance $n");
+            $this->assertTrue($r['stats']['optimal'], "instance $n: not proven");
+            $this->assertSame($best, self::unplaced($input, $r['proposals']), "instance $n: " . json_encode($input));
+            $compared++;
+            $short += $best[0] + $best[1] > 0 ? 1 : 0;
+        }
+        $this->assertGreaterThan(250, $compared, 'too few instances compared');
+        $this->assertGreaterThan(30, $short, 'too few instances where something cannot be placed');
+    }
+
+    /** [required unplaced, optional unplaced] of a proposal. */
+    private static function unplaced(array $input, array $proposals): array
+    {
+        $out = [0, 0];
+        foreach ($input['teams'] as $t => $team) {
+            foreach ($input['events'] as $ek => $ev) {
+                $takes = false;
+                foreach ($team['students'] as $st) $takes = $takes || in_array($ev['fullName'], $st['events'], true);
+                if ($takes && ($proposals[$t][$ek] ?? null) === null) $out[$ev['required'] ? 0 : 1]++;
+            }
+        }
+        return $out;
+    }
+
+    /** The lexicographically best [required, optional] unplaced over every assignment the rule check accepts. */
+    private function exhaustive(array $input, array $cells): array
+    {
+        $best = [PHP_INT_MAX, PHP_INT_MAX];
+        $proposals = [];
+        foreach ($input['teams'] as $t => $_) {
+            foreach ($input['events'] as $ek => $_e) $proposals[(string) $t][$ek] = null;
+        }
+        $rec = function (int $idx) use (&$rec, &$best, &$proposals, $cells, $input): void {
+            if ($ScheduleSolverViolation = ScheduleSolver::violations($input, $proposals)) return;   // prune: rules only get worse
+            if ($idx === count($cells)) {
+                $u = self::unplaced($input, $proposals);
+                if ($u < $best) $best = $u;
+                return;
+            }
+            [$t, $ek] = $cells[$idx];
+            foreach (array_merge([null], array_column($input['events'][$ek]['timeslots'], 'startTime')) as $start) {
+                $proposals[$t][$ek] = $start;
+                $rec($idx + 1);
+            }
+            $proposals[$t][$ek] = null;
+        };
+        $rec(0);
+        return $best;
+    }
+
+    /**
+     * With no search budget the result is the greedy pass plus the repair. On random mid-size instances the repair
+     * fires on some (seen: 4 of 200), its schedules keep the rules, it only adds placements, and the full search
+     * never places fewer.
+     */
+    public function testTheRepairPassOnlyAddsPlacements(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(5));
+        $fired = 0;
+        for ($n = 0; $n < 200; $n++) {
+            $events = [];
+            foreach (['A', 'B', 'C', 'D'] as $k => $name) {
+                $len = 10 * $rng->getInt(1, 3);
+                $slots = [];
+                foreach (range(0, $rng->getInt(1, 5)) as $_) {
+                    $m = 540 + 10 * $rng->getInt(0, 12);
+                    $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(1, 2);
+                }
+                $events["e$k"] = self::event($name, $len, $slots);
+            }
+            $teams = [];
+            foreach (range(1, $rng->getInt(3, 8)) as $t) {
+                $students = [];
+                foreach (range(1, $rng->getInt(1, 3)) as $s) {
+                    $students["S$s"] = array_values(array_filter(['A', 'B', 'C', 'D'], fn () => $rng->getInt(0, 1) === 1));
+                }
+                $teams[(string) $t] = self::team($students);
+            }
+            $input = ['events' => $events, 'teams' => $teams];
+            $repaired = (new ScheduleSolver(5.0, 0))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $repaired['proposals']), "instance $n");
+            $full = (new ScheduleSolver(5.0))->solve($input);
+            $this->assertGreaterThanOrEqual($repaired['stats']['cellsAssigned'], $full['stats']['cellsAssigned'], "instance $n");
+            if ($repaired['stats']['repaired'] > 0) {
+                $fired++;
+                $this->assertFalse($repaired['stats']['optimal']);
+                $this->assertTrue($repaired['stats']['searchStopped']);
+            }
+        }
+        $this->assertGreaterThan(0, $fired, 'the repair never fired: the test shows nothing');
     }
 
     // ── apply plan ──

@@ -196,10 +196,16 @@ them), from the entries as they are now. Opening it writes nothing.
   differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
   team is registered for it. Warnings list what the solver ignored (unregistered paired teams, pairing events
   with no schedule field, schedule fields whose event is not a choice).
-- **The solver is a heuristic, not an exhaustive search.** It places teams one event at a time and does not
-  move an earlier placement to make room, so a cell marked ✗ may have a place in some other arrangement
-  (measured: about 1 in 7 small random instances places fewer events than possible). Status **Partial** means
-  "not everything placed", not "impossible".
+- **How it searches:** it places as many events as possible, required events first; the preferences above
+  only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
+  search (branch and bound) looks for better ones within a budget of search steps, then, if it stopped
+  early, a repair pass moves teams to fit in what is left. The line above the grid says **No schedule places
+  more** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
+  first (n comes from a lower bound, so it is an upper limit, often 0 in practice: on eight 84-team tests the
+  result was always the best possible, checked against an external solver). The budget is counted in steps,
+  not seconds, so the same entries always give the same proposal; a large tournament takes about 10 s.
+  Reopening the page with unchanged entries shows the same proposal at once. Status **Partial** means "not
+  everything placed".
 - **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
   set or was deleted, or is not on the team form / a sub-form of it (where the team and student entries are), a
   SCHEDULE field's event is not a choice of the Student Events Field, the schedule form
@@ -210,8 +216,9 @@ them), from the entries as they are now. Opening it writes nothing.
   written: timeslots (and how many replace a different pick), picks cleared (events that could not be
   placed: an old pick would clash with the new ones), events set to *Will not participate* (no student
   registered), and new self-schedule entries. Unchanged values are not written; changed entries are marked
-  *edited*. No emails are sent. If anything changed since the page was opened (a team edited its picks, a
-  new entry), nothing is written and the page asks to review the new proposal
+  *edited*. No emails are sent. Apply writes the proposal shown on the page; if anything changed since the
+  page was opened (a team edited its picks, a new entry), or the page was opened in another session, nothing
+  is written and the page asks to review the proposal again
   ([SECURITY.md](SECURITY.md#schedule-solver-apply)).
 
 ### Saving

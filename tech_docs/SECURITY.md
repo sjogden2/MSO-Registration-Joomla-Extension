@@ -162,14 +162,17 @@ placeholder and receive ancestor data at an address they control.
 `schedulesolver.apply` (admin, POST) writes timeslots into every team's self-schedule entry, creating
 entries that do not exist. It needs the form token and `core.edit`, is refused in a hidden tournament
 (`TournamentLock`), and runs under the tournament's `GET_LOCK` (public submissions check capacity under
-the same lock). Inside the lock it solves again and compares the result with the fingerprint of the
-proposal the admin reviewed; any difference (a team edited its picks, an entry was added, the schedule
-changed) refuses the write and nothing is stored. It is also refused, and not offered, when the solve ran
+the same lock). The page keeps the solved proposal in the admin's session, keyed by a hash of every input
+it depends on (teams, students' events, block events, settings, stored picks, held places). Inside the lock
+Apply reads those inputs again and writes only when the hash still matches a solved proposal and the
+fingerprint of its write plan matches the one the admin confirmed; any difference (a team edited its
+picks, an entry was added, the schedule changed, another session) refuses the write and nothing is stored.
+The search never runs inside the lock. It is also refused, and not offered, when the solve ran
 out of time (it then returns no placements) or when the Team Number / Student Events fields cannot be read
 or a schedule event name is not a choice (it would otherwise overwrite picks with *Will not participate*).
 The hidden status is checked again inside the lock. Places held by entries the solver does not schedule
 (test entries in a live tournament, teams without a number) count against capacity, as on the site.
-The lock is held for the solve (up to 10 s); a public submission waiting longer than 15 s gets "busy". Entries
+The lock is held only while the inputs are read and the values written. Entries
 it creates under a test entry are test entries. It sends no emails.
 
 ## Capacity on edit
