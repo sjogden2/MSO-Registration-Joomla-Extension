@@ -100,6 +100,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                 $report['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
                 continue;
             }
+            if ($error = ScheduleEvents::passingTimeError($config['passingTime'] ?? 0, 'Schedule field "' . $sf->label . '"')) {
+                $problems[] = $error;
+            }
             if ($choices !== null && !in_array($fullName, $choices, true)) {
                 $problems[] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
             }
@@ -230,6 +233,9 @@ class SchedulesolverModel extends BaseDatabaseModel
         $report['events'] = $events;
 
         // Block events: the teams of each timeslot (ranges expanded)
+        foreach (ScheduleEvents::blockEventPassingErrors(is_array($schedConfig['blockEvents'] ?? null) ? $schedConfig['blockEvents'] : []) as $error) {
+            $problems[] = $error;
+        }
         $blockedByTeam = [];
         foreach (array_keys($teams) as $key) {
             $blockedByTeam[(string) $key] = [];

@@ -66,7 +66,8 @@ class FormfieldTable extends Table
         if ($this->field_type === 'SCHEDULE') {
             $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
             $events = ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->form_definition_id));
-            $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', 'Full Event Name');
+            $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', 'Full Event Name')
+                ?? ScheduleEvents::passingTimeError(($config ?: [])['passingTime'] ?? 0, 'Passing Time');
             if ($error !== null) {
                 $this->setError($error);
                 return false;

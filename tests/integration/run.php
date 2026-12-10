@@ -2258,6 +2258,67 @@ $T('[N9] a SCHEDULE field saves only with an event name that is a choice of the 
     }
 });
 
+$T('[#88] a negative passing time is refused: SCHEDULE field save, block events on the form save, tournament import; a stored one blocks Apply', function () {
+    [$jar, $token] = adminSession();
+    $x = teamFixture('pass');
+    $fieldPassing = fn () => json_decode(one('SELECT field_config FROM jos_regforms_form_fields WHERE id = ' . $x['f_oral'])['field_config'], true)['passingTime'];
+    $saveField = fn (int $passing) => adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_oral'], 'form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE',
+        'field_config' => json_encode(['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => $passing, 'timeslots' => [['day' => '', 'startTime' => '13:00', 'capacity' => 0]]])]]);
+    $blockConfig = fn () => one('SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = ' . $x['sched'])['schedule_config'];
+    $saveForm = fn (array $config) => html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'],
+        'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'max_instances' => 1, 'schedule_config' => json_encode($config)]), ENT_QUOTES);
+    try {
+        // SCHEDULE field
+        $r = $saveField(-5);
+        check(($r['success'] ?? true) === false && ($r['message'] ?? '') === 'Passing Time: the passing time cannot be negative (-5). Enter 0 or more minutes.', 'field: ' . json_encode($r));
+        check($fieldPassing() === 0, 'field: stored anyway');
+        $r = $saveField(0);
+        check(($r['success'] ?? false) === true, '0 refused: ' . json_encode($r));
+
+        // Block events on the form-definition save
+        $before = $blockConfig();
+        $c = $x['config'];
+        $c['blockEvents'][1]['passingTime'] = -10;
+        check(str_contains($saveForm($c), 'Block event 2 (R): the passing time cannot be negative (-10). Enter 0 or more minutes.'), 'block event not refused');
+        check($blockConfig() === $before, 'block event: stored anyway');
+
+        // Import: a file with a negative passing time is refused, nothing created
+        $file = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        $count = fn () => (int) one("SELECT COUNT(*) n FROM jos_regforms_tournaments WHERE slug LIKE 'it-team-pass%'")['n'];
+        foreach ($file['form_definitions'] as &$fd) {
+            foreach ($fd['fields'] as &$field) {
+                if (($field['field_type'] ?? '') === 'SCHEDULE') {
+                    $cfg = is_array($field['field_config']) ? $field['field_config'] : json_decode($field['field_config'], true);
+                    $cfg['passingTime'] = -3;
+                    $field['field_config'] = $cfg;
+                }
+            }
+        }
+        unset($fd, $field);
+        $n = $count();
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($file)), ENT_QUOTES);
+        $i = strpos($page, 'Import failed');
+        check($i !== false && str_contains(substr($page, $i, 300), 'the passing time cannot be negative (-3). Enter 0 or more minutes.'), 'import not refused: '
+            . ($i !== false ? substr($page, $i, 300) : 'no message'));
+        check($count() === $n, 'import created a tournament');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-team-pass%'");
+    }
+
+    // A value stored before this check (written directly here) blocks Apply on the solver page
+    $s = solverFixture('negpass');
+    try {
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.passingTime', -5) WHERE id = {$s['f_oral']}");
+        $page = solverPage($jar, $s['t']);
+        $text = html_entity_decode(strip_tags($page), ENT_QUOTES);
+        check(str_contains($text, 'Schedule field "Oral Argument": the passing time cannot be negative (-5).'), 'no blocker for a stored negative passing time');
+        check(!str_contains($page, 'id="applyProposalBtn"'), 'Apply offered');
+        check(isset(solverCells($page)['1'][$s['f_oral']]), 'the proposal is not shown');
+    } finally {
+        dropSolverFixture($s);
+    }
+});
+
 $T('[N9] the form-definition save refuses a block event whose name is not a choice (checked against the posted field refs)', function () {
     [$jar, $token] = adminSession();
     $x = teamFixture('n9b');

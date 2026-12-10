@@ -38,6 +38,37 @@ final class ScheduleEvents
         return null;
     }
 
+    /** Why a passing time cannot be saved, or null: it is minutes between events, so never negative (#88). */
+    public static function passingTimeError($value, string $what): ?string
+    {
+        if (is_numeric($value) && (int) $value < 0) {
+            return $what . ': the passing time cannot be negative (' . (int) $value . '). Enter 0 or more minutes.';
+        }
+
+        return null;
+    }
+
+    /** "Block event 2 (RH)": how block events are named in messages (numbered as saved). */
+    private static function blockEventLabel(int $i, array $be): string
+    {
+        $abbr = trim((string) ($be['abbreviation'] ?? ''));
+
+        return 'Block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : '');
+    }
+
+    /** passingTimeError() for each block event of a schedule configuration. @return string[] */
+    public static function blockEventPassingErrors(array $blockEvents): array
+    {
+        $errors = [];
+        foreach (array_values($blockEvents) as $i => $be) {
+            if (is_array($be) && ($error = self::passingTimeError($be['passingTime'] ?? 0, self::blockEventLabel($i, $be))) !== null) {
+                $errors[] = $error;
+            }
+        }
+
+        return $errors;
+    }
+
     /** nameError() for each block event of a schedule configuration ("Block event 2 (RH)"). @return string[] */
     public static function blockEventErrors(array $blockEvents, ?array $options, string $eventsLabel): array
     {
@@ -46,8 +77,7 @@ final class ScheduleEvents
             if (!is_array($be)) {
                 continue;
             }
-            $abbr = trim((string) ($be['abbreviation'] ?? ''));
-            $error = self::nameError((string) ($be['fullName'] ?? ''), $options, $eventsLabel, 'Block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : ''));
+            $error = self::nameError((string) ($be['fullName'] ?? ''), $options, $eventsLabel, self::blockEventLabel($i, $be));
             if ($error !== null) {
                 $errors[] = $error;
             }

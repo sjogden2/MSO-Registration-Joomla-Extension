@@ -155,6 +155,11 @@ List of all tournaments with status badges (hover a badge for what the status me
     event, team and slots named: a team in two timeslots of one block event ("Team 12 is in Oral Argument
     at 9:00 and 9:30."), a range that runs backwards, a range of more than 1000 teams, a space instead of a
     comma. Two block events with the same full name are separate events. The list is stored as typed.
+  - **Passing time** (a block event's, and a SCHEDULE field's in the field editor) is minutes, 0 or more: a
+    negative value blocks Save, and the server (and the definition import) refuses it with the same message
+    ("Block event 2 (R): the passing time cannot be negative (-10). Enter 0 or more minutes."). The Schedule
+    Solver keeps it as a rule ([Schedule Solver](#schedule-solver-viewschedulesolver)); a negative value stored
+    before 1.20.0 is listed there and blocks Apply.
   - **Registered counts** (U12): each timeslot shows a chip "n of m registered" — of the m teams it lists,
     how many have a student registered for the event (the Student Events Field includes the block event's
     full name, on an entry beneath the team's entry); hover names the teams with none. Above the rows, the
@@ -217,7 +222,8 @@ them), from the entries as they are now. Opening it writes nothing.
 - **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
   set or was deleted, or is not on the team form / a sub-form of it (where the team and student entries are), a
   SCHEDULE field's event is not a choice of the Student Events Field, the schedule form
-  is not linked directly to the team form, or the solve ran out of time. In each case Apply would mark events
+  is not linked directly to the team form, a passing time is negative (stored before 1.20.0 refused it), or the
+  solve ran out of time. In each case Apply would mark events
   *Will not participate* or clear picks for teams whose registrations it cannot read; the server refuses it
   too.
 - **Apply proposal** (needs edit permission; not in a hidden tournament) opens a dialog stating what will be

@@ -69,5 +69,11 @@ RegForms.EventNames = (function () {
         return null;
     }
 
-    return { fill, flag, problem };
+    /** Why a passing time cannot be saved, or null (ScheduleEvents::passingTimeError). */
+    function passingProblem(value, what) {
+        const n = parseInt(value, 10);
+        return n < 0 ? what + ': the passing time cannot be negative (' + n + '). Enter 0 or more minutes.' : null;
+    }
+
+    return { fill, flag, problem, passingProblem };
 })();

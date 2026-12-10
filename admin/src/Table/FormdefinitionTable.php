@@ -121,7 +121,8 @@ class FormdefinitionTable extends Table
         $solverConfig = is_array($config['solverConfig'] ?? null) ? $config['solverConfig'] : [];
         $events = ($blockEvents || $solverConfig) ? ScheduleEvents::eventsField($this->getDbo(), $config) : null;
         if ($blockEvents) {
-            if ($errors = ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? '')) {
+            if ($errors = array_merge(ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? ''),
+                ScheduleEvents::blockEventPassingErrors($blockEvents))) {
                 $this->setError('Block schedule events: ' . implode(' ', $errors));
                 return false;
             }

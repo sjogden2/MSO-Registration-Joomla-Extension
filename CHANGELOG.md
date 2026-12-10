@@ -16,8 +16,11 @@ Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6
   real 2026 entries: 10 back-to-back pairs instead of 141, mean spare time 27.5 minutes instead of 20.9.
 - Unplaced cells name passing time in their reason; the rule check reports a pair that is too close with the
   minutes it has and needs. A proposal solved by an earlier version is solved again (`ScheduleSolver::VERSION` 3).
-- A negative passing time (the editors accept one) counts as 0 in the solver and the clash list; before this fix
-  it made the solve fail (HTTP 500) and hid overlapping block events (independent review).
+- **A negative passing time is refused** (Stephen, 2026-12-10): the field editor (SCHEDULE fields) and the form
+  editor (block events) block Save, and the server and the definition import refuse it with the same message.
+  Before, the editors stored it. A negative value stored earlier is listed on the Schedule Solver page and blocks
+  Apply; the solver itself counts it as 0 (before, it made the solve fail with HTTP 500 and hid overlapping block
+  events; independent review).
 
 ### Added
 - **Block events that clash** (#87): the Schedule Solver page lists students whose block events overlap or leave
@@ -34,9 +37,13 @@ Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6
 - Unit: passing time between a student's events and around block events (each passing time, and the larger one
   counts), the rule check's message, block clashes, the gap preference and its 30-minute cap; random instances now
   carry passing times and the independent rule check tests them (it failed on the previous solver); a negative
-  passing time; the exhaustive optimality test now checks the rules on its own instead of through the solver's
+  passing time; `ScheduleEvents::passingTimeError`; the exhaustive optimality test now checks the rules on its own instead of through the solver's
   `violations()` (it fails when both forget passing time).
 - Integration `[Solver]`: passing time around a block event on the page, and the clash list (both seen failing).
+  `[#88]`: a negative passing time refused by the field save, the form save and the import, and blocking Apply when
+  stored (each check removed in turn to see it fail).
+- Browser: both editors block Save on a negative passing time with the server's wording (seen failing without the
+  editor check).
 
 ## [1.19.0] - Unreleased
 
