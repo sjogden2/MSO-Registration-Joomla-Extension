@@ -167,7 +167,8 @@ it depends on (teams, students' events, block events, settings, stored picks, he
 Apply reads those inputs again and writes only when the hash still matches a solved proposal and the
 fingerprint of its write plan matches the one the admin confirmed; any difference (a team edited its
 picks, an entry was added, the schedule changed, another session) refuses the write and nothing is stored.
-The search never runs inside the lock. It is also refused, and not offered, when the solve ran
+The search never runs inside the lock. The cache is cleared after an Apply, and its key includes the
+solver's version, so a proposal from before an upgrade is solved again. It is also refused, and not offered, when the solve ran
 out of time (it then returns no placements) or when the Team Number / Student Events fields cannot be read
 or a schedule event name is not a choice (it would otherwise overwrite picks with *Will not participate*).
 The hidden status is checked again inside the lock. Places held by entries the solver does not schedule

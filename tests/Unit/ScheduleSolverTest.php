@@ -441,6 +441,34 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame([], SchedulesolverModel::blockers([], $r), 'a stopped search can be applied');
     }
 
+    /**
+     * The root bounds stop with the safety clock (independent review): every team has one student in 8 events of 30 min
+     * whose 40 slots all start in a 42-minute window, so most of a team's events can never fit and the per-team bound
+     * runs long. Before, the bounds ignored the clock (about 29 s, then "ran out of time" with no proposal, or a PHP
+     * time-limit fatal); now they stop at a share of it and the search returns a schedule.
+     */
+    public function testTheRootBoundsStopWithTheSafetyClock(): void
+    {
+        $input = ['events' => [], 'teams' => []];
+        for ($e = 0; $e < 8; $e++) {
+            $slots = [];
+            for ($k = 0; $k < 40; $k++) {
+                $m = 540 + 6 * ($k % 8);
+                $slots[] = ['startTime' => "E$e-$k", 'startMin' => $m, 'endMin' => $m + 30, 'capacity' => 0];
+            }
+            $input['events']["e$e"] = ['fullName' => "N$e", 'length' => 30, 'passingTime' => 0, 'timeslots' => $slots];
+        }
+        for ($t = 1; $t <= 40; $t++) {
+            $input['teams'][(string) $t] = self::team(['S' => array_map(fn ($e) => "N$e", range(0, 7))]);
+        }
+        $start = microtime(true);
+        $r = (new ScheduleSolver(2.0))->solve($input);
+        $this->assertLessThan(4.0, microtime(true) - $start, 'the solve overran its 2 s safety stop');
+        $this->assertFalse($r['stats']['timedOut']);
+        $this->assertSame(80, $r['stats']['cellsAssigned'], 'two 30-minute events fit in each student\'s window');
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+    }
+
     /** Events shaped like a real definition (name, length, first start, step, slots, capacity) and synthetic teams. */
     private static function realisticTournament(int $seed, int $teams = 84): array
     {

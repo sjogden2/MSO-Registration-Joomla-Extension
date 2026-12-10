@@ -326,7 +326,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
 
         // Everything the proposal and the apply plan depend on: identical input, identical result
-        $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,
+        $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,
             $solverInput, $existingValues, $eventFieldIds], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
         $result = $this->solved($report['inputHash'], $solverInput, $solve);
         if ($result === null) {
@@ -504,6 +504,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                     }
                 }
                 $db->transactionCommit();
+                Factory::getApplication()->getSession()->clear(self::SESSION_KEY);   // the entries changed; nothing cached applies
             } catch (\Throwable $e) {
                 $db->transactionRollback();
                 throw $e;

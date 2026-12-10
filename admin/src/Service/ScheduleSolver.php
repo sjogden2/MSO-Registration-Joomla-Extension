@@ -39,9 +39,14 @@ class ScheduleSolver
      */
     public const DEFAULT_NODE_BUDGET = 250000;
 
+    /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
+    public const VERSION = 2;
+
     private float $timeBudget;
     private int $nodeBudget;
     private float $deadline = 0.0;
+    /** The root bounds' own stop (a share of the safety stop): an unfinished bound counts 0, still a lower bound. */
+    private float $boundDeadline = 0.0;
 
     // ── search model (ints) ──
     private int $nVars = 0;
@@ -52,6 +57,7 @@ class ScheduleSolver
     /** @var int[] i => 0 pair-required, 1 required, 2 optional (search order only) */ private array $vTier = [];
     /** @var int[][] i => static domain (slot indices) */ private array $vDom = [];
     /** @var int[][] i => vars sharing a student */ private array $nb = [];
+    /** @var array[] i => j => true, the same as a set */ private array $nbSet = [];
     /** @var int[][] i => vars it must overlap (pair-required) */ private array $partners = [];
     /** @var int[][] i => vars it prefers to overlap (other pair events) */ private array $hints = [];
     /** @var array[] e => k => [start, end, cap] */ private array $slots = [];
@@ -233,7 +239,7 @@ class ScheduleSolver
                 'unplacedLowerBound' => $fixed['required'] + $fixed['optional'] + $this->rootLbCells,
                 'nodes' => $this->nodes,
                 'bestFoundAtNode' => $this->bestAtNode,
-                'searchStopped' => $this->budgetHit || $this->clockStop,
+                'searchStopped' => $this->budgetHit || $this->clockStop || $this->timedOut,
                 'repaired' => $repaired,
                 'elapsedMs' => (int) round((microtime(true) - $start) * 1000),
                 'timedOut' => $this->timedOut,
@@ -391,6 +397,7 @@ class ScheduleSolver
                 }
             }
             $this->nb[$i] = array_keys($n);
+            $this->nbSet[$i] = $n;
         }
         foreach ($pairConstraints as $pc) {
             if (!isset($index[$pc['a']], $index[$pc['b']])) continue;   // one of them cannot be placed at all
@@ -428,10 +435,12 @@ class ScheduleSolver
 
     private function search(): void
     {
+        $now = microtime(true);
+        $this->boundDeadline = $now + max(0.0, $this->deadline - $now) * 0.25;
         $this->rootLb = max($this->bound(), $this->eventMatchingBound(true), $this->teamBound(true));
         $this->rootLbCells = max($this->unweightedBound(), $this->eventMatchingBound(false), $this->teamBound(false));
         if (microtime(true) >= $this->deadline) {
-            $this->timedOut = $this->stop = true;
+            $this->timedOut = $this->stop = $this->clockStop = true;
             return;
         }
         $this->dfs();
@@ -461,6 +470,9 @@ class ScheduleSolver
         }
         $lb = 0;
         foreach ($byEvent as $e => $vars) {
+            if (microtime(true) >= $this->boundDeadline) {
+                break;   // the events not matched add 0
+            }
             $at = [];   // k => cells matched to k
             $slotOf = [];
             $matched = 0;
@@ -518,35 +530,51 @@ class ScheduleSolver
                 }
             }
             if (count($members) < 2) continue;
-            usort($members, fn ($a, $b) => count($this->vDom[$a]) <=> count($this->vDom[$b]));
+            if (microtime(true) >= $this->boundDeadline) {
+                break;   // the groups not searched add 0
+            }
+            // Per cell, its distinct start times (capacity is ignored here, so equal times are the same choice)
+            $times = [];
+            foreach ($members as $m) {
+                $byStart = [];
+                foreach ($this->vDom[$m] as $k) {
+                    $byStart[$this->slots[$this->vEv[$m]][$k][0] . '-' . $this->slots[$this->vEv[$m]][$k][1]] ??= $k;
+                }
+                $times[$m] = array_values($byStart);
+            }
+            usort($members, fn ($a, $b) => count($times[$a]) <=> count($times[$b]));
             $best = PHP_INT_MAX;
             $nodes = 0;
             $chosen = [];
-            $this->groupSearch($members, 0, 0, $chosen, $best, $nodes, $weighted);
+            $this->groupSearch($members, $times, 0, 0, $chosen, $best, $nodes, $weighted);
             if ($nodes <= 20000) $lb += $best;
         }
         return $lb;
     }
 
-    private function groupSearch(array $members, int $idx, int $cost, array &$chosen, int &$best, int &$nodes, bool $weighted): void
+    private function groupSearch(array $members, array $times, int $idx, int $cost, array &$chosen, int &$best, int &$nodes, bool $weighted): void
     {
         if (++$nodes > 20000 || $cost >= $best) return;
+        if (($nodes & 255) === 0 && microtime(true) >= $this->boundDeadline) {
+            $nodes = PHP_INT_MAX;   // unfinished: this group adds 0
+            return;
+        }
         if ($idx === count($members)) {
             $best = $cost;
             return;
         }
         $i = $members[$idx];
         $e = $this->vEv[$i];
-        foreach ($this->vDom[$i] as $k) {
+        foreach ($times[$i] as $k) {
             foreach ($chosen as $j => $l) {
-                if (in_array($j, $this->nb[$i], true) && $this->overlaps($e, $k, $this->vEv[$j], $l)) continue 2;
+                if (isset($this->nbSet[$i][$j]) && $this->overlaps($e, $k, $this->vEv[$j], $l)) continue 2;
             }
             $chosen[$i] = $k;
-            $this->groupSearch($members, $idx + 1, $cost, $chosen, $best, $nodes, $weighted);
+            $this->groupSearch($members, $times, $idx + 1, $cost, $chosen, $best, $nodes, $weighted);
             unset($chosen[$i]);
             if ($best === 0) return;
         }
-        $this->groupSearch($members, $idx + 1, $cost + ($weighted ? $this->vW[$i] : 1), $chosen, $best, $nodes, $weighted);
+        $this->groupSearch($members, $times, $idx + 1, $cost + ($weighted ? $this->vW[$i] : 1), $chosen, $best, $nodes, $weighted);
     }
 
     private function unweightedBound(): int

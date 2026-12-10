@@ -67,7 +67,9 @@ branch commits are cherry-picked with their authorship; this release reworks the
   capacity, sharpened at the start per event and per team), then a repair pass when the search stops early.
   The page says whether the result is proven best. The budget is in search steps (250,000, about 12 s for 84
   teams), so identical entries give an identical proposal; a 20 s safety stop for slow servers returns the best
-  schedule found so far (Apply blocked only when there is none). On Stephen's definition with corrected capacities
+  schedule found so far (Apply blocked only when there is none); the lower bounds computed before the search stop
+  at a quarter of it (an unfinished one counts 0). The cached proposal is dropped after Apply and when the solver
+  changes version. On Stephen's definition with corrected capacities
   and 84 teams, all eight test runs returned the optimum (confirmed with an external solver, CP-SAT); the branch's
   search left 0–12 more events unplaced (7–12 when every team enters every event). Every proposal is checked against an independent rule check before it
   is shown.
