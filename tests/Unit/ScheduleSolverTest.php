@@ -126,6 +126,27 @@ class ScheduleSolverTest extends TestCase
         }
     }
 
+    /**
+     * A negative passing time (the editors can save one) counts as 0 everywhere. Before, the search used it and the
+     * rule check did not: two events overlapping by less than it were placed, and the solve threw (HTTP 500), while
+     * block events overlapping that way were not listed as clashing (independent review of 1.20.0).
+     */
+    public function testANegativePassingTimeCountsAsZero(): void
+    {
+        $r = self::solve([
+            'events' => ['e1' => self::event('One', 30, ['09:00' => 0], true, -10), 'e2' => self::event('Two', 30, ['09:25' => 0, '09:30' => 0], true, -10)],
+            'teams' => ['1' => self::team(['A' => ['One', 'Two', 'Blk']])],
+            'blockedIntervalsByTeam' => ['1' => [['start' => 600, 'end' => 630, 'passingTime' => -10, 'eventFullName' => 'Blk']]],
+        ]);
+        $this->assertSame(['e1' => '09:00', 'e2' => '09:30'], $r['proposals'][1]);
+        $clashes = ScheduleSolver::blockClashes([
+            'teams' => ['1' => self::team(['A' => ['X', 'Y']])],
+            'blockedIntervalsByTeam' => ['1' => [['start' => 540, 'end' => 570, 'passingTime' => -10, 'eventFullName' => 'X'],
+                ['start' => 565, 'end' => 595, 'passingTime' => -10, 'eventFullName' => 'Y']]],
+        ]);
+        $this->assertSame([-5, 0], [$clashes[0]['gap'] ?? null, $clashes[0]['needed'] ?? null], 'the overlap is listed');
+    }
+
     public function testTheRuleCheckReportsMissingPassingTime(): void
     {
         $input = [
@@ -444,6 +465,46 @@ class ScheduleSolverTest extends TestCase
         return $out;
     }
 
+    /**
+     * The rules, written apart from ScheduleSolver::violations() so the optimality test does not check the solver
+     * against itself: capacity, a student's events at least the larger passing time apart, pair quarter-overlap.
+     */
+    private static function keepsRules(array $input, array $proposals): bool
+    {
+        $placed = [];   // [team, event key, start, end, passing]
+        $used = [];
+        foreach ($proposals as $t => $byEvent) {
+            foreach ($byEvent as $ek => $start) {
+                if ($start === null) continue;
+                $ev = $input['events'][$ek];
+                $ts = array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $start))[0];
+                $used[$ek][$start] = ($used[$ek][$start] ?? 0) + 1;
+                if ($ts['capacity'] > 0 && $used[$ek][$start] > $ts['capacity']) return false;
+                $placed[] = [(string) $t, $ek, $ts['startMin'], $ts['endMin'], $ev['passingTime'], $ev['fullName']];
+            }
+        }
+        foreach ($placed as $x => [$t1, $e1, $s1, $f1, $p1, $n1]) {
+            foreach (array_slice($placed, $x + 1) as [$t2, $e2, $s2, $f2, $p2, $n2]) {
+                if ($t1 !== $t2) continue;
+                foreach ($input['teams'][$t1]['students'] as $st) {
+                    $both = in_array($n1, $st['events'], true) && in_array($n2, $st['events'], true);
+                    if ($both && ($s2 >= $f1 ? $s2 - $f1 : $s1 - $f2) < max($p1, $p2)) return false;
+                }
+            }
+        }
+        foreach ($input['pairings'] ?? [] as [$a, $b]) {
+            foreach ($input['events'] as $ek => $ev) {
+                if (!in_array($ev['fullName'], $input['pairingRequiredEvents'] ?? [], true)) continue;
+                $sa = $proposals[$a][$ek] ?? null;
+                $sb = $proposals[$b][$ek] ?? null;
+                if ($sa === null || $sb === null) continue;
+                $min = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0]['startMin'];
+                if (4 * ($ev['length'] - abs($min($sa) - $min($sb))) < $ev['length']) return false;
+            }
+        }
+        return true;
+    }
+
     /** The lexicographically best [required, optional] unplaced over every assignment the rule check accepts. */
     private function exhaustive(array $input, array $cells): array
     {
@@ -453,7 +514,7 @@ class ScheduleSolverTest extends TestCase
             foreach ($input['events'] as $ek => $_e) $proposals[(string) $t][$ek] = null;
         }
         $rec = function (int $idx) use (&$rec, &$best, &$proposals, $cells, $input): void {
-            if ($ScheduleSolverViolation = ScheduleSolver::violations($input, $proposals)) return;   // prune: rules only get worse
+            if (!self::keepsRules($input, $proposals)) return;   // prune: rules only get worse
             if ($idx === count($cells)) {
                 $u = self::unplaced($input, $proposals);
                 if ($u < $best) $best = $u;

@@ -134,7 +134,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'label' => $sf->label ?? $fullName,
                 'abbreviation' => $config['abbreviation'] ?? '',
                 'length' => $length,
-                'passingTime' => (int) ($config['passingTime'] ?? 0),
+                'passingTime' => max(0, (int) ($config['passingTime'] ?? 0)),
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
                 'required' => !empty($sf->required),
@@ -236,7 +236,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         foreach (($schedConfig['blockEvents'] ?? []) as $be) {
             $beLength = (int) ($be['length'] ?? 0);
-            $bePassing = (int) ($be['passingTime'] ?? 0);
+            $bePassing = max(0, (int) ($be['passingTime'] ?? 0));
             foreach (($be['timeslots'] ?? []) as $ts) {
                 $startTime = $validator->fullStartTime($ts);
                 if ($startTime === '') continue;

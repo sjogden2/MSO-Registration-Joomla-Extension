@@ -169,13 +169,13 @@ class ScheduleSolver
             $blocked = $this->gatherStudentBlockedIntervals($v['students'], $blockedByTeam[$v['teamNumber']] ?? [],
                 $teams[$v['teamNumber']]['students'] ?? [], $v['eventFullName']);
             $dom = [];
-            $evPass = (int) ($ev['passingTime'] ?? 0);
+            $evPass = self::passingOf($ev);
             foreach ($ev['timeslots'] as $tsIdx => $ts) {
                 $sStart = (int) $ts['startMin'];
                 $sEnd = (int) $ts['endMin'];
                 if ($cutoffMin !== null && $sStart % 1440 > $cutoffMin) continue;   // time of day: slots may carry a day
                 foreach ($blocked as $bi) {
-                    $g = max($evPass, (int) ($bi['passingTime'] ?? 0));
+                    $g = max($evPass, self::passingOf($bi));
                     if ($sStart < $bi['end'] + $g && $bi['start'] < $sEnd + $g) continue 2;
                 }
                 $dom[] = $tsIdx;
@@ -284,7 +284,7 @@ class ScheduleSolver
             $busy = [];   // student => [[start, end, what, passing time]]
             foreach ($input['blockedIntervalsByTeam'][$team] ?? [] as $b) {
                 foreach ($input['teams'][$team]['students'] ?? [] as $st) {
-                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], (int) ($b['passingTime'] ?? 0)];
+                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], self::passingOf($b)];
                 }
             }
             foreach ($byEvent as $evKey => $start) {
@@ -308,7 +308,7 @@ class ScheduleSolver
                 if (!$takers) {
                     $out[] = "team $team: placed in $evKey with no student registered.";
                 }
-                $pass = (int) ($events[$evKey]['passingTime'] ?? 0);
+                $pass = self::passingOf($events[$evKey]);
                 foreach ($takers as $st) {
                     foreach ($busy[$st['name']] ?? [] as [$s, $e, $what, $otherPass]) {
                         $gap = max($s - (int) $ts['endMin'], (int) $ts['startMin'] - $e);
@@ -359,7 +359,7 @@ class ScheduleSolver
                     for ($y = $x + 1; $y < count($mine); $y++) {
                         [$a, $b] = [$mine[$x], $mine[$y]];
                         $gap = max((int) $b['start'] - (int) $a['end'], (int) $a['start'] - (int) $b['end']);
-                        $needed = max((int) ($a['passingTime'] ?? 0), (int) ($b['passingTime'] ?? 0));
+                        $needed = max(self::passingOf($a), self::passingOf($b));
                         if ($gap >= $needed) continue;
                         $out[] = ['team' => (string) $team, 'student' => (string) $st['name'],
                             'first' => (string) $a['eventFullName'], 'firstStart' => (string) ($a['startTime'] ?? ''),
@@ -371,6 +371,12 @@ class ScheduleSolver
         }
 
         return $out;
+    }
+
+    /** An event's or block event's passing time in minutes; missing or negative is 0 (one rule for every reader). */
+    private static function passingOf(array $item): int
+    {
+        return max(0, (int) ($item['passingTime'] ?? 0));
     }
 
     // ── model ─────────────────────────────────────────────────────────────
@@ -387,7 +393,7 @@ class ScheduleSolver
             $e = count($evIdx);
             $evIdx[(string) $evKey] = $e;
             $this->evLen[$e] = (int) ($ev['length'] ?? 0);
-            $this->evPass[$e] = (int) ($ev['passingTime'] ?? 0);
+            $this->evPass[$e] = self::passingOf($ev);
             $this->evW[$e] = (!array_key_exists('required', $ev) || !empty($ev['required'])) ? $w : 1;
             $this->slots[$e] = [];
             $this->remCap[$e] = 0;
@@ -409,7 +415,7 @@ class ScheduleSolver
                 $id = $sid[$teamNumber . "\0" . $st['name']] = count($sid);
                 $this->sBlock[$id] = [];
                 foreach ($blockedByTeam[$teamNumber] ?? [] as $b) {
-                    if (in_array($b['eventFullName'] ?? '', $st['events'] ?? [], true)) $this->sBlock[$id][] = [(int) $b['start'], (int) $b['end'], (int) ($b['passingTime'] ?? 0)];
+                    if (in_array($b['eventFullName'] ?? '', $st['events'] ?? [], true)) $this->sBlock[$id][] = [(int) $b['start'], (int) $b['end'], self::passingOf($b)];
                 }
             }
         }
