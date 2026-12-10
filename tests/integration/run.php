@@ -2605,11 +2605,11 @@ $T('[Solver] a start time listed twice in a schedule field is one timeslot, as o
     $x = solverFixture('dup');
     try {
         q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots', JSON_ARRAY("
-            . "JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 1), JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 1))) WHERE id = {$x['f_oral']}");
+            . "JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 3), JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 1))) WHERE id = {$x['f_oral']}");
         $page = solverPage($jar, $x['t']);
         $slots = array_values(array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], solverCells($page))));
         check($slots === ['09:20'], 'Oral proposals: ' . json_encode($slots));
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument lists 09:20 more than once'), 'duplicate start time not explained');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument lists 09:20 more than once; it is one timeslot (capacity 1, as the site reads it).'), 'duplicate start time not explained (with the capacity used)');
         solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
         check(rowCount('submission_values', "field_id = {$x['f_oral']} AND value = '09:20:selected'") === 1, 'Oral 09:20 overbooked');
     } finally {

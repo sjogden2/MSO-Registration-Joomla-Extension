@@ -99,13 +99,14 @@ class SchedulesolverModel extends BaseDatabaseModel
 
             $length = (int) ($config['length'] ?? 0);
             $slots = [];
+            $repeated = [];
             foreach (is_array($config['timeslots'] ?? null) ? $config['timeslots'] : [] as $ts) {
                 $startTime = is_array($ts) ? $validator->fullStartTime($ts) : '';
                 if ($startTime === '') continue;
                 $startMin = $validator->parseScheduleTime($startTime);
                 // One slot per start time, the last row's capacity: the site counts places by start time
                 if (isset($slots[$startTime])) {
-                    $report['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . (int) ($ts['capacity'] ?? 1) . ', as the site reads it).';
+                    $repeated[$startTime] = true;
                 }
                 $slots[$startTime] = [
                     'startTime' => $startTime,
@@ -113,6 +114,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     'endMin' => $startMin + $length,
                     'capacity' => (int) ($ts['capacity'] ?? 1),   // as the site reads it (ScheduleValidator)
                 ];
+            }
+            foreach (array_keys($repeated) as $startTime) {
+                $report['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . $slots[$startTime]['capacity'] . ', as the site reads it).';
             }
             $slots = array_values($slots);
 
@@ -152,10 +156,10 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         // Teams and their students are read from the team entry and its sub-form entries (loadTeamStudents)
         $formOf = fn (int $fieldId) => $fieldId ? $this->formOfField($fieldId) : null;
-        if ($teamNumberFieldId && ($f = $formOf($teamNumberFieldId)) && (int) $f->id !== (int) $rootForm->id) {
+        if ($teamNumberFieldId && (!($f = $formOf($teamNumberFieldId)) || (int) $f->id !== (int) $rootForm->id)) {
             $problems[] = 'The Team Number field must be a field of the team form "' . $rootForm->title . '".';
         }
-        if ($studentEventsFieldId && ($f = $formOf($studentEventsFieldId)) && ($f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $rootForm->id)) {
+        if ($studentEventsFieldId && (!($f = $formOf($studentEventsFieldId)) || $f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $rootForm->id)) {
             $problems[] = 'The Student Events field must be a field of a sub-form of the team form "' . $rootForm->title . '" (the student entries).';
         }
         if ((int) $selfScheduleForm->parent_form_id !== (int) $rootForm->id) {
