@@ -188,21 +188,21 @@ them), from the entries as they are now. Opening it writes nothing.
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
 - **Rules every proposal keeps:** timeslot capacity; no student in two events at once (self-schedule events,
   and the block events the student is registered for; block-event team lists take ranges); team-number
-  cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Preferences (fewer passing-time clashes, sharing with the
+  cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Non-required SCHEDULE
+  fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
+  one more required event beats any number of optional ones. Apply writes both. Preferences (fewer passing-time clashes, sharing with the
   paired team in other events, spreading teams over the slots) order the choices.
 - **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
   hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
   differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
   team is registered for it. Warnings list what the solver ignored (unregistered paired teams, pairing events
   with no schedule field, schedule fields whose event is not a choice).
-- **Only required SCHEDULE fields are scheduled.** A SCHEDULE field that is not required (e.g. an optional
-  check-in) is left to families: it is not a column, Apply does not change it, and a time a family has already
-  chosen in it counts as busy for the students in that event. The page names the fields it leaves out.
 - **How it searches:** it places as many events as possible, required events first; the preferences above
   only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
   search (branch and bound) looks for better ones within a budget of search steps, then, if it stopped
-  early, a repair pass moves teams to fit in what is left. The line above the grid says **No schedule places
-  more** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
+  early, a repair pass moves teams to fit in what is left. Required events come first: one more required
+  event beats any number of optional ones. The line above the grid says **No schedule places more required
+  events, or more events in all with as many required ones** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
   first (n comes from a lower bound, so it is an upper limit, often 0 in practice: on eight 84-team tests the
   result was always the best possible, checked against an external solver). The budget is counted in steps,
   not seconds, so the same entries give the same proposal; a large tournament takes about 10 s. On a slow

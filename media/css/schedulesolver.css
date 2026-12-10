@@ -53,6 +53,12 @@
     color: var(--rf-admin-text-muted);
 }
 
+.ss-optional {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--rf-admin-text-muted);
+}
+
 .ss-cell { min-width: 110px; }
 .ss-cell.ss-assigned .ss-slot { font-weight: 600; }
 .ss-cell .ss-reason,

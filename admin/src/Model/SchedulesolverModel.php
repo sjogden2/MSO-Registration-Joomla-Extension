@@ -91,15 +91,10 @@ class SchedulesolverModel extends BaseDatabaseModel
         // separate; the full name is what students' answers are matched on.
         $events = [];
         $eventFieldIds = [];
-        $leftOut = [];    // SCHEDULE fields that are not required: families choose them (fieldId => label, fullName, length)
         $problems = [];   // why the proposal must not be applied (blockers())
         foreach ($this->loadScheduleFields((int) $selfScheduleForm->id) as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
             $fullName = trim((string) ($config['fullName'] ?? ''));
-            if (empty($sf->required)) {
-                $leftOut[(int) $sf->id] = ['label' => (string) $sf->label, 'fullName' => $fullName, 'length' => (int) ($config['length'] ?? 0)];
-                continue;
-            }
             if ($fullName === '') {
                 $report['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
                 continue;
@@ -141,12 +136,12 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'passingTime' => (int) ($config['passingTime'] ?? 0),
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
+                'required' => !empty($sf->required),
             ];
             $eventFieldIds[$eventKey] = (int) $sf->id;
         }
         $report['events'] = $events;
         $report['eventFieldIds'] = $eventFieldIds;
-        $report['leftOut'] = array_column($leftOut, 'label');
 
         $rootForm = $this->findRootFormForLinked($selfScheduleForm);
         if (!$rootForm) {
@@ -255,19 +250,6 @@ class SchedulesolverModel extends BaseDatabaseModel
                         'passingEnd' => $startMin + $beLength + $bePassing,
                         'eventFullName' => trim((string) ($be['fullName'] ?? '')),
                     ];
-                }
-            }
-        }
-
-        // Times families already chose in the fields the solver leaves out are busy for the students in that event
-        foreach ($teams as $key => $team) {
-            foreach ($leftOut as $fieldId => $lo) {
-                if (!$team['selfScheduleSubmissionId'] || $lo['fullName'] === '') continue;
-                foreach (array_keys(ScheduleValidator::tallySlotValues([$this->loadValue((int) $team['selfScheduleSubmissionId'], $fieldId)])) as $slot) {
-                    if (!preg_match('/\d:\d\d$/', (string) $slot)) continue;   // "Will not participate" and the like
-                    $startMin = $validator->parseScheduleTime((string) $slot);
-                    $blockedByTeam[(string) $key][] = ['start' => $startMin, 'end' => $startMin + $lo['length'],
-                        'passingStart' => $startMin, 'passingEnd' => $startMin + $lo['length'], 'eventFullName' => $lo['fullName']];
                 }
             }
         }

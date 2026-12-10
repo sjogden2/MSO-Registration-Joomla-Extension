@@ -87,12 +87,6 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         </div>
     <?php endif; ?>
 
-    <?php if (!empty($report['leftOut'])) : ?>
-        <p class="small text-muted" id="solverLeftOut">
-            <?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_LEFT_OUT', '"' . implode('", "', $report['leftOut']) . '"')); ?>
-        </p>
-    <?php endif; ?>
-
     <?php if ($report['warnings']) : ?>
         <div class="alert alert-warning">
             <ul class="mb-0">
@@ -124,8 +118,11 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                     <?php foreach ($eventKeys as $evKey) :
                         $ev = $events[$evKey];
                         $display = $ev['abbreviation'] !== '' ? $ev['abbreviation'] : $ev['label'];
+                        $optional = empty($ev['required']);
+                        $title = $ev['label'] . ($ev['label'] !== $ev['fullName'] ? ' (' . $ev['fullName'] . ')' : '')
+                            . ($optional ? ' – ' . Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL_TITLE') : '');
                         ?>
-                        <th scope="col" title="<?php echo $this->escape($ev['label'] . ($ev['label'] !== $ev['fullName'] ? ' (' . $ev['fullName'] . ')' : '')); ?>"><?php echo $this->escape($display); ?></th>
+                        <th scope="col" title="<?php echo $this->escape($title); ?>"><?php echo $this->escape($display); ?><?php if ($optional) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?></th>
                     <?php endforeach; ?>
                 </tr>
             </thead>
