@@ -1,6 +1,6 @@
 # Dependent fields: show a question only for some answers (#6)
 
-**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decision 7 in [README.md](README.md).
+**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decisions 7 and 10 in [README.md](README.md).
 Decided earlier: show/hide by another answer; option lists that depend on an answer are a separate,
 low-priority follow-up (not in this note).
 
@@ -68,12 +68,8 @@ the browser suite, so they cannot drift apart — the pattern `TeamList` / `team
     *refused*, because a rule whose option is gone hides its question, and the next edit of each entry
     would then delete that answer;
   - changing the source question to a type without options.
-- **Not allowed to carry a rule** (first version): SCHEDULE questions and the fields the schedule
-  configuration points at (Team Number, Student Name, Student Events). The Schedule Solver (1.19.0)
-  and the schedule widget read those for every team; a rule would make them evaluate show rules too.
-  A SCHEDULE question that some teams skip stays a non-required SCHEDULE question (the solver places
-  those after the required ones). Choice questions on the self-schedule form (e.g. *Can your team do
-  either Crash Car build time?*) can still be a *source* for other questions.
+- **Not allowed to carry a rule:** the fields the schedule configuration points at (Team Number,
+  Student Name, Student Events). The schedule widget and the Schedule Solver need them for every team.
 - **Deleting a source question:** the delete preview (N14) lists the questions whose rule uses it
   (`DefinitionReferences::fieldDeletion()`); confirming removes those rules, so those questions become
   always shown. That is said in the preview.
@@ -81,6 +77,33 @@ the browser suite, so they cannot drift apart — the pattern `TeamList` / `team
   `remapScheduleFieldRefs` and `RecipientFields::remap` do; an id that cannot be mapped becomes a
   flagged rule and an import warning (`MAINTENANCE.md`, "References to fields, forms and options").
   Export format v4 (v3 is taken by 1.16.0). Added to the `[N19] guard rail` test.
+
+### SCHEDULE questions with a rule, and the Schedule Solver (decision 10)
+
+Stephen's current definition (`elementary-macomb-2026-v2.json`) already needs this. The self-schedule
+form asks *Will you be submitting an Arthropods collection?* (Yes / No, required), followed by the
+**non-required** SCHEDULE question *Arthropods Collection Check In*. "Optional" stands in for "only if
+Yes". Read in 1.19.0 (`SchedulesolverModel`, the Apply plan): a team takes part in an event when one
+of its students has it in Student Events; the Yes/No answer is not read. So a team with an Amazing
+Arthropods student that answered **No** still gets a check-in slot proposed (optional events are placed
+in the time the required ones leave), and Apply writes it into the team's entry.
+
+Proposal (recommended): a SCHEDULE question may carry a rule whose source is a choice question of the
+same self-schedule form ("show *Arthropods Collection Check In* only when *Will you be submitting…* is
+Yes"). Then:
+- the widget follows the rule like any question; a shown SCHEDULE question's `required` applies;
+- the **solver** treats the event as not needed for a team whose entry hides it: no proposal, and
+  Apply puts no pick there (if the entry still holds one, Apply removes it, as a public edit would,
+  recorded as `rule`). A team with no self-schedule entry yet, or no answer to the source, counts as
+  hidden;
+- the source answers become solver inputs: they go into the proposal's input hash, so a team changing
+  its answer after the solve makes Apply refuse, as for any other changed input;
+- the solver grid shows such cells as "not needed (answered No)", distinct from *Will not participate*.
+
+Alternative: SCHEDULE questions cannot carry a rule; the Arthropods case keeps today's workaround
+(a non-required question the solver fills regardless of the answer). Size of the recommendation: the
+rule evaluator is shared, so the solver part is the input read, the hash and the grid state — **M** on
+top of this note.
 
 ### Results
 
@@ -100,6 +123,9 @@ answer is in the entry's history.
   shared case file run in the page.
 - Admin: the editor section, the chip, each refused guard; admin UI gate on the field editor with a
   rule, both themes.
+- Integration `[Solver]` (decision 10): on the v2 fixture definition, a team answering *No* gets no
+  check-in proposal and Apply writes nothing there; *Yes* gets one; a team without an entry gets none;
+  changing the answer after the solve makes Apply refuse. Admin UI gate on the grid's new cell state.
 
 ## Docs when built
 

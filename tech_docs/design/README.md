@@ -11,7 +11,7 @@ section listing every deviation.
 |---|---|---|---|
 | [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | proposed | S |
 | [value-history.md](value-history.md) | #81 change history | proposed | M |
-| [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | proposed | M–L |
+| [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | proposed | M–L (+ M for decision 10) |
 | [parent-fields.md](parent-fields.md) | #78 display-only parent values, #79–80 fill from parent + write-back | proposed | M + L |
 | [invitation-links.md](invitation-links.md) | — (found 2026-12-09; residue of audit S1) | finding + options | M |
 
@@ -53,7 +53,8 @@ Phase 4 steps 0–3 merged as 1.16–1.19 before these notes were decided. What 
 | Recipients stored as field ids | Decision 5's "is this a recipient" check is an exact lookup |
 | Save preview for removed/renamed choices (`SaveImpact`, 1.18.0) | The show-rule option guard lives there; refused, not only listed (why: `dependent-fields.md`) |
 | Shared PHP/JS case files (`team-list-cases.json`, 1.17.0) | Same pattern for the show-rule evaluator |
-| Schedule Solver Apply writes answers (1.19.0) | It moves to `ValueWriter` and records history as `solver`; SCHEDULE questions and the schedule reference fields cannot carry a show rule; write-back to the Team Number Field is refused |
+| Schedule Solver Apply writes answers (1.19.0) | It moves to `ValueWriter` and records history as `solver`; the schedule reference fields cannot carry a show rule; write-back to the Team Number Field is refused |
+| Stephen's current definition (`elementary-macomb-2026-v2.json`): optional *Arthropods Collection Check In* after a Yes/No question | The solver ignores the Yes/No answer and proposes a check-in to teams that said No; decision 10 lets the rule drive the solver |
 | Stephen's `1574748` (autofill on linked-form edit), not ported by 1.19.0 | *Fill from* also fills an unanswered question on an edit page |
 | Public pages unchanged | Invitation finding re-reproduced on 1.19.0 |
 
@@ -81,6 +82,9 @@ touch these notes.
 9. **Invitation links** (reproduced: a family's invitation lets it edit or delete the coach's entry for
    its child): A — invitation tokens, with links already sent left as they are (A1) *(recommended)* or
    rotated (A2) / B — accept, and document what an invitation grants.
+10. **#6 — SCHEDULE questions with a show rule** (your Arthropods check-in only for teams answering
+   Yes): allowed, and the Schedule Solver follows the rule *(recommended)* / not allowed, keep the
+   optional-question workaround.
 
 Judgment calls made in the notes, open to veto:
 - write-back keeps a copy in the child entry (no live link), see `parent-fields.md`;
@@ -88,5 +92,5 @@ Judgment calls made in the notes, open to veto:
 - write-back to the schedule's Team Number Field is refused (a family could move its team);
 - an answer posted for a hidden question is refused;
 - removing an option that a show-rule uses is refused (schedule event names are only listed);
-- SCHEDULE questions and the schedule reference fields cannot carry a show rule;
+- the schedule reference fields (Team Number, Student Name, Student Events) cannot carry a show rule;
 - *Fill from* fills unanswered questions on edit pages too (Stephen's `1574748`).
