@@ -8,6 +8,8 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /**
@@ -41,8 +43,12 @@ class HtmlView extends BaseHtmlView
         if ($this->tournamentId) {
             try {
                 $this->report = $model->buildReport($this->tournamentId, $this->formId);
-            } catch (\RuntimeException $e) {
+            } catch (ValidationException $e) {
                 $app->enqueueMessage($e->getMessage(), 'error');
+                $app->redirect('index.php?option=com_regforms&view=schedulesolver');
+                return;
+            } catch (\Throwable $e) {
+                $app->enqueueMessage('The proposal could not be built (reference ' . ErrorLog::error('Schedule Solver report failed', $e) . ').', 'error');
                 $app->redirect('index.php?option=com_regforms&view=schedulesolver');
                 return;
             }

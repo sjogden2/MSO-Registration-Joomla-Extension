@@ -275,6 +275,13 @@ class ScheduleSolverTest extends TestCase
         return $count;
     }
 
+    public function testAnEventWhoseSlotsAreAllTakenSaysSo(): void
+    {
+        $ev = self::event('Oral', 15, []) + ['allSlotsFull' => true];
+        $r = self::solve(['events' => ['oa' => $ev], 'teams' => ['1' => self::team(['A' => ['Oral']])]]);
+        $this->assertSame('Every timeslot is already taken by entries the solver does not schedule.', $r['conflicts'][1]['oa']);
+    }
+
     public function testATimedOutSolveIsReportedAndCannotBeApplied(): void
     {
         $r = (new ScheduleSolver(0.0))->solve([

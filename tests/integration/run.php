@@ -2600,6 +2600,23 @@ $T('[Solver] slots held by entries it does not schedule (a test team in an open 
     }
 });
 
+$T('[Solver] a start time listed twice in a schedule field is one timeslot, as on the site (its last capacity)', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('dup');
+    try {
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots', JSON_ARRAY("
+            . "JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 1), JSON_OBJECT('day', '', 'startTime', '09:20', 'capacity', 1))) WHERE id = {$x['f_oral']}");
+        $page = solverPage($jar, $x['t']);
+        $slots = array_values(array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], solverCells($page))));
+        check($slots === ['09:20'], 'Oral proposals: ' . json_encode($slots));
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument lists 09:20 more than once'), 'duplicate start time not explained');
+        solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
+        check(rowCount('submission_values', "field_id = {$x['f_oral']} AND value = '09:20:selected'") === 1, 'Oral 09:20 overbooked');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
 $T('[Solver] Apply is not offered, and refused, when it cannot tell who is registered or the solve did not finish', function () {
     [$jar, $token] = adminSession();
     foreach ([
@@ -2611,6 +2628,14 @@ $T('[Solver] Apply is not offered, and refused, when it cannot tell who is regis
             'Schedule field "Oral Argument": its event "Oral argument" is not a choice of the Student Events Field'],
         'schedule form under the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET parent_form_id = {$x['student']} WHERE id = {$x['sched']}"),
             'The solver schedules forms linked directly to the team form'],
+        // A choice field with the same choices, but on the team form: no student answer would be read
+        'Student Events Field on the team form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.studentEventsFieldId', "
+            . ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'CHECKBOX', 'label' => 'Team Events', 'name' => 'team-events', 'help_text' => '', 'required' => 0,
+                'options' => ['Oral Argument', 'Written Advocacy', 'Rocks'], 'field_config' => null, 'sort_order' => 9, 'show_in_results' => 1, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')])
+            . ") WHERE id = {$x['sched']}"),
+            'The Student Events field must be a field of a sub-form of the team form "Team"'],
+        'Team Number Field on the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.teamNumberFieldId', {$x['f_name']}) WHERE id = {$x['sched']}"),
+            'The Team Number field must be a field of the team form "Team"'],
     ] as $what => [$break, $message]) {
         $x = solverFixture('blocked');
         try {

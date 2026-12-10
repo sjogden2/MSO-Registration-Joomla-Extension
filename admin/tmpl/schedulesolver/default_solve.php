@@ -71,7 +71,7 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LOCKED'); ?></div>
     <?php endif; ?>
 
-    <?php if ($ready && $report['blockers']) : ?>
+    <?php if ($form && $report['blockers']) : ?>
         <div class="alert alert-danger" id="applyBlockers">
             <p class="mb-1"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_BLOCKED'); ?></p>
             <ul class="mb-0">

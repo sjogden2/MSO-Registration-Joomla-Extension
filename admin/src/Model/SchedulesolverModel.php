@@ -38,7 +38,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
         $tournament = $this->loadTournament($tournamentId);
         if (!$tournament) {
-            throw new \RuntimeException('Tournament not found.');
+            throw new ValidationException('Tournament not found.');
         }
 
         // The form asked for, else the first single-select schedule form, else the first schedule form
@@ -99,17 +99,22 @@ class SchedulesolverModel extends BaseDatabaseModel
 
             $length = (int) ($config['length'] ?? 0);
             $slots = [];
-            foreach (($config['timeslots'] ?? []) as $ts) {
-                $startTime = $validator->fullStartTime($ts);
+            foreach (is_array($config['timeslots'] ?? null) ? $config['timeslots'] : [] as $ts) {
+                $startTime = is_array($ts) ? $validator->fullStartTime($ts) : '';
                 if ($startTime === '') continue;
                 $startMin = $validator->parseScheduleTime($startTime);
-                $slots[] = [
+                // One slot per start time, the last row's capacity: the site counts places by start time
+                if (isset($slots[$startTime])) {
+                    $report['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . (int) ($ts['capacity'] ?? 1) . ', as the site reads it).';
+                }
+                $slots[$startTime] = [
                     'startTime' => $startTime,
                     'startMin' => $startMin,
                     'endMin' => $startMin + $length,
                     'capacity' => (int) ($ts['capacity'] ?? 1),   // as the site reads it (ScheduleValidator)
                 ];
             }
+            $slots = array_values($slots);
 
             $eventKey = (string) $sf->id;
             $events[$eventKey] = [
@@ -144,6 +149,14 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         if (!$studentNameFieldId) {
             $report['warnings'][] = 'Set the Student Name field in the schedule configuration of "' . $selfScheduleForm->title . '"; students are shown by number until then.';
+        }
+        // Teams and their students are read from the team entry and its sub-form entries (loadTeamStudents)
+        $formOf = fn (int $fieldId) => $fieldId ? $this->formOfField($fieldId) : null;
+        if ($teamNumberFieldId && ($f = $formOf($teamNumberFieldId)) && (int) $f->id !== (int) $rootForm->id) {
+            $problems[] = 'The Team Number field must be a field of the team form "' . $rootForm->title . '".';
+        }
+        if ($studentEventsFieldId && ($f = $formOf($studentEventsFieldId)) && ($f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $rootForm->id)) {
+            $problems[] = 'The Student Events field must be a field of a sub-form of the team form "' . $rootForm->title . '" (the student entries).';
         }
         if ((int) $selfScheduleForm->parent_form_id !== (int) $rootForm->id) {
             $problems[] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
@@ -186,11 +199,12 @@ class SchedulesolverModel extends BaseDatabaseModel
         foreach ($events as $evKey => &$ev) {
             $held = $this->heldCounts($ev['fieldId'], $scheduledEntries);
             $slots = [];
+            $configured = count($ev['timeslots']);
             foreach ($ev['timeslots'] as $ts) {
                 $taken = $held[$ts['startTime']] ?? 0;
                 if ($ts['capacity'] > 0 && $taken > 0) {
                     $report['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
-                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice).';
+                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries).';
                     if ($taken >= $ts['capacity']) {
                         continue;   // full (a capacity of 0 would mean unlimited to the solver)
                     }
@@ -199,6 +213,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 $slots[] = $ts;
             }
             $ev['timeslots'] = $slots;
+            $ev['allSlotsFull'] = $configured > 0 && !$slots;
         }
         unset($ev);
         $report['events'] = $events;
@@ -526,6 +541,18 @@ class SchedulesolverModel extends BaseDatabaseModel
             $query->where($db->quoteName('is_test') . ' = 0');
         }
         return $db->setQuery($query)->loadObjectList() ?: [];
+    }
+
+    /** The form a field is on (id, title, parent_form_id, relationship_type), or null. */
+    private function formOfField(int $fieldId): ?object
+    {
+        $db = $this->getDatabase();
+
+        return $db->setQuery($db->getQuery(true)
+            ->select('f.id, f.title, f.parent_form_id, f.relationship_type')
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'f') . ' ON f.id = ff.form_definition_id')
+            ->where('ff.id = ' . $fieldId))->loadObject() ?: null;
     }
 
     private function fieldExists(int $fieldId): bool

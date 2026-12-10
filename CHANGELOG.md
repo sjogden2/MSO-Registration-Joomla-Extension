@@ -40,8 +40,9 @@ branch commits are cherry-picked with their authorship; this release reworks the
   on slots with a day (`Sat 09:00`) every slot was past any cutoff. A slot may start *at* the latest start time.
 - **Apply never overbooks and never guesses.** Places already held by entries the solver does not schedule
   (test entries in a live tournament, teams without a number or entered twice) count against capacity, and a
-  timeslot with no capacity set holds one team, as on the site (the branch read it as unlimited). Apply is not
-  offered, and the server refuses it, when the Team Number or Student Events field is not set or was deleted, a
+  timeslot with no capacity set holds one team, and a start time listed twice is one timeslot, as on the site (the
+  branch read a missing capacity as unlimited and counted duplicates twice). Apply is not offered, and the server
+  refuses it, when the Team Number or Student Events field is not set, was deleted or is on the wrong form, a
   schedule event name is not a choice, the schedule form is not linked directly to the team form, or the solve
   ran out of time: in those cases it would have marked events *Will not participate* or cleared picks. Errors
   other than these refusals are logged with a reference instead of shown.

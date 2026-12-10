@@ -197,7 +197,8 @@ class ScheduleSolver
             'pairings' => $pairings,
         ];
 
-        $this->backtrack($varOrder, 0, $assignment, $context, $conflicts);
+        // backtrack() returns false only when it hit the deadline (it unwinds every placement then)
+        $completed = $this->backtrack($varOrder, 0, $assignment, $context, $conflicts);
 
         // ── 5. Assemble output. Keys: teamNumber => eventKey => value.
         $proposals = [];
@@ -238,7 +239,7 @@ class ScheduleSolver
                 'cellsAssigned' => $cellsAssigned,
                 'cellsInfeasible' => $cellsInfeasible,
                 'elapsedMs' => (int) round((microtime(true) - $start) * 1000),
-                'timedOut' => microtime(true) >= $this->deadline,
+                'timedOut' => !$completed,
             ],
         ];
     }
@@ -547,6 +548,9 @@ class ScheduleSolver
 
     private function explainNoDomain(array $ev, ?int $cutoffMin, array $blockedIntervals): string
     {
+        if (!empty($ev['allSlotsFull'])) {
+            return 'Every timeslot is already taken by entries the solver does not schedule.';
+        }
         $reasons = [];
         if ($cutoffMin !== null) {
             $reasons[] = 'team-number cutoff removed all late slots';
