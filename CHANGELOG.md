@@ -12,7 +12,8 @@ branch commits are cherry-picked with their authorship; this release reworks the
   it proposes a timeslot for every team and SCHEDULE field, from the entries as they are: capacity, no student in
   two events at once (self-schedule events and the block events the student is registered for), team-number
   cutoffs, and paired teams overlapping in the chosen events. SCHEDULE fields that share an event name
-  (multi-phase events) are separate columns; non-required fields only take time the required ones leave. The
+  (multi-phase events) are separate columns. SCHEDULE fields that are not required are left to families: not
+  scheduled, not changed by Apply, and a time already chosen in one is busy for those students. The
   grid shows each proposal, the stored pick where it differs, why an event could not be placed, and teams with
   no student registered. Opening it writes nothing.
 - **Apply proposal** writes the proposal into the teams' self-schedule entries after a dialog stating what will be
@@ -22,6 +23,9 @@ branch commits are cherry-picked with their authorship; this release reworks the
   team pairings and pairing-overlap events (stored in `schedule_config.solverConfig`).
 
 ### Changed (from the branch)
+- **Non-required SCHEDULE fields are left out** (Stephen, 2026-12-10: Arthropods Collection Check In is optional).
+  The branch scheduled them in leftover time and Apply wrote them (or *Will not participate*); now families choose
+  them, Apply leaves them alone, and the times they chose are respected.
 - **Apply is guarded like every admin write:** form token, `core.edit`, refused in a hidden tournament, and run
   under the tournament's lock that public submissions take (`TournamentMutex`, moved out of the site
   `FormModel`). It writes the proposal the admin reviewed (kept in the session with a hash of its inputs) and

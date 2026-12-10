@@ -2348,6 +2348,7 @@ function solverFixture(string $tag, string $status = 'open'): array
     $slots = fn (array $times, int $cap) => array_map(fn ($tm) => ['day' => '', 'startTime' => $tm, 'capacity' => $cap], $times);
     $x['f_oral'] = $ff($x['sched'], 'SCHEDULE', 'oral', 0, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 0, 'timeslots' => $slots(['09:00', '09:20', '09:40'], 1)], 'Oral Argument');
     $x['f_rocks'] = $ff($x['sched'], 'SCHEDULE', 'rocks', 1, null, ['fullName' => 'Rocks', 'abbreviation' => 'R', 'length' => 20, 'passingTime' => 0, 'timeslots' => $slots(['10:00'], 0)], 'Rocks');
+    q("UPDATE jos_regforms_form_fields SET required = 1 WHERE id IN ({$x['f_oral']}, {$x['f_rocks']})");   // the solver schedules required fields
 
     $sub = function (int $form, ?int $parent, array $values, int $isTest = 0) use ($t, $now): int {
         $id = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $form, 'parent_submission_id' => $parent, 'status' => 'submitted', 'is_test' => $isTest, 'created' => $now, 'modified' => $now]);
@@ -2517,7 +2518,7 @@ $T('[Solver] Apply writes only a proposal solved in this session; the page shows
     $x = solverFixture('session');
     try {
         $page = solverPage($jar, $x['t']);
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'No schedule places more required events'), 'proof not shown (four teams, three places)');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'No schedule places more.'), 'proof not shown (four teams, three places)');
         $before = solverSnapshot($x);
         // Another admin session has not solved this input: nothing is written (and nothing is solved under the lock)
         $after = solverApply($jar2, $token2, $x['t'], $x['sched'], fingerprintOf($page));
@@ -2612,6 +2613,37 @@ $T('[Solver] slots held by entries it does not schedule (a test team in an open 
         check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument at 09:00: 1 of 1 places taken by entries the solver does not schedule'), 'held places not explained');
         solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
         check(rowCount('submission_values', "field_id = {$x['f_oral']} AND value = '09:00:selected'") === 1, 'Oral 09:00 overbooked');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[Solver] a schedule field that is not required is left to families: not solved, not written, its chosen times are busy', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('optional');
+    try {
+        // Rocks (60 min) becomes optional; team 3's Rocks student also does Oral and has already chosen Rocks at 09:00,
+        // which covers every Oral slot. Oral is unlimited here, so team 3's is unplaced only because of that pick.
+        q("UPDATE jos_regforms_form_fields SET required = 0, field_config = JSON_SET(field_config, '$.length', 60, '$.timeslots', JSON_ARRAY(JSON_OBJECT('day', '', 'startTime', '09:00', 'capacity', 0))) WHERE id = {$x['f_rocks']}");
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots[0].capacity', 0, '$.timeslots[1].capacity', 0, '$.timeslots[2].capacity', 0) WHERE id = {$x['f_oral']}");
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'Oral Argument | Rocks' "
+            . "WHERE s.parent_submission_id = {$x['sub']['3']} AND v.field_id = {$x['f_events']} AND v.value = 'Rocks'");
+        $held = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+        ins('regforms_submission_values', ['submission_id' => $held, 'field_id' => $x['f_rocks'], 'value' => '09:00:selected']);
+
+        $page = solverPage($jar, $x['t']);
+        $cells = solverCells($page);
+        check(!isset($cells['3'][$x['f_rocks']]), 'Rocks shown as a column');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Not scheduled here, because not required: "Rocks".'), 'left-out field not named');
+        check($cells['3'][$x['f_oral']]['slot'] === null && str_contains($cells['3'][$x['f_oral']]['class'], 'ss-infeasible'), 'team 3 Oral: ' . json_encode($cells['3'][$x['f_oral']]) . ' (its Rocks student is busy 09:00-10:00)');
+        foreach (['1', '2', '4'] as $team) {
+            check($cells[$team][$x['f_oral']]['slot'] !== null, "team $team Oral not placed (unlimited)");
+        }
+        $rocks = fn () => q("SELECT v.submission_id, v.value FROM jos_regforms_submission_values v WHERE v.field_id = {$x['f_rocks']} ORDER BY v.submission_id")->fetch_all(MYSQLI_ASSOC);
+        $before = $rocks();
+        $after = solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
+        preg_match('/(The proposal was not applied[^<]*|Proposal applied[^<]*)/', $after, $m); check(str_contains($after, 'Proposal applied to 3 teams') && str_contains($after, '0 set to "Will not participate"'), 'not applied as expected (Oral only; the unplaced team had no pick): ' . ($m[1] ?? 'no message'));
+        check($rocks() === $before, 'Apply changed Rocks: ' . json_encode($rocks()));
     } finally {
         dropSolverFixture($x);
     }

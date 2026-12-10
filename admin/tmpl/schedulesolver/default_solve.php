@@ -87,6 +87,12 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($report['leftOut'])) : ?>
+        <p class="small text-muted" id="solverLeftOut">
+            <?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_LEFT_OUT', '"' . implode('", "', $report['leftOut']) . '"')); ?>
+        </p>
+    <?php endif; ?>
+
     <?php if ($report['warnings']) : ?>
         <div class="alert alert-warning">
             <ul class="mb-0">
