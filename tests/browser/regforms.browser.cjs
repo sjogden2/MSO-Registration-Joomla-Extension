@@ -834,7 +834,7 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         await admin.waitForTimeout(600);
         assert((await notice()).includes('only its status can change'), 'tournament notice: ' + await notice());
-        for (const id of ['#jform_title', '#jform_slug', '#jform_description', '#jform_bcc_emails']) {
+        for (const id of ['#jform_title', '#jform_slug', '#jform_description', '#jform_email_from_name', '#jform_email_reply_to', '#jform_email_from', '#jform_bcc_emails']) {
             assert(await admin.locator(id).getAttribute('readonly') !== null, id + ' editable');
         }
         assert(await admin.locator('#jform_status').isEnabled(), 'status disabled');
