@@ -8,6 +8,8 @@ All notable changes to com_regforms will be documented in this file.
 - New `tech_docs/design/`: design notes agreed before a feature is built. First set (plan Phase 5,
   decided 2026-12-10): sender per tournament (#30), answer history (#81), dependent fields (#6), fields
   that use a parent form's answer (#78, #79–80), and invitation links (`invitation-links.md`).
+- `SECURITY.md` now states what an invitation link grants: it carries the UUID of the entry it is sent
+  for, so its holder can view and edit that entry and, for a sub-form entry, delete it (accepted).
 
 ## [1.20.0] - Unreleased
 

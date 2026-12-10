@@ -17,6 +17,14 @@ delivered in email links:
 | `?edit_form={uuid}` | Edit that one submission |
 | `?linked_to={uuid}&form={id}` | Add a child entry (linked form / sub-form) under that submission |
 
+**An invitation link carries the parent entry's UUID.** `[[#linkedFormURL:…]]` renders
+`?linked_to=<uuid of the entry the email is about>`, so whoever receives the invitation also holds that
+entry: they can open its summary, edit it and, for a sub-form entry, delete it — e.g. a family invited
+to *Student Information* can change or remove the coach's entry for that student. It does not reach the
+entry's parent (rule below) or its siblings. Accepted (Stephen, 2026-12-10): the UUID is not shown on
+the page and the data risk is low; answer history (#81, planned) will record every change. Design note:
+`tech_docs/design/invitation-links.md`.
+
 Rules that keep a link from granting more than its subtree:
 
 - **No ancestor is ever exposed.** Pages reached with a UUID never print the UUID of a parent

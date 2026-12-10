@@ -1,7 +1,9 @@
 # Invitation links grant the entry they hang under (residue of audit S1)
 
-**Status:** finding + options (2026-12-09). Decision 9 in [README.md](README.md). Found while designing
-write-back (#80); not part of the notes list.
+**Status:** decided 2026-12-10 — **left as it is** (decision 9, option B). Stephen: the chance that
+someone works it out while it is not visible is low, the data risk is low, and answer history (#81)
+records every change. `SECURITY.md` states what an invitation grants. Found while designing write-back
+(#80); not part of the notes list.
 
 ## Finding (reproduced on the dev site on 1.15.0, 2026-12-09; again on 1.19.0, 2026-12-10)
 

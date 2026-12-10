@@ -1,6 +1,6 @@
 # Sender per tournament (#30)
 
-**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decision 1 in [README.md](README.md).
+**Status:** decided 2026-12-10 (decision 1: sender name, Reply-To, optional From); building in 1.21.0.
 
 ## Today
 
@@ -15,7 +15,7 @@ Receiving mail servers check that the sending server is allowed to send for the 
 
 | Domain | Mail sent from the site's host passes? | DMARC policy | Result if used as From |
 |---|---|---|---|
-| `macombso.org` (the domain in Stephen's tournament data) | yes — SPF includes the web host (`+a`) and the host's smarthost | `p=none` | delivered |
+| `macombso.org` (the domain in Stephen's tournament data) | only when sent through Google or the macombso.org website host — see below | `p=none` | delivered; inbox placement depends on SPF/DKIM passing |
 | `yahoo.com`, `aol.com` | no | `p=reject` | rejected |
 | `icloud.com` | no | `p=quarantine` | spam folder |
 | `gmail.com`, `outlook.com`, `hotmail.com` | no | `p=none` | often spam; Google's bulk-sender rules expect alignment |
@@ -24,8 +24,31 @@ So the site can safely send **From** its own domain only. A director's personal 
 **Reply-To**: the email comes from the site, and "Reply" goes to the director. That is the Reply-To
 fallback the plan asked to explore; it is not a fallback here, it is the rule.
 
-Not verified: that production runs on `macombso.org` and which mailer it uses (PHP mail or SMTP).
-The domain check below does not depend on it.
+## Sending through Google Workspace (Stephen's question, 2026-12-10)
+
+> The sender will always be a macombso.org address, but the domain host does not host the web server.
+> It is a Google organisation. Will that still work?
+
+**Yes — when Joomla sends its mail through Google.** DNS for `macombso.org` (2026-12-10): mail is
+Google Workspace (MX), SPF includes `_spf.google.com`, Google's DKIM key is published
+(`google._domainkey`), DMARC is `p=none` with relaxed alignment. SPF also lists the macombso.org
+website host (`+a` = 34.174.25.122, `+ip4:34.174.128.134`, both Google Cloud, plus the host's
+smarthost); a registration server on another host is **not** listed, unless it is 34.174.128.134
+(not known here).
+
+| How Joomla sends (Global Configuration → Server → Mail) | SPF | DKIM for macombso.org | Result |
+|---|---|---|---|
+| **SMTP relay** `smtp-relay.gmail.com:587`, TLS (Admin console → Apps → Google Workspace → Gmail → Routing → **SMTP relay service**; Allowed senders **Only addresses in my domains**; authenticate by the server's IP and/or SMTP authentication) | pass | signed by Google | **Recommended.** Any macombso.org From works, so each tournament can have its own. Limits: 10,000 messages and 10,000 unique recipients per 24 h per user, 100 recipients per message (Google's relay documentation) |
+| **Gmail SMTP** `smtp.gmail.com:587`, one macombso.org account + app password | pass | signed by Google | Works, but Gmail sends From the signed-in account: another From is replaced unless it is one of that account's **Send mail as** addresses. Each tournament From must be added there first. About 2,000 recipients per day |
+| PHP mail / the web server's own SMTP | fail (server not in SPF) | none | Delivered under `p=none`, but likely spam. Not recommended |
+
+Reply-To is never rewritten, in all three. BCC addresses count as recipients toward the limits.
+Whichever is chosen, test it once: send a test email to a Gmail address and check *Show original* for
+`SPF: PASS`, `DKIM: PASS` and `DMARC: PASS`.
+
+So the per-tournament From needs nothing from the component beyond this note: the site's mail settings
+decide whether a macombso.org From is delivered well. The allowed-domain rule below stops a From the
+host can never send (yahoo.com).
 
 ## Proposal
 

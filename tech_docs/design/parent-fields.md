@@ -1,6 +1,7 @@
 # Fields that use a parent form's answer (#78, #79–80)
 
-**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decisions 4, 5 and 6 in [README.md](README.md).
+**Status:** decided 2026-12-10 (decisions 4, 5, 6 and the one-copy write-back in [README.md](README.md));
+build steps 4–5.
 Decided earlier: explicit "fill from parent field" selector with **no code-matching fallback** (plan
 N19 / R2); write-back is **opt-in per field**; it is a change to the capability-link model and is
 documented in `SECURITY.md`.
@@ -92,46 +93,53 @@ matches" to "questions set to fill from an earlier form".
 
 ## #80 Write-back: "Changes here update the earlier form"
 
-Opt-in checkbox on a question with *Fill from*; off by default.
+Opt-in checkbox on a question with *Fill from*; off by default. **One copy** (Stephen, 2026-12-10:
+"the whole point is to keep data synced"): a write-back question is the parent's answer, edited from the
+family's form. Nothing is stored on the child entry for it.
 
 **Behaviour**
-- When the entry is submitted or edited and the answer differs from the parent's current answer, the
-  parent entry's answer is set to it — in the same transaction and under the same tournament lock,
-  checked against the **parent** question's rules (format, required not blank). If that check fails,
-  the whole save fails with the reason.
-- Recorded in the parent entry's history (#81) as "changed via Student Information".
-- One-way, at the moment of saving: if the coach later edits the name, the family's copy keeps the old
-  one. The parent always holds the latest write; history shows both. *Not chosen:* making the child
-  question a live window onto the parent answer (no copy, never out of step) — every reader (summary,
-  CSV, emails, admin values, import) would have to follow the pointer.
+- The question shows the parent's **current** answer, on new and edit pages alike, and renders and
+  validates **as the parent question**: its type, choices, option limits and format rules (the child
+  question's own label, help text and `required` are used for display). When the family saves and the
+  answer differs, the parent entry's answer is set to it — in the same transaction and under the same
+  tournament lock as the rest of the save, with option limits checked for the parent entry. If the
+  check fails, the whole save fails with the reason.
+- Since there is one value, a coach's later edit shows on the family's form too, and every reader sees
+  the same answer: the child's summary, emails, CSV and the admin values dialog read the write-back
+  question from the parent entry (see "Readers" below).
+- Recorded in the **parent** entry's history (#81) as "changed via Student Information", with the
+  child entry in `via_submission_id`.
 - Two child forms writing the same parent question: the last save wins; history shows both.
-- The parent form's "on edit" emails are **not** sent for a write-back (the coach would get one per
-  family form); the child form's own emails go out as today, and a child template can notify the coach.
+- The parent form's "on edit" emails are **not** sent for a write-back (Stephen, confirmed); the child
+  form's own emails go out as today, and a child template can notify the coach.
+- *Fill from* without write-back is unchanged: a starting value copied into the child's own answer.
 
-**Which questions can write back (decision 6):** typed-in answers only — text, paragraph, email,
-phone, number, date, date-time, time. Not choice questions (the parent may have option limits and
-different options), not schedule, ranking or grid questions.
+**Which questions can write back (decision 6):** all types. Which parent fields are writable is the
+admin's responsibility.
 
-**Security (decision 5).** The model says a link grants its entry and the entries below it, never one
-above. (Invitation links break that today: they carry the parent entry's UUID — see
-[invitation-links.md](invitation-links.md), decision 9.) Write-back gives the holder of a child link
-one narrow right above: changing **that one parent answer**, and only where the admin opted in. One
-case would give more: if the parent question is an email address
-that **receives the parent form's emails**, changing it redirects mail that carries the parent's own
-link — the child link holder could climb to the parent entry. So write-back is **refused** for any
-question used as an email recipient by a template of the tournament: in the field editor (opt-in
-blocked, with the template named) and in the email template editor (that question cannot be added as a
-recipient while it accepts write-back). The server checks it again when saving either editor. Since
-1.16.0 recipients are stored as field ids (`RecipientFields`), so "is this question a recipient" is an
-exact lookup, not a code match.
-In Stephen's tournament this rules out write-back for Parent Email (it receives the Student emails);
-Student Name and Parent Name are unaffected.
+**Readers.** One read path for answers, `site/src/Service/Answers.php`: the answers of given
+submissions by field id, with write-back questions resolved to the parent entry's answer. The readers
+that show an entry's answers switch to it: `FormModel` (edit pre-fill, summary page), `EmailService`
+(replacement map, `#each`/`#table`/`#list`, recipients), `SubmissionsModel` (values dialog, CSV export),
+`SubmissionModel` (admin submission view). Readers that only use the schedule's field references
+(`ScheduleValidator`, `SchedulesolverModel`, `TeamRegistrations`) are unaffected: those references
+point at team and student form fields (checked since 1.19.0), never at a write-back question on a
+linked form. A unit gate, like the `ValueWriter` one, fails on a new direct read of
+`#__regforms_submission_values` outside `Answers` and an allow-list of those schedule readers.
 
-Also refused: write-back to the schedule configuration's **Team Number Field**. The team number decides
-which block-event timeslots a team is in (ranges, 1.17.0) and how the Schedule Solver places it; a
-family must not be able to move its team. (The solver's Apply would refuse a proposal whose inputs
-changed, but the team would still have moved.) Student Name is only displayed by the schedule and may
-write back.
+**Admin warning, not a refusal (decision 5).** The model says a link grants its entry and the entries
+below it, never one above. (Invitation links already carry the parent entry's UUID —
+[invitation-links.md](invitation-links.md), decision 9: accepted.) Write-back gives the holder of a child
+link the right to change **that one parent answer**. Where the parent question is an email address that
+**receives emails** (a recipient of any template of the tournament — an exact lookup since recipients
+are field ids, 1.16.0), changing it redirects mail that carries the parent entry's own link, so the
+family could reach the parent entry. Stephen's call: allowed — the admin decides. The field editor
+shows a warning when write-back is turned on for such a question, and the email template editor when
+such a question is added as a recipient, naming the other side: "Families using *Student Information*
+can change *Parent Email*, which receives *Science Olympiad Registration for…*: they could redirect those
+emails." The save goes through. Nothing is shown on the public site. The same warning for the schedule
+configuration's **Team Number Field** ("families could move their team in the block schedule and the
+Schedule Solver").
 `SECURITY.md` gets a "Write-back" section stating all of this.
 
 ## Tests
@@ -143,13 +151,17 @@ write back.
   the new ids; the `[N19] guard rail` covers both references.
 - Integration: an edit page fills an unanswered *Fill from* question from the parent (and leaves a
   stored answer alone), including a self-schedule entry created by the solver's Apply.
-- Integration: write-back on submit and on edit changes the parent answer and writes history; a value
-  the parent question rejects fails the whole save; a question that is not opted in never touches the
-  parent; write-back to a recipient email or to the Team Number Field is refused by the editors and
-  the server.
+- Integration: write-back on submit and on edit changes the parent answer and writes parent history;
+  nothing is stored on the child entry; a coach edit of the parent shows on the family's form; a value
+  the parent question rejects (format, choice, option limit) fails the whole save; a question that is
+  not opted in never touches the parent; the parent's on-edit emails are not sent.
+- Integration: every reader (summary, emails, CSV, values dialog, admin submission view) shows the
+  parent's answer for a write-back question; the `Answers` read gate fails on a new direct read.
+- Integration: write-back on a recipient email and on the Team Number Field saves with the warning in
+  the save response; the template editor warns when adding such a recipient.
 - Integration: `DISPLAY` shows the current parent answer on new and edit pages, posts nothing, and the
   page source holds no parent UUID.
-- Browser: the picker groups, flagged stale reference, opt-in checkbox and its refusal; admin UI gate
+- Browser: the picker groups, flagged stale reference, opt-in checkbox and its warning; admin UI gate
   on the field editor with each setting, both themes.
 
 ## Docs when built

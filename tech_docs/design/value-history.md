@@ -1,6 +1,7 @@
 # Change history of answers (#81)
 
-**Status:** proposed (2026-12-09; revised after Phase 4, 2026-12-10). Decisions 2 and 3 in [README.md](README.md).
+**Status:** decided 2026-12-10 (decisions 2 and 3 in [README.md](README.md): on for every tournament,
+no IP address); build step 2.
 Decided earlier: configurable per tournament.
 
 ## Today
