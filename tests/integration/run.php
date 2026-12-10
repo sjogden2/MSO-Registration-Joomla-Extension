@@ -2637,6 +2637,35 @@ $T('[Solver] optional SCHEDULE fields are solved and marked "optional" in the he
     }
 });
 
+$T('[Solver] passing time is kept around block events, and students whose block events clash are listed', function () {
+    [$jar] = adminSession();
+    $x = solverFixture('passing');
+    try {
+        // Written Advocacy (block, 09:00-09:20) gets 10 minutes of passing time; team 1's student also has a Chess
+        // block event at 08:45 that overlaps it. Oral is unlimited, so only the rules decide team 1's Oral time.
+        $config = $x['config'];
+        $config['blockEvents'][0]['passingTime'] = 10;
+        $config['blockEvents'][] = ['fullName' => 'Chess', 'abbreviation' => 'CH', 'length' => 20, 'passingTime' => 0, 'timeslots' => [['day' => '', 'startTime' => '08:45', 'teams' => '1']]];
+        global $db;
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . $db->real_escape_string(json_encode($config)) . "' WHERE id = {$x['sched']}");
+        q("UPDATE jos_regforms_form_fields SET options = JSON_ARRAY_APPEND(options, '$', 'Chess') WHERE id = {$x['f_events']}");
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots[0].capacity', 0, '$.timeslots[1].capacity', 0, '$.timeslots[2].capacity', 0) WHERE id = {$x['f_oral']}");
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'Oral Argument | Written Advocacy | Chess' "
+            . "WHERE s.parent_submission_id = {$x['sub']['1']} AND v.field_id = {$x['f_events']}");
+
+        $page = solverPage($jar, $x['t']);
+        $cells = solverCells($page);
+        check($cells['1'][$x['f_oral']]['slot'] === '09:40', 'team 1 Oral: ' . json_encode($cells['1'][$x['f_oral']]) . ' (09:00 overlaps Written Advocacy, 09:20 leaves no passing time)');
+        check($cells['2'][$x['f_oral']]['slot'] !== null, 'team 2 Oral not placed (its student has no block event)');
+        $text = html_entity_decode(strip_tags($page), ENT_QUOTES);
+        check(str_contains($text, "These students' block events clash."), 'block clashes not listed');
+        check(str_contains($text, 'Team 1, Kid 0 of 1: Chess at 08:45 and Written Advocacy at 09:00 overlap.'), 'clash line missing: '
+            . (preg_match('#<div class="alert alert-warning" id="solverBlockClashes">(.*?)</div>#s', $page, $m) ? trim(strip_tags($m[1])) : 'no list'));
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
 $T('[Solver] a start time listed twice in a schedule field is one timeslot, as on the site (its last capacity)', function () {
     [$jar, $token] = adminSession();
     $x = solverFixture('dup');

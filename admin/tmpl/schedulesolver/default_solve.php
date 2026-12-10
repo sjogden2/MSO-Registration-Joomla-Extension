@@ -97,6 +97,18 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         </div>
     <?php endif; ?>
 
+    <?php if (!empty($report['blockClashes'])) : ?>
+        <div class="alert alert-warning" id="solverBlockClashes">
+            <p class="mb-1"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_BLOCK_CLASHES'); ?></p>
+            <ul class="mb-0">
+                <?php foreach ($report['blockClashes'] as $c) : ?>
+                    <li><?php echo $this->escape(Text::sprintf($c['gap'] < 0 ? 'COM_REGFORMS_SCHEDULESOLVER_BLOCK_OVERLAP' : 'COM_REGFORMS_SCHEDULESOLVER_BLOCK_TOO_CLOSE',
+                        $c['team'], $c['student'], $c['first'], $c['firstStart'], $c['second'], $c['secondStart'], $c['gap'], $c['needed'])); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
     <?php if (!$form) : ?>
     <?php elseif (!$eventKeys) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NO_EVENTS'); ?></div>

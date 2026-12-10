@@ -71,6 +71,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             'eventFieldIds' => [],
             'plan' => self::emptyPlan(),
             'blockers' => [],
+            'blockClashes' => [],
         ];
         if (!$selfScheduleForm) {
             $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
@@ -246,9 +247,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $blockedByTeam[$key][] = [
                         'start' => $startMin,
                         'end' => $startMin + $beLength,
-                        'passingStart' => $startMin - $bePassing,
-                        'passingEnd' => $startMin + $beLength + $bePassing,
+                        'passingTime' => $bePassing,
                         'eventFullName' => trim((string) ($be['fullName'] ?? '')),
+                        'startTime' => $startTime,
                     ];
                 }
             }
@@ -306,6 +307,11 @@ class SchedulesolverModel extends BaseDatabaseModel
             'pairingRequiredEvents' => $pairingRequiredEvents,
         ];
         $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+
+        // Students whose block events clash with each other (#87): the block schedule sets them, the solver cannot
+        // fix them. Student names carry " #<entry id>" to keep them unique within a team; shown without it.
+        $report['blockClashes'] = array_map(fn ($c) => ['student' => preg_replace('/ #\d+$/', '', $c['student'])] + $c,
+            ScheduleSolver::blockClashes($solverInput));
 
         // Everything the proposal and the apply plan depend on: identical input, identical result
         $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,

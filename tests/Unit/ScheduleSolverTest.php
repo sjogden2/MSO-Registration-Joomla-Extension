@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 class ScheduleSolverTest extends TestCase
 {
     /** An event: slots as "HH:MM" or "Day HH:MM" => capacity. */
-    private static function event(string $name, int $length, array $slots, bool $required = true): array
+    private static function event(string $name, int $length, array $slots, bool $required = true, int $passingTime = 0): array
     {
         $days = ['Mon' => 0, 'Sat' => 5];
         $ts = [];
@@ -24,7 +24,7 @@ class ScheduleSolverTest extends TestCase
             $ts[] = ['startTime' => $start, 'startMin' => $min, 'endMin' => $min + $length, 'capacity' => $cap];
         }
 
-        return ['fullName' => $name, 'length' => $length, 'passingTime' => 0, 'required' => $required, 'timeslots' => $ts];
+        return ['fullName' => $name, 'length' => $length, 'passingTime' => $passingTime, 'required' => $required, 'timeslots' => $ts];
     }
 
     /** A team: student name => events. */
@@ -66,7 +66,7 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame(1, $r['stats']['cellsAssigned']);
         $this->assertSame(1, $r['stats']['cellsInfeasible']);
         $unplaced = isset($r['conflicts'][1]) ? 1 : 2;
-        $this->assertSame('No timeslot left: each is full or clashes with this team\'s other events.', $r['conflicts'][$unplaced]['oa']);
+        $this->assertSame('No timeslot left: each is full or clashes with this team\'s other events (with passing time).', $r['conflicts'][$unplaced]['oa']);
         $this->assertTrue($r['stats']['optimal'], 'one place for two teams: one unplaced is the best there is');
         $this->assertSame(1, $r['stats']['unplacedLowerBound']);
     }
@@ -91,6 +91,94 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame('10:00', $in['proposals'][1]['e']);
         $notIn = self::solve($input + ['teams' => ['1' => self::team(['A' => ['Self'], 'B' => ['Block']])]]);
         $this->assertSame('09:00', $notIn['proposals'][1]['e']);
+    }
+
+    /**
+     * Passing time is a rule (#88): two events of one student are at least the larger of their two passing times
+     * apart. One runs 09:00-09:30; Two's only slot, 09:30, leaves no time, so one of them stays unplaced.
+     */
+    public function testPassingTimeBetweenAStudentsEventsIsARule(): void
+    {
+        foreach ([[0, 0, 2], [10, 0, 1], [0, 10, 1], [10, 10, 1]] as [$p1, $p2, $placed]) {
+            $events = ['e1' => self::event('One', 30, ['09:00' => 0], true, $p1), 'e2' => self::event('Two', 30, ['09:30' => 0], true, $p2)];
+            $r = self::solve(['events' => $events, 'teams' => ['1' => self::team(['A' => ['One', 'Two']])]]);
+            $this->assertSame($placed, $r['stats']['cellsAssigned'], "passing times $p1/$p2");
+            $this->assertTrue($r['stats']['optimal'], "passing times $p1/$p2");
+            // Teammates are not held to each other's passing time
+            $apart = self::solve(['events' => $events, 'teams' => ['1' => self::team(['A' => ['One'], 'B' => ['Two']])]]);
+            $this->assertSame(2, $apart['stats']['cellsAssigned'], "passing times $p1/$p2, two students");
+        }
+    }
+
+    /** A block event's passing time counts too, and the larger of the two passing times applies (#88). */
+    public function testPassingTimeAroundBlockEventsIsARule(): void
+    {
+        foreach ([[10, 0, '09:30', null], [0, 10, '09:30', null], [0, 0, '09:30', '09:30'], [10, 10, '09:40', '09:40'], [10, 10, '08:20', '08:20'], [10, 10, '08:25', null]] as [$blockPass, $selfPass, $slot, $want]) {
+            $r = self::solve([
+                'events' => ['e' => self::event('Self', 30, [$slot => 0], true, $selfPass)],
+                'teams' => ['1' => self::team(['A' => ['Self', 'Block']])],
+                'blockedIntervalsByTeam' => ['1' => [['start' => 540, 'end' => 570, 'passingTime' => $blockPass, 'eventFullName' => 'Block']]],
+            ]);
+            $this->assertSame($want, $r['proposals'][1]['e'], "block passing $blockPass, event passing $selfPass, slot $slot");
+            if ($want === null) {
+                $this->assertSame('All slots conflict with a pre-assigned block event, or its passing time, for a participating student.', $r['conflicts'][1]['e']);
+            }
+        }
+    }
+
+    public function testTheRuleCheckReportsMissingPassingTime(): void
+    {
+        $input = [
+            'events' => ['e1' => self::event('One', 30, ['09:00' => 0], true, 10), 'e2' => self::event('Two', 30, ['09:35' => 0, '10:00' => 0])],
+            'teams' => ['1' => self::team(['A' => ['One', 'Two', 'Block']])],
+            'blockedIntervalsByTeam' => ['1' => [['start' => 640, 'end' => 670, 'passingTime' => 15, 'eventFullName' => 'Block']]],
+        ];
+        $this->assertSame(['team 1: A in e2 at 09:35 is 5 min from e1; passing time needs 10.'],
+            ScheduleSolver::violations($input, ['1' => ['e1' => '09:00', 'e2' => '09:35']]));
+        $this->assertSame(['team 1: A in e2 at 10:00 is 10 min from block event Block; passing time needs 15.'],
+            ScheduleSolver::violations($input, ['1' => ['e1' => '09:00', 'e2' => '10:00']]));
+    }
+
+    /** #87: students whose block events overlap, or leave less than the passing time between them. */
+    public function testBlockEventsThatClashForAStudentAreListed(): void
+    {
+        $block = fn (string $name, int $start, int $pass) => ['start' => $start, 'end' => $start + 30, 'passingTime' => $pass, 'eventFullName' => $name, 'startTime' => sprintf('%02d:%02d', intdiv($start, 60), $start % 60)];
+        $clashes = ScheduleSolver::blockClashes([
+            'teams' => [
+                '23' => self::team(['A' => ['Arthropods', 'Rock Hound'], 'B' => ['Arthropods']]),
+                '7' => self::team(['C' => ['Arthropods', 'Rock Hound', 'Codebusters']]),
+            ],
+            'blockedIntervalsByTeam' => [
+                '23' => [$block('Arthropods', 660, 10), $block('Rock Hound', 660, 10)],
+                '7' => [$block('Arthropods', 600, 0), $block('Rock Hound', 635, 10), $block('Codebusters', 720, 10)],
+            ],
+        ]);
+        $this->assertSame([
+            ['team' => '23', 'student' => 'A', 'first' => 'Arthropods', 'firstStart' => '11:00', 'second' => 'Rock Hound', 'secondStart' => '11:00', 'gap' => -30, 'needed' => 10],
+            ['team' => '7', 'student' => 'C', 'first' => 'Arthropods', 'firstStart' => '10:00', 'second' => 'Rock Hound', 'secondStart' => '10:35', 'gap' => 5, 'needed' => 10],
+        ], $clashes);
+    }
+
+    /**
+     * #89: among the slots that keep the rules, the solver prefers the one leaving the student more time beyond the
+     * passing time, up to 30 minutes; past that, slots are equal and the least used, then the earliest, is taken.
+     */
+    public function testLargerGapsArePreferredUpToHalfAnHour(): void
+    {
+        $solveWith = fn (array $slots, array $students) => self::solve([
+            'events' => ['e' => self::event('Self', 30, $slots, true, 10)],
+            'teams' => ['1' => self::team($students)],
+            'blockedIntervalsByTeam' => ['1' => [['start' => 540, 'end' => 570, 'passingTime' => 10, 'eventFullName' => 'Block']]],
+        ])['proposals'][1]['e'];
+        $this->assertSame('10:30', $solveWith(['09:40' => 0, '10:30' => 0], ['A' => ['Self', 'Block']]), 'no spare time at 09:40');
+        $this->assertSame('10:10', $solveWith(['10:10' => 0, '10:40' => 0], ['A' => ['Self', 'Block']]), '30 and 60 spare minutes are both enough');
+        $this->assertSame('09:40', $solveWith(['09:40' => 0, '10:30' => 0], ['A' => ['Self'], 'B' => ['Block']]), 'the block event is a teammate\'s');
+        // Between self-scheduled events too: One has a single slot and is placed first
+        $r = self::solve([
+            'events' => ['e1' => self::event('One', 30, ['09:00' => 0]), 'e2' => self::event('Two', 30, ['09:30' => 0, '10:30' => 0])],
+            'teams' => ['1' => self::team(['A' => ['One', 'Two']])],
+        ]);
+        $this->assertSame(['e1' => '09:00', 'e2' => '10:30'], $r['proposals'][1]);
     }
 
     public function testCutoffIsTheLatestStartTimeOfDay(): void
@@ -196,7 +284,7 @@ class ScheduleSolverTest extends TestCase
                 $m = 540 + 10 * $rng->getInt(0, 12);
                 $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(0, 2);
             }
-            $events["e$i"] = self::event($name, $rng->getInt(1, 3) * 10, $slots, $rng->getInt(0, 4) > 0);
+            $events["e$i"] = self::event($name, $rng->getInt(1, 3) * 10, $slots, $rng->getInt(0, 4) > 0, 5 * $rng->getInt(0, 2));
         }
         $teams = [];
         $blocked = [];
@@ -208,7 +296,7 @@ class ScheduleSolverTest extends TestCase
             }
             $teams[(string) $t] = self::team($students);
             $start = 540 + 10 * $rng->getInt(0, 12);
-            $blocked[(string) $t] = [['start' => $start, 'end' => $start + 20, 'eventFullName' => 'Block']];
+            $blocked[(string) $t] = [['start' => $start, 'end' => $start + 20, 'passingTime' => 5 * $rng->getInt(0, 2), 'eventFullName' => 'Block']];
         }
 
         return [
@@ -231,7 +319,7 @@ class ScheduleSolverTest extends TestCase
             foreach ($in['blockedIntervalsByTeam'][$t] ?? [] as $b) {
                 foreach ($team['students'] as $st) {
                     if (in_array($b['eventFullName'], $st['events'], true)) {
-                        $busy[$t][$st['name']][] = [$b['start'], $b['end'], 'block'];
+                        $busy[$t][$st['name']][] = [$b['start'], $b['end'], 'block', $b['passingTime'] ?? 0];
                     }
                 }
             }
@@ -256,10 +344,11 @@ class ScheduleSolverTest extends TestCase
                     }
                 }
                 foreach ($takers as $st) {
-                    foreach ($busy[$t][$st['name']] ?? [] as [$s, $e, $what]) {
-                        $this->assertFalse($ts['startMin'] < $e && $s < $ts['endMin'], "$ctx: {$st['name']} in $ek at $slot overlaps $what");
+                    foreach ($busy[$t][$st['name']] ?? [] as [$s, $e, $what, $pass]) {
+                        $needed = max($pass, $ev['passingTime']);
+                        $this->assertGreaterThanOrEqual($needed, max($s - $ts['endMin'], $ts['startMin'] - $e), "$ctx: {$st['name']} in $ek at $slot is too close to $what");
                     }
-                    $busy[$t][$st['name']][] = [$ts['startMin'], $ts['endMin'], $ek];
+                    $busy[$t][$st['name']][] = [$ts['startMin'], $ts['endMin'], $ek, $ev['passingTime']];
                 }
                 $count++;
             }
@@ -315,7 +404,7 @@ class ScheduleSolverTest extends TestCase
                     $m = 540 + 10 * $rng->getInt(0, 6);
                     $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = 1;
                 }
-                $events["e$k"] = self::event($name, 20, $slots, $k < 2);
+                $events["e$k"] = self::event($name, 20, $slots, $k < 2, 10 * $rng->getInt(0, 1));
             }
             $teams = [];
             foreach (range(1, $rng->getInt(2, 4)) as $t) {

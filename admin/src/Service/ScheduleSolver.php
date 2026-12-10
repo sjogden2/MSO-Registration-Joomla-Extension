@@ -10,9 +10,13 @@ defined('_JEXEC') or die;
  * Given teams, events, student participation, pre-assigned block events, capacity limits, team-number cutoffs
  * and pairing constraints, proposes (team, event) -> timeslot.
  *
+ * Rules: capacity; cutoffs; paired teams overlap; a student's events (self-scheduled and block) are at least the
+ * larger of their two passing times apart (clashes()).
+ *
  * Objective: place as many (team, event) cells as possible, required events first (lexicographic: no number of
- * optional placements is worth one required placement). Preferences (fewer passing-time clashes, sharing with
- * a paired team, spreading teams over the slots) only order the choices; they are not optimised.
+ * optional placements is worth one required placement). Preferences (sharing with a paired team, then more time
+ * between a student's events up to GAP_PREFERENCE_CAP, then spreading teams over the slots) only order the
+ * choices; they are not optimised.
  *
  * Search, in order:
  *   1. a greedy pass (the first dive of the search below); its result is the first incumbent;
@@ -43,7 +47,10 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 2;
+    public const VERSION = 3;
+
+    /** Spare minutes (beyond the passing time) up to which a larger gap between a student's events is preferred. */
+    public const GAP_PREFERENCE_CAP = 30;
 
     private float $timeBudget;
     private int $nodeBudget;
@@ -68,7 +75,7 @@ class ScheduleSolver
     /** @var int[] */ private array $evPass = [];
     /** @var int[] e => weight */ private array $evW = [];
     /** @var int[][][] e => k => vars with k in their static domain */ private array $slotVars = [];
-    /** @var array[] sid => [[start, end], …] block-event time */ private array $sBlock = [];
+    /** @var array[] sid => [[start, end, passing time], …] block events */ private array $sBlock = [];
 
     // ── search state ──
     private array $assign = [];   // i => -2 unassigned, -1 unplaced, k placed
@@ -113,7 +120,8 @@ class ScheduleSolver
      *     ],
      *   ]
      *   teams = [ '<teamNumber>' => [ 'students' => [ [ 'name' => string (unique in the team), 'events' => [fullName,...] ], ... ] ] ]
-     *   blockedIntervalsByTeam = [ '<teamNumber>' => [ [ 'start' => int, 'end' => int, 'eventFullName' => string ], ... ] ]
+     *   blockedIntervalsByTeam = [ '<teamNumber>' => [ [ 'start' => int, 'end' => int, 'passingTime' => int (default 0),
+     *                              'eventFullName' => string, 'startTime' => string (display only) ], ... ] ]
      *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int (minutes after midnight) ], ... ]
      *             (a team numbered <= maxTeamNumber may not start after latestStartMin on any day)
      *   pairings = [ [teamA, teamB], ... ]       (team numbers as strings)
@@ -161,12 +169,14 @@ class ScheduleSolver
             $blocked = $this->gatherStudentBlockedIntervals($v['students'], $blockedByTeam[$v['teamNumber']] ?? [],
                 $teams[$v['teamNumber']]['students'] ?? [], $v['eventFullName']);
             $dom = [];
+            $evPass = (int) ($ev['passingTime'] ?? 0);
             foreach ($ev['timeslots'] as $tsIdx => $ts) {
                 $sStart = (int) $ts['startMin'];
                 $sEnd = (int) $ts['endMin'];
                 if ($cutoffMin !== null && $sStart % 1440 > $cutoffMin) continue;   // time of day: slots may carry a day
                 foreach ($blocked as $bi) {
-                    if ($sStart < $bi['end'] && $bi['start'] < $sEnd) continue 2;
+                    $g = max($evPass, (int) ($bi['passingTime'] ?? 0));
+                    if ($sStart < $bi['end'] + $g && $bi['start'] < $sEnd + $g) continue 2;
                 }
                 $dom[] = $tsIdx;
             }
@@ -215,7 +225,7 @@ class ScheduleSolver
             foreach ($pairConstraints as $pc) {
                 $paired = $paired || $pc['a'] === $vkey || $pc['b'] === $vkey;
             }
-            $conflicts[$v['teamNumber']][$v['eventKey']] = 'No timeslot left: each is full or clashes with this team\'s other events'
+            $conflicts[$v['teamNumber']][$v['eventKey']] = 'No timeslot left: each is full or clashes with this team\'s other events (with passing time)'
                 . ($paired ? ', or is too far from its paired team' : '') . '.';
         }
 
@@ -252,8 +262,9 @@ class ScheduleSolver
 
     /**
      * Rule check of a proposal, independent of the search: every placed cell is a timeslot of its event, keeps the
-     * team's cutoff, its students are not in a block event or another placed event at that time, no timeslot is over
-     * capacity, and paired teams share at least a quarter of each pairing-overlap event they both have.
+     * team's cutoff, its students' other events (block events and placed events) are at least the larger of the two
+     * passing times away, no timeslot is over capacity, and paired teams share at least a quarter of each
+     * pairing-overlap event they both have.
      *
      * @return string[] one message per broken rule
      */
@@ -270,10 +281,10 @@ class ScheduleSolver
         $count = [];
         foreach ($proposals as $team => $byEvent) {
             $team = (string) $team;
-            $busy = [];   // student => [[start, end, what]]
+            $busy = [];   // student => [[start, end, what, passing time]]
             foreach ($input['blockedIntervalsByTeam'][$team] ?? [] as $b) {
                 foreach ($input['teams'][$team]['students'] ?? [] as $st) {
-                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName']];
+                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], (int) ($b['passingTime'] ?? 0)];
                 }
             }
             foreach ($byEvent as $evKey => $start) {
@@ -297,13 +308,18 @@ class ScheduleSolver
                 if (!$takers) {
                     $out[] = "team $team: placed in $evKey with no student registered.";
                 }
+                $pass = (int) ($events[$evKey]['passingTime'] ?? 0);
                 foreach ($takers as $st) {
-                    foreach ($busy[$st['name']] ?? [] as [$s, $e, $what]) {
-                        if ((int) $ts['startMin'] < $e && $s < (int) $ts['endMin']) {
+                    foreach ($busy[$st['name']] ?? [] as [$s, $e, $what, $otherPass]) {
+                        $gap = max($s - (int) $ts['endMin'], (int) $ts['startMin'] - $e);
+                        $needed = max($pass, $otherPass);
+                        if ($gap < 0) {
                             $out[] = "team $team: {$st['name']} in $evKey at $start overlaps $what.";
+                        } elseif ($gap < $needed) {
+                            $out[] = "team $team: {$st['name']} in $evKey at $start is $gap min from $what; passing time needs $needed.";
                         }
                     }
-                    $busy[$st['name']][] = [(int) $ts['startMin'], (int) $ts['endMin'], $evKey];
+                    $busy[$st['name']][] = [(int) $ts['startMin'], (int) $ts['endMin'], $evKey, $pass];
                 }
             }
         }
@@ -318,6 +334,38 @@ class ScheduleSolver
                 $ov = min((int) $ta['endMin'], (int) $tb['endMin']) - max((int) $ta['startMin'], (int) $tb['startMin']);
                 if ((int) $ev['length'] <= 0 || 4 * $ov < (int) $ev['length']) {
                     $out[] = "pair {$pair[0]}+{$pair[1]}: $evKey at $a and $b share less than a quarter.";
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Students whose block events overlap or are closer than the larger of the two passing times (#87). The block
+     * schedule sets them, so the solver cannot fix them; the admin page lists them before the proposal.
+     *
+     * @return array[] [team, student, first, firstStart, second, secondStart, gap (minutes; negative = overlap), needed]
+     */
+    public static function blockClashes(array $input): array
+    {
+        $out = [];
+        foreach ($input['teams'] ?? [] as $team => $t) {
+            $blocks = $input['blockedIntervalsByTeam'][(string) $team] ?? [];
+            usort($blocks, fn ($a, $b) => [(int) $a['start'], (string) $a['eventFullName']] <=> [(int) $b['start'], (string) $b['eventFullName']]);
+            foreach ($t['students'] ?? [] as $st) {
+                $mine = array_values(array_filter($blocks, fn ($b) => in_array($b['eventFullName'], $st['events'] ?? [], true)));
+                for ($x = 0; $x < count($mine); $x++) {
+                    for ($y = $x + 1; $y < count($mine); $y++) {
+                        [$a, $b] = [$mine[$x], $mine[$y]];
+                        $gap = max((int) $b['start'] - (int) $a['end'], (int) $a['start'] - (int) $b['end']);
+                        $needed = max((int) ($a['passingTime'] ?? 0), (int) ($b['passingTime'] ?? 0));
+                        if ($gap >= $needed) continue;
+                        $out[] = ['team' => (string) $team, 'student' => (string) $st['name'],
+                            'first' => (string) $a['eventFullName'], 'firstStart' => (string) ($a['startTime'] ?? ''),
+                            'second' => (string) $b['eventFullName'], 'secondStart' => (string) ($b['startTime'] ?? ''),
+                            'gap' => $gap, 'needed' => $needed];
+                    }
                 }
             }
         }
@@ -361,7 +409,7 @@ class ScheduleSolver
                 $id = $sid[$teamNumber . "\0" . $st['name']] = count($sid);
                 $this->sBlock[$id] = [];
                 foreach ($blockedByTeam[$teamNumber] ?? [] as $b) {
-                    if (in_array($b['eventFullName'] ?? '', $st['events'] ?? [], true)) $this->sBlock[$id][] = [(int) $b['start'], (int) $b['end']];
+                    if (in_array($b['eventFullName'] ?? '', $st['events'] ?? [], true)) $this->sBlock[$id][] = [(int) $b['start'], (int) $b['end'], (int) ($b['passingTime'] ?? 0)];
                 }
             }
         }
@@ -421,9 +469,18 @@ class ScheduleSolver
         }
     }
 
+    /** The two slots overlap in time (paired teams). */
     private function overlaps(int $e, int $k, int $f, int $l): bool
     {
         return $this->slots[$e][$k][0] < $this->slots[$f][$l][1] && $this->slots[$f][$l][0] < $this->slots[$e][$k][1];
+    }
+
+    /** One student cannot take both: they overlap or leave less than the larger of the two passing times between them. */
+    private function clashes(int $e, int $k, int $f, int $l): bool
+    {
+        $g = $this->evPass[$e] > $this->evPass[$f] ? $this->evPass[$e] : $this->evPass[$f];
+
+        return $this->slots[$e][$k][0] < $this->slots[$f][$l][1] + $g && $this->slots[$f][$l][0] < $this->slots[$e][$k][1] + $g;
     }
 
     /** Paired teams share at least a quarter of the event. */
@@ -570,7 +627,7 @@ class ScheduleSolver
         $e = $this->vEv[$i];
         foreach ($times[$i] as $k) {
             foreach ($chosen as $j => $l) {
-                if (isset($this->nbSet[$i][$j]) && $this->overlaps($e, $k, $this->vEv[$j], $l)) continue 2;
+                if (isset($this->nbSet[$i][$j]) && $this->clashes($e, $k, $this->vEv[$j], $l)) continue 2;
             }
             $chosen[$i] = $k;
             $this->groupSearch($members, $times, $idx + 1, $cost, $chosen, $best, $nodes, $weighted);
@@ -644,7 +701,11 @@ class ScheduleSolver
         return $best;
     }
 
-    /** Feasible values by preference: fewer passing-time clashes and paired-team misses, then least used slot, then time. */
+    /**
+     * Feasible values by preference: fewer paired-team misses; then more spare time (beyond the passing time, up to
+     * GAP_PREFERENCE_CAP) between this event and the students' other events, block and placed; then the least used
+     * slot; then time.
+     */
     private function orderedValues(int $i): array
     {
         $e = $this->vEv[$i];
@@ -653,30 +714,30 @@ class ScheduleSolver
         foreach ($this->vDom[$i] as $k) {
             if ($this->blk[$i][$k] > 0) continue;
             [$s, $t] = $this->slots[$e][$k];
-            $ps = $s - $pass;
-            $pe = $t + $pass;
-            $cost = 0;
+            $spare = self::GAP_PREFERENCE_CAP;
             foreach ($this->vStud[$i] as $sid) {
-                foreach ($this->sBlock[$sid] as [$bs, $be]) {
-                    if ($ps < $be && $bs < $pe) $cost++;
+                foreach ($this->sBlock[$sid] as [$bs, $be, $bp]) {
+                    $spare = min($spare, max($bs - $t, $s - $be) - max($pass, $bp));
                 }
             }
             foreach ($this->nb[$i] as $j) {
                 $l = $this->assign[$j];
                 if ($l >= 0) {
-                    [$js, $je] = $this->slots[$this->vEv[$j]][$l];
-                    if ($ps < $je && $js < $pe) $cost++;
+                    $f = $this->vEv[$j];
+                    [$js, $je] = $this->slots[$f][$l];
+                    $spare = min($spare, max($js - $t, $s - $je) - max($pass, $this->evPass[$f]));
                 }
             }
+            $miss = 0;
             foreach ($this->hints[$i] as $j) {
                 $l = $this->assign[$j];
-                if ($l >= 0 ? !$this->overlaps($e, $k, $e, $l) : !$this->anyOverlap($e, $k, $this->vDom[$j])) $cost += 2;
+                if ($l >= 0 ? !$this->overlaps($e, $k, $e, $l) : !$this->anyOverlap($e, $k, $this->vDom[$j])) $miss++;
             }
-            $scored[] = [$cost, $this->used[$e][$k], $k];
+            $scored[] = [$miss, -$spare, $this->used[$e][$k], $k];
         }
         usort($scored, fn ($a, $b) => $a <=> $b);
 
-        return array_column($scored, 2);
+        return array_column($scored, 3);
     }
 
     private function anyOverlap(int $e, int $k, array $dom): bool
@@ -715,7 +776,7 @@ class ScheduleSolver
             if ($this->assign[$j] !== -2) continue;
             $f = $this->vEv[$j];
             foreach ($this->vDom[$j] as $l) {
-                if ($this->overlaps($e, $k, $f, $l)) $this->block($j, $l);
+                if ($this->clashes($e, $k, $f, $l)) $this->block($j, $l);
             }
         }
         foreach ($this->partners[$i] as $j) {
@@ -801,7 +862,7 @@ class ScheduleSolver
     {
         $e = $this->vEv[$i];
         foreach ($this->nb[$i] as $j) {
-            if ($j !== $ignore && $assign[$j] >= 0 && $this->overlaps($e, $k, $this->vEv[$j], $assign[$j])) return false;
+            if ($j !== $ignore && $assign[$j] >= 0 && $this->clashes($e, $k, $this->vEv[$j], $assign[$j])) return false;
         }
         foreach ($this->partners[$i] as $j) {
             if ($assign[$j] >= 0 && !$this->pairCompatible($e, $k, $assign[$j])) return false;
@@ -839,7 +900,7 @@ class ScheduleSolver
             if ($used[$e][$k] >= $this->slots[$e][$k][2]) continue;
             $blockers = [];
             foreach ($this->nb[$i] as $j) {
-                if ($assign[$j] >= 0 && $this->overlaps($e, $k, $this->vEv[$j], $assign[$j])) $blockers[] = $j;
+                if ($assign[$j] >= 0 && $this->clashes($e, $k, $this->vEv[$j], $assign[$j])) $blockers[] = $j;
             }
             if (count($blockers) !== 1 || $this->partners[$blockers[0]]) continue;
             $j = $blockers[0];
@@ -968,7 +1029,7 @@ class ScheduleSolver
             $reasons[] = 'team-number cutoff removed all late slots';
         }
         if (!empty($blockedIntervals)) {
-            $reasons[] = 'all slots conflict with a pre-assigned block event for a participating student';
+            $reasons[] = 'all slots conflict with a pre-assigned block event, or its passing time, for a participating student';
         }
         if (empty($reasons)) {
             $reasons[] = 'no timeslots configured for this event';

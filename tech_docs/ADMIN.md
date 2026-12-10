@@ -186,12 +186,16 @@ them), from the entries as they are now. Opening it writes nothing.
   the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
   proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, and a
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
-- **Rules every proposal keeps:** timeslot capacity; no student in two events at once (self-schedule events,
-  and the block events the student is registered for; block-event team lists take ranges); team-number
-  cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Non-required SCHEDULE
+- **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
+  events the student is registered for; block-event team lists take ranges) are at least the larger of their two
+  passing times apart, so never at once; team-number cutoffs; paired teams overlap by at least a quarter of each
+  pairing-overlap event. The site only warns families about passing time; the solver keeps it. Non-required SCHEDULE
   fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
-  one more required event beats any number of optional ones. Apply writes both. Preferences (fewer passing-time clashes, sharing with the
-  paired team in other events, spreading teams over the slots) order the choices.
+  one more required event beats any number of optional ones. Apply writes both. Preferences order the choices:
+  sharing with the paired team in other events, then more spare time between a student's events (beyond the
+  passing time, up to 30 minutes), then spreading teams over the slots.
+- **Block events that clash** for a student (overlapping, or closer than the passing time) are listed in yellow
+  above the grid. The block schedule sets them, so the solver cannot change them; fix them in the block events.
 - **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
   hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
   differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
