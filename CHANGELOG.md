@@ -2,6 +2,89 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.19.0] - Unreleased
+
+The Schedule Solver, ported from Stephen's `schedule-solver` branch (plan Phase 4 step 3; note #86). The five
+branch commits are cherry-picked with their authorship; this release reworks them onto main.
+
+### Added
+- **Schedule Solver** (admin; **Schedule Solver** in the tournament editor's toolbar). For one self-schedule form
+  it proposes a timeslot for every team and SCHEDULE field, from the entries as they are: capacity, no student in
+  two events at once (self-schedule events and the block events the student is registered for), team-number
+  cutoffs, and paired teams overlapping in the chosen events. SCHEDULE fields that share an event name
+  (multi-phase events) are separate columns; non-required fields (marked *optional* in the column header) are
+  placed too, but only in time the required ones leave. The grid shows each proposal, the stored pick where it differs, why an event could not be placed, and teams with
+  no student registered. Opening it writes nothing.
+- **Apply proposal** writes the proposal into the teams' self-schedule entries after a dialog stating what will be
+  written (timeslots, picks replaced or cleared, events set to *Will not participate*, new entries). Unchanged
+  values are not written; changed entries are marked *edited*; no emails are sent.
+- **Schedule Solver settings** in the form-definition editor's schedule configuration: team-number cutoffs,
+  team pairings and pairing-overlap events (stored in `schedule_config.solverConfig`).
+
+### Changed (from the branch)
+- **Apply is guarded like every admin write:** form token, `core.edit`, refused in a hidden tournament, and run
+  under the tournament's lock that public submissions take (`TournamentMutex`, moved out of the site
+  `FormModel`). It writes the proposal the admin reviewed (kept in the session with a hash of its inputs) and
+  refuses when any input changed meanwhile — before, it re-solved and wrote whatever that produced. The search
+  never runs inside the lock. It is a form POST with a message
+  instead of a JSON call with `alert()`.
+- **Teams follow the rest of the component:** block-event team lists take ranges (`TeamList`; the branch split on
+  commas, so `1-15` blocked nobody), team numbers compare as keys (`012` = `12`, also in pairings), test entries
+  count only in a draft tournament (before, always), and entries Apply creates under a test entry are test
+  entries (before, never). Teams without a number and repeated numbers are named in the warnings.
+- **Pairing-overlap events are checkboxes** of the Student Events Field's choices (N9; were a comma-separated text
+  box). A stored name that is not a choice is flagged and blocks Save; removing or renaming a choice that is one
+  is listed in the field editor's save dialog. Half-filled cutoff and pairing rows, and a team paired with itself,
+  block Save (the branch dropped such rows silently); the server refuses them with the same messages
+  (`SolverConfig`).
+- **Cutoffs are a time of day.** The branch compared the cutoff with the slot's minutes counted from Monday, so
+  on slots with a day (`Sat 09:00`) every slot was past any cutoff. A slot may start *at* the latest start time.
+- **Apply never overbooks and never guesses.** Places already held by entries the solver does not schedule
+  (test entries in a live tournament, teams without a number or entered twice) count against capacity, and a
+  timeslot with no capacity set holds one team, and a start time listed twice is one timeslot, as on the site (the
+  branch read a missing capacity as unlimited and counted duplicates twice). Apply is not offered, and the server
+  refuses it, when the Team Number or Student Events field is not set, was deleted or is on the wrong form, a
+  schedule event name is not a choice, the schedule form is not linked directly to the team form, or the solve
+  ran out of time: in those cases it would have marked events *Will not participate* or cleared picks. Errors
+  other than these refusals are logged with a reference instead of shown.
+- With several schedule forms, the solver page links between them (the branch used the first silently); an
+  availability-marking form is explained rather than solved.
+- Colours follow the admin colour map (status chips, tinted cells on `--rf-admin-*` tokens, light and dark); the
+  landing lists only tournaments with a schedule form, with a status chip and a Solve row action.
+
+### Not ported
+- The branch's `dialogs.js` id change (`Math.random()*100`, collides): ids now come from a counter
+  (`crypto.randomUUID()` needs HTTPS). The `FormModel` autofill-on-edit change is left to the parent-field
+  autofill design (#79–80). The `ScheduleValidator` slot-count fix was already on main (1.9.0).
+
+- **A real search** (decided with Stephen). The branch's search never revisited a placement (it was greedy:
+  against an exhaustive search on 500 small instances it placed fewer events than possible in 69). Now: the
+  greedy pass, then branch and bound (most events placed, required first; lower bound from empty choices and
+  capacity, sharpened at the start per event and per team), then a repair pass when the search stops early.
+  The page says whether the result is proven best. The budget is in search steps (250,000, about 12 s for 84
+  teams), so identical entries give an identical proposal; a 20 s safety stop for slow servers returns the best
+  schedule found so far (Apply blocked only when there is none); the lower bounds computed before the search stop
+  at a quarter of it (an unfinished one counts 0). The cached proposal is dropped after Apply and when the solver
+  changes version. On Stephen's definition with corrected capacities
+  and 84 teams, all eight test runs returned the optimum (confirmed with an external solver, CP-SAT); the branch's
+  search left 0–12 more events unplaced (7–12 when every team enters every event). Every proposal is checked against an independent rule check before it
+  is shown.
+
+### Tests
+- Unit `ScheduleSolverTest`: the search against an exhaustive one (400 small instances, proven and equal), the
+  repair pass (only adds, valid, never better than the full search); capacity, students, block events, cutoffs (with days), pair overlap, multi-phase and
+  optional events, determinism, every rule checked on 300 random instances, the apply plan and its fingerprint,
+  the settings messages; the safety stop landing inside the lower bounds at several short clocks, so it is
+  exercised on any machine (a slow CI runner found a TypeError there that a fast one never reached).
+- Integration `[Solver]`: the proposal (block events, capacity, test entries, teams without a number, nothing
+  written on view); Apply and its refusals (no token, no `core.edit`, hidden, changed proposal, lock held: busy);
+  draft test entries; the settings save checks and a cutoff applied; the save preview listing a pairing event;
+  places held by left-out entries and a slot without a capacity; Apply refused for each unreadable configuration.
+  Each guard was removed in turn to see its test fail.
+- Browser: the settings rows, checkboxes, flagged non-choice and Save blocked with the server's wording; the
+  toolbar link, the Apply dialog and the write; admin UI gate on the solver landing, grid, Apply dialog and the
+  settings (light and dark).
+
 ## [1.18.0] - Unreleased
 
 Schedule event names are picked, not typed (plan Phase 4: N9; note N19 reference R3).

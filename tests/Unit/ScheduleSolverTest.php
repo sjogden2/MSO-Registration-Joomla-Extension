@@ -1,0 +1,586 @@
+<?php
+
+use Joomla\Component\Regforms\Administrator\Model\SchedulesolverModel;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
+use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The Schedule Solver on small fixed inputs (admin/src/Service/ScheduleSolver.php), the apply plan, and the
+ * solver settings' save checks. The solver is a heuristic search: these tests pin the rules every proposal
+ * must keep, not that it finds the most placements.
+ */
+class ScheduleSolverTest extends TestCase
+{
+    /** An event: slots as "HH:MM" or "Day HH:MM" => capacity. */
+    private static function event(string $name, int $length, array $slots, bool $required = true): array
+    {
+        $days = ['Mon' => 0, 'Sat' => 5];
+        $ts = [];
+        foreach ($slots as $start => $cap) {
+            [$day, $time] = str_contains($start, ' ') ? explode(' ', $start) : ['', $start];
+            [$h, $m] = array_map('intval', explode(':', $time));
+            $min = ($day ? $days[$day] * 1440 : 0) + $h * 60 + $m;
+            $ts[] = ['startTime' => $start, 'startMin' => $min, 'endMin' => $min + $length, 'capacity' => $cap];
+        }
+
+        return ['fullName' => $name, 'length' => $length, 'passingTime' => 0, 'required' => $required, 'timeslots' => $ts];
+    }
+
+    /** A team: student name => events. */
+    private static function team(array $students): array
+    {
+        $out = [];
+        foreach ($students as $name => $events) {
+            $out[] = ['name' => $name, 'events' => $events];
+        }
+
+        return ['students' => $out];
+    }
+
+    private static function solve(array $input): array
+    {
+        return (new ScheduleSolver(5.0))->solve($input);
+    }
+
+    public function testCapacityIsRespectedAndZeroMeansUnlimited(): void
+    {
+        $r = self::solve([
+            'events' => ['oa' => self::event('Oral', 15, ['09:00' => 1, '09:20' => 1]), 'wa' => self::event('Written', 15, ['10:00' => 0])],
+            'teams' => ['1' => self::team(['A' => ['Oral', 'Written']]), '2' => self::team(['B' => ['Oral', 'Written']])],
+        ]);
+        $this->assertSame('solved', $r['status']);
+        $oral = [$r['proposals'][1]['oa'], $r['proposals'][2]['oa']];
+        sort($oral);
+        $this->assertSame(['09:00', '09:20'], $oral);
+        $this->assertSame(['10:00', '10:00'], [$r['proposals'][1]['wa'], $r['proposals'][2]['wa']]);
+    }
+
+    public function testFullEventLeavesTheLastTeamUnplacedWithAReason(): void
+    {
+        $r = self::solve([
+            'events' => ['oa' => self::event('Oral', 15, ['09:00' => 1])],
+            'teams' => ['1' => self::team(['A' => ['Oral']]), '2' => self::team(['B' => ['Oral']])],
+        ]);
+        $this->assertSame('partial', $r['status']);
+        $this->assertSame(1, $r['stats']['cellsAssigned']);
+        $this->assertSame(1, $r['stats']['cellsInfeasible']);
+        $unplaced = isset($r['conflicts'][1]) ? 1 : 2;
+        $this->assertSame('No timeslot left: each is full or clashes with this team\'s other events.', $r['conflicts'][$unplaced]['oa']);
+        $this->assertTrue($r['stats']['optimal'], 'one place for two teams: one unplaced is the best there is');
+        $this->assertSame(1, $r['stats']['unplacedLowerBound']);
+    }
+
+    public function testAStudentIsNeverInTwoEventsAtOnceButTeammatesMayBe(): void
+    {
+        $events = ['e1' => self::event('One', 30, ['09:00' => 0]), 'e2' => self::event('Two', 30, ['09:15' => 0, '09:30' => 0])];
+        $same = self::solve(['events' => $events, 'teams' => ['1' => self::team(['A' => ['One', 'Two']])]]);
+        $this->assertSame('09:30', $same['proposals'][1]['e2']);
+        // Different students: the earliest slot is free for each
+        $apart = self::solve(['events' => $events, 'teams' => ['1' => self::team(['A' => ['One'], 'B' => ['Two']])]]);
+        $this->assertSame('09:15', $apart['proposals'][1]['e2']);
+    }
+
+    public function testBlockEventsBlockOnlyTheStudentsRegisteredForThem(): void
+    {
+        $input = [
+            'events' => ['e' => self::event('Self', 20, ['09:00' => 0, '10:00' => 0])],
+            'blockedIntervalsByTeam' => ['1' => [['start' => 540, 'end' => 570, 'eventFullName' => 'Block']]],
+        ];
+        $in = self::solve($input + ['teams' => ['1' => self::team(['A' => ['Self', 'Block']])]]);
+        $this->assertSame('10:00', $in['proposals'][1]['e']);
+        $notIn = self::solve($input + ['teams' => ['1' => self::team(['A' => ['Self'], 'B' => ['Block']])]]);
+        $this->assertSame('09:00', $notIn['proposals'][1]['e']);
+    }
+
+    public function testCutoffIsTheLatestStartTimeOfDay(): void
+    {
+        // Teams numbered up to 10 may start at 09:30 at the latest; the slots carry a day
+        $r = self::solve([
+            'events' => ['e' => self::event('Self', 20, ['Sat 09:30' => 1, 'Sat 10:00' => 0])],
+            'teams' => ['5' => self::team(['A' => ['Self']]), '7' => self::team(['B' => ['Self']]), '20' => self::team(['C' => ['Self']])],
+            'cutoffs' => [['maxTeamNumber' => 10, 'latestStartMin' => 570]],
+        ]);
+        $placed = array_filter([$r['proposals'][5]['e'], $r['proposals'][7]['e']]);
+        $this->assertSame(['Sat 09:30'], array_values($placed), 'one of teams 5 and 7 takes the only slot they may start in');
+        $this->assertArrayHasKey('e', $r['conflicts'][isset($r['conflicts'][5]) ? 5 : 7]);
+        $this->assertSame('Sat 10:00', $r['proposals'][20]['e'], 'team 20 is above the cutoff');
+    }
+
+    public function testPairedTeamsShareAtLeastAQuarterOfARequiredPairEvent(): void
+    {
+        // 20-minute event, a slot every 6 minutes, one team per slot: a pair may start at most 15 minutes apart
+        $slots = [];
+        for ($m = 540; $m < 660; $m += 6) {
+            $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = 1;
+        }
+        $teams = [];
+        foreach (range(1, 8) as $n) {
+            $teams[(string) $n] = self::team(["S$n" => ['Bridge']]);
+        }
+        $r = self::solve([
+            'events' => ['b' => self::event('Bridge', 20, $slots)],
+            'teams' => $teams,
+            'pairings' => [['1', '8'], ['2', '7']],
+            'pairingRequiredEvents' => ['Bridge'],
+        ]);
+        // The greedy pass left a team out here; the search places all eight
+        $this->assertSame('solved', $r['status']);
+        $this->assertTrue($r['stats']['optimal']);
+        $min = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $pairs = 0;
+        foreach ([[1, 8], [2, 7]] as [$a, $b]) {
+            if ($r['proposals'][$a]['b'] === null || $r['proposals'][$b]['b'] === null) {
+                continue;
+            }
+            $gap = abs($min($r['proposals'][$a]['b']) - $min($r['proposals'][$b]['b']));
+            $this->assertLessThanOrEqual(15, $gap, "pair $a+$b starts $gap minutes apart");
+            $pairs++;
+        }
+        $this->assertGreaterThan(0, $pairs, 'no pair was placed');
+    }
+
+    public function testMultiPhaseEventsAreSeparateAndAnUnknownPairEventIsReported(): void
+    {
+        $r = self::solve([
+            'events' => ['build' => self::event('Crash Car', 25, ['09:00' => 0]), 'test' => self::event('Crash Car', 20, ['10:00' => 1])],
+            'teams' => ['1' => self::team(['A' => ['Crash Car']])],
+            'pairings' => [['1', '2']],
+            'pairingRequiredEvents' => ['Nope'],
+        ]);
+        $this->assertSame(['build' => '09:00', 'test' => '10:00'], $r['proposals'][1]);
+        $this->assertSame(["Required pair event 'Nope' not present on the schedule."], $r['pairingWarnings']);
+    }
+
+    public function testAnOptionalEventNeverTakesARequiredEventsTime(): void
+    {
+        // The student's required event fits only at 09:00, where the optional one also wants to be
+        $r = self::solve([
+            'events' => ['opt' => self::event('Optional', 30, ['09:00' => 0], false), 'req' => self::event('Required', 30, ['09:00' => 0])],
+            'teams' => ['1' => self::team(['A' => ['Optional', 'Required']])],
+        ]);
+        $this->assertSame('09:00', $r['proposals'][1]['req']);
+        $this->assertNull($r['proposals'][1]['opt']);
+        $this->assertArrayHasKey('opt', $r['conflicts'][1]);
+    }
+
+    public function testSameInputSameProposal(): void
+    {
+        $input = $this->randomInstance(new \Random\Randomizer(new \Random\Engine\Mt19937(7)));
+        $a = self::solve($input);
+        $b = self::solve($input);
+        unset($a['stats']['elapsedMs'], $b['stats']['elapsedMs']);
+        $this->assertSame($a, $b);
+    }
+
+    /** Every proposal keeps capacity, student and block-event overlaps, cutoffs and pair overlap, on 300 random instances. */
+    public function testEveryProposalKeepsTheRules(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(20261210));
+        $checked = 0;
+        for ($i = 0; $i < 300; $i++) {
+            $input = $this->randomInstance($rng);
+            $r = self::solve($input);
+            $checked += $this->assertValid($input, $r, "instance $i");
+        }
+        $this->assertGreaterThan(1000, $checked, 'too few placements were checked');
+    }
+
+    private function randomInstance(\Random\Randomizer $rng): array
+    {
+        $names = ['A', 'B', 'C', 'D'];
+        $events = [];
+        foreach ($names as $i => $name) {
+            $slots = [];
+            foreach (range(0, $rng->getInt(1, 5)) as $k) {
+                $m = 540 + 10 * $rng->getInt(0, 12);
+                $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(0, 2);
+            }
+            $events["e$i"] = self::event($name, $rng->getInt(1, 3) * 10, $slots, $rng->getInt(0, 4) > 0);
+        }
+        $teams = [];
+        $blocked = [];
+        foreach (range(1, $rng->getInt(2, 6)) as $t) {
+            $students = [];
+            foreach (range(1, $rng->getInt(1, 3)) as $s) {
+                $picked = array_values(array_filter($names, fn () => $rng->getInt(0, 2) === 0));
+                $students["T{$t}S$s"] = $rng->getInt(0, 3) ? $picked : array_merge($picked, ['Block']);
+            }
+            $teams[(string) $t] = self::team($students);
+            $start = 540 + 10 * $rng->getInt(0, 12);
+            $blocked[(string) $t] = [['start' => $start, 'end' => $start + 20, 'eventFullName' => 'Block']];
+        }
+
+        return [
+            'events' => $events,
+            'teams' => $teams,
+            'blockedIntervalsByTeam' => $blocked,
+            'cutoffs' => [['maxTeamNumber' => 2, 'latestStartMin' => 600]],
+            'pairings' => [['3', '4']],
+            'pairingRequiredEvents' => ['A'],
+        ];
+    }
+
+    /** @return int placements checked */
+    private function assertValid(array $in, array $r, string $ctx): int
+    {
+        $used = [];
+        $busy = [];   // team => student => [[start, end, what]]
+        $count = 0;
+        foreach ($in['teams'] as $t => $team) {
+            foreach ($in['blockedIntervalsByTeam'][$t] ?? [] as $b) {
+                foreach ($team['students'] as $st) {
+                    if (in_array($b['eventFullName'], $st['events'], true)) {
+                        $busy[$t][$st['name']][] = [$b['start'], $b['end'], 'block'];
+                    }
+                }
+            }
+        }
+        foreach ($r['proposals'] as $t => $byEvent) {
+            foreach ($byEvent as $ek => $slot) {
+                $ev = $in['events'][$ek];
+                $takers = array_filter($in['teams'][$t]['students'], fn ($st) => in_array($ev['fullName'], $st['events'], true));
+                if ($slot === null) {
+                    $this->assertTrue(!$takers || isset($r['conflicts'][$t][$ek]), "$ctx: team $t $ek unplaced without a reason");
+                    continue;
+                }
+                $this->assertNotEmpty($takers, "$ctx: team $t placed in $ek with no student registered");
+                $ts = array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $slot))[0];
+                $used[$ek][$slot] = ($used[$ek][$slot] ?? 0) + 1;
+                if ($ts['capacity'] > 0) {
+                    $this->assertLessThanOrEqual($ts['capacity'], $used[$ek][$slot], "$ctx: $ek $slot over capacity");
+                }
+                foreach ($in['cutoffs'] as $c) {
+                    if ((int) $t <= $c['maxTeamNumber']) {
+                        $this->assertLessThanOrEqual($c['latestStartMin'], $ts['startMin'] % 1440, "$ctx: team $t after its cutoff");
+                    }
+                }
+                foreach ($takers as $st) {
+                    foreach ($busy[$t][$st['name']] ?? [] as [$s, $e, $what]) {
+                        $this->assertFalse($ts['startMin'] < $e && $s < $ts['endMin'], "$ctx: {$st['name']} in $ek at $slot overlaps $what");
+                    }
+                    $busy[$t][$st['name']][] = [$ts['startMin'], $ts['endMin'], $ek];
+                }
+                $count++;
+            }
+        }
+        foreach ($in['pairings'] as [$a, $b]) {
+            foreach ($in['events'] as $ek => $ev) {
+                $sa = $r['proposals'][$a][$ek] ?? null;
+                $sb = $r['proposals'][$b][$ek] ?? null;
+                if ($sa === null || $sb === null || !in_array($ev['fullName'], $in['pairingRequiredEvents'], true)) {
+                    continue;
+                }
+                $start = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0]['startMin'];
+                $this->assertGreaterThanOrEqual($ev['length'], 4 * ($ev['length'] - abs($start($sa) - $start($sb))), "$ctx: pair $a+$b in $ek overlap under a quarter");
+            }
+        }
+
+        return $count;
+    }
+
+    public function testAnEventWhoseSlotsAreAllTakenSaysSo(): void
+    {
+        $ev = self::event('Oral', 15, []) + ['allSlotsFull' => true];
+        $r = self::solve(['events' => ['oa' => $ev], 'teams' => ['1' => self::team(['A' => ['Oral']])]]);
+        $this->assertSame('Every timeslot is already taken by entries the solver does not schedule.', $r['conflicts'][1]['oa']);
+    }
+
+    public function testATimedOutSolveIsReportedAndCannotBeApplied(): void
+    {
+        $r = (new ScheduleSolver(0.0))->solve([
+            'events' => ['oa' => self::event('Oral', 15, ['09:00' => 0])],
+            'teams' => ['1' => self::team(['A' => ['Oral']])],
+        ]);
+        $this->assertTrue($r['stats']['timedOut']);
+        $this->assertNull($r['proposals'][1]['oa']);
+        $this->assertSame(['The solver ran out of time, so this proposal is incomplete. Open the page again; if it keeps happening, the schedule is too large for the solver.'],
+            SchedulesolverModel::blockers([], $r));
+        $this->assertSame(['x'], SchedulesolverModel::blockers(['x'], ['stats' => ['timedOut' => false]]));
+    }
+
+    /**
+     * The search against an exhaustive one: on small random instances (up to 9 cells, capacity 1, pairs) the solver
+     * proves its result optimal and places as many cells as the best assignment there is, required first.
+     */
+    public function testTheSearchFindsTheBestScheduleOnSmallInstances(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(42));
+        $compared = $short = 0;
+        for ($n = 0; $n < 400; $n++) {
+            $events = [];
+            foreach (['A', 'B', 'C'] as $k => $name) {
+                $slots = [];
+                foreach (range(0, $rng->getInt(0, 2)) as $_) {
+                    $m = 540 + 10 * $rng->getInt(0, 6);
+                    $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = 1;
+                }
+                $events["e$k"] = self::event($name, 20, $slots, $k < 2);
+            }
+            $teams = [];
+            foreach (range(1, $rng->getInt(2, 4)) as $t) {
+                $teams[(string) $t] = self::team(["S$t" => array_values(array_filter(['A', 'B', 'C'], fn () => $rng->getInt(0, 1) === 1))]);
+            }
+            $input = ['events' => $events, 'teams' => $teams, 'pairings' => $rng->getInt(0, 1) ? [['1', '2']] : [], 'pairingRequiredEvents' => ['A']];
+            $cells = [];
+            foreach ($teams as $t => $team) {
+                foreach ($events as $ek => $ev) {
+                    if (in_array($ev['fullName'], $team['students'][0]['events'], true)) $cells[] = [(string) $t, $ek];
+                }
+            }
+            if (count($cells) > 9) continue;
+            $best = $this->exhaustive($input, $cells);
+            $r = (new ScheduleSolver(5.0))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "instance $n");
+            $this->assertTrue($r['stats']['optimal'], "instance $n: not proven");
+            $this->assertSame($best, self::unplaced($input, $r['proposals']), "instance $n: " . json_encode($input));
+            $compared++;
+            $short += $best[0] + $best[1] > 0 ? 1 : 0;
+        }
+        $this->assertGreaterThan(250, $compared, 'too few instances compared');
+        $this->assertGreaterThan(30, $short, 'too few instances where something cannot be placed');
+    }
+
+    /** [required unplaced, optional unplaced] of a proposal. */
+    private static function unplaced(array $input, array $proposals): array
+    {
+        $out = [0, 0];
+        foreach ($input['teams'] as $t => $team) {
+            foreach ($input['events'] as $ek => $ev) {
+                $takes = false;
+                foreach ($team['students'] as $st) $takes = $takes || in_array($ev['fullName'], $st['events'], true);
+                if ($takes && ($proposals[$t][$ek] ?? null) === null) $out[$ev['required'] ? 0 : 1]++;
+            }
+        }
+        return $out;
+    }
+
+    /** The lexicographically best [required, optional] unplaced over every assignment the rule check accepts. */
+    private function exhaustive(array $input, array $cells): array
+    {
+        $best = [PHP_INT_MAX, PHP_INT_MAX];
+        $proposals = [];
+        foreach ($input['teams'] as $t => $_) {
+            foreach ($input['events'] as $ek => $_e) $proposals[(string) $t][$ek] = null;
+        }
+        $rec = function (int $idx) use (&$rec, &$best, &$proposals, $cells, $input): void {
+            if ($ScheduleSolverViolation = ScheduleSolver::violations($input, $proposals)) return;   // prune: rules only get worse
+            if ($idx === count($cells)) {
+                $u = self::unplaced($input, $proposals);
+                if ($u < $best) $best = $u;
+                return;
+            }
+            [$t, $ek] = $cells[$idx];
+            foreach (array_merge([null], array_column($input['events'][$ek]['timeslots'], 'startTime')) as $start) {
+                $proposals[$t][$ek] = $start;
+                $rec($idx + 1);
+            }
+            $proposals[$t][$ek] = null;
+        };
+        $rec(0);
+        return $best;
+    }
+
+    /**
+     * With no search budget the result is the greedy pass plus the repair. On random mid-size instances the repair
+     * fires on some (seen: 4 of 200), its schedules keep the rules, it only adds placements, and the full search
+     * never places fewer.
+     */
+    public function testTheRepairPassOnlyAddsPlacements(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(5));
+        $fired = 0;
+        for ($n = 0; $n < 200; $n++) {
+            $events = [];
+            foreach (['A', 'B', 'C', 'D'] as $k => $name) {
+                $len = 10 * $rng->getInt(1, 3);
+                $slots = [];
+                foreach (range(0, $rng->getInt(1, 5)) as $_) {
+                    $m = 540 + 10 * $rng->getInt(0, 12);
+                    $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(1, 2);
+                }
+                $events["e$k"] = self::event($name, $len, $slots);
+            }
+            $teams = [];
+            foreach (range(1, $rng->getInt(3, 8)) as $t) {
+                $students = [];
+                foreach (range(1, $rng->getInt(1, 3)) as $s) {
+                    $students["S$s"] = array_values(array_filter(['A', 'B', 'C', 'D'], fn () => $rng->getInt(0, 1) === 1));
+                }
+                $teams[(string) $t] = self::team($students);
+            }
+            $input = ['events' => $events, 'teams' => $teams];
+            $repaired = (new ScheduleSolver(5.0, 0))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $repaired['proposals']), "instance $n");
+            $full = (new ScheduleSolver(5.0))->solve($input);
+            $this->assertGreaterThanOrEqual($repaired['stats']['cellsAssigned'], $full['stats']['cellsAssigned'], "instance $n");
+            if ($repaired['stats']['repaired'] > 0) {
+                $fired++;
+                $this->assertFalse($repaired['stats']['optimal']);
+                $this->assertTrue($repaired['stats']['searchStopped']);
+            }
+        }
+        $this->assertGreaterThan(0, $fired, 'the repair never fired: the test shows nothing');
+    }
+
+    /**
+     * A slow server: the safety clock ends the search after the first complete schedule. That is not a timeout; the
+     * best schedule so far is returned (valid, not proven). Only a stop before any complete schedule is a timeout.
+     * The instance has the shape of a real definition (8 events, 84 teams of 12 students, 10 block events) and
+     * takes about 6 s to prove on the dev box, so a 0.5 s clock always stops it first.
+     */
+    public function testAClockStopAfterTheFirstScheduleReturnsTheBestSoFar(): void
+    {
+        $input = self::realisticTournament(1);
+        $r = (new ScheduleSolver(0.5, PHP_INT_MAX))->solve($input);
+        $this->assertFalse($r['stats']['timedOut']);
+        $this->assertTrue($r['stats']['searchStopped']);
+        $this->assertFalse($r['stats']['optimal']);
+        $this->assertGreaterThan(550, $r['stats']['cellsAssigned']);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertSame([], SchedulesolverModel::blockers([], $r), 'a stopped search can be applied');
+    }
+
+    /**
+     * The root bounds stop with the safety clock (independent review): every team has one student in 8 events of 30 min
+     * whose 40 slots all start in a 42-minute window, so most of a team's events can never fit and the per-team bound
+     * runs long. Before, the bounds ignored the clock (about 29 s, then "ran out of time" with no proposal, or a PHP
+     * time-limit fatal); now they stop at a share of it and the search returns a schedule.
+     */
+    public function testTheRootBoundsStopWithTheSafetyClock(): void
+    {
+        $input = self::wideWindowTournament();
+        $start = microtime(true);
+        $r = (new ScheduleSolver(2.0))->solve($input);
+        $this->assertLessThan(4.0, microtime(true) - $start, 'the solve overran its 2 s safety stop');
+        $this->assertFalse($r['stats']['timedOut']);
+        $this->assertSame(80, $r['stats']['cellsAssigned'], 'two 30-minute events fit in each student\'s window');
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+    }
+
+    /**
+     * A safety stop that lands inside the per-team bound's search, whatever the machine's speed (CI found
+     * the stop marker overflowing the call counter to a float: TypeError on the next call).
+     */
+    public function testASafetyStopInsideTheTeamBoundIsHandled(): void
+    {
+        $input = self::wideWindowTournament();
+        foreach ([0.02, 0.05, 0.1, 0.2, 0.5] as $clock) {
+            $r = (new ScheduleSolver($clock))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "clock $clock");
+            $this->assertFalse($r['stats']['optimal'], "clock $clock");
+        }
+    }
+
+    /** Every team: one student in 8 events of 30 min whose 40 slots all start in a 42-minute window. */
+    private static function wideWindowTournament(): array
+    {
+        $input = ['events' => [], 'teams' => []];
+        for ($e = 0; $e < 8; $e++) {
+            $slots = [];
+            for ($k = 0; $k < 40; $k++) {
+                $m = 540 + 6 * ($k % 8);
+                $slots[] = ['startTime' => "E$e-$k", 'startMin' => $m, 'endMin' => $m + 30, 'capacity' => 0];
+            }
+            $input['events']["e$e"] = ['fullName' => "N$e", 'length' => 30, 'passingTime' => 0, 'timeslots' => $slots];
+        }
+        for ($t = 1; $t <= 40; $t++) {
+            $input['teams'][(string) $t] = self::team(['S' => array_map(fn ($e) => "N$e", range(0, 7))]);
+        }
+
+        return $input;
+    }
+
+    /** Events shaped like a real definition (name, length, first start, step, slots, capacity) and synthetic teams. */
+    private static function realisticTournament(int $seed, int $teams = 84): array
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937($seed));
+        $shape = [['A', 30, 552, 6, 42, 2], ['B', 20, 550, 20, 20, 4], ['C', 25, 540, 45, 2, 50], ['D', 20, 632, 6, 32, 3],
+            ['E', 45, 540, 20, 14, 4], ['F', 30, 558, 6, 41, 2], ['G', 15, 595, 15, 11, 8], ['H', 20, 540, 20, 4, 18]];
+        $input = ['events' => [], 'teams' => [], 'blockedIntervalsByTeam' => []];
+        foreach ($shape as [$name, $len, $first, $step, $n, $cap]) {
+            $slots = [];
+            for ($i = 0; $i < $n; $i++) {
+                $m = $first + $step * $i;
+                $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $cap;
+            }
+            $input['events'][$name] = self::event($name, $len, $slots);
+        }
+        $names = array_merge(array_column($shape, 0), ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10']);   // X*: block events
+        for ($t = 1; $t <= $teams; $t++) {
+            $students = array_fill(0, 12, []);
+            foreach ($names as $ev) {
+                foreach ($rng->pickArrayKeys($students, 2) as $s) {
+                    $students[$s][] = $ev;
+                }
+            }
+            $input['teams'][(string) $t] = ['students' => array_map(fn ($i, $e) => ['name' => "S$i", 'events' => $e], array_keys($students), $students)];
+            foreach (array_slice($names, 8) as $x) {
+                $m = 540 + 10 * $rng->getInt(0, 20);
+                $input['blockedIntervalsByTeam'][(string) $t][] = ['start' => $m, 'end' => $m + 30, 'eventFullName' => $x];
+            }
+        }
+        return $input;
+    }
+
+    // ── apply plan ──
+
+    public function testApplyPlanWritesOnlyChangesAndCountsThem(): void
+    {
+        $events = ['10' => ['fieldId' => 10, 'fullName' => 'Oral'], '11' => ['fieldId' => 11, 'fullName' => 'Written'], '12' => ['fieldId' => 12, 'fullName' => 'Rocks']];
+        $teams = [
+            '1' => ['selfScheduleSubmissionId' => 50, 'students' => [['events' => ['Oral', 'Written']]]],
+            '2' => ['selfScheduleSubmissionId' => null, 'students' => [['events' => ['Oral']]]],
+        ];
+        $result = ['proposals' => ['1' => ['10' => '09:00', '11' => null, '12' => null], '2' => ['10' => '09:20', '11' => null, '12' => null]]];
+        $existing = ['1' => ['10' => '09:00:selected', '11' => '10:00:selected', '12' => '']];
+        $plan = SchedulesolverModel::planApply($teams, $events, $result, $existing);
+
+        $this->assertSame([
+            ['team' => '1', 'fieldId' => 11, 'value' => '', 'old' => '10:00:selected'],          // not placed: the stale pick is cleared
+            ['team' => '1', 'fieldId' => 12, 'value' => 'Will not participate', 'old' => ''],
+            ['team' => '2', 'fieldId' => 10, 'value' => '09:20:selected', 'old' => ''],
+            ['team' => '2', 'fieldId' => 11, 'value' => 'Will not participate', 'old' => ''],
+            ['team' => '2', 'fieldId' => 12, 'value' => 'Will not participate', 'old' => ''],
+        ], $plan['writes'], 'team 1 Oral is unchanged and not written');
+        $this->assertSame([1, 0, 1, 3, 1], [$plan['slots'], $plan['changed'], $plan['cleared'], $plan['notParticipating'], $plan['newEntries']]);
+
+        // A stored value that changes after the page was shown gives another fingerprint
+        $existing['1']['10'] = '09:20:selected';
+        $other = SchedulesolverModel::planApply($teams, $events, $result, $existing);
+        $this->assertNotSame($plan['fingerprint'], $other['fingerprint']);
+        $this->assertSame(1, $other['changed']);
+    }
+
+    // ── settings checks (the editor repeats these messages: form-definition-editor.js solverProblems) ──
+
+    public function testSolverSettingsMessages(): void
+    {
+        $options = ['Oral Argument', 'Written Advocacy'];
+        $this->assertSame([], SolverConfig::errors([], null, ''));
+        $this->assertSame([], SolverConfig::errors([
+            'teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => '12:32']],
+            'pairings' => [['teamA' => '12', 'teamB' => '73']],
+            'pairingRequiredEvents' => ['Oral Argument'],
+        ], $options, 'Events'));
+
+        $this->assertSame([
+            'Cutoff rule 1: enter both the highest team number and the latest start time.',
+            'Cutoff rule 2: "1.5" is not a team number (a whole number from 1).',
+            'Cutoff rule 3: "25:00" is not a time (HH:MM).',
+            'Pairing 1: enter both teams.',
+            'Pairing 2: a team cannot be paired with itself.',
+            'Pairing-overlap events: "Oral argument" is not a choice of the Student Events Field "Events". Choose one of its choices.',
+        ], SolverConfig::errors([
+            'teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => ''], ['maxTeamNumber' => '1.5', 'latestStartTime' => '9:00'], ['maxTeamNumber' => 3, 'latestStartTime' => '25:00']],
+            'pairings' => [['teamA' => '12', 'teamB' => ''], ['teamA' => '012', 'teamB' => '12']],
+            'pairingRequiredEvents' => ['Oral argument'],
+        ], $options, 'Events'));
+
+        $this->assertSame(["Pairing-overlap events: set the Student Events Field in the form's schedule configuration first."],
+            SolverConfig::errors(['pairingRequiredEvents' => ['Oral Argument']], null, ''));
+        $this->assertSame(['The solver settings are not valid (not lists).'], SolverConfig::errors(['pairings' => 'x'], $options, 'Events'));
+        $this->assertSame(570, SolverConfig::minutes('9:30'));
+        $this->assertNull(SolverConfig::minutes('9.30'));
+    }
+}

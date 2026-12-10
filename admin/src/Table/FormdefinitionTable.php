@@ -10,6 +10,7 @@ use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -96,8 +97,8 @@ class FormdefinitionTable extends Table
     }
 
     /**
-     * The schedule configuration must be JSON, each block event must name a choice of the Student Events Field
-     * it refers to (ScheduleEvents), and its team lists must parse with no team in two timeslots of one block
+     * The schedule configuration must be JSON, each block event and solver pairing-overlap event must name a
+     * choice of the Student Events Field it refers to (ScheduleEvents, SolverConfig), and its team lists must parse with no team in two timeslots of one block
      * event (TeamList::blockEventErrors). Empty = no schedule configuration.
      */
     private function checkScheduleConfig(): bool
@@ -117,12 +118,17 @@ class FormdefinitionTable extends Table
             return false;
         }
         $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
+        $solverConfig = is_array($config['solverConfig'] ?? null) ? $config['solverConfig'] : [];
+        $events = ($blockEvents || $solverConfig) ? ScheduleEvents::eventsField($this->getDbo(), $config) : null;
         if ($blockEvents) {
-            $events = ScheduleEvents::eventsField($this->getDbo(), $config);
             if ($errors = ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? '')) {
                 $this->setError('Block schedule events: ' . implode(' ', $errors));
                 return false;
             }
+        }
+        if ($errors = SolverConfig::errors($solverConfig, $events['options'] ?? null, $events['label'] ?? '')) {
+            $this->setError('Schedule solver: ' . implode(' ', $errors));
+            return false;
         }
         $errors = TeamList::blockEventErrors($blockEvents);
         if ($errors) {

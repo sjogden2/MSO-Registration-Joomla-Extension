@@ -73,13 +73,15 @@ Chips are pill-shaped and filled, never clickable; buttons are rectangles. Class
 
 Messages use Atum's alerts (`alert-info`, `-warning`, `-danger`, `-success`); muted text uses `text-muted`.
 
-### Screens still to come
+### Schedule Solver, and screens still to come
 
-Ported branches adopt the map rather than their own colours: the schedule solver (Solved `rf-done`,
-Partial `rf-pending`, Timed out `rf-error`; Apply proposal is its primary; infeasible cells on
-`--danger-bg-subtle` with `--danger-text-emphasis` text; mismatch cells on `--warning-bg-subtle` with a
-2 px saturated-orange ring and orange "was" text, which need light-mode values of their own because
-Atum's `--warning` is 1.7:1 on white) and the CSV import (mapping Auto (token) / Mapped / Manual
+The Schedule Solver (built in 1.19.0) uses: Solved `rf-done`, Partial `rf-pending`, Timed out `rf-error`;
+Apply proposal is its primary; cells that could not be placed on `--rf-admin-error-bg` with
+`--rf-admin-error-text`; cells that differ from the stored pick on `--rf-admin-pending-cell-bg` with a 2 px
+`--rf-admin-pending-ring` and `--rf-admin-pending-strong` "was" text (the ring and text have light-mode
+values of their own, because Atum's `--warning` is 1.7:1 on white).
+
+Ported branches still to come adopt the map rather than their own colours: the CSV import (mapping Auto (token) / Mapped / Manual
 `rf-done`, Auto (label) and Needs attention `rf-pending`, Ignored `rf-neutral`; row actions
 create/update/skip/unchanged `rf-tag`; Commit is the primary, Dry run secondary). New colours are added
 as `--rf-admin-*` tokens with light and dark values.
@@ -160,10 +162,68 @@ List of all tournaments with status badges (hover a badge for what the status me
     references selected on the page (`formdefinitions.teamRegistrations`, read on load and when they
     change) and the lists as typed. Test entries count only while the tournament is a draft. Without the
     Team Number or Student Events field the chips show the team count and the line says what to set.
+- **Schedule Solver settings** (same section, under the block events; only the Schedule Solver reads them):
+  team-number cutoffs (highest team number + latest start time), team pairings (two team numbers, text:
+  the teams may not have registered yet) and pairing-overlap events (checkboxes of the Student Events
+  Field's choices; a stored name that is not a choice stays, flagged **Not a choice**, and blocks Save,
+  as for block events). Rows with nothing in them are not saved; a half-filled row, a team paired with
+  itself or a non-choice blocks Save with the same message the server refuses it with (`SolverConfig`).
+  Removing or renaming a choice that is a pairing-overlap event is listed in the field editor's save dialog.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
+
+### Schedule Solver (`view=schedulesolver`)
+
+Opened from the tournament editor's toolbar (**Schedule Solver**); without a tournament, it lists the
+tournaments that have a schedule form. It proposes a timeslot for every team and SCHEDULE field of one
+self-schedule form (single-select only; with several schedule forms, links above the grid switch between
+them), from the entries as they are now. Opening it writes nothing.
+
+- **Teams** are the root entries, by the Team Number Field (`012` = `12`). Test entries count only while
+  the tournament is a draft. Entries without a team number (counted in the warnings) and second entries with
+  the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
+  proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, and a
+  start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
+- **Rules every proposal keeps:** timeslot capacity; no student in two events at once (self-schedule events,
+  and the block events the student is registered for; block-event team lists take ranges); team-number
+  cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Non-required SCHEDULE
+  fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
+  one more required event beats any number of optional ones. Apply writes both. Preferences (fewer passing-time clashes, sharing with the
+  paired team in other events, spreading teams over the slots) order the choices.
+- **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
+  hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
+  differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
+  team is registered for it. Warnings list what the solver ignored (unregistered paired teams, pairing events
+  with no schedule field, schedule fields whose event is not a choice).
+- **How it searches:** it places as many events as possible, required events first; the preferences above
+  only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
+  search (branch and bound) looks for better ones within a budget of search steps, then, if it stopped
+  early, a repair pass moves teams to fit in what is left. Required events come first: one more required
+  event beats any number of optional ones. The line above the grid says **No schedule places more required
+  events, or more events in all with as many required ones** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
+  first (n comes from a lower bound, so it is an upper limit, often 0 in practice: on eight 84-team tests the
+  result was always the best possible, checked against an external solver). The budget is counted in steps,
+  not seconds, so the same entries give the same proposal; a large tournament takes about 10 s. On a slow
+  server a 20 s safety stop may end the search first: the best schedule found so far is shown (not proven).
+  Only if no complete schedule exists by then does the page report that the solver ran out of time.
+  Reopening the page with unchanged entries shows the same proposal at once. Status **Partial** means "not
+  everything placed".
+- **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
+  set or was deleted, or is not on the team form / a sub-form of it (where the team and student entries are), a
+  SCHEDULE field's event is not a choice of the Student Events Field, the schedule form
+  is not linked directly to the team form, or the solve ran out of time. In each case Apply would mark events
+  *Will not participate* or clear picks for teams whose registrations it cannot read; the server refuses it
+  too.
+- **Apply proposal** (needs edit permission; not in a hidden tournament) opens a dialog stating what will be
+  written: timeslots (and how many replace a different pick), picks cleared (events that could not be
+  placed: an old pick would clash with the new ones), events set to *Will not participate* (no student
+  registered), and new self-schedule entries. Unchanged values are not written; changed entries are marked
+  *edited*. No emails are sent. Apply writes the proposal shown on the page; if anything changed since the
+  page was opened (a team edited its picks, a new entry), or the page was opened in another session, nothing
+  is written and the page asks to review the proposal again
+  ([SECURITY.md](SECURITY.md#schedule-solver-apply)).
 
 ### Saving
 

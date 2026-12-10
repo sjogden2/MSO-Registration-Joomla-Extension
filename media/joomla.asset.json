@@ -233,6 +233,22 @@
             "attributes": {
                 "defer": true
             }
+        },
+        {
+            "name": "com_regforms.schedulesolver",
+            "type": "style",
+            "uri": "com_regforms/schedulesolver.css",
+            "dependencies": [
+                "com_regforms.vars"
+            ]
+        },
+        {
+            "name": "com_regforms.schedulesolver",
+            "type": "script",
+            "uri": "com_regforms/schedulesolver.js",
+            "attributes": {
+                "defer": true
+            }
         }
     ]
 }

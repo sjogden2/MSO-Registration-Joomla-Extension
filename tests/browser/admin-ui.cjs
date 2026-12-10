@@ -58,6 +58,16 @@ const SCREENS = (site, f) => {
         ['hidden tournament: form definition', `${A}&task=formdefinition.edit&id=${f.lock.kid}`],
         ['hidden tournament: field editor', `${A}&task=formfield.edit&id=${f.lock.f_kid_events}&form_definition_id=${f.lock.kid}`],
         ['hidden tournament: email template', `${A}&task=emailtemplate.edit&id=${f.lock.tpl_kid}&form_definition_id=${f.lock.kid}`],
+        // Schedule Solver (Phase 4): the grid has proposed, differing, unplaced and not-registered cells
+        ['schedule solver (tournaments)', `${A}&view=schedulesolver`],
+        ['schedule solver (proposal grid)', `${A}&view=schedulesolver&id=${f.solver.t}`],
+        ['schedule solver (Apply dialog open)', `${A}&view=schedulesolver&id=${f.solver.t}`, async (p) => {
+            await p.locator('#applyProposalBtn').click();
+            await p.locator('#applyProposalDialog[open] #applyProposalConfirm').waitFor({ timeout: 10000 });
+        }],
+        ['form definition (schedule solver settings, a pairing event that is not a choice)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        }],
         ['submissions picker', `${A}&view=submissions`],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
@@ -177,7 +187,8 @@ async function adminPage(browser, site, scheme, watch) {
 
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
-    fixture = { ...fixture, lock: JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--del-fixture', 'gate-lock', 'hidden']).toString()) };
+    const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

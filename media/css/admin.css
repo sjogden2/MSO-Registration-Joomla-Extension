@@ -172,6 +172,17 @@
     width: 90px;
     flex: 0 0 90px;
 }
+/* Schedule Solver settings: team-number inputs; pairing-overlap event checkboxes in columns */
+.rf-dense-row .solver-team-input {
+    width: 160px;
+}
+.solver-pair-events {
+    columns: 18rem auto;
+    column-gap: 1.5rem;
+}
+.solver-pair-events .form-check {
+    break-inside: avoid;
+}
 /* the row being dragged */
 .rf-dense-row.dragging {
     opacity: 0.5;

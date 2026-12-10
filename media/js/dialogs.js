@@ -4,6 +4,7 @@
 window.RegForms = window.RegForms || {};
 
 RegForms.Dialogs = (function () {
+    let expandableCount = 0;
     function constructLoadingScreen() {
         const backdrop = document.createElement('div');
         const loadingText = document.createElement('h1');
@@ -60,7 +61,7 @@ RegForms.Dialogs = (function () {
         toggle.appendChild(label);
         container.appendChild(content);
 
-        const checkboxId = `expandableCheckbox-${crypto.randomUUID()}`;
+        const checkboxId = `expandableCheckbox-${++expandableCount}`;   // crypto.randomUUID needs a secure context (HTTPS)
 
         toggle.classList.add('expandableToggle');
         checkbox.type = 'checkbox';

@@ -40,6 +40,7 @@ com_regforms/
 │   │   │   ├── FormfieldController.php / FormfieldsController.php
 │   │   │   ├── EmailtemplateController.php
 │   │   │   ├── SubmissionController.php / SubmissionsController.php
+│   │   │   ├── SchedulesolverController.php  # Schedule Solver apply action
 │   │   │   # Note: multi-word MVC classes use Joomla's ucfirst() convention
 │   │   │   # (e.g. Formdefinition, Formfield, Emailtemplate) for Linux case-sensitivity
 │   │   ├── Extension/
@@ -50,6 +51,8 @@ com_regforms/
 │   │   │   ├── DefinitionSnapshot.php   # A tournament's forms/fields/templates + placeholder resolution path
 │   │   │   ├── TeamRegistrations.php    # Per team, the events its students registered for (block-event counts)
 │   │   │   ├── ScheduleEvents.php       # Schedule event names must be choices of the Student Events Field; where a choice is used
+│   │   │   ├── ScheduleSolver.php       # Schedule Solver: proposes a timeslot per team and self-schedule event (Joomla-free)
+│   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (cutoffs, pairings, pairing events)
 │   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
@@ -57,6 +60,7 @@ com_regforms/
 │   │   │   ├── FormfieldModel.php
 │   │   │   ├── EmailtemplateModel.php
 │   │   │   ├── SubmissionModel.php / SubmissionsModel.php
+│   │   │   ├── SchedulesolverModel.php   # Solver input from the entries; the apply plan; Apply (under the tournament lock)
 │   │   ├── Table/
 │   │   │   ├── TournamentTable.php
 │   │   │   ├── FormdefinitionTable.php
@@ -69,7 +73,8 @@ com_regforms/
 │   │       ├── Formdefinition(s)/
 │   │       ├── Formfield(s)/
 │   │       ├── Emailtemplate/
-│   │       └── Submission(s)/
+│   │       ├── Submission(s)/
+│   │       └── Schedulesolver/          # Landing + solve report views
 │   └── tmpl/
 │       ├── tournaments/default.php      # Tournament list
 │       ├── tournament/edit.php          # Tournament editor
@@ -77,7 +82,10 @@ com_regforms/
 │       ├── formfield/edit.php           # Field editor
 │       ├── emailtemplate/edit.php       # Email template editor
 │       ├── submissions/default.php      # Submissions list
-│       └── submission/default.php       # Single submission detail
+│       ├── submission/default.php       # Single submission detail
+│       └── schedulesolver/
+│           ├── default.php              # Tournaments with a schedule form
+│           └── default_solve.php        # Proposal grid, warnings, Apply dialog
 ├── site/
 │   ├── language/en-GB/com_regforms.ini
 │   ├── services/provider.php
@@ -98,6 +106,7 @@ com_regforms/
 │   │   │   ├── Throttle.php             # DB-backed rate limiting (#__regforms_throttle)
 │   │   │   ├── TournamentStatus.php     # What each tournament status allows on the site (visibility, display mode, writes, resend)
 │   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
+│   │   │   ├── TournamentMutex.php      # Per-tournament GET_LOCK around capacity-checked writes (submissions, solver Apply)
 │   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
 │   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
 │   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
@@ -134,6 +143,7 @@ com_regforms/
     │   ├── event-names.js               # RegForms.EventNames: schedule event-name dropdowns (flagged non-choices)
     │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
+    │   ├── schedulesolver.js            # Schedule Solver page: the Apply confirm dialog
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)
     ├── css/
@@ -142,6 +152,7 @@ com_regforms/
     │   ├── form-builder.css             # Admin builder styles
     │   ├── summary.css                  # Submission summary page styles
     │   ├── admin-submissions.css        # Admin submissions view styles
+    │   ├── schedulesolver.css           # Schedule Solver grid (admin colour tokens)
     │   ├── schedule-timeline.css        # DayPilot schedule style overrides
     │   └── scheduler_white.css          # DayPilot theme
     └── joomla.asset.json                # Joomla WebAsset manifest
