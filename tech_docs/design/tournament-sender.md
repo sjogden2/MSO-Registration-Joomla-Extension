@@ -1,6 +1,6 @@
 # Sender per tournament (#30)
 
-**Status:** decided 2026-12-10 (decision 1: sender name, Reply-To, optional From); building in 1.21.0.
+**Status:** decided 2026-12-10 (decision 1: sender name, Reply-To, optional From); built in 1.21.0 (PR #16).
 
 ## Today
 

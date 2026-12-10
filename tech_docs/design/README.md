@@ -12,7 +12,7 @@ for it before the decisions.
 
 | Note | Notes items | Status | Size |
 |---|---|---|---|
-| [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | decided — building (1.21.0) | S |
+| [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | built — PR #16 (1.21.0) | S |
 | [value-history.md](value-history.md) | #81 change history | decided | M |
 | [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | decided | L (with parent-form sources and the solver) |
 | [parent-fields.md](parent-fields.md) | #78 display-only parent values, #79–80 fill from parent + write-back | decided | M + L |
