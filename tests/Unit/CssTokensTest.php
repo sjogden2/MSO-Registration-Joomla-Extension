@@ -23,6 +23,7 @@ class CssTokensTest extends TestCase
     private const ATUM = [
         '--body-color', '--body-bg', '--secondary-color', '--secondary-bg', '--tertiary-bg', '--border-color',
         '--link-color', '--danger', '--danger-bg-subtle', '--danger-text-emphasis', '--success', '--warning',
+        '--warning-bg-subtle', '--warning-text-emphasis',
         '--white', '--gray-300', '--gray-700', '--gray-900',
     ];
 

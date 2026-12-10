@@ -190,12 +190,24 @@ Stored on `form_definitions.schedule_config`. Shared configuration for all SCHED
         { "day": "Mon", "startTime": "08:25", "teams": "104-106, 12-B" }
       ]
     }
-  ]
+  ],
+  "solverConfig": {                    // optional: Schedule Solver settings
+    "teamCutoffs": [ { "maxTeamNumber": 40, "latestStartTime": "12:32" } ],
+    "pairings": [ { "teamA": "12", "teamB": "73" } ],
+    "pairingRequiredEvents": ["Bridging the Gap"]
+  }
 }
 ```
 
 - **`variant`**: `"single_select"` (pick one timeslot) or `"availability"` (mark preferred/if-needed for multiple slots)
 - **`fieldRefs`**: References to field IDs in the parent form hierarchy. Used to look up team number, student names, and student event selections.
+- **`solverConfig`** (optional; only the Schedule Solver reads it, checked on save by `admin/src/Service/SolverConfig.php`):
+  - `teamCutoffs`: teams numbered up to `maxTeamNumber` may not start after `latestStartTime` (a time of
+    day, any day). Both values required.
+  - `pairings`: pairs of team numbers (text; the teams may not have registered yet; compared like team
+    lists, `012` = `12`). A team cannot be paired with itself.
+  - `pairingRequiredEvents`: event names (choices of the Student Events Field, like block events). In these
+    events paired teams must share at least a quarter of the event; in other events it is only preferred.
 - **`blockEvents`**: Pre-assigned schedule events. Each has timeslots with a team list as typed: comma-separated team numbers and inclusive ranges (`1-15, 22`), parsed by `site/src/Service/TeamList.php`. A team appears in at most one timeslot of a block event (checked on save and import). Used to compute student conflicts.
 
 ## Schedule `field_config`

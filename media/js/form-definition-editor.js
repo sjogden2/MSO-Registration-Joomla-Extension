@@ -258,6 +258,10 @@ document.addEventListener('DOMContentLoaded', function() {
             fieldRefs: { teamNumberFieldId, studentNameFieldId, studentEventsFieldId },
             blockEvents: blockEvents
         };
+        const solver = readSolverConfig();
+        if (solver.teamCutoffs.length || solver.pairings.length || solver.pairingRequiredEvents.length) {
+            config.solverConfig = solver;
+        }
 
         if (schedHidden) {
             schedHidden.value = JSON.stringify(config);
@@ -300,6 +304,116 @@ document.addEventListener('DOMContentLoaded', function() {
         return problems;
     }
     RegForms.DirtyForm.addCheck(eventNameProblems);
+
+    // --- Schedule Solver settings: cutoffs and pairings (team numbers are text: teams may not have
+    //     registered yet) and pairing-overlap events (choices of the Student Events Field, as block events).
+    //     The server repeats the checks with the same messages (admin/src/Service/SolverConfig.php). ---
+    const solverCutoffs = document.getElementById('solverCutoffsContainer');
+    const solverPairings = document.getElementById('solverPairingsContainer');
+    const solverPairEvents = document.getElementById('solverPairEvents');
+
+    function solverRow(kind) {
+        const row = document.createElement('div');
+        row.className = 'rf-dense-row ' + (kind === 'cutoff' ? 'solver-cutoff-row' : 'solver-pairing-row');
+        row.innerHTML = kind === 'cutoff'
+            ? `<input type="number" class="form-control form-control-sm solver-team-input sc-maxTeam" min="1" step="1" placeholder="Highest team number" aria-label="Highest team number">
+               <input type="time" class="form-control form-control-sm ts-time-input sc-latestStart" aria-label="Latest start">
+               <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-solver-row-btn" title="Remove cutoff rule" aria-label="Remove cutoff rule"><span class="icon-trash" aria-hidden="true"></span></button>`
+            : `<input type="text" class="form-control form-control-sm solver-team-input sp-teamA" placeholder="Team" aria-label="Team">
+               <input type="text" class="form-control form-control-sm solver-team-input sp-teamB" placeholder="Paired with team" aria-label="Paired with team">
+               <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-solver-row-btn" title="Remove pairing" aria-label="Remove pairing"><span class="icon-trash" aria-hidden="true"></span></button>`;
+        return row;
+    }
+    [[solverCutoffs, 'addSolverCutoffBtn', 'cutoff'], [solverPairings, 'addSolverPairingBtn', 'pairing']].forEach(function([list, btnId, kind]) {
+        if (!list) return;
+        document.getElementById(btnId)?.addEventListener('click', function() { list.appendChild(solverRow(kind)); });
+        list.addEventListener('click', function(e) {
+            const rm = e.target.closest('.remove-solver-row-btn');
+            if (rm) rm.closest('.rf-dense-row').remove();
+        });
+    });
+
+    let pairEventSeq = 0;
+    /** Checkboxes for the Student Events Field's choices; a checked name that is not a choice stays, flagged. */
+    function fillPairEvents(checked) {
+        if (!solverPairEvents) return;
+        const events = selectedEvents();
+        const options = events ? events.options.map((o) => String(o).trim()) : [];
+        const names = options.concat(checked.filter((n) => !options.includes(n)));
+        solverPairEvents.textContent = '';
+        if (!names.length) {
+            const note = document.createElement('p');
+            note.className = 'small text-muted mb-0';
+            note.textContent = events ? 'The Student Events Field has no choices.' : 'Set the Student Events Field first.';
+            solverPairEvents.appendChild(note);
+            return;
+        }
+        names.forEach(function(name) {
+            const missing = !options.includes(name);
+            const wrap = document.createElement('div');
+            wrap.className = 'form-check';
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.className = 'form-check-input solver-pair-event';
+            input.id = 'solverPairEvent-' + (++pairEventSeq);
+            input.value = name;
+            input.checked = checked.includes(name);
+            const label = document.createElement('label');
+            label.className = 'form-check-label';
+            label.htmlFor = input.id;
+            label.textContent = missing ? '⚠ ' + name + ' (not a choice)' : name;
+            wrap.append(input, label);
+            if (missing) {
+                const chip = document.createElement('span');
+                chip.className = 'badge rf-chip rf-error ms-2 rf-event-missing';
+                chip.textContent = 'Not a choice';
+                chip.title = 'No student\'s event choice has this name. Untick it, or pick the event under its new name.';
+                wrap.appendChild(chip);
+            }
+            solverPairEvents.appendChild(wrap);
+        });
+    }
+    const checkedPairEvents = () => Array.from(solverPairEvents ? solverPairEvents.querySelectorAll('.solver-pair-event:checked') : []).map((i) => i.value);
+    fillPairEvents(JSON.parse(solverPairEvents?.dataset.value || '[]'));
+    if (eventsRef) eventsRef.addEventListener('change', function() { fillPairEvents(checkedPairEvents()); });
+
+    /** The rows that are saved: a row with nothing in it is not (as an empty added option or timeslot). */
+    function readSolverConfig() {
+        const rows = (list, cls, a, b) => Array.from(list ? list.querySelectorAll(cls) : [])
+            .map((row) => [row.querySelector(a).value.trim(), row.querySelector(b).value.trim()])
+            .filter(([x, y]) => x !== '' || y !== '');
+        return {
+            teamCutoffs: rows(solverCutoffs, '.solver-cutoff-row', '.sc-maxTeam', '.sc-latestStart')
+                .map(([max, time]) => ({ maxTeamNumber: /^\d+$/.test(max) ? parseInt(max, 10) : max, latestStartTime: time })),
+            pairings: rows(solverPairings, '.solver-pairing-row', '.sp-teamA', '.sp-teamB').map(([a, b]) => ({ teamA: a, teamB: b })),
+            pairingRequiredEvents: checkedPairEvents(),
+        };
+    }
+
+    /** SolverConfig::errors() */
+    function solverProblems() {
+        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        const c = readSolverConfig();
+        const problems = [];
+        c.teamCutoffs.forEach(function(r, i) {
+            const what = 'Cutoff rule ' + (i + 1);
+            const max = String(r.maxTeamNumber);
+            if (max === '' || r.latestStartTime === '') problems.push(what + ': enter both the highest team number and the latest start time.');
+            else if (!/^\d+$/.test(max) || parseInt(max, 10) < 1) problems.push(what + ': "' + max + '" is not a team number (a whole number from 1).');
+            else if (!/^(\d{1,2}):(\d{2})$/.test(r.latestStartTime)) problems.push(what + ': "' + r.latestStartTime + '" is not a time (HH:MM).');
+        });
+        c.pairings.forEach(function(r, i) {
+            const what = 'Pairing ' + (i + 1);
+            if (r.teamA === '' || r.teamB === '') problems.push(what + ': enter both teams.');
+            else if (RegForms.TeamList.key(r.teamA) === RegForms.TeamList.key(r.teamB)) problems.push(what + ': a team cannot be paired with itself.');
+        });
+        c.pairingRequiredEvents.forEach(function(name) {
+            const p = RegForms.EventNames.problem(name, selectedEvents(), 'Pairing-overlap events');
+            if (p) problems.push(p);
+        });
+        return problems;
+    }
+    RegForms.DirtyForm.addCheck(solverProblems);
 
     // --- Block-event team lists: checks as typed, counts of registered teams ---
     const TL = RegForms.TeamList;

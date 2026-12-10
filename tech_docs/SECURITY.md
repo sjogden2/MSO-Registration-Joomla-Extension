@@ -73,8 +73,9 @@ Reads stay allowed: every screen, CSV and definition export, Duplicate and defin
 create a new tournament). The editors render read-only (`tech_docs/ADMIN.md`, "Hidden tournaments"),
 but that is convenience; the server decides.
 
-**Every new admin action that writes to a tournament's data must go through the lock** — e.g. a
-schedule-solver Apply, a data import into an existing tournament, a bulk resend that records anything.
+**Every new admin action that writes to a tournament's data must go through the lock** — e.g. the
+Schedule Solver's Apply (it does, below), a data import into an existing tournament, a bulk resend that
+records anything.
 `tests/Unit/TournamentLockGateTest.php` enumerates the admin controllers' tasks (own and inherited) and
 fails on a write task that neither calls `TournamentLock::` nor is listed as not writing; it also checks
 that the four tables guard `store()` and `delete()`.
@@ -139,7 +140,8 @@ The browser validates for convenience only; `SubmissionValidator` re-checks ever
 required fields, email / phone / number (min/max) / date / time formats, choices against the
 configured options, grid rows and columns, a 10,000-character cap per answer.
 Option capacity limits and schedule timeslot capacity are checked while holding a per-tournament
-lock (`GET_LOCK`), so concurrent submissions cannot overfill a limit.
+lock (`GET_LOCK`, `site/src/Service/TournamentMutex.php`), so concurrent submissions cannot overfill a
+limit. The admin's Schedule Solver Apply writes under the same lock.
 
 ## Errors
 
@@ -154,6 +156,16 @@ Submitted values are inserted into the email body HTML-escaped **with `[` and `]
 (`EmailService::escapeValue()`), so a value can never become a `[[placeholder]]` for a later expansion
 pass. Without this, a child-link holder could type `[[coach-email]]` into a field echoed by a block
 placeholder and receive ancestor data at an address they control.
+
+## Schedule Solver Apply
+
+`schedulesolver.apply` (admin, POST) writes timeslots into every team's self-schedule entry, creating
+entries that do not exist. It needs the form token and `core.edit`, is refused in a hidden tournament
+(`TournamentLock`), and runs under the tournament's `GET_LOCK` (public submissions check capacity under
+the same lock). Inside the lock it solves again and compares the result with the fingerprint of the
+proposal the admin reviewed; any difference (a team edited its picks, an entry was added, the schedule
+changed, or a solve that timed out found something else) refuses the write and nothing is stored. Entries
+it creates under a test entry are test entries. It sends no emails.
 
 ## Capacity on edit
 

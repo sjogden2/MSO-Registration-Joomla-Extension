@@ -6,30 +6,31 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
+use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\TeamList;
+use Joomla\Component\Regforms\Site\Service\TournamentMutex;
 
 /**
- * Builds the solver input from tournament state, runs the solver, and
- * applies the proposed schedule to submission_values on demand.
+ * Builds the solver input from a tournament's entries, runs the solver, and writes the proposal into the
+ * teams' self-schedule entries on Apply (tech_docs/ADMIN.md, "Schedule Solver").
+ *
+ * Teams are the root entries, identified by the Team Number Field (TeamList::key: "012" = "12"); test entries
+ * count only while the tournament is a draft. The proposal covers one self-schedule form (single-select).
  */
 class SchedulesolverModel extends BaseDatabaseModel
 {
+    /** Apply refused because the proposal is not the one the admin reviewed. */
+    public const CHANGED = 'The proposal has changed since this page was opened (entries or the schedule were edited). Nothing was written. Review the new proposal and apply it again.';
+
     /**
-     * Return everything the view needs to render the table, including the
-     * solver result.
-     *
-     * @return array{
-     *   tournament: object,
-     *   selfScheduleFormDef: object|null,
-     *   events: array,
-     *   teams: array,
-     *   solverResult: array,
-     *   warnings: string[],
-     *   existingAssignments: array<string, array<string, string>>,
-     * }
+     * Everything the view needs: tournament, the schedule forms and the one solved, events, teams, the solver
+     * result, warnings, stored values and the apply plan.
      */
-    public function buildReport(int $tournamentId): array
+    public function buildReport(int $tournamentId, int $formId = 0): array
     {
         $db = $this->getDatabase();
 
@@ -38,54 +39,61 @@ class SchedulesolverModel extends BaseDatabaseModel
             throw new \RuntimeException('Tournament not found.');
         }
 
-        $selfScheduleForm = $this->findSelfScheduleForm($tournamentId);
+        // The form asked for, else the first single-select schedule form, else the first schedule form
+        $scheduleForms = $this->findScheduleForms($tournamentId);
+        $selfScheduleForm = null;
+        foreach ($scheduleForms as $form) {
+            if ($formId ? (int) $form->id === $formId : (ScheduleValidator::scheduleConfigOf($form)['variant'] ?? 'single_select') === 'single_select') {
+                $selfScheduleForm = $form;
+                break;
+            }
+        }
+        $selfScheduleForm ??= $formId ? null : ($scheduleForms[0] ?? null);
 
-        $warnings = [];
+        $report = [
+            'tournament' => $tournament,
+            'scheduleForms' => $scheduleForms,
+            'selfScheduleFormDef' => $selfScheduleForm,
+            'events' => [],
+            'teams' => [],
+            'solverResult' => $this->emptyResult(),
+            'warnings' => [],
+            'existingAssignments' => [],
+            'existingValues' => [],
+            'eventFieldIds' => [],
+            'plan' => self::emptyPlan(),
+        ];
         if (!$selfScheduleForm) {
-            return [
-                'tournament' => $tournament,
-                'selfScheduleFormDef' => null,
-                'events' => [],
-                'teams' => [],
-                'solverResult' => $this->emptyResult(),
-                'warnings' => ['No self-schedule linked form is configured on this tournament.'],
-                'existingAssignments' => [],
-            ];
+            $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
+            return $report;
         }
 
-        $schedConfig = $this->decodeScheduleConfig($selfScheduleForm);
-
+        $schedConfig = ScheduleValidator::scheduleConfigOf($selfScheduleForm);
         if (($schedConfig['variant'] ?? 'single_select') !== 'single_select') {
-            $warnings[] = 'Solver only supports single-select schedule variants. No proposal generated.';
-            return [
-                'tournament' => $tournament,
-                'selfScheduleFormDef' => $selfScheduleForm,
-                'events' => [],
-                'teams' => [],
-                'solverResult' => $this->emptyResult(),
-                'warnings' => $warnings,
-                'existingAssignments' => [],
-            ];
+            $report['warnings'][] = 'The solver only proposes single-timeslot schedules; "' . $selfScheduleForm->title . '" uses availability marking.';
+            return $report;
         }
 
         $validator = new ScheduleValidator($db);
+        $eventsField = ScheduleEvents::eventsField($db, $schedConfig);
+        $choices = $eventsField ? array_map('trim', $eventsField['options']) : null;
 
-        // Load all SCHEDULE fields on the self-schedule form + build normalized event defs.
-        // Events are keyed by field id (as a string) so two SCHEDULE fields sharing a
-        // fullName (multi-phase events) get their own row without colliding. The
-        // fullName is kept as an attribute for student-participation matching and
-        // pairing-requirement matching.
-        $scheduleFields = $this->loadScheduleFields((int) $selfScheduleForm->id);
-        $events = [];          // eventKey (= fieldId) => { ..., fullName, fieldId, label }
-        $eventFieldIds = [];   // eventKey => fieldId
-        foreach ($scheduleFields as $sf) {
+        // Events are keyed by field id, so SCHEDULE fields sharing a full name (multi-phase events) stay
+        // separate; the full name is what students' answers are matched on.
+        $events = [];
+        $eventFieldIds = [];
+        foreach ($this->loadScheduleFields((int) $selfScheduleForm->id) as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
-            $fullName = $config['fullName'] ?? '';
-            if ($fullName === '') continue;
+            $fullName = trim((string) ($config['fullName'] ?? ''));
+            if ($fullName === '') {
+                $report['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
+                continue;
+            }
+            if ($choices !== null && !in_array($fullName, $choices, true)) {
+                $report['warnings'][] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
+            }
 
             $length = (int) ($config['length'] ?? 0);
-            $passing = (int) ($config['passingTime'] ?? 0);
-
             $slots = [];
             foreach (($config['timeslots'] ?? []) as $ts) {
                 $startTime = $validator->fullStartTime($ts);
@@ -106,301 +114,285 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'label' => $sf->label ?? $fullName,
                 'abbreviation' => $config['abbreviation'] ?? '',
                 'length' => $length,
-                'passingTime' => $passing,
+                'passingTime' => (int) ($config['passingTime'] ?? 0),
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
                 'required' => !empty($sf->required),
             ];
             $eventFieldIds[$eventKey] = (int) $sf->id;
         }
+        $report['events'] = $events;
+        $report['eventFieldIds'] = $eventFieldIds;
 
-        // Locate parent-root form to enumerate teams.
         $rootForm = $this->findRootFormForLinked($selfScheduleForm);
         if (!$rootForm) {
-            $warnings[] = 'Could not locate the root (team) form for this self-schedule form.';
-            return [
-                'tournament' => $tournament,
-                'selfScheduleFormDef' => $selfScheduleForm,
-                'events' => $events,
-                'teams' => [],
-                'solverResult' => $this->emptyResult(),
-                'warnings' => $warnings,
-                'existingAssignments' => [],
-            ];
+            $report['warnings'][] = 'Could not find the root (team) form above "' . $selfScheduleForm->title . '".';
+            return $report;
         }
 
         $fieldRefs = $schedConfig['fieldRefs'] ?? [];
         $teamNumberFieldId = (int) ($fieldRefs['teamNumberFieldId'] ?? 0);
         $studentNameFieldId = (int) ($fieldRefs['studentNameFieldId'] ?? 0);
         $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
-
         if (!$teamNumberFieldId || !$studentNameFieldId || !$studentEventsFieldId) {
-            $warnings[] = 'Schedule field references (team/student/events) are not fully configured.';
+            $report['warnings'][] = 'Set the Team Number, Student Name and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '".';
         }
 
-        // Build per-team structure.
-        $teamsRaw = $this->loadRootSubmissions($tournamentId, (int) $rootForm->id);
+        // Teams
         $teams = [];
-        $duplicateTeamNumbers = [];
-        $seen = [];
-
-        foreach ($teamsRaw as $teamSub) {
-            $teamNumber = $teamNumberFieldId
-                ? (string) $this->loadValue((int) $teamSub->id, $teamNumberFieldId)
-                : '';
-            $teamNumber = trim($teamNumber);
-            if ($teamNumber === '') continue;
-
-            if (isset($seen[$teamNumber])) {
-                $duplicateTeamNumbers[$teamNumber] = true;
+        $duplicates = [];
+        $withoutNumber = 0;
+        $draft = $tournament->status === 'draft';
+        foreach ($this->loadRootSubmissions($tournamentId, (int) $rootForm->id, $draft) as $teamSub) {
+            $number = $teamNumberFieldId ? trim($this->loadValue((int) $teamSub->id, $teamNumberFieldId)) : '';
+            if ($number === '') {
+                $withoutNumber++;
                 continue;
             }
-            $seen[$teamNumber] = true;
-
-            $students = $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId);
-
-            $teams[$teamNumber] = [
-                'teamNumber' => $teamNumber,
+            $key = TeamList::key($number);
+            if (isset($teams[$key])) {
+                $duplicates[$number] = true;
+                continue;
+            }
+            $teams[$key] = [
+                'teamNumber' => $number,
                 'rootSubmissionId' => (int) $teamSub->id,
+                'isTest' => (int) $teamSub->is_test,
                 'selfScheduleSubmissionId' => $this->findSelfScheduleSubmissionId((int) $teamSub->id, (int) $selfScheduleForm->id),
-                'students' => $students,
+                'students' => $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId),
             ];
         }
-
-        if (!empty($duplicateTeamNumbers)) {
-            $warnings[] = 'Duplicate team numbers detected (skipped from solver): ' . implode(', ', array_keys($duplicateTeamNumbers));
+        if ($withoutNumber) {
+            $report['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
+        }
+        if ($duplicates) {
+            $report['warnings'][] = 'Team numbers entered more than once (only the first entry is scheduled): ' . implode(', ', array_keys($duplicates)) . '.';
         }
 
-        // Block events → per-team blocked intervals.
-        $blockEvents = $schedConfig['blockEvents'] ?? [];
+        // Block events: the teams of each timeslot (ranges expanded)
         $blockedByTeam = [];
-        foreach ($teams as $teamNumber => $_) {
-            $blockedByTeam[$teamNumber] = [];
+        foreach (array_keys($teams) as $key) {
+            $blockedByTeam[(string) $key] = [];
         }
-        foreach ($blockEvents as $be) {
-            $beFullName = (string) ($be['fullName'] ?? '');
+        foreach (($schedConfig['blockEvents'] ?? []) as $be) {
             $beLength = (int) ($be['length'] ?? 0);
             $bePassing = (int) ($be['passingTime'] ?? 0);
             foreach (($be['timeslots'] ?? []) as $ts) {
-                $raw = trim((string) ($ts['teams'] ?? ''));
-                if ($raw === '') continue;
-                $teamNums = array_map('trim', explode(',', $raw));
                 $startTime = $validator->fullStartTime($ts);
                 if ($startTime === '') continue;
                 $startMin = $validator->parseScheduleTime($startTime);
-                $endMin = $startMin + $beLength;
-                foreach ($teamNums as $tn) {
-                    if (!isset($blockedByTeam[$tn])) continue;
-                    $blockedByTeam[$tn][] = [
+                foreach (TeamList::expand((string) ($ts['teams'] ?? '')) as $team) {
+                    $key = TeamList::key($team);
+                    if (!isset($blockedByTeam[$key])) continue;
+                    $blockedByTeam[$key][] = [
                         'start' => $startMin,
-                        'end' => $endMin,
+                        'end' => $startMin + $beLength,
                         'passingStart' => $startMin - $bePassing,
-                        'passingEnd' => $endMin + $bePassing,
-                        'eventFullName' => $beFullName,
+                        'passingEnd' => $startMin + $beLength + $bePassing,
+                        'eventFullName' => trim((string) ($be['fullName'] ?? '')),
                     ];
                 }
             }
         }
 
-        // Solver config.
-        $solverConf = $schedConfig['solverConfig'] ?? [];
+        // Solver settings (checked on save: SolverConfig)
+        $solverConf = is_array($schedConfig['solverConfig'] ?? null) ? $schedConfig['solverConfig'] : [];
         $cutoffs = [];
         foreach (($solverConf['teamCutoffs'] ?? []) as $c) {
             $max = (int) ($c['maxTeamNumber'] ?? 0);
-            $latestStr = (string) ($c['latestStartTime'] ?? '');
-            if ($max <= 0 || $latestStr === '') continue;
-            $latestMin = $validator->parseScheduleTime($latestStr);
-            $cutoffs[] = ['maxTeamNumber' => $max, 'latestStartMin' => $latestMin];
+            $latest = SolverConfig::minutes((string) ($c['latestStartTime'] ?? ''));
+            if ($max > 0 && $latest !== null) {
+                $cutoffs[] = ['maxTeamNumber' => $max, 'latestStartMin' => $latest];
+            }
         }
 
         $pairings = [];
         foreach (($solverConf['pairings'] ?? []) as $p) {
-            $a = trim((string) ($p['teamA'] ?? ''));
-            $b = trim((string) ($p['teamB'] ?? ''));
+            $a = TeamList::key((string) ($p['teamA'] ?? ''));
+            $b = TeamList::key((string) ($p['teamB'] ?? ''));
             if ($a === '' || $b === '' || $a === $b) continue;
             $pairings[] = [$a, $b];
-        }
-
-        $pairingRequiredEvents = [];
-        $knownEventNames = [];
-        foreach ($events as $ev) {
-            $knownEventNames[$ev['fullName']] = true;
-        }
-        foreach (($solverConf['pairingRequiredEvents'] ?? []) as $evName) {
-            $name = trim((string) $evName);
-            if ($name !== '' && isset($knownEventNames[$name])) {
-                $pairingRequiredEvents[] = $name;
-            } elseif ($name !== '') {
-                $warnings[] = "Pairing required-event '$name' is not a known self-schedule event.";
-            }
-        }
-
-        foreach ($pairings as $p) {
-            foreach ($p as $tn) {
-                if (!isset($teams[$tn])) {
-                    $warnings[] = "Pairing references team '$tn' which has no root submission.";
-                    break;
+            foreach ([$a, $b] as $team) {
+                if (!isset($teams[$team])) {
+                    $report['warnings'][] = 'Pairing ' . $a . ' + ' . $b . ': team ' . $team . ' has not registered, so the pairing has no effect.';
                 }
             }
         }
 
-        // Run solver.
-        $solverInput = [
+        $known = array_flip(array_column($events, 'fullName'));
+        $pairingRequiredEvents = [];
+        foreach (($solverConf['pairingRequiredEvents'] ?? []) as $name) {
+            $name = trim((string) $name);
+            if ($name === '') continue;
+            if (isset($known[$name])) {
+                $pairingRequiredEvents[] = $name;
+            } else {
+                $report['warnings'][] = 'Pairing-overlap event "' . $name . '" has no schedule field on "' . $selfScheduleForm->title . '", so it has no effect.';
+            }
+        }
+
+        // Team keys are strings in the solver (PHP turns numeric array keys into ints)
+        $solverTeams = [];
+        foreach ($teams as $key => $team) {
+            $solverTeams[(string) $key] = ['teamNumber' => (string) $key] + $team;
+        }
+        $result = (new ScheduleSolver())->solve([
             'events' => $events,
-            'teams' => $teams,
+            'teams' => $solverTeams,
             'blockedIntervalsByTeam' => $blockedByTeam,
             'cutoffs' => $cutoffs,
             'pairings' => $pairings,
             'pairingRequiredEvents' => $pairingRequiredEvents,
-        ];
-
-        $solver = new ScheduleSolver();
-        $result = $solver->solve($solverInput);
-
-        // Merge any solver-level pairing warnings.
+        ]);
         foreach (($result['pairingWarnings'] ?? []) as $w) {
-            $warnings[] = $w;
+            $report['warnings'][] = $w;
         }
 
-        // Load existing assignments so the view can render diff annotations.
-        $existingAssignments = $this->loadExistingAssignments(array_column($teams, 'rootSubmissionId'), $eventFieldIds, (int) $selfScheduleForm->id, $teams);
+        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+        $existing = [];
+        foreach ($existingValues as $key => $byEvent) {
+            foreach ($byEvent as $evKey => $raw) {
+                $value = $this->stripStateSuffix(trim((string) $raw));
+                if ($value !== '') {
+                    $existing[$key][$evKey] = $value;
+                }
+            }
+        }
 
-        return [
-            'tournament' => $tournament,
-            'selfScheduleFormDef' => $selfScheduleForm,
-            'events' => $events,
-            'teams' => $teams,
-            'solverResult' => $result,
-            'warnings' => $warnings,
-            'existingAssignments' => $existingAssignments,
-            'solverConfig' => $solverConf,
-            'eventFieldIds' => $eventFieldIds,
-            'variant' => $schedConfig['variant'] ?? 'single_select',
-        ];
+        $report['teams'] = $teams;
+        $report['solverResult'] = $result;
+        $report['existingValues'] = $existingValues;
+        $report['existingAssignments'] = $existing;
+        $report['solverConfig'] = $solverConf;
+        $report['plan'] = self::planApply($teams, $events, $result, $existingValues);
+
+        return $report;
     }
 
     /**
-     * Apply the last-computed proposal to each team's self-schedule submission.
-     * Re-runs the solver for freshness and safety.
+     * What Apply writes, per team and SCHEDULE field: the proposed slot ("<slot>:selected"), "Will not
+     * participate" where no student of the team is registered for the event, '' where the solver could not
+     * place the event (a stored pick would clash with the new ones). Unchanged values are not written.
+     * The fingerprint identifies the plan, so Apply can refuse one the admin has not seen.
      */
-    public function applyProposal(int $tournamentId): array
+    public static function planApply(array $teams, array $events, array $result, array $existingValues): array
     {
-        $report = $this->buildReport($tournamentId);
-        $result = $report['solverResult'];
-        $selfScheduleForm = $report['selfScheduleFormDef'];
-        $eventFieldIds = $report['eventFieldIds'] ?? [];
-        $variant = $report['variant'] ?? 'single_select';
-
-        if (!$selfScheduleForm) {
-            throw new \RuntimeException('No self-schedule form on this tournament.');
-        }
-
-        $db = $this->getDatabase();
-        $written = 0;
-        $skipped = 0;
-        $created = 0;
-
-        $db->transactionStart();
-        try {
-            foreach ($result['proposals'] as $teamNumber => $byEvent) {
-                if (!isset($report['teams'][$teamNumber])) {
-                    $skipped += count(array_filter($byEvent, fn ($v) => $v !== null));
+        $plan = self::emptyPlan();
+        foreach ($teams as $key => $team) {
+            $key = (string) $key;
+            $writes = 0;
+            foreach ($events as $evKey => $ev) {
+                $participates = false;
+                foreach ($team['students'] as $st) {
+                    if (in_array($ev['fullName'], $st['events'], true)) {
+                        $participates = true;
+                        break;
+                    }
+                }
+                $proposal = $result['proposals'][$key][$evKey] ?? null;
+                $target = !$participates ? ScheduleValidator::NOT_PARTICIPATING : ($proposal !== null ? $proposal . ':selected' : '');
+                $old = (string) ($existingValues[$key][$evKey] ?? '');
+                if ($old === $target) {
                     continue;
                 }
-                $team = $report['teams'][$teamNumber];
-                $submissionId = $team['selfScheduleSubmissionId'];
-
-                if (!$submissionId) {
-                    $submissionId = $this->createSelfScheduleSubmission(
-                        (int) $team['rootSubmissionId'],
-                        (int) $selfScheduleForm->id,
-                        $tournamentId
-                    );
-                    $created++;
-                }
-
-                foreach ($byEvent as $evKey => $timeslot) {
-                    if ($timeslot === null) continue;
-                    $fieldId = $eventFieldIds[$evKey] ?? 0;
-                    if (!$fieldId) { $skipped++; continue; }
-
-                    // Schedule values are stored as "HH:MM:state" (or "Day HH:MM:state").
-                    // For single_select the selected state is literally "selected".
-                    $storedValue = $variant === 'single_select'
-                        ? $timeslot . ':selected'
-                        : $timeslot;
-
-                    $this->upsertSubmissionValue($submissionId, $fieldId, $storedValue);
-                    $written++;
-                }
-
-                // Set events with no participating students to 'will not participate'.
-                // These are events that exist in the form but no student selected them.
-                foreach ($eventFieldIds as $evKey => $fieldId) {
-                    // Get the event's fullName to match against student selections
-                    $eventFullName = $report['events'][$evKey]['fullName'] ?? '';
-                    
-                    // Check if this event has any participating students for this team
-                    $hasParticipatingStudent = false;
-                    foreach ($team['students'] as $student) {
-                        if (in_array($eventFullName, $student['events'] ?? [], true)) {
-                            $hasParticipatingStudent = true;
-                            break;
-                        }
-                    }
-
-                    // If no participating students, set to 'will not participate'
-                    if (!$hasParticipatingStudent) {
-                        $this->upsertSubmissionValue($submissionId, $fieldId, 'Will not participate');
+                $plan['writes'][] = ['team' => $key, 'fieldId' => (int) $ev['fieldId'], 'value' => $target, 'old' => $old];
+                $writes++;
+                if (!$participates) {
+                    $plan['notParticipating']++;
+                } elseif ($proposal === null) {
+                    $plan['cleared']++;
+                } else {
+                    $plan['slots']++;
+                    if (trim($old) !== '') {
+                        $plan['changed']++;
                     }
                 }
+            }
+            if ($writes && empty($team['selfScheduleSubmissionId'])) {
+                $plan['newEntries']++;
+            }
+        }
+        $plan['fingerprint'] = hash('sha256', json_encode($plan['writes']));
 
-                // Set infeasible events to empty string.
-                // These are events that the solver could not place due to conflicts.
-                if (isset($result['conflicts'][$teamNumber])) {
-                    foreach ($result['conflicts'][$teamNumber] as $evKey => $reason) {
-                        $fieldId = $eventFieldIds[$evKey] ?? 0;
-                        if ($fieldId) {
-                            $this->upsertSubmissionValue($submissionId, $fieldId, '');
-                        }
-                    }
-                }
+        return $plan;
+    }
 
-                // Mark submission edited.
-                $query = $db->getQuery(true)
-                    ->update($db->quoteName('#__regforms_submissions'))
-                    ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
-                    ->set($db->quoteName('modified') . ' = ' . $db->quote(Factory::getDate()->toSql()))
-                    ->where($db->quoteName('id') . ' = ' . (int) $submissionId);
-                $db->setQuery($query)->execute();
+    /**
+     * Write the proposal the admin reviewed ($fingerprint) into the teams' self-schedule entries, creating
+     * entries that do not exist yet. Runs under the tournament's lock (public submissions check capacity under
+     * the same lock), re-solves, and refuses when the result differs from what was reviewed. Sends no emails.
+     *
+     * @throws ValidationException with a message for the admin
+     */
+    public function applyProposal(int $tournamentId, int $formId, string $fingerprint): array
+    {
+        $db = $this->getDatabase();
+
+        return TournamentMutex::run($db, $tournamentId, function () use ($db, $tournamentId, $formId, $fingerprint) {
+            $report = $this->buildReport($tournamentId, $formId);
+            $form = $report['selfScheduleFormDef'];
+            if (!$form || !$report['events'] || !$report['teams']) {
+                throw new ValidationException(trim('There is no proposal to apply. ' . implode(' ', $report['warnings'])));
+            }
+            $plan = $report['plan'];
+            if (!hash_equals($plan['fingerprint'], $fingerprint)) {
+                throw new ValidationException(self::CHANGED);
             }
 
-            $db->transactionCommit();
-        } catch (\Exception $e) {
-            $db->transactionRollback();
-            throw $e;
-        }
+            $now = Factory::getDate()->toSql();
+            $entryOf = [];
+            $db->transactionStart();
+            try {
+                foreach ($plan['writes'] as $w) {
+                    $team = $report['teams'][$w['team']];
+                    if (!isset($entryOf[$w['team']])) {
+                        $entryOf[$w['team']] = $team['selfScheduleSubmissionId']
+                            ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], (int) $form->id, $tournamentId, $team['isTest'], $now);
+                    }
+                    $this->upsertSubmissionValue($entryOf[$w['team']], $w['fieldId'], $w['value']);
+                }
+                // Entries that existed and changed are marked edited, as an edit by the team would be
+                foreach ($entryOf as $key => $submissionId) {
+                    if ($report['teams'][$key]['selfScheduleSubmissionId']) {
+                        $db->setQuery($db->getQuery(true)
+                            ->update($db->quoteName('#__regforms_submissions'))
+                            ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
+                            ->set($db->quoteName('modified') . ' = ' . $db->quote($now))
+                            ->where($db->quoteName('id') . ' = ' . (int) $submissionId))->execute();
+                    }
+                }
+                $db->transactionCommit();
+            } catch (\Throwable $e) {
+                $db->transactionRollback();
+                throw $e;
+            }
 
-        return [
-            'written' => $written,
-            'skipped' => $skipped,
-            'created' => $created,
-            'status' => $result['status'],
-            'cellsInfeasible' => $result['stats']['cellsInfeasible'] ?? 0,
-        ];
+            return [
+                'teams' => count($entryOf),
+                'slots' => $plan['slots'],
+                'changed' => $plan['changed'],
+                'cleared' => $plan['cleared'],
+                'notParticipating' => $plan['notParticipating'],
+                'newEntries' => $plan['newEntries'],
+            ];
+        });
     }
 
     // ──────────────────────────────────────────────────────────────
     // Helpers
     // ──────────────────────────────────────────────────────────────
 
+    /** Tournaments that have at least one form with a schedule configuration (the landing list). */
     public function getTournamentSummaries(): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('id, title, slug, status, created')
-            ->from($db->quoteName('#__regforms_tournaments'))
-            ->order($db->quoteName('created') . ' DESC');
+            ->select('DISTINCT t.id, t.title, t.slug, t.status, t.created')
+            ->from($db->quoteName('#__regforms_tournaments', 't'))
+            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'f') . ' ON f.tournament_id = t.id')
+            ->where('f.schedule_config IS NOT NULL')
+            ->where("f.schedule_config NOT IN ('', '{}', 'null')")
+            ->order($db->quoteName('t.created') . ' DESC');
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
@@ -414,7 +406,8 @@ class SchedulesolverModel extends BaseDatabaseModel
         return $db->setQuery($query)->loadObject() ?: null;
     }
 
-    private function findSelfScheduleForm(int $tournamentId): ?object
+    /** The tournament's forms with a schedule configuration, in form order. */
+    private function findScheduleForms(int $tournamentId): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -422,22 +415,10 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
             ->where($db->quoteName('schedule_config') . ' IS NOT NULL')
-            ->order($db->quoteName('sort_order') . ' ASC');
+            ->order([$db->quoteName('sort_order'), $db->quoteName('id')]);
         $rows = $db->setQuery($query)->loadObjectList() ?: [];
-        foreach ($rows as $r) {
-            $decoded = is_string($r->schedule_config) ? json_decode($r->schedule_config, true) : $r->schedule_config;
-            if (is_array($decoded) && !empty($decoded)) {
-                return $r;
-            }
-        }
-        return null;
-    }
 
-    private function decodeScheduleConfig(object $formDef): array
-    {
-        $raw = $formDef->schedule_config ?? null;
-        if (!$raw) return [];
-        return is_string($raw) ? (json_decode($raw, true) ?: []) : (array) $raw;
+        return array_values(array_filter($rows, fn ($r) => ScheduleValidator::scheduleConfigOf($r) !== []));
     }
 
     private function loadScheduleFields(int $formDefId): array
@@ -448,14 +429,13 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->from($db->quoteName('#__regforms_form_fields'))
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefId)
             ->where($db->quoteName('field_type') . ' = ' . $db->quote('SCHEDULE'))
-            ->order($db->quoteName('sort_order') . ' ASC');
+            ->order([$db->quoteName('sort_order'), $db->quoteName('id')]);
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
     private function findRootFormForLinked(object $linkedForm): ?object
     {
         $db = $this->getDatabase();
-        // Walk up parent_form_id until we find the root.
         $current = $linkedForm;
         $safety = 10;
         while ($safety-- > 0) {
@@ -473,16 +453,20 @@ class SchedulesolverModel extends BaseDatabaseModel
         return null;
     }
 
-    private function loadRootSubmissions(int $tournamentId, int $rootFormDefId): array
+    /** Root entries in creation order; test entries only in a draft tournament. */
+    private function loadRootSubmissions(int $tournamentId, int $rootFormDefId, bool $withTestEntries): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('id, uuid, created')
+            ->select('id, uuid, is_test, created')
             ->from($db->quoteName('#__regforms_submissions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $rootFormDefId)
             ->where($db->quoteName('parent_submission_id') . ' IS NULL')
-            ->order($db->quoteName('created') . ' ASC');
+            ->order([$db->quoteName('created'), $db->quoteName('id')]);
+        if (!$withTestEntries) {
+            $query->where($db->quoteName('is_test') . ' = 0');
+        }
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
@@ -507,7 +491,8 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd')
                 . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
             ->where($db->quoteName('s.parent_submission_id') . ' = ' . (int) $teamSubmissionId)
-            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('sub_form'));
+            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('sub_form'))
+            ->order($db->quoteName('s.id'));
         $ids = $db->setQuery($query)->loadColumn() ?: [];
 
         $students = [];
@@ -518,7 +503,8 @@ class SchedulesolverModel extends BaseDatabaseModel
             $evList = $eventsStr ? array_values(array_filter(array_map('trim', explode('|', $eventsStr)))) : [];
             $students[] = [
                 'submissionId' => $sid,
-                'name' => $name !== '' ? $name : ('Student ' . $sid),
+                // Unique per team: the solver tracks each student's time by name, and two students may share one
+                'name' => ($name !== '' ? $name : 'Student') . ' #' . $sid,
                 'events' => $evList,
             ];
         }
@@ -533,41 +519,36 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->from($db->quoteName('#__regforms_submissions'))
             ->where($db->quoteName('parent_submission_id') . ' = ' . (int) $rootSubmissionId)
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $selfScheduleFormDefId)
-            ->order($db->quoteName('created') . ' DESC');
+            ->order([$db->quoteName('created') . ' DESC', $db->quoteName('id') . ' DESC']);
         $id = $db->setQuery($query, 0, 1)->loadResult();
         return $id ? (int) $id : null;
     }
 
-    private function loadExistingAssignments(array $rootSubmissionIds, array $eventFieldIds, int $selfScheduleFormDefId, array $teamsByNumber): array
+    /** Stored values as saved (team key => event key => value); a team without a self-schedule entry has none. */
+    private function loadExistingValues(array $teams, array $eventFieldIds): array
     {
         $existing = [];
-        if (empty($eventFieldIds)) return $existing;
-
-        foreach ($teamsByNumber as $teamNumber => $team) {
-            $subId = $team['selfScheduleSubmissionId'] ?? null;
-            if (!$subId) continue;
+        foreach ($teams as $key => $team) {
+            if (!$team['selfScheduleSubmissionId']) continue;
             foreach ($eventFieldIds as $evKey => $fieldId) {
-                $val = $this->loadValue((int) $subId, (int) $fieldId);
-                $val = $this->stripStateSuffix(trim($val));
-                if ($val !== '') {
-                    $existing[$teamNumber][$evKey] = $val;
-                }
+                $existing[(string) $key][$evKey] = $this->loadValue((int) $team['selfScheduleSubmissionId'], (int) $fieldId);
             }
         }
         return $existing;
     }
 
-    private function createSelfScheduleSubmission(int $rootSubmissionId, int $selfScheduleFormDefId, int $tournamentId): int
+    /** A new self-schedule entry under a team; a test entry when the team's entry is one. */
+    private function createSelfScheduleSubmission(int $rootSubmissionId, int $formId, int $tournamentId, int $isTest, string $now): int
     {
         $db = $this->getDatabase();
-        $now = Factory::getDate()->toSql();
         $sub = (object) [
             'uuid' => $this->generateUuid(),
             'tournament_id' => $tournamentId,
-            'form_definition_id' => $selfScheduleFormDefId,
+            'form_definition_id' => $formId,
             'parent_submission_id' => $rootSubmissionId,
             'status' => 'submitted',
             'submitted_by_email' => null,
+            'is_test' => $isTest ? 1 : 0,
             'created' => $now,
             'modified' => $now,
         ];
@@ -602,11 +583,8 @@ class SchedulesolverModel extends BaseDatabaseModel
     }
 
     /**
-     * Strip a trailing ":state" suffix from a stored schedule value so it can be
-     * compared against a solver proposal ("Mon 09:00" or "09:00"). Mirrors the
-     * handling in ScheduleValidator::getScheduleSlotUsageCounts() — only strip
-     * when the segment after the last colon is non-numeric, so bare "HH:MM"
-     * values are left alone.
+     * Strip a trailing ":state" suffix from a stored schedule value so it can be compared with a proposal
+     * ("Mon 09:00" or "09:00"); as ScheduleValidator::tallySlotValues(), only a non-numeric tail is a state.
      */
     private function stripStateSuffix(string $value): string
     {
@@ -623,6 +601,11 @@ class SchedulesolverModel extends BaseDatabaseModel
         $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);
         $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+
+    private static function emptyPlan(): array
+    {
+        return ['writes' => [], 'slots' => 0, 'changed' => 0, 'cleared' => 0, 'notParticipating' => 0, 'newEntries' => 0, 'fingerprint' => ''];
     }
 
     private function emptyResult(): array

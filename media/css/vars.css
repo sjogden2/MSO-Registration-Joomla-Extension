@@ -121,6 +121,12 @@
     --rf-admin-icon-btn:           calc(1.2rem + 0.5rem + 2px);
     --rf-admin-nested-border:      #6c757d;
     --rf-admin-nested-border-deep: #adb5bd;
+    /* Tinted cells (Schedule Solver grid): failed, and "differs from what is stored" */
+    --rf-admin-error-bg:           var(--danger-bg-subtle);
+    --rf-admin-error-text:         var(--danger-text-emphasis);
+    --rf-admin-pending-cell-bg:    var(--warning-bg-subtle);
+    --rf-admin-pending-ring:       #cc6600;   /* Atum's --warning is 1.7:1 on white */
+    --rf-admin-pending-strong:     #9a4d00;   /* --warning-text-emphasis reads as brown body text */
 }
 
 /* ============================================================
@@ -196,6 +202,8 @@
     --rf-admin-chip-tag-text:      var(--white);
     --rf-admin-nested-border:      #9ca3af;
     --rf-admin-nested-border-deep: #6b7280;
+    --rf-admin-pending-ring:       var(--warning);
+    --rf-admin-pending-strong:     var(--warning-text-emphasis);
 }
 
 /* ============================================================

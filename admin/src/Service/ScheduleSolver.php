@@ -58,7 +58,8 @@ class ScheduleSolver
      *                           'passingStart' => int, 'passingEnd' => int,
      *                           'eventFullName' => string ], ... ],
      *   ]
-     *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int ], ... ]
+     *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int (minutes after midnight) ], ... ]
+     *             (a team numbered <= maxTeamNumber may not start after latestStartMin on any day)
      *   pairings = [ [teamA, teamB], ... ]       (team numbers as strings)
      *   pairingRequiredEvents = [ fullName, ... ]
      * 
@@ -127,7 +128,7 @@ class ScheduleSolver
                 $sStart = (int) $ts['startMin'];
                 $sEnd = (int) $ts['endMin'];
 
-                if ($cutoffMin !== null && $sStart > $cutoffMin) continue;
+                if ($cutoffMin !== null && $sStart % 1440 > $cutoffMin) continue;   // time of day: slots may carry a day
 
                 $conflictHit = false;
                 foreach ($studentBlockedIntervals as $bi) {

@@ -4,11 +4,11 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Factory;
-use Joomla\CMS\Response\JsonResponse;
+use Joomla\CMS\Language\Text;
+use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Router\Route;
-use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 
 class SchedulesolverController extends BaseController
 {
@@ -20,30 +20,38 @@ class SchedulesolverController extends BaseController
     }
 
     /**
-     * Write the computed proposal into submission_values. AJAX/JSON endpoint.
+     * POST (Apply in the solver's confirm dialog): write the reviewed proposal into the teams' self-schedule
+     * entries. Needs core.edit; refused in a hidden tournament, and when the proposal changed since it was
+     * shown (SchedulesolverModel::applyProposal). Back to the solver page with the outcome.
      */
     public function apply(): void
     {
-        Session::checkToken('post') or die('Invalid Token');
+        $this->checkToken();
 
         $app = Factory::getApplication();
-        $id = $app->getInput()->getInt('id', 0);
+        $input = $app->getInput();
+        $id = $input->getInt('id', 0);
+        $formId = $input->getInt('form_id', 0);
+        $this->setRedirect(Route::_('index.php?option=com_regforms&view=schedulesolver&id=' . $id . ($formId ? '&form_id=' . $formId : ''), false));
 
-        if (!$id) {
-            echo new JsonResponse(null, 'No tournament selected.', true);
-            $app->close();
+        if (!$app->getIdentity()->authorise('core.edit', 'com_regforms')) {
+            $app->enqueueMessage(Text::_('JERROR_ALERTNOAUTHOR'), 'error');
             return;
         }
 
         try {
-            /** @var \Joomla\Component\Regforms\Administrator\Model\SchedulesolverModel $model */
-            $model = $this->getModel();
-            $result = $model->applyProposal($id);
-            echo new JsonResponse($result, 'Proposal applied.');
-        } catch (\Exception $e) {
-            echo new JsonResponse(null, $e->getMessage(), true);
+            TournamentLock::assertEditable(Factory::getContainer()->get('DatabaseDriver'), $id);
+            $r = $this->getModel()->applyProposal($id, $formId, $input->post->getString('fingerprint', ''));
+        } catch (\RuntimeException $e) {
+            $app->enqueueMessage('The proposal was not applied: ' . $e->getMessage(), 'error');
+            return;
         }
 
-        $app->close();
+        $app->enqueueMessage(sprintf(
+            'Proposal applied to %d %s: %d %s written (%d replacing a different pick), %d cleared, %d set to "Will not participate", %d new self-schedule %s. No emails were sent.',
+            $r['teams'], $r['teams'] === 1 ? 'team' : 'teams',
+            $r['slots'], $r['slots'] === 1 ? 'timeslot' : 'timeslots', $r['changed'], $r['cleared'], $r['notParticipating'],
+            $r['newEntries'], $r['newEntries'] === 1 ? 'entry' : 'entries'
+        ), 'success');
     }
 }

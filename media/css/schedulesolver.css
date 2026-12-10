@@ -1,9 +1,12 @@
+/* Schedule Solver (admin view=schedulesolver). Colours are --rf-admin-* tokens (vars.css); meanings in
+   tech_docs/ADMIN.md "Colours and actions": failed = error tint, differs from stored = amber cell + ring. */
+
 .schedulesolver-table-wrap {
     overflow: auto;
     max-height: 75vh;
-    border: 1px solid var(--regforms-border, #d7d7d7);
+    border: 1px solid var(--rf-admin-border);
     border-radius: 6px;
-    background: var(--regforms-surface, #fff);
+    background: var(--rf-admin-surface);
 }
 
 .schedulesolver-table {
@@ -12,123 +15,84 @@
     width: auto;
     min-width: 100%;
     font-size: 0.92rem;
+    color: var(--rf-admin-text);
 }
 
 .schedulesolver-table th,
 .schedulesolver-table td {
-    border-bottom: 1px solid var(--regforms-border, #e3e3e3);
-    border-right: 1px solid var(--regforms-border, #e3e3e3);
+    border-bottom: 1px solid var(--rf-admin-border);
+    border-right: 1px solid var(--rf-admin-border);
     padding: 0.45rem 0.6rem;
     text-align: left;
-    vertical-align: top;
+    vertical-align: middle;
     white-space: nowrap;
-    background: var(--regforms-surface, #fff);
+    background: var(--rf-admin-surface);
 }
 
+/* Header row and team column stay in view while scrolling */
 .schedulesolver-table thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: var(--regforms-surface-alt, #f7f7f8);
+    background: var(--rf-admin-panel-bg);
     font-weight: 600;
 }
-
 .schedulesolver-table th.ss-sticky-col {
     position: sticky;
     left: 0;
     z-index: 1;
-    background: var(--regforms-surface-alt, #f7f7f8);
+    background: var(--rf-admin-panel-bg);
     font-weight: 600;
     min-width: 90px;
 }
+.schedulesolver-table thead th.ss-sticky-col { z-index: 3; }
 
-.schedulesolver-table thead th.ss-sticky-col,
-.schedulesolver-table thead th.ss-sticky-head.ss-sticky-col {
-    z-index: 3;
+.ss-students {
+    display: block;
+    font-weight: 400;
+    color: var(--rf-admin-text-muted);
 }
 
-.ss-cell {
-    min-width: 110px;
+.ss-cell { min-width: 110px; }
+.ss-cell.ss-assigned .ss-slot { font-weight: 600; }
+.ss-cell .ss-reason,
+.ss-cell .ss-existing {
+    display: block;
+    max-width: 16rem;
+    white-space: normal;
 }
 
-.ss-cell.ss-assigned .ss-slot {
+.schedulesolver-table .ss-cell.ss-infeasible { background: var(--rf-admin-error-bg); }
+.ss-cell.ss-infeasible .ss-fail { font-weight: 700; }
+.ss-cell.ss-infeasible .ss-fail,
+.ss-cell.ss-infeasible .ss-reason { color: var(--rf-admin-error-text); }
+
+.schedulesolver-table .ss-cell.ss-mismatch,
+.schedulesolver-legend .legend-mismatch {
+    background: var(--rf-admin-pending-cell-bg);
+    box-shadow: inset 0 0 0 2px var(--rf-admin-pending-ring);
+}
+.ss-cell .ss-existing {
+    color: var(--rf-admin-pending-strong);
     font-weight: 600;
 }
 
-.ss-cell.ss-infeasible {
-    background: rgba(220, 53, 69, 0.12);
-}
-
-.ss-cell.ss-infeasible .ss-fail {
-    color: #b02a37;
-    font-weight: 700;
-}
-
-.ss-cell.ss-infeasible .ss-reason {
-    color: #7a1d26;
-    white-space: normal;
-    margin-top: 0.1rem;
-}
-
-.ss-cell.ss-absent {
-    background: repeating-linear-gradient(
-        45deg,
-        transparent 0,
-        transparent 6px,
-        rgba(0, 0, 0, 0.04) 6px,
-        rgba(0, 0, 0, 0.04) 12px
-    );
-    color: #9a9a9a;
-}
-
-.ss-cell.ss-mismatch {
-    box-shadow: inset 0 0 0 2px #f5a623;
-}
-
-.ss-cell .ss-existing {
-    color: #8a5a00;
-    white-space: normal;
-    margin-top: 0.1rem;
-}
-
-[data-bs-theme="dark"] .ss-cell.ss-infeasible {
-    background: rgba(220, 53, 69, 0.22);
-}
-
-[data-bs-theme="dark"] .ss-cell.ss-absent {
-    background: repeating-linear-gradient(
-        45deg,
-        transparent 0,
-        transparent 6px,
-        rgba(255, 255, 255, 0.05) 6px,
-        rgba(255, 255, 255, 0.05) 12px
-    );
-}
-
-[data-bs-theme="dark"] .ss-cell .ss-existing {
-    color: #f0c76b;
+.ss-cell.ss-absent,
+.schedulesolver-legend .legend-absent {
+    color: var(--rf-admin-text-muted);
+    background: repeating-linear-gradient(45deg, transparent 0 6px, var(--rf-admin-hover-bg) 6px 12px);
 }
 
 .schedulesolver-legend .legend-swatch {
     display: inline-block;
     width: 1.4rem;
     height: 0.9rem;
+    margin: 0 0.25rem 0 0.75rem;
     vertical-align: middle;
-    border: 1px solid var(--regforms-border, #d7d7d7);
-    margin-right: 0.25rem;
+    border: 1px solid var(--rf-admin-border);
 }
-
-.schedulesolver-legend .legend-assigned { background: var(--regforms-surface, #fff); }
-.schedulesolver-legend .legend-infeasible { background: rgba(220, 53, 69, 0.18); }
-.schedulesolver-legend .legend-absent {
-    background: repeating-linear-gradient(
-        45deg,
-        transparent 0,
-        transparent 4px,
-        rgba(0, 0, 0, 0.08) 4px,
-        rgba(0, 0, 0, 0.08) 8px
-    );
-}
-.schedulesolver-legend .legend-mismatch { box-shadow: inset 0 0 0 2px #f5a623; }
+.schedulesolver-legend .legend-swatch:first-child { margin-left: 0; }
+.schedulesolver-legend .legend-assigned   { background: var(--rf-admin-surface); }
+.schedulesolver-legend .legend-infeasible { background: var(--rf-admin-error-bg); }
 
 .schedulesolver-landing table { max-width: 900px; }

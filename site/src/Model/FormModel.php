@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TournamentMutex;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 class FormModel extends BaseDatabaseModel
@@ -233,23 +234,7 @@ class FormModel extends BaseDatabaseModel
      */
     private function withTournamentLock(int $tournamentId, callable $fn): mixed
     {
-        $db = $this->getDatabase();
-        $lockName = $db->quote(substr('regforms_' . $db->getPrefix() . 't' . $tournamentId, 0, 64));
-
-        if ((int) $db->setQuery('SELECT GET_LOCK(' . $lockName . ', 15)')->loadResult() !== 1) {
-            throw new ValidationException('The registration system is busy. Please try again in a moment.');
-        }
-
-        try {
-            return $fn();
-        } finally {
-            try {
-                $db->setQuery('SELECT RELEASE_LOCK(' . $lockName . ')')->execute();
-            } catch (\Throwable $e) {
-                // Never mask the original exception; the lock is released with the connection anyway
-                ErrorLog::error('RELEASE_LOCK failed for ' . $lockName, $e);
-            }
-        }
+        return TournamentMutex::run($this->getDatabase(), $tournamentId, $fn);
     }
 
     /**
