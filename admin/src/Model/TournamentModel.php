@@ -9,6 +9,7 @@ use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
+use Joomla\Component\Regforms\Site\Service\TeamList;
 
 class TournamentModel extends AdminModel
 {
@@ -388,6 +389,15 @@ class TournamentModel extends AdminModel
         if (empty($data['tournament']) || empty($data['form_definitions']) || !is_array($data['form_definitions'])) {
             $this->setError('Invalid export data: missing tournament or form_definitions.');
             return false;
+        }
+
+        // Block-event team lists are checked as the form editor checks them: a bad file is refused, not stored
+        foreach ($data['form_definitions'] as $fdData) {
+            $blockEvents = is_array($fdData['schedule_config']['blockEvents'] ?? null) ? $fdData['schedule_config']['blockEvents'] : [];
+            if ($errors = TeamList::blockEventErrors($blockEvents)) {
+                $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '", block schedule team lists: ' . implode(' ', $errors) . ' Fix the file and import it again.');
+                return false;
+            }
         }
 
         $db = $this->getDatabase();

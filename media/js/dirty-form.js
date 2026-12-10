@@ -5,7 +5,8 @@
  *     back, toolbar actions that leave the page) asks first; Close does not.
  *  C. Before a save, the editor's impact check (a server preview) lists what the change will do to
  *     saved data or references; refusals block the save, warnings need a confirmation.
- * Editors that build part of their payload in JS register it with RegForms.DirtyForm.addSerializer().
+ * Editors that build part of their payload in JS register it with RegForms.DirtyForm.addSerializer(); editors
+ * with their own checks register them with addCheck() (run before the impact check; problems block the save).
  * Page options: Joomla.getOptions('com_regforms.dirtyForm'). Rules: tech_docs/ADMIN.md, "Saving".
  */
 window.RegForms = window.RegForms || {};
@@ -17,6 +18,7 @@ RegForms.DirtyForm = (function () {
     const LEAVE = 'You have unsaved changes on this page. Leave without saving them?';
 
     const serializers = [];
+    const checks = [];       // fn() => [problem, …] that block a save
     let form = null;
     let options = {};
     let baseline = null;     // {name: [values]} once the page has loaded
@@ -219,6 +221,11 @@ RegForms.DirtyForm = (function () {
                 check();
                 if (!dirty) return undefined;
                 if (validate !== false && document.formvalidator && !document.formvalidator.isValid(form)) return undefined;
+                const problems = [].concat(...checks.map((fn) => fn() || []));
+                if (problems.length) {
+                    window.alert('This cannot be saved yet:\n\n' + problems.join('\n') + '\n\nFix these and save again.');
+                    return undefined;
+                }
                 return confirmImpact().then((go) => { if (go) inner.call(this, task, formSelector, validate); });
             }
             const staysOnPage = action === 'cancel' || (options.stayTasks || []).includes(task);
@@ -239,6 +246,8 @@ RegForms.DirtyForm = (function () {
     return {
         /** fn() writes the editor's JS-built payload into its hidden fields (run before every comparison and save). */
         addSerializer(fn) { serializers.push(fn); },
+        /** fn() returns the problems ([string]) that block a save; none = []. */
+        addCheck(fn) { checks.push(fn); },
         isDirty() { return dirty; },
         /** Names of the fields that differ from the baseline (for diagnosis). */
         changes() {

@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.17.0] - Unreleased
+
+Block-event team lists (plan Phase 4: N10, N11, U12).
+
+### Added
+- **Team ranges** in block-event timeslots: `1-15, 22, 63-87`. A range is inclusive; anything else is one team id (`12-B` stays a literal), and `012` and `12` are the same team. The list is stored as typed; the student schedule (block-event conflicts) reads the ranges.
+- **Registered counts** in the form-definition editor: each block-event timeslot shows "n of m registered" (teams it lists that have a student registered for the event; hover names the rest), and above the rows the event's total and the registered teams that are in no timeslot. Counts follow the field references selected on the page and the lists as typed; test entries count only in a draft tournament.
+
+### Changed
+- **A team in two timeslots of one block event is refused** — before, it silently blocked its students twice. Also refused: a range that runs backwards, a range of more than 1000 teams, and a space where a comma belongs. The editor marks the rows and blocks Save as you type; the server refuses the save with the event, team and slots named ("Team 12 is in Oral Argument at 9:00 and 9:30."), and the definition import refuses such a file. Two block events with the same full name are separate events.
+- The form-definition save refuses a schedule configuration that is not JSON (it was silently dropped).
+
+### Fixed
+- A team with no team number was blocked by every block-event timeslot whose list was empty or ended in a comma.
+
+### Tests
+- Unit `TeamListTest` on cases shared with the browser suite (`tests/Unit/team-list-cases.json`), so the editor's parser and the server's cannot drift; Stephen's definition (12 block events) passes the new checks.
+- Integration `[N10]` ranges, padding, literals and an empty team number in the schedule data; `[N11]` save and import refusals with the messages; `[U12]` the registrations endpoint (test entries, another tournament's fields, a missing field reference).
+- Browser: counts, hover list, summary, rows marked and Save blocked on a duplicate or a backwards range, stored as typed; admin UI gate on the error state.
+
 ## [1.16.0] - Unreleased
 
 Email recipients are stored by field, not by field code (plan Phase 4, note N19 step R1: no reference works on a plain code alone).

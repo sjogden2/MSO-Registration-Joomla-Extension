@@ -48,6 +48,7 @@ com_regforms/
 │   │   │   └── RegformsHelper.php
 │   │   ├── Service/
 │   │   │   ├── DefinitionSnapshot.php   # A tournament's forms/fields/templates + placeholder resolution path
+│   │   │   ├── TeamRegistrations.php    # Per team, the events its students registered for (block-event counts)
 │   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
@@ -98,6 +99,7 @@ com_regforms/
 │   │   │   ├── TournamentLock.php       # Admin writes refused while a tournament is hidden
 │   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
 │   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
+│   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
@@ -127,6 +129,7 @@ com_regforms/
     │   ├── form-definition-editor.js    # Admin form definition editor (extracted from inline script)
     │   ├── formfield-editor.js          # Admin field editor: type sections, options + limits, paste, schedule timeslots
     │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
+    │   ├── team-list.js                 # RegForms.TeamList: the editor's twin of TeamList.php
     │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)

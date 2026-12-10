@@ -274,8 +274,7 @@ class ScheduleValidator
                 }
 
                 foreach ($beTimeslots as $ts) {
-                    $teams = array_map('trim', explode(',', $ts['teams'] ?? ''));
-                    if (in_array($teamNumber, $teams)) {
+                    if (TeamList::contains((string) ($ts['teams'] ?? ''), $teamNumber)) {
                         $fullTime = $this->fullStartTime($ts);
                         $startMin = $this->parseScheduleTime($fullTime);
                         $endMin = $startMin + $beLength;

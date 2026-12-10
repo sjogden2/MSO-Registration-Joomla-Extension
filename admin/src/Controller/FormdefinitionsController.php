@@ -12,6 +12,8 @@ use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
+use Joomla\Component\Regforms\Administrator\Service\TeamRegistrations;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
@@ -61,6 +63,27 @@ class FormdefinitionsController extends BaseController
         }
 
         echo new JsonResponse(null, 'Form definitions reordered successfully.');
+        $app->close();
+    }
+
+    /**
+     * AJAX (GET + token): per team, the events its students registered for (TeamRegistrations), for the
+     * block-event counts in the form-definition editor. Field ids are the editor's current selections.
+     */
+    public function teamRegistrations(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        $input = $app->getInput();
+        try {
+            echo new JsonResponse(TeamRegistrations::forForm(Factory::getContainer()->get(DatabaseInterface::class),
+                $input->getInt('form_id', 0), $input->getInt('team_field_id', 0), $input->getInt('events_field_id', 0)));
+        } catch (\InvalidArgumentException $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        } catch (\Throwable $e) {
+            echo new JsonResponse(null, 'Registered teams could not be read (reference ' . ErrorLog::error('Team registrations could not be read', $e) . ').', true);
+        }
         $app->close();
     }
 
