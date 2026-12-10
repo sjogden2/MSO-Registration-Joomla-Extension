@@ -4,6 +4,37 @@ All notable changes to com_regforms will be documented in this file.
 
 ## [1.21.0] - Unreleased
 
+Sender per tournament (plan Phase 5 step 1; note #30). Design: `tech_docs/design/tournament-sender.md`.
+
+### Added
+- **Sender Name, Reply-To Address and From Address per tournament** (tournament editor, Settings). Every email
+  of the tournament uses them — submit, edit, resend, draft test emails. Empty fields use the site's mail
+  settings, as before.
+- **From is limited to the domains the site sends for**: Registration Forms → Options → Email → **Sender
+  domains** (comma-separated), or, when empty, the domain of the site's From email. Another domain is refused on
+  save with the way out ("put the address in Reply-To instead"); receiving servers would mark such mail as spam or
+  reject it (SPF/DMARC). Reply-To takes any valid address.
+- Duplicate copies the sender; definition export is **format v4** with the sender; import takes it, and leaves
+  out (with a warning) a From this site cannot send as or an invalid Reply-To. v1–v3 files import with no sender.
+- A hidden tournament's sender is locked like its other settings.
+- `TournamentSender` (`site/src/Service`): the sender rules and the mailer setup.
+
+### Fixed
+- The site's **Reply-To** setting (Global Configuration → Server → Mail) was not applied to the component's
+  emails: Joomla's mailer leaves Reply-To to the caller. It is now used when the tournament has none.
+
+### Tests
+- Unit `TournamentSenderTest`: allowed domains, From / Reply-To / name checks, resolving tournament vs site values.
+- Integration `[#30]`: From, sender name and Reply-To on a submit email and a resend (SMTP sink headers); name
+  alone keeps the site's address; a From on another domain and an invalid Reply-To refused; the Sender domains
+  option widens it; export v4, import (with the warning for a foreign From; v1 and v3 files without a sender) and
+  duplicate; a hidden tournament refuses a sender change. Each part was broken in turn to see the test fail.
+- Browser: the sender fields are read-only in a hidden tournament.
+
+### Upgrade
+- `sql/updates/mysql/1.21.0.sql` adds the three columns (empty = today's behaviour). For sending through
+  Google Workspace, see `tech_docs/EMAIL_SYSTEM.md` ("Sender").
+
 ### Documentation
 - New `tech_docs/design/`: design notes agreed before a feature is built. First set (plan Phase 5,
   decided 2026-12-10): sender per tournament (#30), answer history (#81), dependent fields (#6), fields

@@ -38,6 +38,31 @@
             <option value="hidden">COM_REGFORMS_STATUS_HIDDEN</option>
         </field>
         <field
+            name="email_from_name"
+            type="text"
+            label="COM_REGFORMS_FIELD_EMAIL_FROM_NAME"
+            description="COM_REGFORMS_FIELD_EMAIL_FROM_NAME_DESC"
+            maxlength="100"
+            filter="string"
+            size="60"
+        />
+        <field
+            name="email_reply_to"
+            type="email"
+            label="COM_REGFORMS_FIELD_EMAIL_REPLY_TO"
+            description="COM_REGFORMS_FIELD_EMAIL_REPLY_TO_DESC"
+            filter="string"
+            size="60"
+        />
+        <field
+            name="email_from"
+            type="email"
+            label="COM_REGFORMS_FIELD_EMAIL_FROM"
+            description="COM_REGFORMS_FIELD_EMAIL_FROM_DESC"
+            filter="string"
+            size="60"
+        />
+        <field
             name="bcc_emails"
             type="text"
             label="COM_REGFORMS_FIELD_BCC_EMAILS"

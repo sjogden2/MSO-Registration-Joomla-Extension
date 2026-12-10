@@ -85,3 +85,14 @@ domain allow-list is a rule an admin can read and change.
 ## Docs when built
 
 `DATABASE.md` (columns), `EMAIL_SYSTEM.md` ("Email Sending"), `ADMIN.md` (tournament editor, Options).
+
+## As built (1.21.0)
+
+- As designed. `TournamentSender` (site namespace, used by the table check, the import and `EmailService`).
+- Found while building: Joomla's `createMailer()` sets the site's From but never its Reply-To (only
+  `Factory::getMailer()->sendMail()` does), so the site's Reply-To setting had never reached these emails.
+  It is now applied when the tournament has no Reply-To (changelog: Fixed).
+- A From is checked against the domain exactly: a subdomain (`mail.macombso.org`) is another domain and
+  must be listed in Sender domains.
+- The editor and import also remove line breaks from the three values, and refuse a sender name over
+  100 characters.

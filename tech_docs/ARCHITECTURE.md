@@ -110,6 +110,7 @@ com_regforms/
 │   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
 │   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
 │   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
+│   │   │   ├── TournamentSender.php     # A tournament's From / sender name / Reply-To: allowed domains, save checks, mailer setup
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php
@@ -218,5 +219,5 @@ Extracted from `FormModel` (~400 lines). Handles schedule field validation.
 | Method | Description |
 |--------|-------------|
 | `duplicate($id)` | Deep-copies a tournament including all form definitions, fields, and email templates; remaps schedule field refs; one transaction |
-| `exportToJson($id)` | Exports full tournament definition (format v3) as JSON. Preserves form tree hierarchy via index references and field `ref`s |
+| `exportToJson($id)` | Exports full tournament definition (format v4) as JSON. Preserves form tree hierarchy via index references and field `ref`s |
 | `importFromJson($data)` | Creates a new draft tournament from exported JSON in one transaction; remaps parent forms and schedule field refs. Auto-appends "(Import)" to title, ensures unique slug |

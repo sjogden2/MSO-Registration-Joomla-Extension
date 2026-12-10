@@ -11,6 +11,8 @@ use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Site\Service\TeamList;
+use Joomla\Component\Regforms\Site\Service\TournamentSender;
+use Joomla\Component\Regforms\Administrator\Table\TournamentTable;
 
 class TournamentModel extends AdminModel
 {
@@ -60,6 +62,37 @@ class TournamentModel extends AdminModel
 
     /** Warnings produced by the last import (shown to the admin). */
     public array $importWarnings = [];
+
+    /** The tournament's sender columns (#30), copied by duplicate, export and import. */
+    private const SENDER_COLUMNS = ['email_from', 'email_from_name', 'email_reply_to'];
+
+    /**
+     * Sender values of an imported tournament, checked as the editor checks them: one that fails is left
+     * empty (the site's setting is used) and named in a warning.
+     *
+     * @return array{values: array<string, string>, warnings: string[]}
+     */
+    private static function importSender(array $tournamentData): array
+    {
+        $values = [];
+        foreach (self::SENDER_COLUMNS as $col) {
+            $values[$col] = trim(preg_replace('/[\r\n]+/', ' ', is_scalar($tournamentData[$col] ?? null) ? (string) $tournamentData[$col] : ''));
+        }
+        $checks = [
+            'email_from_name' => ['sender name', TournamentSender::nameError($values['email_from_name'])],
+            'email_reply_to' => ['Reply-To address', TournamentSender::replyToError($values['email_reply_to'])],
+            'email_from' => ['From address', TournamentSender::fromError($values['email_from'], TournamentTable::senderDomains())],
+        ];
+        $warnings = [];
+        foreach ($checks as $col => [$label, $error]) {
+            if ($error !== null) {
+                $warnings[] = 'The tournament\'s ' . $label . ' "' . $values[$col] . '" was not imported: ' . $error;
+                $values[$col] = '';
+            }
+        }
+
+        return ['values' => $values, 'warnings' => $warnings];
+    }
 
     /**
      * Duplicate a tournament with all its form definitions, fields, and email templates.
@@ -122,6 +155,9 @@ class TournamentModel extends AdminModel
             $table->description = $tournament->description;
             $table->status = 'draft';
             $table->bcc_emails = $tournament->bcc_emails;
+            foreach (self::SENDER_COLUMNS as $col) {
+                $table->{$col} = (string) ($tournament->{$col} ?? '');
+            }
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {
@@ -288,7 +324,8 @@ class TournamentModel extends AdminModel
             'format' => 'com_regforms_tournament',
             // v2: each field carries 'ref' (its source ID) so schedule_config.fieldRefs can be remapped on import
             // v3: email template recipients are [{field_id: <a field's ref>}] (v1/v2 had {field_name: code})
-            'version' => '3',
+            // v4: the tournament's sender (email_from, email_from_name, email_reply_to)
+            'version' => '4',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -296,6 +333,9 @@ class TournamentModel extends AdminModel
                 'description' => $tournament->description,
                 'status' => $tournament->status,
                 'bcc_emails' => $tournament->bcc_emails,
+                'email_from' => (string) ($tournament->email_from ?? ''),
+                'email_from_name' => (string) ($tournament->email_from_name ?? ''),
+                'email_reply_to' => (string) ($tournament->email_reply_to ?? ''),
             ],
             'form_definitions' => [],
         ];
@@ -436,6 +476,12 @@ class TournamentModel extends AdminModel
             $table->description = $tournamentData['description'] ?? '';
             $table->status = 'draft'; // Always import as draft
             $table->bcc_emails = $tournamentData['bcc_emails'] ?? '';
+            // Sender (v4; older files have none). A value this site cannot use is left out, with a warning
+            $sender = self::importSender($tournamentData);
+            foreach (self::SENDER_COLUMNS as $col) {
+                $table->{$col} = $sender['values'][$col];
+            }
+            array_push($this->importWarnings, ...$sender['warnings']);
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {
