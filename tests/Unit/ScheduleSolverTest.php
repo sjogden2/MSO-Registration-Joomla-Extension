@@ -423,6 +423,56 @@ class ScheduleSolverTest extends TestCase
         $this->assertGreaterThan(0, $fired, 'the repair never fired: the test shows nothing');
     }
 
+    /**
+     * A slow server: the safety clock ends the search after the first complete schedule. That is not a timeout; the
+     * best schedule so far is returned (valid, not proven). Only a stop before any complete schedule is a timeout.
+     * The instance has the shape of a real definition (8 events, 84 teams of 12 students, 10 block events) and
+     * takes about 6 s to prove on the dev box, so a 0.5 s clock always stops it first.
+     */
+    public function testAClockStopAfterTheFirstScheduleReturnsTheBestSoFar(): void
+    {
+        $input = self::realisticTournament(1);
+        $r = (new ScheduleSolver(0.5, PHP_INT_MAX))->solve($input);
+        $this->assertFalse($r['stats']['timedOut']);
+        $this->assertTrue($r['stats']['searchStopped']);
+        $this->assertFalse($r['stats']['optimal']);
+        $this->assertGreaterThan(550, $r['stats']['cellsAssigned']);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertSame([], SchedulesolverModel::blockers([], $r), 'a stopped search can be applied');
+    }
+
+    /** Events shaped like a real definition (name, length, first start, step, slots, capacity) and synthetic teams. */
+    private static function realisticTournament(int $seed, int $teams = 84): array
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937($seed));
+        $shape = [['A', 30, 552, 6, 42, 2], ['B', 20, 550, 20, 20, 4], ['C', 25, 540, 45, 2, 50], ['D', 20, 632, 6, 32, 3],
+            ['E', 45, 540, 20, 14, 4], ['F', 30, 558, 6, 41, 2], ['G', 15, 595, 15, 11, 8], ['H', 20, 540, 20, 4, 18]];
+        $input = ['events' => [], 'teams' => [], 'blockedIntervalsByTeam' => []];
+        foreach ($shape as [$name, $len, $first, $step, $n, $cap]) {
+            $slots = [];
+            for ($i = 0; $i < $n; $i++) {
+                $m = $first + $step * $i;
+                $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $cap;
+            }
+            $input['events'][$name] = self::event($name, $len, $slots);
+        }
+        $names = array_merge(array_column($shape, 0), ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10']);   // X*: block events
+        for ($t = 1; $t <= $teams; $t++) {
+            $students = array_fill(0, 12, []);
+            foreach ($names as $ev) {
+                foreach ($rng->pickArrayKeys($students, 2) as $s) {
+                    $students[$s][] = $ev;
+                }
+            }
+            $input['teams'][(string) $t] = ['students' => array_map(fn ($i, $e) => ['name' => "S$i", 'events' => $e], array_keys($students), $students)];
+            foreach (array_slice($names, 8) as $x) {
+                $m = 540 + 10 * $rng->getInt(0, 20);
+                $input['blockedIntervalsByTeam'][(string) $t][] = ['start' => $m, 'end' => $m + 30, 'eventFullName' => $x];
+            }
+        }
+        return $input;
+    }
+
     // ── apply plan ──
 
     public function testApplyPlanWritesOnlyChangesAndCountsThem(): void

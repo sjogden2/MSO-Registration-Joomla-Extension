@@ -199,11 +199,14 @@ them), from the entries as they are now. Opening it writes nothing.
 - **How it searches:** it places as many events as possible, required events first; the preferences above
   only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
   search (branch and bound) looks for better ones within a budget of search steps, then, if it stopped
-  early, a repair pass moves teams to fit in what is left. The line above the grid says **No schedule places
-  more** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
+  early, a repair pass moves teams to fit in what is left. Required events come first: one more required
+  event beats any number of optional ones. The line above the grid says **No schedule places more required
+  events, or more events in all with as many required ones** when the search proved it, or **Not proven to be the best: up to n more might fit** when it stopped
   first (n comes from a lower bound, so it is an upper limit, often 0 in practice: on eight 84-team tests the
   result was always the best possible, checked against an external solver). The budget is counted in steps,
-  not seconds, so the same entries always give the same proposal; a large tournament takes about 10 s.
+  not seconds, so the same entries give the same proposal; a large tournament takes about 10 s. On a slow
+  server a 20 s safety stop may end the search first: the best schedule found so far is shown (not proven).
+  Only if no complete schedule exists by then does the page report that the solver ran out of time.
   Reopening the page with unchanged entries shows the same proposal at once. Status **Partial** means "not
   everything placed".
 - **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not

@@ -2517,7 +2517,7 @@ $T('[Solver] Apply writes only a proposal solved in this session; the page shows
     $x = solverFixture('session');
     try {
         $page = solverPage($jar, $x['t']);
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'No schedule places more.'), 'proof not shown (four teams, three places)');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'No schedule places more required events'), 'proof not shown (four teams, three places)');
         $before = solverSnapshot($x);
         // Another admin session has not solved this input: nothing is written (and nothing is solved under the lock)
         $after = solverApply($jar2, $token2, $x['t'], $x['sched'], fingerprintOf($page));

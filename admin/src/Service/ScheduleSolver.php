@@ -22,14 +22,16 @@ defined('_JEXEC') or die;
  *   3. when the search stops on its node budget without that proof: a repair pass (per-event augmenting paths,
  *      then moving one blocking teammate), which only ever adds placements.
  * The budget is counted in search nodes, not seconds, so identical input gives an identical proposal. The wall
- * clock is only a safety stop (timedOut: the result is then not to be applied).
+ * clock is only a safety stop for slow servers: it ends the search with the best schedule found so far (not
+ * proven, repaired as above). Only a stop before the first complete schedule is a timeout (timedOut: there is
+ * no proposal then).
  *
  * Pure PHP; no Joomla dependencies — the admin model builds the input structure.
  */
 class ScheduleSolver
 {
-    /** Safety stop in seconds (not the search budget). */
-    public const DEFAULT_TIME_BUDGET = 25.0;
+    /** Safety stop in seconds (not the search budget); leaves room within a 30 s PHP time limit. */
+    public const DEFAULT_TIME_BUDGET = 20.0;
 
     /**
      * Search nodes before the search stops trying to prove its best schedule and repairs instead: about 12 s for
@@ -79,6 +81,7 @@ class ScheduleSolver
     private bool $stop = false;
     private bool $budgetHit = false;
     private bool $timedOut = false;
+    private bool $clockStop = false;
 
     public function __construct(float $timeBudget = self::DEFAULT_TIME_BUDGET, int $nodeBudget = self::DEFAULT_NODE_BUDGET)
     {
@@ -174,6 +177,7 @@ class ScheduleSolver
             if (!isset($domains[$vkey])) $fixed[$v['required'] ? 'required' : 'optional']++;
         }
         $this->search();
+        $this->timedOut = $this->timedOut || ($this->clockStop && !$this->bestAssign);
         $proven = !$this->timedOut && ($this->best <= $this->rootLb || !$this->stop);
         $repaired = 0;
         $assign = $this->bestAssign;
@@ -229,7 +233,7 @@ class ScheduleSolver
                 'unplacedLowerBound' => $fixed['required'] + $fixed['optional'] + $this->rootLbCells,
                 'nodes' => $this->nodes,
                 'bestFoundAtNode' => $this->bestAtNode,
-                'searchStopped' => $this->budgetHit,
+                'searchStopped' => $this->budgetHit || $this->clockStop,
                 'repaired' => $repaired,
                 'elapsedMs' => (int) round((microtime(true) - $start) * 1000),
                 'timedOut' => $this->timedOut,
@@ -564,7 +568,7 @@ class ScheduleSolver
             return;
         }
         if (($this->nodes & 1023) === 0 && microtime(true) >= $this->deadline) {
-            $this->stop = $this->timedOut = true;
+            $this->stop = $this->clockStop = true;   // a timeout only if no complete schedule was found yet
             return;
         }
         if ($this->bound() >= $this->best) {
@@ -756,7 +760,7 @@ class ScheduleSolver
                     $improved = true;
                 }
             }
-        } while ($improved && microtime(true) < $this->deadline);
+        } while ($improved && microtime(true) < $this->deadline + 5.0);   // passes are short; a few after a clock stop
 
         return $added;
     }
