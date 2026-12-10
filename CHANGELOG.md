@@ -74,7 +74,8 @@ branch commits are cherry-picked with their authorship; this release reworks the
 - Unit `ScheduleSolverTest`: the search against an exhaustive one (400 small instances, proven and equal), the
   repair pass (only adds, valid, never better than the full search); capacity, students, block events, cutoffs (with days), pair overlap, multi-phase and
   optional events, determinism, every rule checked on 300 random instances, the apply plan and its fingerprint,
-  the settings messages.
+  the settings messages; the safety stop landing inside the lower bounds at several short clocks, so it is
+  exercised on any machine (a slow CI runner found a TypeError there that a fast one never reached).
 - Integration `[Solver]`: the proposal (block events, capacity, test entries, teams without a number, nothing
   written on view); Apply and its refusals (no token, no `core.edit`, hidden, changed proposal, lock held: busy);
   draft test entries; the settings save checks and a cutoff applied; the save preview listing a pairing event;

@@ -449,6 +449,32 @@ class ScheduleSolverTest extends TestCase
      */
     public function testTheRootBoundsStopWithTheSafetyClock(): void
     {
+        $input = self::wideWindowTournament();
+        $start = microtime(true);
+        $r = (new ScheduleSolver(2.0))->solve($input);
+        $this->assertLessThan(4.0, microtime(true) - $start, 'the solve overran its 2 s safety stop');
+        $this->assertFalse($r['stats']['timedOut']);
+        $this->assertSame(80, $r['stats']['cellsAssigned'], 'two 30-minute events fit in each student\'s window');
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+    }
+
+    /**
+     * A safety stop that lands inside the per-team bound's search, whatever the machine's speed (CI found
+     * the stop marker overflowing the call counter to a float: TypeError on the next call).
+     */
+    public function testASafetyStopInsideTheTeamBoundIsHandled(): void
+    {
+        $input = self::wideWindowTournament();
+        foreach ([0.02, 0.05, 0.1, 0.2, 0.5] as $clock) {
+            $r = (new ScheduleSolver($clock))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "clock $clock");
+            $this->assertFalse($r['stats']['optimal'], "clock $clock");
+        }
+    }
+
+    /** Every team: one student in 8 events of 30 min whose 40 slots all start in a 42-minute window. */
+    private static function wideWindowTournament(): array
+    {
         $input = ['events' => [], 'teams' => []];
         for ($e = 0; $e < 8; $e++) {
             $slots = [];
@@ -461,12 +487,8 @@ class ScheduleSolverTest extends TestCase
         for ($t = 1; $t <= 40; $t++) {
             $input['teams'][(string) $t] = self::team(['S' => array_map(fn ($e) => "N$e", range(0, 7))]);
         }
-        $start = microtime(true);
-        $r = (new ScheduleSolver(2.0))->solve($input);
-        $this->assertLessThan(4.0, microtime(true) - $start, 'the solve overran its 2 s safety stop');
-        $this->assertFalse($r['stats']['timedOut']);
-        $this->assertSame(80, $r['stats']['cellsAssigned'], 'two 30-minute events fit in each student\'s window');
-        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+
+        return $input;
     }
 
     /** Events shaped like a real definition (name, length, first start, step, slots, capacity) and synthetic teams. */

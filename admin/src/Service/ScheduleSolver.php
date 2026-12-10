@@ -39,6 +39,9 @@ class ScheduleSolver
      */
     public const DEFAULT_NODE_BUDGET = 250000;
 
+    /** Calls the per-team bound may spend on one group of cells; a group over it adds 0 to the bound. */
+    private const GROUP_NODE_CAP = 20000;
+
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
     public const VERSION = 2;
 
@@ -547,16 +550,16 @@ class ScheduleSolver
             $nodes = 0;
             $chosen = [];
             $this->groupSearch($members, $times, 0, 0, $chosen, $best, $nodes, $weighted);
-            if ($nodes <= 20000) $lb += $best;
+            if ($nodes <= self::GROUP_NODE_CAP) $lb += $best;
         }
         return $lb;
     }
 
     private function groupSearch(array $members, array $times, int $idx, int $cost, array &$chosen, int &$best, int &$nodes, bool $weighted): void
     {
-        if (++$nodes > 20000 || $cost >= $best) return;
+        if (++$nodes > self::GROUP_NODE_CAP || $cost >= $best) return;
         if (($nodes & 255) === 0 && microtime(true) >= $this->boundDeadline) {
-            $nodes = PHP_INT_MAX;   // unfinished: this group adds 0
+            $nodes = self::GROUP_NODE_CAP + 1;   // unfinished: this group adds 0 (the counter must stay an int)
             return;
         }
         if ($idx === count($members)) {
