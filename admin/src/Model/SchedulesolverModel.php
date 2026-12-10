@@ -12,7 +12,9 @@ use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\TeamList;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /**
  * Builds the solver input from a tournament's entries, runs the solver, and writes the proposal into the
@@ -62,6 +64,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             'existingValues' => [],
             'eventFieldIds' => [],
             'plan' => self::emptyPlan(),
+            'blockers' => [],
         ];
         if (!$selfScheduleForm) {
             $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
@@ -82,6 +85,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         // separate; the full name is what students' answers are matched on.
         $events = [];
         $eventFieldIds = [];
+        $problems = [];   // why the proposal must not be applied (blockers())
         foreach ($this->loadScheduleFields((int) $selfScheduleForm->id) as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
             $fullName = trim((string) ($config['fullName'] ?? ''));
@@ -90,7 +94,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 continue;
             }
             if ($choices !== null && !in_array($fullName, $choices, true)) {
-                $report['warnings'][] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
+                $problems[] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
             }
 
             $length = (int) ($config['length'] ?? 0);
@@ -103,7 +107,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                     'startTime' => $startTime,
                     'startMin' => $startMin,
                     'endMin' => $startMin + $length,
-                    'capacity' => (int) ($ts['capacity'] ?? 0),
+                    'capacity' => (int) ($ts['capacity'] ?? 1),   // as the site reads it (ScheduleValidator)
                 ];
             }
 
@@ -134,8 +138,15 @@ class SchedulesolverModel extends BaseDatabaseModel
         $teamNumberFieldId = (int) ($fieldRefs['teamNumberFieldId'] ?? 0);
         $studentNameFieldId = (int) ($fieldRefs['studentNameFieldId'] ?? 0);
         $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
-        if (!$teamNumberFieldId || !$studentNameFieldId || !$studentEventsFieldId) {
-            $report['warnings'][] = 'Set the Team Number, Student Name and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '".';
+        if (!$teamNumberFieldId || !$studentEventsFieldId || !$eventsField || !$this->fieldExists($teamNumberFieldId)) {
+            // Without them no team or student is matched, and Apply would mark every event "Will not participate"
+            $problems[] = 'Set the Team Number and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '" (one is not set, or its field was deleted).';
+        }
+        if (!$studentNameFieldId) {
+            $report['warnings'][] = 'Set the Student Name field in the schedule configuration of "' . $selfScheduleForm->title . '"; students are shown by number until then.';
+        }
+        if ((int) $selfScheduleForm->parent_form_id !== (int) $rootForm->id) {
+            $problems[] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
         }
 
         // Teams
@@ -169,6 +180,29 @@ class SchedulesolverModel extends BaseDatabaseModel
             $report['warnings'][] = 'Team numbers entered more than once (only the first entry is scheduled): ' . implode(', ', array_keys($duplicates)) . '.';
         }
 
+        // Places held by entries the solver does not schedule (test entries in a live tournament, teams without a
+        // number or entered twice): the site counts every stored pick against capacity, so those places are taken
+        $scheduledEntries = array_filter(array_column($teams, 'selfScheduleSubmissionId'));
+        foreach ($events as $evKey => &$ev) {
+            $held = $this->heldCounts($ev['fieldId'], $scheduledEntries);
+            $slots = [];
+            foreach ($ev['timeslots'] as $ts) {
+                $taken = $held[$ts['startTime']] ?? 0;
+                if ($ts['capacity'] > 0 && $taken > 0) {
+                    $report['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
+                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice).';
+                    if ($taken >= $ts['capacity']) {
+                        continue;   // full (a capacity of 0 would mean unlimited to the solver)
+                    }
+                    $ts['capacity'] -= $taken;
+                }
+                $slots[] = $ts;
+            }
+            $ev['timeslots'] = $slots;
+        }
+        unset($ev);
+        $report['events'] = $events;
+
         // Block events: the teams of each timeslot (ranges expanded)
         $blockedByTeam = [];
         foreach (array_keys($teams) as $key) {
@@ -198,7 +232,8 @@ class SchedulesolverModel extends BaseDatabaseModel
         // Solver settings (checked on save: SolverConfig)
         $solverConf = is_array($schedConfig['solverConfig'] ?? null) ? $schedConfig['solverConfig'] : [];
         $cutoffs = [];
-        foreach (($solverConf['teamCutoffs'] ?? []) as $c) {
+        $listOf = fn (string $key) => is_array($solverConf[$key] ?? null) ? array_filter($solverConf[$key], 'is_array') : [];
+        foreach ($listOf('teamCutoffs') as $c) {
             $max = (int) ($c['maxTeamNumber'] ?? 0);
             $latest = SolverConfig::minutes((string) ($c['latestStartTime'] ?? ''));
             if ($max > 0 && $latest !== null) {
@@ -207,7 +242,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
 
         $pairings = [];
-        foreach (($solverConf['pairings'] ?? []) as $p) {
+        foreach ($listOf('pairings') as $p) {
             $a = TeamList::key((string) ($p['teamA'] ?? ''));
             $b = TeamList::key((string) ($p['teamB'] ?? ''));
             if ($a === '' || $b === '' || $a === $b) continue;
@@ -221,7 +256,8 @@ class SchedulesolverModel extends BaseDatabaseModel
 
         $known = array_flip(array_column($events, 'fullName'));
         $pairingRequiredEvents = [];
-        foreach (($solverConf['pairingRequiredEvents'] ?? []) as $name) {
+        foreach (is_array($solverConf['pairingRequiredEvents'] ?? null) ? $solverConf['pairingRequiredEvents'] : [] as $name) {
+            if (!is_scalar($name)) continue;
             $name = trim((string) $name);
             if ($name === '') continue;
             if (isset($known[$name])) {
@@ -265,8 +301,24 @@ class SchedulesolverModel extends BaseDatabaseModel
         $report['existingAssignments'] = $existing;
         $report['solverConfig'] = $solverConf;
         $report['plan'] = self::planApply($teams, $events, $result, $existingValues);
+        $report['blockers'] = self::blockers($problems, $result);
 
         return $report;
+    }
+
+    /**
+     * Why this proposal must not be applied: $problems found while reading the configuration, and a solve that ran
+     * out of time (it then returns no placements, and Apply would clear every stored pick).
+     *
+     * @return string[]
+     */
+    public static function blockers(array $problems, array $result): array
+    {
+        if (!empty($result['stats']['timedOut'])) {
+            $problems[] = 'The solver ran out of time, so this proposal is incomplete. Open the page again; if it keeps happening, the schedule is too large for the solver.';
+        }
+
+        return $problems;
     }
 
     /**
@@ -312,7 +364,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 $plan['newEntries']++;
             }
         }
-        $plan['fingerprint'] = hash('sha256', json_encode($plan['writes']));
+        $plan['fingerprint'] = hash('sha256', json_encode($plan['writes'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
 
         return $plan;
     }
@@ -330,6 +382,12 @@ class SchedulesolverModel extends BaseDatabaseModel
 
         return TournamentMutex::run($db, $tournamentId, function () use ($db, $tournamentId, $formId, $fingerprint) {
             $report = $this->buildReport($tournamentId, $formId);
+            if ($report['tournament']->status === TournamentStatus::HIDDEN) {
+                throw new ValidationException(TournamentLock::MESSAGE);   // hidden since the controller checked
+            }
+            if ($report['blockers']) {
+                throw new ValidationException(implode(' ', $report['blockers']));
+            }
             $form = $report['selfScheduleFormDef'];
             if (!$form || !$report['events'] || !$report['teams']) {
                 throw new ValidationException(trim('There is no proposal to apply. ' . implode(' ', $report['warnings'])));
@@ -468,6 +526,30 @@ class SchedulesolverModel extends BaseDatabaseModel
             $query->where($db->quoteName('is_test') . ' = 0');
         }
         return $db->setQuery($query)->loadObjectList() ?: [];
+    }
+
+    private function fieldExists(int $fieldId): bool
+    {
+        $db = $this->getDatabase();
+
+        return (bool) $db->setQuery($db->getQuery(true)->select('1')->from($db->quoteName('#__regforms_form_fields'))
+            ->where($db->quoteName('id') . ' = ' . $fieldId))->loadResult();
+    }
+
+    /** Stored picks of a SCHEDULE field per slot, except those of the entries in $exceptSubmissionIds. */
+    private function heldCounts(int $fieldId, array $exceptSubmissionIds): array
+    {
+        $db = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select($db->quoteName('value'))
+            ->from($db->quoteName('#__regforms_submission_values'))
+            ->where($db->quoteName('field_id') . ' = ' . $fieldId)
+            ->where($db->quoteName('value') . ' != ' . $db->quote(''));
+        if ($exceptSubmissionIds) {
+            $query->where($db->quoteName('submission_id') . ' NOT IN (' . implode(',', array_map('intval', $exceptSubmissionIds)) . ')');
+        }
+
+        return ScheduleValidator::tallySlotValues($db->setQuery($query)->loadColumn() ?: []);
     }
 
     private function loadValue(int $submissionId, int $fieldId): string

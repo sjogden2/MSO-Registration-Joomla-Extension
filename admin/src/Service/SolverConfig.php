@@ -23,6 +23,11 @@ final class SolverConfig
      */
     public static function errors(array $solverConfig, ?array $options, string $eventsLabel): array
     {
+        foreach (['teamCutoffs', 'pairings', 'pairingRequiredEvents'] as $key) {
+            if (array_key_exists($key, $solverConfig) && !is_array($solverConfig[$key])) {
+                return ['The solver settings are not valid (not lists).'];
+            }
+        }
         $errors = [];
         foreach (array_values(self::rows($solverConfig, 'teamCutoffs')) as $i => $row) {
             $what = 'Cutoff rule ' . ($i + 1);
@@ -46,9 +51,8 @@ final class SolverConfig
                 $errors[] = $what . ': a team cannot be paired with itself.';
             }
         }
-        $events = $solverConfig['pairingRequiredEvents'] ?? [];
-        foreach (is_array($events) ? array_values($events) : [] as $name) {
-            $error = ScheduleEvents::nameError((string) $name, $options, $eventsLabel, 'Pairing-overlap events');
+        foreach (array_values($solverConfig['pairingRequiredEvents'] ?? []) as $name) {
+            $error = ScheduleEvents::nameError(is_scalar($name) ? (string) $name : '', $options, $eventsLabel, 'Pairing-overlap events');
             if ($error !== null) {
                 $errors[] = $error;
             }

@@ -2580,6 +2580,55 @@ $T('[Solver] settings: the form-definition save refuses incomplete cutoffs and p
     }
 });
 
+$T('[Solver] slots held by entries it does not schedule (a test team in an open tournament) are full; a slot without a capacity holds one team', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('held');
+    try {
+        // Test team 5 (left out: the tournament is open) holds Oral 09:00 (capacity 1); 09:40 has no capacity set
+        $held = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['5'], 'status' => 'submitted', 'is_test' => 1, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+        ins('regforms_submission_values', ['submission_id' => $held, 'field_id' => $x['f_oral'], 'value' => '09:00:selected']);
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_REMOVE(field_config, '$.timeslots[2].capacity') WHERE id = {$x['f_oral']}");
+        $page = solverPage($jar, $x['t']);
+        $slots = array_values(array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], solverCells($page))));
+        sort($slots);
+        check($slots === ['09:20', '09:40'], 'Oral proposals: ' . json_encode($slots));
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument at 09:00: 1 of 1 places taken by entries the solver does not schedule'), 'held places not explained');
+        solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
+        check(rowCount('submission_values', "field_id = {$x['f_oral']} AND value = '09:00:selected'") === 1, 'Oral 09:00 overbooked');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[Solver] Apply is not offered, and refused, when it cannot tell who is registered or the solve did not finish', function () {
+    [$jar, $token] = adminSession();
+    foreach ([
+        'no Student Events Field' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.studentEventsFieldId', 0) WHERE id = {$x['sched']}"),
+            'Set the Team Number and Student Events fields'],
+        'Student Events Field deleted' => [fn ($x) => q("DELETE FROM jos_regforms_form_fields WHERE id = {$x['f_events']}"),
+            'Set the Team Number and Student Events fields'],
+        'event name not a choice' => [fn ($x) => q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.fullName', 'Oral argument') WHERE id = {$x['f_oral']}"),
+            'Schedule field "Oral Argument": its event "Oral argument" is not a choice of the Student Events Field'],
+        'schedule form under the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET parent_form_id = {$x['student']} WHERE id = {$x['sched']}"),
+            'The solver schedules forms linked directly to the team form'],
+    ] as $what => [$break, $message]) {
+        $x = solverFixture('blocked');
+        try {
+            $fp = fingerprintOf(solverPage($jar, $x['t']));
+            $break($x);
+            $before = solverSnapshot($x);
+            $page = html_entity_decode(solverPage($jar, $x['t']), ENT_QUOTES);
+            check(!str_contains($page, 'id="applyProposalBtn"'), "$what: Apply offered");
+            check(str_contains($page, 'This proposal cannot be applied') && str_contains($page, $message), "$what: reason '$message' not shown");
+            $after = solverApply($jar, $token, $x['t'], $x['sched'], $fp);
+            check(str_contains($after, 'The proposal was not applied: ' . $message), "$what: not refused with the reason");   // the page's own list repeats the reason
+            check(solverSnapshot($x) === $before, "$what: written");
+        } finally {
+            dropSolverFixture($x);
+        }
+    }
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;

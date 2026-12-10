@@ -38,6 +38,13 @@ branch commits are cherry-picked with their authorship; this release reworks the
   (`SolverConfig`).
 - **Cutoffs are a time of day.** The branch compared the cutoff with the slot's minutes counted from Monday, so
   on slots with a day (`Sat 09:00`) every slot was past any cutoff. A slot may start *at* the latest start time.
+- **Apply never overbooks and never guesses.** Places already held by entries the solver does not schedule
+  (test entries in a live tournament, teams without a number or entered twice) count against capacity, and a
+  timeslot with no capacity set holds one team, as on the site (the branch read it as unlimited). Apply is not
+  offered, and the server refuses it, when the Team Number or Student Events field is not set or was deleted, a
+  schedule event name is not a choice, the schedule form is not linked directly to the team form, or the solve
+  ran out of time: in those cases it would have marked events *Will not participate* or cleared picks. Errors
+  other than these refusals are logged with a reference instead of shown.
 - With several schedule forms, the solver page links between them (the branch used the first silently); an
   availability-marking form is explained rather than solved.
 - Colours follow the admin colour map (status chips, tinted cells on `--rf-admin-*` tokens, light and dark); the
@@ -60,7 +67,8 @@ branch commits are cherry-picked with their authorship; this release reworks the
   the settings messages.
 - Integration `[Solver]`: the proposal (block events, capacity, test entries, teams without a number, nothing
   written on view); Apply and its refusals (no token, no `core.edit`, hidden, changed proposal, lock held: busy);
-  draft test entries; the settings save checks and a cutoff applied; the save preview listing a pairing event.
+  draft test entries; the settings save checks and a cutoff applied; the save preview listing a pairing event;
+  places held by left-out entries and a slot without a capacity; Apply refused for each unreadable configuration.
   Each guard was removed in turn to see its test fail.
 - Browser: the settings rows, checkboxes, flagged non-choice and Save blocked with the server's wording; the
   toolbar link, the Apply dialog and the write; admin UI gate on the solver landing, grid, Apply dialog and the

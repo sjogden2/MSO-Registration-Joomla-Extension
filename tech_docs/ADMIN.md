@@ -182,8 +182,10 @@ self-schedule form (single-select only; with several schedule forms, links above
 them), from the entries as they are now. Opening it writes nothing.
 
 - **Teams** are the root entries, by the Team Number Field (`012` = `12`). Test entries count only while
-  the tournament is a draft. Entries without a team number, and second entries with the same number, are
-  left out and named in the warnings.
+  the tournament is a draft. Entries without a team number (counted in the warnings) and second entries with
+  the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
+  proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, as
+  on the site.
 - **Rules every proposal keeps:** timeslot capacity; no student in two events at once (self-schedule events,
   and the block events the student is registered for; block-event team lists take ranges); team-number
   cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Non-required SCHEDULE
@@ -198,6 +200,11 @@ them), from the entries as they are now. Opening it writes nothing.
   move an earlier placement to make room, so a cell marked ✗ may have a place in some other arrangement
   (measured: about 1 in 7 small random instances places fewer events than possible). Status **Partial** means
   "not everything placed", not "impossible".
+- **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
+  set or was deleted, a SCHEDULE field's event is not a choice of the Student Events Field, the schedule form
+  is not linked directly to the team form, or the solve ran out of time. In each case Apply would mark events
+  *Will not participate* or clear picks for teams whose registrations it cannot read; the server refuses it
+  too.
 - **Apply proposal** (needs edit permission; not in a hidden tournament) opens a dialog stating what will be
   written: timeslots (and how many replace a different pick), picks cleared (events that could not be
   placed: an old pick would clash with the new ones), events set to *Will not participate* (no student

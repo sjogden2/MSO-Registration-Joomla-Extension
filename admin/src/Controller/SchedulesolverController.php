@@ -8,6 +8,8 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Router\Route;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 
 class SchedulesolverController extends BaseController
@@ -41,9 +43,17 @@ class SchedulesolverController extends BaseController
 
         try {
             TournamentLock::assertEditable(Factory::getContainer()->get('DatabaseDriver'), $id);
-            $r = $this->getModel()->applyProposal($id, $formId, $input->post->getString('fingerprint', ''));
         } catch (\RuntimeException $e) {
             $app->enqueueMessage('The proposal was not applied: ' . $e->getMessage(), 'error');
+            return;
+        }
+        try {
+            $r = $this->getModel()->applyProposal($id, $formId, $input->post->getString('fingerprint', ''));
+        } catch (ValidationException $e) {
+            $app->enqueueMessage('The proposal was not applied: ' . $e->getMessage(), 'error');
+            return;
+        } catch (\Throwable $e) {
+            $app->enqueueMessage('The proposal was not applied: an error occurred (reference ' . ErrorLog::error('Schedule Solver apply failed', $e) . '). Nothing was written.', 'error');
             return;
         }
 

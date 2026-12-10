@@ -400,7 +400,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const max = String(r.maxTeamNumber);
             if (max === '' || r.latestStartTime === '') problems.push(what + ': enter both the highest team number and the latest start time.');
             else if (!/^\d+$/.test(max) || parseInt(max, 10) < 1) problems.push(what + ': "' + max + '" is not a team number (a whole number from 1).');
-            else if (!/^(\d{1,2}):(\d{2})$/.test(r.latestStartTime)) problems.push(what + ': "' + r.latestStartTime + '" is not a time (HH:MM).');
+            else if (!/^(\d{1,2}):(\d{2})$/.test(r.latestStartTime) || +r.latestStartTime.split(':')[0] > 23 || +r.latestStartTime.split(':')[1] > 59) problems.push(what + ': "' + r.latestStartTime + '" is not a time (HH:MM).');
         });
         c.pairings.forEach(function(r, i) {
             const what = 'Pairing ' + (i + 1);

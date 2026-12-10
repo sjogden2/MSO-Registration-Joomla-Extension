@@ -275,6 +275,19 @@ class ScheduleSolverTest extends TestCase
         return $count;
     }
 
+    public function testATimedOutSolveIsReportedAndCannotBeApplied(): void
+    {
+        $r = (new ScheduleSolver(0.0))->solve([
+            'events' => ['oa' => self::event('Oral', 15, ['09:00' => 0])],
+            'teams' => ['1' => self::team(['A' => ['Oral']])],
+        ]);
+        $this->assertTrue($r['stats']['timedOut']);
+        $this->assertNull($r['proposals'][1]['oa']);
+        $this->assertSame(['The solver ran out of time, so this proposal is incomplete. Open the page again; if it keeps happening, the schedule is too large for the solver.'],
+            SchedulesolverModel::blockers([], $r));
+        $this->assertSame(['x'], SchedulesolverModel::blockers(['x'], ['stats' => ['timedOut' => false]]));
+    }
+
     // ── apply plan ──
 
     public function testApplyPlanWritesOnlyChangesAndCountsThem(): void
@@ -331,6 +344,7 @@ class ScheduleSolverTest extends TestCase
 
         $this->assertSame(["Pairing-overlap events: set the Student Events Field in the form's schedule configuration first."],
             SolverConfig::errors(['pairingRequiredEvents' => ['Oral Argument']], null, ''));
+        $this->assertSame(['The solver settings are not valid (not lists).'], SolverConfig::errors(['pairings' => 'x'], $options, 'Events'));
         $this->assertSame(570, SolverConfig::minutes('9:30'));
         $this->assertNull(SolverConfig::minutes('9.30'));
     }

@@ -164,7 +164,12 @@ entries that do not exist. It needs the form token and `core.edit`, is refused i
 (`TournamentLock`), and runs under the tournament's `GET_LOCK` (public submissions check capacity under
 the same lock). Inside the lock it solves again and compares the result with the fingerprint of the
 proposal the admin reviewed; any difference (a team edited its picks, an entry was added, the schedule
-changed, or a solve that timed out found something else) refuses the write and nothing is stored. Entries
+changed) refuses the write and nothing is stored. It is also refused, and not offered, when the solve ran
+out of time (it then returns no placements) or when the Team Number / Student Events fields cannot be read
+or a schedule event name is not a choice (it would otherwise overwrite picks with *Will not participate*).
+The hidden status is checked again inside the lock. Places held by entries the solver does not schedule
+(test entries in a live tournament, teams without a number) count against capacity, as on the site.
+The lock is held for the solve (up to 10 s); a public submission waiting longer than 15 s gets "busy". Entries
 it creates under a test entry are test entries. It sends no emails.
 
 ## Capacity on edit

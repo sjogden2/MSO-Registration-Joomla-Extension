@@ -57,11 +57,11 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                 <?php echo (int) ($stats['elapsedMs'] ?? 0); ?> ms
             </span>
         </div>
-        <?php if ($this->canApply && $plan['writes']) : ?>
+        <?php if ($this->canApply && $plan['writes'] && !$report['blockers']) : ?>
             <button type="button" id="applyProposalBtn" class="btn btn-sm btn-primary">
                 <span class="icon-save" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_APPLY'); ?>
             </button>
-        <?php elseif ($this->canApply) : ?>
+        <?php elseif ($this->canApply && !$report['blockers']) : ?>
             <span class="text-muted small"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NOTHING_TO_APPLY'); ?></span>
         <?php endif; ?>
     </div>
@@ -69,6 +69,17 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
 
     <?php if ($this->locked) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LOCKED'); ?></div>
+    <?php endif; ?>
+
+    <?php if ($ready && $report['blockers']) : ?>
+        <div class="alert alert-danger" id="applyBlockers">
+            <p class="mb-1"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_BLOCKED'); ?></p>
+            <ul class="mb-0">
+                <?php foreach ($report['blockers'] as $b) : ?>
+                    <li><?php echo $this->escape($b); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
     <?php endif; ?>
 
     <?php if ($report['warnings']) : ?>
@@ -152,7 +163,7 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
     <?php endif; ?>
 </div>
 
-<?php if ($ready && $this->canApply && $plan['writes']) : ?>
+<?php if ($ready && $this->canApply && $plan['writes'] && !$report['blockers']) : ?>
 <dialog id="applyProposalDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="applyProposalDialogTitle">
     <form action="<?php echo Route::_('index.php?option=com_regforms'); ?>" method="post">
         <div class="dialog-header">

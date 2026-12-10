@@ -256,7 +256,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                 <h6 class="mt-3">Team-number cutoffs</h6>
                 <p class="small text-muted mb-1">Teams numbered up to the highest team number may not start after the latest start time (for example, young divisions that must finish early).</p>
                 <div id="solverCutoffsContainer">
-                    <?php foreach (($solverConfig['teamCutoffs'] ?? []) as $co) : ?>
+                    <?php foreach (array_filter(is_array($solverConfig['teamCutoffs'] ?? null) ? $solverConfig['teamCutoffs'] : [], 'is_array') as $co) : ?>
                     <div class="solver-cutoff-row rf-dense-row">
                         <input type="number" class="form-control form-control-sm solver-team-input sc-maxTeam" min="1" step="1" placeholder="Highest team number" aria-label="Highest team number" value="<?php echo $this->escape((string) ($co['maxTeamNumber'] ?? '')); ?>">
                         <input type="time" class="form-control form-control-sm ts-time-input sc-latestStart" aria-label="Latest start" value="<?php echo $this->escape((string) ($co['latestStartTime'] ?? '')); ?>">
@@ -271,7 +271,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                 <h6 class="mt-3">Team pairings</h6>
                 <p class="small text-muted mb-1">Paired teams are scheduled together: in the pairing-overlap events below they must share at least a quarter of the event; in other events it is preferred.</p>
                 <div id="solverPairingsContainer">
-                    <?php foreach (($solverConfig['pairings'] ?? []) as $pr) : ?>
+                    <?php foreach (array_filter(is_array($solverConfig['pairings'] ?? null) ? $solverConfig['pairings'] : [], 'is_array') as $pr) : ?>
                     <div class="solver-pairing-row rf-dense-row">
                         <input type="text" class="form-control form-control-sm solver-team-input sp-teamA" placeholder="Team" aria-label="Team" value="<?php echo $this->escape((string) ($pr['teamA'] ?? '')); ?>">
                         <input type="text" class="form-control form-control-sm solver-team-input sp-teamB" placeholder="Paired with team" aria-label="Paired with team" value="<?php echo $this->escape((string) ($pr['teamB'] ?? '')); ?>">
@@ -285,7 +285,7 @@ $viewOrEdit = fn (string $what) => $this->locked
 
                 <h6 class="mt-3">Pairing-overlap events</h6>
                 <p class="small text-muted mb-1">Events in which paired teams must overlap. Choices of the Student Events Field above.</p>
-                <div id="solverPairEvents" class="solver-pair-events mb-3" data-value="<?php echo $this->escape(json_encode(array_values(array_map('strval', (array) ($solverConfig['pairingRequiredEvents'] ?? []))))); ?>"></div>
+                <div id="solverPairEvents" class="solver-pair-events mb-3" data-value="<?php echo $this->escape(json_encode(array_values(array_map('strval', array_filter(is_array($solverConfig['pairingRequiredEvents'] ?? null) ? $solverConfig['pairingRequiredEvents'] : [], 'is_scalar'))))); ?>"></div>
 
                 </details>
 
