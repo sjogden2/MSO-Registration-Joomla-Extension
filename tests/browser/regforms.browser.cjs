@@ -1027,6 +1027,28 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: a negative passing time blocks Save in the field editor and the form editor, with the server\'s wording', async () => {
+        const json = JSON.stringify;
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n9-fixture', 'passing']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const trySave = (task) => admin.evaluate((t) => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton(t); return window.__alerts; }, task);
+
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_oral}&form_definition_id=${x.sched}`);
+        await admin.locator('#schedEventFullName').selectOption('Oral Argument');
+        await admin.fill('#schedEventPassing', '-5');
+        let alerts = await trySave('formfield.apply');
+        assert(alerts.length === 1 && alerts[0].includes('Passing Time: the passing time cannot be negative (-5). Enter 0 or more minutes.'), 'field save not blocked: ' + json(alerts));
+        await toolbar('formfield.cancel');
+
+        await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+        await admin.locator('details#scheduleConfigDetails summary').click();
+        await admin.locator('.block-event-entry:nth-child(2) .be-fullName').selectOption('Rocks');
+        await admin.locator('.block-event-entry:nth-child(1) .be-passingTime').fill('-10');
+        alerts = await trySave('formdefinition.apply');
+        assert(alerts.length === 1 && alerts[0].includes('Block event 1 (WA): the passing time cannot be negative (-10). Enter 0 or more minutes.'), 'form save not blocked: ' + json(alerts));
+        await toolbar('formdefinition.cancel');
+    });
+
     await test('admin: schedule event names are choices of the Student Events Field; a name that is not one is flagged and blocks Save', async () => {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n9-fixture', 'browser']).toString());

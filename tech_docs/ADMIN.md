@@ -155,6 +155,11 @@ List of all tournaments with status badges (hover a badge for what the status me
     event, team and slots named: a team in two timeslots of one block event ("Team 12 is in Oral Argument
     at 9:00 and 9:30."), a range that runs backwards, a range of more than 1000 teams, a space instead of a
     comma. Two block events with the same full name are separate events. The list is stored as typed.
+  - **Passing time** (a block event's, and a SCHEDULE field's in the field editor) is minutes, 0 or more: a
+    negative value blocks Save, and the server (and the definition import) refuses it with the same message
+    ("Block event 2 (R): the passing time cannot be negative (-10). Enter 0 or more minutes."). The Schedule
+    Solver keeps it as a rule ([Schedule Solver](#schedule-solver-viewschedulesolver)); a negative value stored
+    before 1.20.0 is listed there and blocks Apply.
   - **Registered counts** (U12): each timeslot shows a chip "n of m registered" — of the m teams it lists,
     how many have a student registered for the event (the Student Events Field includes the block event's
     full name, on an entry beneath the team's entry); hover names the teams with none. Above the rows, the
@@ -186,12 +191,16 @@ them), from the entries as they are now. Opening it writes nothing.
   the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
   proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, and a
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
-- **Rules every proposal keeps:** timeslot capacity; no student in two events at once (self-schedule events,
-  and the block events the student is registered for; block-event team lists take ranges); team-number
-  cutoffs; paired teams overlap by at least a quarter of each pairing-overlap event. Non-required SCHEDULE
+- **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
+  events the student is registered for; block-event team lists take ranges) are at least the larger of their two
+  passing times apart, so never at once; team-number cutoffs; paired teams overlap by at least a quarter of each
+  pairing-overlap event. The site only warns families about passing time; the solver keeps it. Non-required SCHEDULE
   fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
-  one more required event beats any number of optional ones. Apply writes both. Preferences (fewer passing-time clashes, sharing with the
-  paired team in other events, spreading teams over the slots) order the choices.
+  one more required event beats any number of optional ones. Apply writes both. Preferences order the choices:
+  sharing with the paired team in other events, then more spare time between a student's events (beyond the
+  passing time, up to 30 minutes), then spreading teams over the slots.
+- **Block events that clash** for a student (overlapping, or closer than the passing time) are listed in yellow
+  above the grid. The block schedule sets them, so the solver cannot change them; fix them in the block events.
 - **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
   hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
   differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
@@ -213,7 +222,8 @@ them), from the entries as they are now. Opening it writes nothing.
 - **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
   set or was deleted, or is not on the team form / a sub-form of it (where the team and student entries are), a
   SCHEDULE field's event is not a choice of the Student Events Field, the schedule form
-  is not linked directly to the team form, or the solve ran out of time. In each case Apply would mark events
+  is not linked directly to the team form, a passing time is negative (stored before 1.20.0 refused it), or the
+  solve ran out of time. In each case Apply would mark events
   *Will not participate* or clear picks for teams whose registrations it cannot read; the server refuses it
   too.
 - **Apply proposal** (needs edit permission; not in a hidden tournament) opens a dialog stating what will be

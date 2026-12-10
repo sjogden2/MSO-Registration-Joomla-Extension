@@ -4,7 +4,7 @@
     <creationDate>2026-12-07</creationDate>
     <author>Stephen Ogden</author>
     <authorEmail>registration@macombso.org</authorEmail>
-    <version>1.19.0</version>
+    <version>1.20.0</version>
     <description>COM_REGFORMS_DESCRIPTION</description>
 
     <namespace path="src">Joomla\Component\Regforms</namespace>

@@ -24,6 +24,21 @@ class ScheduleEventsTest extends TestCase
         $this->assertSame('Full Event Name: the Student Events Field "Notes" has no choices.', ScheduleEvents::nameError('Rocks', [], 'Notes', 'Full Event Name'));
     }
 
+    /** #88: passing time is minutes between a student's events, never negative; the editors use the same wording. */
+    public function testANegativePassingTimeIsRefused(): void
+    {
+        foreach ([0, 10, '15', null, ''] as $ok) {
+            $this->assertNull(ScheduleEvents::passingTimeError($ok, 'Passing Time'), json_encode($ok));
+        }
+        $this->assertSame('Passing Time: the passing time cannot be negative (-5). Enter 0 or more minutes.', ScheduleEvents::passingTimeError(-5, 'Passing Time'));
+        $this->assertSame('Passing Time: the passing time cannot be negative (-10). Enter 0 or more minutes.', ScheduleEvents::passingTimeError('-10', 'Passing Time'));
+        $this->assertSame(['Block event 2 (R): the passing time cannot be negative (-1). Enter 0 or more minutes.'], ScheduleEvents::blockEventPassingErrors([
+            ['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'passingTime' => 10],
+            ['fullName' => 'Rocks', 'abbreviation' => 'R', 'passingTime' => -1],
+            ['fullName' => 'Oral Argument'],
+        ]));
+    }
+
     public function testBlockEventErrorsNameEachEvent(): void
     {
         $events = [

@@ -2,6 +2,49 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.20.0] - Unreleased
+
+Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6; notes #87-#89).
+
+### Changed
+- **Passing time is a rule of the Schedule Solver** (#88): two events of one student, self-scheduled or block,
+  are at least the larger of their two passing times apart. Before, it was only a preference, and the proposal
+  could leave a student no time to get from one event to the next. The site still only warns families about
+  passing time. On the real 2026 entries this costs no placement (536 of 539, proven best).
+- **More time between a student's events is preferred** (#89): among equally good schedules, a slot leaving more
+  spare time beyond the passing time (up to 30 minutes) comes first, before spreading teams over the slots. On the
+  real 2026 entries: 10 back-to-back pairs instead of 141, mean spare time 27.5 minutes instead of 20.9.
+- Unplaced cells name passing time in their reason; the rule check reports a pair that is too close with the
+  minutes it has and needs. A proposal solved by an earlier version is solved again (`ScheduleSolver::VERSION` 3).
+- **A negative passing time is refused** (Stephen, 2026-12-10): the field editor (SCHEDULE fields) and the form
+  editor (block events) block Save, and the server and the definition import refuse it with the same message.
+  Before, the editors stored it. A negative value stored earlier is listed on the Schedule Solver page and blocks
+  Apply; the solver itself counts it as 0 (before, it made the solve fail with HTTP 500 and hid overlapping block
+  events; independent review).
+
+### Added
+- **Block events that clash** (#87): the Schedule Solver page lists students whose block events overlap or leave
+  less than the passing time between them, above the grid. The block schedule sets them, so the solver cannot
+  change them (the real 2026 entries have two: both overlaps).
+
+### Known limit
+- On harsh synthetic entries (every team in every event, students in two or three events at random times) the hard
+  passing rule leaves the search short of the best schedule (about 10 required events in the worst of six runs,
+  checked against an external solver without pairings or cutoffs, which those entries do not use); the page says so
+  (**Not proven to be the best: up to n more might fit**).
+
+### Tests
+- Unit: passing time between a student's events and around block events (each passing time, and the larger one
+  counts), the rule check's message, block clashes, the gap preference and its 30-minute cap; random instances now
+  carry passing times and the independent rule check tests them (it failed on the previous solver); a negative
+  passing time; `ScheduleEvents::passingTimeError`; the exhaustive optimality test now checks the rules on its own instead of through the solver's
+  `violations()` (it fails when both forget passing time).
+- Integration `[Solver]`: passing time around a block event on the page, and the clash list (both seen failing).
+  `[#88]`: a negative passing time refused by the field save, the form save and the import, and blocking Apply when
+  stored (each check removed in turn to see it fail).
+- Browser: both editors block Save on a negative passing time with the server's wording (seen failing without the
+  editor check).
+
 ## [1.19.0] - Unreleased
 
 The Schedule Solver, ported from Stephen's `schedule-solver` branch (plan Phase 4 step 3; note #86). The five

@@ -71,6 +71,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             'eventFieldIds' => [],
             'plan' => self::emptyPlan(),
             'blockers' => [],
+            'blockClashes' => [],
         ];
         if (!$selfScheduleForm) {
             $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
@@ -98,6 +99,9 @@ class SchedulesolverModel extends BaseDatabaseModel
             if ($fullName === '') {
                 $report['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
                 continue;
+            }
+            if ($error = ScheduleEvents::passingTimeError($config['passingTime'] ?? 0, 'Schedule field "' . $sf->label . '"')) {
+                $problems[] = $error;
             }
             if ($choices !== null && !in_array($fullName, $choices, true)) {
                 $problems[] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
@@ -133,7 +137,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'label' => $sf->label ?? $fullName,
                 'abbreviation' => $config['abbreviation'] ?? '',
                 'length' => $length,
-                'passingTime' => (int) ($config['passingTime'] ?? 0),
+                'passingTime' => max(0, (int) ($config['passingTime'] ?? 0)),
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
                 'required' => !empty($sf->required),
@@ -229,13 +233,16 @@ class SchedulesolverModel extends BaseDatabaseModel
         $report['events'] = $events;
 
         // Block events: the teams of each timeslot (ranges expanded)
+        foreach (ScheduleEvents::blockEventPassingErrors(is_array($schedConfig['blockEvents'] ?? null) ? $schedConfig['blockEvents'] : []) as $error) {
+            $problems[] = $error;
+        }
         $blockedByTeam = [];
         foreach (array_keys($teams) as $key) {
             $blockedByTeam[(string) $key] = [];
         }
         foreach (($schedConfig['blockEvents'] ?? []) as $be) {
             $beLength = (int) ($be['length'] ?? 0);
-            $bePassing = (int) ($be['passingTime'] ?? 0);
+            $bePassing = max(0, (int) ($be['passingTime'] ?? 0));
             foreach (($be['timeslots'] ?? []) as $ts) {
                 $startTime = $validator->fullStartTime($ts);
                 if ($startTime === '') continue;
@@ -246,9 +253,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $blockedByTeam[$key][] = [
                         'start' => $startMin,
                         'end' => $startMin + $beLength,
-                        'passingStart' => $startMin - $bePassing,
-                        'passingEnd' => $startMin + $beLength + $bePassing,
+                        'passingTime' => $bePassing,
                         'eventFullName' => trim((string) ($be['fullName'] ?? '')),
+                        'startTime' => $startTime,
                     ];
                 }
             }
@@ -306,6 +313,11 @@ class SchedulesolverModel extends BaseDatabaseModel
             'pairingRequiredEvents' => $pairingRequiredEvents,
         ];
         $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+
+        // Students whose block events clash with each other (#87): the block schedule sets them, the solver cannot
+        // fix them. Student names carry " #<entry id>" to keep them unique within a team; shown without it.
+        $report['blockClashes'] = array_map(fn ($c) => ['student' => preg_replace('/ #\d+$/', '', $c['student'])] + $c,
+            ScheduleSolver::blockClashes($solverInput));
 
         // Everything the proposal and the apply plan depend on: identical input, identical result
         $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,

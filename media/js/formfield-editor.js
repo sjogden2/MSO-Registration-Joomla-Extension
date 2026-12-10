@@ -26,7 +26,8 @@ document.addEventListener('DOMContentLoaded', function() {
         schedEventSelect.addEventListener('change', function() { RegForms.EventNames.flag(schedEventSelect); });
         RegForms.DirtyForm.addCheck(function() {
             if (fieldTypeSelect.value !== 'SCHEDULE') return [];
-            const p = RegForms.EventNames.problem(schedEventSelect.value, scheduleEvents, 'Full Event Name');
+            const p = RegForms.EventNames.problem(schedEventSelect.value, scheduleEvents, 'Full Event Name')
+                || RegForms.EventNames.passingProblem(document.getElementById('schedEventPassing').value, 'Passing Time');
             return p ? [p] : [];
         });
     }

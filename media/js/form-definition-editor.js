@@ -298,8 +298,11 @@ document.addEventListener('DOMContentLoaded', function() {
             const abbr = card.querySelector('.be-abbreviation')?.value?.trim() || '';
             if (!name && !abbr) return;   // not saved (serializeScheduleConfig skips it), as the server numbers them
             n++;
-            const p = RegForms.EventNames.problem(name, selectedEvents(), 'Block event ' + n + (abbr ? ' (' + abbr + ')' : ''));
+            const what = 'Block event ' + n + (abbr ? ' (' + abbr + ')' : '');
+            const p = RegForms.EventNames.problem(name, selectedEvents(), what);
             if (p) problems.push(p);
+            const pass = RegForms.EventNames.passingProblem(card.querySelector('.be-passingTime')?.value, what);
+            if (pass) problems.push(pass);
         });
         return problems;
     }
