@@ -160,7 +160,7 @@ After a successful save it goes to a summary page: the parent's when the page wa
 ### form-definition-editor.js (Admin)
 
 - Extracted from inline JavaScript in admin form definition template (265 lines).
-- Handles schedule config UI, field reference dropdowns, block event editing; block-event team lists are checked as typed with `team-list.js` (`RegForms.TeamList`, the twin of `TeamList.php`; parity test on `tests/Unit/team-list-cases.json`) and counted against registrations (`formdefinitions.teamRegistrations`). Problems block Save through `RegForms.DirtyForm.addCheck()`.
+- Handles schedule config UI, field reference dropdowns, block event editing; block-event team lists are checked as typed with `team-list.js` (`RegForms.TeamList`, the twin of `TeamList.php`; parity test on `tests/Unit/team-list-cases.json`) and counted against registrations (`formdefinitions.teamRegistrations`). Block-event names are dropdowns of the selected Student Events Field's choices (`event-names.js`, also used by the field editor's Full Event Name). Problems block Save through `RegForms.DirtyForm.addCheck()`.
 
 ### formfield-editor.js / emailtemplate-editor.js (Admin)
 

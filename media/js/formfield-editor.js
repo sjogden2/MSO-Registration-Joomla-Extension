@@ -18,6 +18,19 @@ document.addEventListener('DOMContentLoaded', function() {
     // Existing option limits (Formfield HtmlView)
     const existingOptionLimits = (Joomla.getOptions('com_regforms.formfield') || {}).optionLimits || {};
 
+    // SCHEDULE "Full Event Name": a choice of the form's Student Events Field (N9; null = none set)
+    const scheduleEvents = (Joomla.getOptions('com_regforms.formfield') || {}).scheduleEvents || null;
+    const schedEventSelect = document.getElementById('schedEventFullName');
+    if (schedEventSelect) {
+        RegForms.EventNames.fill(schedEventSelect, scheduleEvents, schedEventSelect.dataset.value);
+        schedEventSelect.addEventListener('change', function() { RegForms.EventNames.flag(schedEventSelect); });
+        RegForms.DirtyForm.addCheck(function() {
+            if (fieldTypeSelect.value !== 'SCHEDULE') return [];
+            const p = RegForms.EventNames.problem(schedEventSelect.value, scheduleEvents, 'Full Event Name');
+            return p ? [p] : [];
+        });
+    }
+
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
     const nameField = document.getElementById('jform_name');

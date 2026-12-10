@@ -2,6 +2,22 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.18.0] - Unreleased
+
+Schedule event names are picked, not typed (plan Phase 4: N9; note N19 reference R3).
+
+### Changed
+- **Event names are dropdowns.** A block event's Full Name and a SCHEDULE field's Full Event Name are chosen from the choices of the Student Events Field set in the form's schedule configuration. Before, they were typed, and a name that did not exactly match a choice silently matched no students (the widget showed nobody; the block event blocked nobody).
+- **A name that is not a choice is flagged and blocks Save** — shown as "⚠ name (not a choice)" with a *Not a choice* chip, kept until another is picked. The server refuses such a save too (also while no Student Events Field is set, for a SCHEDULE field or a form with block events).
+- **Removing or renaming a choice that a schedule uses** lists those SCHEDULE fields and block events in the field editor's save dialog. They are not changed; afterwards they show as not a choice until fixed. Choices still have no ids — the name is stored as text, so no data changes.
+- The field editor's raw JSON configuration is now under a collapsed **Advanced** section.
+- The block events' Full Name column is wider (long event names were cut off).
+
+### Tests
+- Unit `ScheduleEventsTest` (the save messages).
+- Integration `[N9]`: SCHEDULE field and form-definition saves refuse a name that is not a choice, an empty name, and a missing or non-choice Student Events Field (checked against the refs posted in the same save); the save preview lists the schedule fields and block events using a removed or renamed choice, and afterwards the stale schedule field cannot be saved.
+- Browser: both dropdowns (choices, flagged stored name, chip, Save blocked with the server's wording, fixed and saved), choices following the selected Student Events Field, a new block event, the collapsed Advanced section; admin UI gate on both flagged screens.
+
 ## [1.17.0] - Unreleased
 
 Block-event team lists (plan Phase 4: N10, N11, U12).

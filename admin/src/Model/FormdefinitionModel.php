@@ -131,6 +131,28 @@ class FormdefinitionModel extends AdminModel
      * Get all fields in the tournament grouped by form definition, for field-ref dropdowns.
      * Returns array of objects: [{formId, formTitle, relationshipType, fields: [{id, label, name, field_type}]}]
      */
+    /**
+     * The choices of every choice field of a tournament, for the schedule event-name dropdowns:
+     * field id => ['label' => …, 'options' => [string]].
+     */
+    public function getChoiceFieldOptions(int $tournamentId): array
+    {
+        $db = $this->getDatabase();
+        $rows = $db->setQuery($db->getQuery(true)
+            ->select(['ff.id', 'ff.label', 'ff.options'])
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON fd.id = ff.form_definition_id')
+            ->where('fd.tournament_id = ' . $tournamentId)
+            ->whereIn('ff.field_type', ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'RANK'], \Joomla\Database\ParameterType::STRING))->loadObjectList() ?: [];
+        $out = [];
+        foreach ($rows as $row) {
+            $options = json_decode((string) $row->options, true);
+            $out[(int) $row->id] = ['label' => (string) $row->label, 'options' => is_array($options) ? array_values(array_map('strval', $options)) : []];
+        }
+
+        return $out;
+    }
+
     public function getAllTournamentFields(int $tournamentId): array
     {
         $db = $this->getDatabase();

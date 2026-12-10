@@ -56,7 +56,7 @@ When adding a reference:
 3. List it in `DefinitionReferences` so deleting its target says what breaks.
 4. Add it to the guard-rail test (`[N19] guard rail …` in `tests/integration/run.php`): rename the target's code and assert the reference still resolves in the original, a duplicate and an import.
 
-Exceptions that are still text, each documented where it lives: `[[placeholders]]` in email text (rewritten on a code rename, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes)), event names in schedule definitions and team ids (data), and the implicit linked-form autofill by field code ([Linked form auto-fill](#linked-form-auto-fill); to be replaced by an explicit selector).
+Exceptions that are still text, each documented where it lives: `[[placeholders]]` in email text (rewritten on a code rename, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes)), schedule event names (choices have no ids, so the choice's text is stored — picked from a dropdown, refused on save when it is not a choice, and listed in the save dialog when a choice is removed or renamed; [ADMIN.md](ADMIN.md)), team ids (data), and the implicit linked-form autofill by field code ([Linked form auto-fill](#linked-form-auto-fill); to be replaced by an explicit selector).
 
 ## Linked form auto-fill
 
@@ -81,9 +81,9 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 3. **Configure the schedule**:
    - Set the **variant** (Single Timeslot Selection or Availability Marking).
    - Select **field references** from grouped dropdowns (shows all tournament fields by form): team number field, student name field, and student events field.
-   - Add **block schedule events**: each with a full name (must match checkbox option text), abbreviation, length (default 30 min), passing time (default 10 min), and timeslots with team number assignments (`1-15, 22, 63-87`; each team in one timeslot per block event). Each timeslot shows how many of its teams have a student registered for the event.
+   - Add **block schedule events**: each with a full name (chosen from the choices of the Student Events Field selected above), abbreviation, length (default 30 min), passing time (default 10 min), and timeslots with team number assignments (`1-15, 22, 63-87`; each team in one timeslot per block event). Each timeslot shows how many of its teams have a student registered for the event.
 
-4. **Add SCHEDULE fields**: For each self-schedule event, add a field with type SCHEDULE. Configure its full name (must match the checkbox option in the student events field), abbreviation, length (default 30 min), passing time (default 10 min), and available timeslots.
+4. **Add SCHEDULE fields**: For each self-schedule event, add a field with type SCHEDULE. Configure its full name (chosen from the choices of the form's Student Events Field), abbreviation, length (default 30 min), passing time (default 10 min), and available timeslots.
 
 5. **Timeslot entry**: Timeslots are entered as individual rows with Time, Teams/Capacity, and Day fields (Day at end). Paste from Spreadsheet expects columns in order: Time, Teams/Capacity, Day. Paste supports 1 or 2 columns, leaving missing columns blank. Both field-level and block event timeslots support paste-from-spreadsheet with Replace/Append modes.
 

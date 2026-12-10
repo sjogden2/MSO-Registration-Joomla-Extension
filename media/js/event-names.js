@@ -1,0 +1,73 @@
+/**
+ * Schedule event-name dropdowns (SCHEDULE field "Full Event Name", block-event full name): the choices of the
+ * Student Events Field, matched by text as the schedule matches students' answers. A stored name that is not a
+ * choice stays selected, flagged "not a choice", and blocks Save; the server refuses it too
+ * (admin/src/Service/ScheduleEvents.php — the messages below are the same). Rules: tech_docs/ADMIN.md.
+ */
+window.RegForms = window.RegForms || {};
+RegForms.EventNames = (function () {
+    const MISSING_CHIP = 'rf-event-missing';
+
+    /**
+     * Fill `select` with `events.options` (events: {label, options} or null when the form names no Student
+     * Events Field) and select `current`. The select sits in a `.rf-event-select` wrapper; the chip goes under it.
+     */
+    function fill(select, events, current) {
+        current = String(current || '').trim();
+        const options = events ? events.options.map((o) => String(o).trim()) : null;
+        select.textContent = '';
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = options === null ? '— Set the Student Events Field first —'
+            : (options.length ? '— Select event —' : '— The Student Events Field has no choices —');
+        select.appendChild(blank);
+        (options || []).forEach((name) => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            select.appendChild(opt);
+        });
+        const missing = current !== '' && !(options || []).includes(current);
+        if (missing) {
+            const opt = document.createElement('option');
+            opt.value = current;
+            opt.textContent = '⚠ ' + current + ' (not a choice)';
+            opt.dataset.missing = '1';
+            select.insertBefore(opt, blank.nextSibling);
+        }
+        select.value = current;
+        flag(select);
+    }
+
+    /** Show or clear the "Not a choice" chip beside the select, following its current value. */
+    function flag(select) {
+        const opt = select.options[select.selectedIndex];
+        const missing = !!(opt && opt.dataset.missing);
+        const wrap = select.closest('.rf-event-select') || select.parentNode;
+        let chip = wrap.querySelector('.' + MISSING_CHIP);
+        select.classList.toggle('is-invalid', missing);
+        if (missing && !chip) {
+            chip = document.createElement('span');
+            chip.className = 'badge rf-chip rf-error mt-1 ' + MISSING_CHIP;   // under the select, which keeps its width
+            chip.textContent = 'Not a choice';
+            chip.title = 'The schedule matches this name to the students\' event choices by text, and no choice has it. Pick one of the choices.';
+            wrap.appendChild(chip);
+        } else if (!missing && chip) {
+            chip.remove();
+        }
+    }
+
+    /** Why the name cannot be saved, or null (ScheduleEvents::nameError). */
+    function problem(name, events, what) {
+        if (!events) return what + ": set the Student Events Field in the form's schedule configuration first.";
+        if (!events.options.length) return what + ': the Student Events Field "' + events.label + '" has no choices.';
+        name = String(name || '').trim();
+        if (name === '') return what + ': choose its event.';
+        if (!events.options.map((o) => String(o).trim()).includes(name)) {
+            return what + ': "' + name + '" is not a choice of the Student Events Field "' + events.label + '". Choose one of its choices.';
+        }
+        return null;
+    }
+
+    return { fill, flag, problem };
+})();

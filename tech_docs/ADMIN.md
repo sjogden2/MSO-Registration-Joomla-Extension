@@ -137,6 +137,16 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 - Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
 - **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. The section is collapsed by default (expand "Variant, field references and block events"); ticking the enable toggle opens it, and a field in it that fails browser validation opens it too. Day field is at the end of timeslot rows; paste from spreadsheet expects tab-separated columns in order: Time, Teams, Day.
+  - **Schedule event names** (N9): a block event's Full Name, and a SCHEDULE field's Full Event Name (field
+    editor), are chosen from a dropdown of the choices of the **Student Events Field** selected in the schedule
+    configuration (for a SCHEDULE field: its own form's). The schedule matches them to students' answers by
+    text, exactly, so a name must be one of those choices. Choices have no ids: the name is stored as text.
+    A stored name that is not a choice (the choice was renamed or removed, or the Student Events Field changed)
+    stays selected, shown "⚠ name (not a choice)" with a **Not a choice** chip, and blocks Save until a choice
+    is picked; the server refuses it too (`ScheduleEvents`), and refuses any name while no Student Events Field
+    is set (a form whose schedule has no block events needs none). Removing or renaming a choice that a
+    schedule uses lists those schedule fields and block events in the field editor's save dialog (below); they
+    are not changed automatically.
   - **Block-event team lists** take ranges: `1-15, 22, 63-87` (items separated by commas; `a-b` with whole
     numbers is inclusive; anything else, e.g. `12-B`, is one team id; `012` and `12` are the same team).
     Checked as you type, and refused on save by the server too (and by the definition import), with the
@@ -184,6 +194,7 @@ The four editors (tournament, form definition, field, email template) share one 
   |---|---|
   | Field or form **code renamed** | Every email template whose placeholders are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
   | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
+  | **Choices removed or renamed** that a schedule uses as an event name | Per choice, the SCHEDULE fields and block events that use it. They are not changed; afterwards they show "not a choice" and cannot be saved until a choice is picked |
   | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
   | Tournament **URL slug** changed | The new address, and that every shared or emailed link (registration, edit, summary, linked forms) stops working |
   | Tournament **status** to Closed or Hidden | What the status means on the site, the registration count; for Hidden, that forms can no longer be deleted |
@@ -240,7 +251,8 @@ something else is refused, naming the other change.
 
 - Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
 - SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
-- Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config).
+- Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config; the Full Event Name is a dropdown — see "Schedule event names" above).
+- **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
 - Show in results toggle.

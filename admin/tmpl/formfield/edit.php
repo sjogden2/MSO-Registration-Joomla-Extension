@@ -193,9 +193,11 @@ if (!empty($this->item->field_config)) {
                 <div class="row mb-3">
                     <div class="col-md-4">
                         <label for="schedEventFullName" class="form-label">Full Event Name</label>
-                        <input type="text" id="schedEventFullName" class="form-control"
-                               value="<?php echo $this->escape($existingScheduleConfig['fullName'] ?? ''); ?>"
-                               placeholder="e.g. Oral Argument">
+                        <div class="rf-event-select">
+                            <select id="schedEventFullName" class="form-select"
+                                    data-value="<?php echo $this->escape($existingScheduleConfig['fullName'] ?? ''); ?>"></select>
+                        </div>
+                        <small class="text-muted">A choice of the Student Events Field set in the form's schedule configuration.</small>
                     </div>
                     <div class="col-md-2">
                         <label for="schedEventAbbr" class="form-label">Abbreviation</label>
@@ -264,9 +266,12 @@ if (!empty($this->item->field_config)) {
             </fieldset>
 
             <fieldset class="options-form mt-3">
-                <legend>Raw Configuration (JSON)</legend>
-                <p class="small text-muted">Advanced: edit the JSON config directly. This is auto-populated from the editors above on save.</p>
-                <textarea name="jform[field_config]" id="jform_field_config" class="form-control" rows="8"><?php echo $this->escape($existingConfig); ?></textarea>
+                <legend>Advanced</legend>
+                <details id="rawConfigDetails" class="regforms-collapsible">
+                    <summary>Raw configuration (JSON)</summary>
+                    <p class="small text-muted mt-2">Edit the JSON config directly. This is auto-populated from the editors on save.</p>
+                    <textarea name="jform[field_config]" id="jform_field_config" class="form-control" rows="8"><?php echo $this->escape($existingConfig); ?></textarea>
+                </details>
             </fieldset>
         </div>
     </div>

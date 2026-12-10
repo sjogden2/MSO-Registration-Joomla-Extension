@@ -54,7 +54,7 @@ class SaveImpact
         $app->close();
     }
 
-    /** Field editor: code rename, type change with answers, removed options with answers. */
+    /** Field editor: code rename, type change with answers, removed options with answers or used as schedule event names. */
     public function field(array $jform): array
     {
         $out = ['refusals' => [], 'impacts' => []];
@@ -105,6 +105,25 @@ class SaveImpact
                 $lines[] = 'Those answers stay as they were. Editing such an entry no longer offers the removed choice, '
                     . 'and an edit that keeps it is refused — the entrant has to choose again.';
                 $out['impacts'][] = ['title' => 'Removing choices that saved answers use:', 'lines' => $lines];
+            }
+        }
+
+        // Choices used as schedule event names (the schedule matches them by text): removed, renamed, or all of
+        // them when the field stops being a choice field
+        if (in_array($row->field_type, self::CHOICE_TYPES, true)) {
+            $old = array_map(fn ($o) => trim((string) $o), json_decode((string) $row->options, true) ?: []);
+            $new = !in_array($newType, self::CHOICE_TYPES, true) ? []
+                : array_map(fn ($o) => trim((string) $o), isset($jform['options']) ? (json_decode((string) $jform['options'], true) ?: []) : $old);
+            [, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
+            $used = ScheduleEvents::usages($db, $tournamentId, $id, array_diff($old, $new));
+            if ($used) {
+                $lines = [];
+                foreach ($used as $name => $where) {
+                    $lines[] = '"' . $name . '": ' . implode(', ', $where);
+                }
+                $lines[] = 'They are not changed. After the save each shows its event as "not a choice", and the schedule '
+                    . 'field or form cannot be saved again until one of the choices is picked.';
+                $out['impacts'][] = ['title' => 'Removing or renaming choices that the schedule uses as event names:', 'lines' => $lines];
             }
         }
 

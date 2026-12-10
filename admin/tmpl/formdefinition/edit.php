@@ -173,7 +173,7 @@ $viewOrEdit = fn (string $what) => $this->locked
 
                 <hr>
                 <h5>Block Schedule Events</h5>
-                <p class="text-muted">Events with pre-assigned timeslots based on team number.</p>
+                <p class="text-muted">Events with pre-assigned timeslots based on team number. Each is one of the choices of the Student Events Field above.</p>
 
                 <div id="blockEventsContainer">
                     <?php foreach ($blockEvents as $i => $be) : ?>
@@ -184,9 +184,11 @@ $viewOrEdit = fn (string $what) => $this->locked
                                 <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-block-event-btn" title="Remove block event" aria-label="Remove block event"><span class="icon-trash" aria-hidden="true"></span></button>
                             </div>
                             <div class="row mb-2">
-                                <div class="col-md-3">
+                                <div class="col-md-4">
                                     <label class="form-label">Full Name</label>
-                                    <input type="text" class="form-control be-fullName" value="<?php echo $this->escape($be['fullName'] ?? ''); ?>">
+                                    <div class="rf-event-select">
+                                        <select class="form-select be-fullName" aria-label="Full Name" data-value="<?php echo $this->escape($be['fullName'] ?? ''); ?>"></select>
+                                    </div>
                                 </div>
                                 <div class="col-md-2">
                                     <label class="form-label">Abbreviation</label>

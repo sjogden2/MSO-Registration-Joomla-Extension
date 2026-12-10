@@ -215,7 +215,7 @@ Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
 }
 ```
 
-- **`fullName`**: Must match the checkbox option text in the student events field.
+- **`fullName`**: One of the choices of the form's Student Events Field (`schedule_config.fieldRefs.studentEventsFieldId`), as text: the schedule matches it to students' answers exactly. Chosen from a dropdown; saves refuse any other value (`admin/src/Service/ScheduleEvents.php`). The same holds for a block event's `fullName`.
 - **`capacity`**: Max teams per timeslot (default 1). `0` = unlimited. Ignored for the `availability` variant. Enforced server-side under the same lock as option limits.
 - **`day`**: Optional abbreviated weekday (Mon, Tue, Wed, Thu, Fri, Sat, Sun). Omit or set to empty string if not applicable.
 - **`startTime`** format: `HH:MM` (24-hour time).

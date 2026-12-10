@@ -126,9 +126,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-block-event-btn" title="Remove block event" aria-label="Remove block event"><span class="icon-trash" aria-hidden="true"></span></button>
                 </div>
                 <div class="row mb-2">
-                    <div class="col-md-3">
+                    <div class="col-md-4">
                         <label class="form-label">Full Name</label>
-                        <input type="text" class="form-control be-fullName" value="">
+                        <div class="rf-event-select">
+                            <select class="form-select be-fullName" aria-label="Full Name" data-value=""></select>
+                        </div>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label">Abbreviation</label>
@@ -172,7 +174,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (addBlockBtn && blockContainer) {
         addBlockBtn.addEventListener('click', function() {
-            blockContainer.appendChild(createBlockEventCard());
+            const card = createBlockEventCard();
+            blockContainer.appendChild(card);
+            RegForms.EventNames.fill(card.querySelector('.be-fullName'), selectedEvents(), '');
         });
 
         blockContainer.addEventListener('click', function(e) {
@@ -259,6 +263,43 @@ document.addEventListener('DOMContentLoaded', function() {
             schedHidden.value = JSON.stringify(config);
         }
     }
+
+    // --- Block-event names: choices of the Student Events Field selected above (N9) ---
+    const eventsRef = document.getElementById('schedRefStudentEvents');
+    /** {label, options} of the selected Student Events Field, or null when none is selected */
+    function selectedEvents() {
+        const id = parseInt(eventsRef?.value) || 0;
+        const all = (Joomla.getOptions('com_regforms.formdefinition') || {}).eventOptions || {};
+        return id ? (all[id] || { label: eventsRef.options[eventsRef.selectedIndex].textContent.trim(), options: [] }) : null;
+    }
+    function fillEventNames(fromStored) {
+        document.querySelectorAll('.block-event-entry .be-fullName').forEach(function(select) {
+            RegForms.EventNames.fill(select, selectedEvents(), fromStored ? select.dataset.value : select.value);
+        });
+    }
+    fillEventNames(true);
+    if (eventsRef) eventsRef.addEventListener('change', function() { fillEventNames(false); });
+    if (blockContainer) {
+        blockContainer.addEventListener('change', function(e) {
+            if (e.target.classList.contains('be-fullName')) RegForms.EventNames.flag(e.target);
+        });
+    }
+    /** The names the server would refuse (ScheduleEvents::blockEventErrors), for the block events that are saved. */
+    function eventNameProblems() {
+        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        const problems = [];
+        let n = 0;
+        document.querySelectorAll('.block-event-entry').forEach(function(card) {
+            const name = card.querySelector('.be-fullName')?.value?.trim() || '';
+            const abbr = card.querySelector('.be-abbreviation')?.value?.trim() || '';
+            if (!name && !abbr) return;   // not saved (serializeScheduleConfig skips it), as the server numbers them
+            n++;
+            const p = RegForms.EventNames.problem(name, selectedEvents(), 'Block event ' + n + (abbr ? ' (' + abbr + ')' : ''));
+            if (p) problems.push(p);
+        });
+        return problems;
+    }
+    RegForms.DirtyForm.addCheck(eventNameProblems);
 
     // --- Block-event team lists: checks as typed, counts of registered teams ---
     const TL = RegForms.TeamList;

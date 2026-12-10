@@ -71,6 +71,8 @@ class HtmlView extends BaseHtmlView
         $this->getDocument()->addScriptOptions('com_regforms.formdefinition', [
             'teamRegistrationsUrl' => empty($this->item->id) ? '' : 'index.php?option=com_regforms&task=formdefinitions.teamRegistrations&format=json&form_id='
                 . (int) $this->item->id . '&' . Session::getFormToken() . '=1',
+            // Block-event names (N9): the choices of whichever field is selected as Student Events Field
+            'eventOptions' => (object) $model->getChoiceFieldOptions((int) $tournamentId),
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');

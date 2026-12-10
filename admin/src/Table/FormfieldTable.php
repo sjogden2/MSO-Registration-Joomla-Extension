@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -59,6 +60,17 @@ class FormfieldTable extends Table
         if ($clash) {
             $this->setError('Another field in this form already uses the code "' . $this->name . '". Field codes must be unique within a form.');
             return false;
+        }
+
+        // A SCHEDULE field's event is a choice of the form's Student Events Field (ScheduleEvents)
+        if ($this->field_type === 'SCHEDULE') {
+            $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
+            $events = ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->form_definition_id));
+            $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', 'Full Event Name');
+            if ($error !== null) {
+                $this->setError($error);
+                return false;
+            }
         }
 
         // A changed code rewrites the email placeholders that use it (CodeRename)
