@@ -225,6 +225,15 @@
     color: var(--rf-admin-text);
 }
 
+/* Change history (#81): five columns, long answers wrap */
+.regforms-history-dialog {
+    max-width: 960px;
+}
+
+.rf-history-table td {
+    overflow-wrap: anywhere;
+}
+
 .regforms-admin-dialog::backdrop {
     background: var(--rf-backdrop);
 }

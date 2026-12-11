@@ -110,7 +110,8 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Title, slug (auto-generated; must be unique, invalid characters are converted), status, description.
 - Settings: **Sender Name**, **Reply-To Address**, **From Address** (all optional; empty = the site's mail
   settings; a From address on a domain the site does not send for is refused — [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)),
-  BCC emails.
+  BCC emails, **Record Answer History** (Yes by default; No stops recording, earlier records stay — see the
+  Submissions view).
 - **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language strings `COM_REGFORMS_STATUS_*_DESC`):
 
   | Status | Public site |
@@ -132,7 +133,7 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Root Form**.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 4; the tournament's sender since 4). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 4; the tournament's sender and Record Answer History since 4; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
@@ -349,6 +350,7 @@ something else is refused, naming the other change.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
 - **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.
+- **Change history** (#81, 1.22.0) — a clock button (*Change history (n)*) on every root row, sub-form entry and submitted linked form whose answers were changed after the first submit. It opens a list, newest first: When · Field · Before · After · By (how — *Public edit link*, *Schedule Solver Apply* — and the Joomla user if one was logged in). In the linked-form values dialog, changed answers carry a **changed** chip and the list follows as **History (n)**. Read-only; recorded only while the tournament's **Record Answer History** is Yes.
 - **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

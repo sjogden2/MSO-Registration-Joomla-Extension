@@ -53,6 +53,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── Linked completion badge ─────────────────────────────────
 
+    // Change history (#81): shown when the entry has any
+    function historyButton(id, count) {
+        if (!count) return '';
+        const label = `Change history (${count})`;
+        return `<button type="button" class="btn btn-sm rf-btn rf-icon-btn history-btn" data-submission-id="${id}" title="${label}" aria-label="${label}">
+                    <span class="icon-clock" aria-hidden="true"></span>
+                </button>`;
+    }
+
     function formatDate(iso) {
         if (!iso) return '';
         const d = new Date(iso.replace(' ', 'T') + 'Z');
@@ -92,7 +101,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
                 const testHtml = lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '';
-                const delHtml = lf.submitted ? ' ' + deleteButton(lf.submissionId) : '';
+                const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
             parts.push('</ul></div>');
@@ -139,6 +148,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     parts.push(`<td class="text-center">
                         <a href="${escapeHtml(summaryUrl(entry.uuid))}" target="_blank"
                            class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
+                        ${historyButton(entry.id, entry.historyCount)}
                         ${deleteButton(entry.id)}
                     </td>`);
                     parts.push('</tr>');
@@ -212,6 +222,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         expandedTr.querySelectorAll('.delete-entry-btn').forEach(dBtn => {
             dBtn.addEventListener('click', () => confirmDelete(parseInt(dBtn.dataset.submissionId)));
+        });
+
+        expandedTr.querySelectorAll('.history-btn').forEach(hBtn => {
+            hBtn.addEventListener('click', () => showHistoryDialog(parseInt(hBtn.dataset.submissionId)));
         });
 
         // Bind view-values buttons
@@ -309,6 +323,10 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('deleteDialogClose')?.addEventListener('click', () => deleteDialog.close());
     document.getElementById('deleteDialogCancel')?.addEventListener('click', () => deleteDialog.close());
 
+    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .history-btn').forEach(btn => {
+        btn.addEventListener('click', () => showHistoryDialog(parseInt(btn.dataset.submissionId)));
+    });
+
     document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
         btn.addEventListener('click', () => confirmDelete(parseInt(btn.dataset.submissionId)));
     });
@@ -364,22 +382,58 @@ document.addEventListener('DOMContentLoaded', function () {
         valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
         valuesDialog.showModal();
 
-        ajax('getFieldValues', { submission_id: submissionId })
-            .then(fields => {
+        Promise.all([ajax('getFieldValues', { submission_id: submissionId }), ajax('getHistory', { submission_id: submissionId })])
+            .then(([fields, history]) => {
                 if (!fields || fields.length === 0) {
                     valuesDialogBody.innerHTML = '<p class="text-muted">No field values found.</p>';
                     return;
                 }
                 let html = '<dl class="row mb-0">';
                 for (const f of fields) {
-                    html += `<dt class="col-sm-4">${escapeHtml(f.label)}</dt>`;
+                    const chip = f.changed ? ' <span class="badge rf-chip rf-tag" title="This answer was changed after it was first submitted">changed</span>' : '';
+                    html += `<dt class="col-sm-4">${escapeHtml(f.label)}${chip}</dt>`;
                     html += `<dd class="col-sm-8">${escapeHtml(f.value || '\u2014')}</dd>`;
                 }
                 html += '</dl>';
+                if (history && history.length) {
+                    html += `<h6 class="mt-3">History (${history.length})</h6>` + renderHistory(history);
+                }
                 valuesDialogBody.innerHTML = html;
             })
             .catch(err => {
                 valuesDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+            });
+    }
+
+    // ── History Dialog (#81) ─────────────────────────────────────
+
+    const historyDialog = document.getElementById('historyDialog');
+    const historyDialogBody = document.getElementById('historyDialogBody');
+
+    document.getElementById('historyDialogClose')?.addEventListener('click', () => historyDialog.close());
+    document.getElementById('historyDialogCloseBtn')?.addEventListener('click', () => historyDialog.close());
+
+    /** Newest first: When · Field · Before → After · By. No answer shows as an em dash. */
+    function renderHistory(rows) {
+        const cell = (v) => v === null || v === '' ? '<span class="text-muted">\u2014</span>' : escapeHtml(v);
+        let html = '<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table mb-0">'
+            + '<thead><tr><th>When</th><th>Field</th><th>Before</th><th>After</th><th>By</th></tr></thead><tbody>';
+        for (const r of rows) {
+            html += `<tr><td class="small submissions-date">${escapeHtml(formatDate(r.when))}</td><td>${escapeHtml(r.field)}</td>`
+                + `<td>${cell(r.before)}</td><td>${cell(r.after)}</td><td class="small">${escapeHtml(r.by)}</td></tr>`;
+        }
+        return html + '</tbody></table></div>';
+    }
+
+    function showHistoryDialog(submissionId) {
+        historyDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        historyDialog.showModal();
+        ajax('getHistory', { submission_id: submissionId })
+            .then(rows => {
+                historyDialogBody.innerHTML = rows && rows.length ? renderHistory(rows) : '<p class="text-muted">No changes recorded.</p>';
+            })
+            .catch(err => {
+                historyDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
             });
     }
 

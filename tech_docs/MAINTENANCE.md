@@ -42,7 +42,7 @@ It remaps `parent_form_id` references to the newly created form definition IDs a
 
 ## Tournament export/import
 
-**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `4`; v4 added the tournament's sender) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
+**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `4`; v4 added the tournament's sender and `track_history`) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
 
 **Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Version 1/2 files name recipients by field code; they are resolved to the new tournament's fields (`RecipientFields::migrateDatabase`), unresolvable ones kept flagged with a warning. Sender values are checked like the tournament editor checks them; one that fails is left empty with a warning (older files have none). Auto-appends "(Import)" to the title and ensures a unique slug. A file whose block-event team lists the form editor would refuse (a team in two timeslots of one block event, a bad range) is not imported; the message names the form, event and team.
 
@@ -149,6 +149,12 @@ that interprets a tournament's status on the site. New status checks call it ins
 strings; a new status needs a value in `TournamentStatus::ALL`, the ENUM (install + update SQL), the
 admin form option, `COM_REGFORMS_STATUS_<X>` / `_DESC` language strings and a row in
 [SECURITY.md](SECURITY.md#tournament-status).
+
+**`ValueWriter`** (`site/src/Service/ValueWriter.php`) is the only code that writes stored answers:
+`insertNew()` for a new entry's first answers, `change()` for every later change (it records history in the
+caller's transaction, with a `source` saying how). New write paths (write-back, rule clearing, imports) call
+it; `tests/Unit/ValueWriterGateTest.php` fails on any other insert/update/delete of
+`#__regforms_submission_values`.
 
 `FormModel` creates these services on first use and passes them the database connection and any needed context. To add a new service, follow this pattern: create a class in `site/src/Service/`, instantiate it lazily in `FormModel`, and delegate the relevant method calls.
 

@@ -21,6 +21,7 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `email_from` | VARCHAR(255) | From address of the tournament's emails; empty = the site's. Must be on an allowed sender domain ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)). Added in 1.21.0 |
 | `email_from_name` | VARCHAR(100) | Sender name; empty = the site's From name. Added in 1.21.0 |
 | `email_reply_to` | VARCHAR(255) | Reply-To address; empty = the site's Reply-To. Added in 1.21.0 |
+| `track_history` | TINYINT(1) | Record answer history (`#__regforms_value_history`); default 1, set on for existing tournaments by the 1.22.0 update. Added in 1.22.0 |
 | `created` | DATETIME | |
 | `modified` | DATETIME | Auto-updated |
 | `created_by` | INT UNSIGNED | Joomla user ID |
@@ -102,6 +103,30 @@ EAV body. One row per field answer per submission.
 | `value` | TEXT | String value (max 10,000 characters). Arrays stored pipe-delimited (`a | b | c`); grids as `Row: Column | Row: Column` |
 
 **Unique constraint:** `(submission_id, field_id)` — one value per field per submission. Used for upsert on edit.
+
+**Written only by `ValueWriter`** (`site/src/Service/ValueWriter.php`), which records changes in
+`#__regforms_value_history`; `tests/Unit/ValueWriterGateTest.php` fails on any other writer.
+
+### `#__regforms_value_history`
+
+Changes of stored answers after an entry was first submitted (#81, 1.22.0). Recorded when the tournament's
+`track_history` is on. Admin-only (Submissions view); never shown on the public site; no IP addresses.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `submission_id` | INT UNSIGNED, FK | The entry whose answer changed. CASCADE delete |
+| `field_id` | INT UNSIGNED, FK | CASCADE delete |
+| `old_value` | TEXT, NULL | NULL = no answer before |
+| `new_value` | TEXT, NULL | NULL = answer removed |
+| `changed_at` | DATETIME | UTC |
+| `source` | VARCHAR(20) | How: `edit` (public edit link or a manager on it), `solver` (Schedule Solver Apply); later `write_back`, `rule`, `import`. A string, so new kinds need no schema change |
+| `via_submission_id` | INT UNSIGNED, NULL, FK | Write-back: the entry that made the change. SET NULL on delete |
+| `user_id` | INT UNSIGNED, NULL | Joomla user, when one was logged in (no FK: deleting a user keeps the record) |
+
+Index `(submission_id, changed_at)`. Only real changes are recorded: a save that stores the same answer, or
+"no answer" stored as an empty string where there was none, adds nothing. The first answers of an entry
+(submit, or an entry the Schedule Solver creates) are not history.
 
 ### `#__regforms_email_templates`
 

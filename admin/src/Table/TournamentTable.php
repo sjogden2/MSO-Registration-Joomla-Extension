@@ -53,6 +53,8 @@ class TournamentTable extends Table
             $this->status = 'draft';
         }
 
+        $this->track_history = (int) ($this->track_history ?? 1) ? 1 : 0;
+
         // Sender (#30): line breaks never reach a mail header; a From must be on a domain the site sends for
         foreach (['email_from', 'email_from_name', 'email_reply_to'] as $col) {
             $this->{$col} = trim(preg_replace('/[\r\n]+/', ' ', (string) ($this->{$col} ?? '')));
@@ -89,7 +91,7 @@ class TournamentTable extends Table
 
     /** Columns a save may not change while the tournament is hidden, with the editor's labels. */
     private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'description' => 'Description', 'bcc_emails' => 'BCC emails',
-        'email_from_name' => 'Sender name', 'email_reply_to' => 'Reply-To', 'email_from' => 'From address'];
+        'email_from_name' => 'Sender name', 'email_reply_to' => 'Reply-To', 'email_from' => 'From address', 'track_history' => 'Record answer history'];
 
     public function store($updateNulls = false): bool
     {

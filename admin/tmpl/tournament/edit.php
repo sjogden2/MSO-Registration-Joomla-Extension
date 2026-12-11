@@ -79,6 +79,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
                 <?php echo $this->form->renderField('email_reply_to'); ?>
                 <?php echo $this->form->renderField('email_from'); ?>
                 <?php echo $this->form->renderField('bcc_emails'); ?>
+                <?php echo $this->form->renderField('track_history'); ?>
             </fieldset>
         </div>
     </div>

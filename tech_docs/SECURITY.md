@@ -184,6 +184,16 @@ The hidden status is checked again inside the lock. Places held by entries the s
 The lock is held only while the inputs are read and the values written. Entries
 it creates under a test entry are test entries. It sends no emails.
 
+## Answer history
+
+Every change to a submitted answer is recorded (#81, 1.22.0) while the tournament's **Record Answer
+History** is on (default): before, after, when, how (public edit link, Schedule Solver Apply; later
+write-back and rule clearing) and the Joomla user if one was logged in. **No IP addresses** — families have
+no accounts, and an IP identifies nobody here. The history is admin-only (`core.manage`, Submissions view,
+token-checked read); the public site never shows it. It lives exactly as long as the entry: deleting the
+entry, a field, a form or the tournament deletes it (FK cascade). Only `ValueWriter` writes answers, so no
+write path can skip the record (`ValueWriterGateTest`).
+
 ## Capacity on edit
 
 Option limits and timeslot capacity are checked only for selections an edit **adds**. A selection the

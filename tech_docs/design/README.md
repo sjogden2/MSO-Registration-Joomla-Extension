@@ -12,8 +12,8 @@ for it before the decisions.
 
 | Note | Notes items | Status | Size |
 |---|---|---|---|
-| [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | built — PR #16 (1.21.0) | S |
-| [value-history.md](value-history.md) | #81 change history | decided | M |
+| [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | built (1.21.0) | S |
+| [value-history.md](value-history.md) | #81 change history | built (1.22.0) | M |
 | [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | decided | L (with parent-form sources and the solver) |
 | [parent-fields.md](parent-fields.md) | #78 display-only parent values, #79–80 fill from parent + write-back | decided | M + L |
 | [invitation-links.md](invitation-links.md) | — (found 2026-12-09; residue of audit S1) | decided: accepted, documented | — |

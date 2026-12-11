@@ -99,6 +99,12 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                 <td class="text-center">
                                     <a href="<?php echo $this->escape($siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid'])); ?>"
                                        target="_blank" class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
+                                    <?php if ($sub['historyCount'] > 0) : ?>
+                                        <?php $historyLabel = 'Change history (' . (int) $sub['historyCount'] . ')'; ?>
+                                        <button type="button" class="btn btn-sm rf-btn rf-icon-btn history-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="<?php echo $historyLabel; ?>" aria-label="<?php echo $historyLabel; ?>">
+                                            <span class="icon-clock" aria-hidden="true"></span>
+                                        </button>
+                                    <?php endif; ?>
                                     <?php if ($canDelete) : ?>
                                         <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete entry" aria-label="Delete entry">
                                             <span class="icon-trash" aria-hidden="true"></span>
@@ -127,6 +133,18 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
     <div class="dialog-footer">
         <button type="button" class="btn rf-btn" id="valuesDialogCloseBtn">Close</button>
         <a class="btn btn-primary" id="valuesDialogEdit" href="#" target="_blank" rel="noopener" hidden>View/Edit</a>
+    </div>
+</dialog>
+
+<!-- Change History Dialog (#81) -->
+<dialog id="historyDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
+    <div class="dialog-header">
+        <h5>Change history</h5>
+        <button type="button" class="btn-close" id="historyDialogClose" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body" id="historyDialogBody"></div>
+    <div class="dialog-footer">
+        <button type="button" class="btn rf-btn" id="historyDialogCloseBtn">Close</button>
     </div>
 </dialog>
 

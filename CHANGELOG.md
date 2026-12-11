@@ -2,6 +2,44 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.22.0] - Unreleased
+
+Change history of answers (plan Phase 5 step 2; note #81). Design: `tech_docs/design/value-history.md`.
+
+### Added
+- **Answer history.** Every change to a submitted answer is recorded: before, after, when, how (*Public edit
+  link*, *Schedule Solver Apply*) and the Joomla user if one was logged in. **No IP addresses.** The first
+  answers of an entry are not history; a save that changes nothing records nothing.
+- **Submissions view:** a clock button, *Change history (n)*, on every root row, sub-form entry and submitted
+  linked form that has changes, opening the list newest first (When · Field · Before · After · By). The
+  linked-form values dialog marks changed answers with a **changed** chip and lists them under **History (n)**.
+  Admin only; the public site never shows it.
+- **Record Answer History** (tournament editor, Settings): Yes by default, and switched on for every existing
+  tournament by the update. No stops recording; earlier records stay. Duplicate, export (v4) and import carry the
+  setting (a file without it records history); the history itself is not exported. Locked in a hidden tournament.
+- **`ValueWriter`** (`site/src/Service`): the one writer of stored answers. Submit, edit and the Schedule
+  Solver's Apply use it; write-back, rule clearing and imports (later Phase 5/6 steps) will too.
+
+### Changed
+- Schedule Solver Apply records each pick it changes in an existing self-schedule entry as the applying admin's
+  change; entries it creates hold first answers, not history.
+
+### Tests
+- Unit `ValueWriterGateTest`: any other code that inserts, updates or deletes stored answers fails the suite
+  (shown failing on the three writers it replaced: submit, edit, solver Apply).
+- Integration `[#81]`: an edit records each changed answer (a first answer has no "before"; a removed one no
+  "after"); unchanged saves, refused edits and tracking off record nothing; a logged-in manager's edit records
+  the user; deleting the entry deletes its history; the admin history endpoint (newest first, token required) and
+  the History button with its count; the setting through the editor, export, import and duplicate; Apply records
+  only changed picks of existing entries as `solver` with the admin, nothing for entries it creates or for a
+  refused Apply. Each part was broken in turn in the installed copy to see the tests fail.
+- Browser: the History buttons, dialog and the values dialog's chip and list; admin UI gate on the history dialog
+  (both themes); Record Answer History is locked in a hidden tournament.
+
+### Upgrade
+- `sql/updates/mysql/1.22.0.sql` adds `#__regforms_tournaments.track_history` (default 1) and the
+  `#__regforms_value_history` table. Recording starts with the first change after the update.
+
 ## [1.21.0] - Unreleased
 
 Sender per tournament (plan Phase 5 step 1; note #30). Design: `tech_docs/design/tournament-sender.md`.

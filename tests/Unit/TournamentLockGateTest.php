@@ -13,7 +13,7 @@ class TournamentLockGateTest extends TestCase
     /** Tasks that do not change a tournament's data (reads, exports, previews, or they create a new tournament). */
     private const NOT_WRITING = [
         'display', 'getModel', 'cancel', 'edit', 'add', 'editAssociations', 'getFormFactory', 'setFormFactory',
-        'saveImpact', 'deleteFormPreview', 'getChildren', 'getFieldValues', 'getFormTree', 'exportCsv',
+        'saveImpact', 'deleteFormPreview', 'getChildren', 'getFieldValues', 'getHistory', 'getFormTree', 'exportCsv',
         'export',      // definition download
         'duplicate',   // copies into a new draft tournament; the source is untouched
         'import',      // creates a new tournament

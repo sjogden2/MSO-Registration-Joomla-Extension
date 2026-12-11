@@ -69,6 +69,27 @@ class SubmissionsController extends AdminController
     }
 
     /**
+     * AJAX: An entry's answer history, newest first (#81). Read-only.
+     */
+    public function getHistory(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+
+        try {
+            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
+            $model = $this->getModel('Submissions');
+            echo new JsonResponse($model->getHistory($app->getInput()->getInt('submission_id', 0)));
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+
+        $app->close();
+    }
+
+    /**
      * AJAX: What deleting a submission would remove ([form title => count], the entry included).
      */
     public function deleteEntryPreview(): void
