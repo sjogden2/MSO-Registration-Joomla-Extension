@@ -158,6 +158,7 @@ class TournamentModel extends AdminModel
             foreach (self::SENDER_COLUMNS as $col) {
                 $table->{$col} = (string) ($tournament->{$col} ?? '');
             }
+            $table->track_history = (int) ($tournament->track_history ?? 1);
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {
@@ -324,7 +325,7 @@ class TournamentModel extends AdminModel
             'format' => 'com_regforms_tournament',
             // v2: each field carries 'ref' (its source ID) so schedule_config.fieldRefs can be remapped on import
             // v3: email template recipients are [{field_id: <a field's ref>}] (v1/v2 had {field_name: code})
-            // v4: the tournament's sender (email_from, email_from_name, email_reply_to)
+            // v4: the tournament's sender (email_from, email_from_name, email_reply_to) and track_history (missing = 1)
             'version' => '4',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
@@ -336,6 +337,7 @@ class TournamentModel extends AdminModel
                 'email_from' => (string) ($tournament->email_from ?? ''),
                 'email_from_name' => (string) ($tournament->email_from_name ?? ''),
                 'email_reply_to' => (string) ($tournament->email_reply_to ?? ''),
+                'track_history' => (int) ($tournament->track_history ?? 1),
             ],
             'form_definitions' => [],
         ];
@@ -482,6 +484,8 @@ class TournamentModel extends AdminModel
                 $table->{$col} = $sender['values'][$col];
             }
             array_push($this->importWarnings, ...$sender['warnings']);
+            // Answer history (#81): on unless the file says off
+            $table->track_history = (isset($tournamentData['track_history']) && !(int) $tournamentData['track_history']) ? 0 : 1;
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {

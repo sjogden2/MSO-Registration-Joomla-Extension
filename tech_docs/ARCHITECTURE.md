@@ -111,6 +111,7 @@ com_regforms/
 │   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
 │   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
 │   │   │   ├── TournamentSender.php     # A tournament's From / sender name / Reply-To: allowed domains, save checks, mailer setup
+│   │   │   ├── ValueWriter.php          # The only writer of stored answers; records answer history (#81)
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php

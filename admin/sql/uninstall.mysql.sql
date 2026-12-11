@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS `#__regforms_value_history`;
 DROP TABLE IF EXISTS `#__regforms_submission_values`;
 DROP TABLE IF EXISTS `#__regforms_submissions`;
 DROP TABLE IF EXISTS `#__regforms_email_templates`;

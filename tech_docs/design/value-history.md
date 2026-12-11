@@ -1,7 +1,7 @@
 # Change history of answers (#81)
 
 **Status:** decided 2026-12-10 (decisions 2 and 3 in [README.md](README.md): on for every tournament,
-no IP address); build step 2.
+no IP address); built in 1.22.0 (step 2).
 Decided earlier: configurable per tournament.
 
 ## Today
@@ -90,3 +90,16 @@ tournament deletes its history (FK cascade), test entries included. Nothing else
 
 `DATABASE.md`, `DATA_FLOW.md` (edit flow), `ADMIN.md` (values dialog, tournament setting),
 `SECURITY.md`, `MAINTENANCE.md` (rule: every answer write goes through `ValueWriter`).
+
+## As built (1.22.0)
+
+- As designed: table, `track_history` (default 1, on for existing tournaments), `ValueWriter` with the gate,
+  Apply as `solver` with the admin's user id.
+- **Admin view, changed from the note:** the values dialog exists only for linked-form entries, but the entries
+  write-back will change are sub-form entries (Student). So every root row, sub-form entry and submitted linked
+  form with changes gets a clock button, *Change history (n)*, opening a history dialog; the linked-form values
+  dialog also shows the **changed** chips and the list, as planned.
+- "No answer" is one state: a missing row and an empty stored answer both read as no answer, so a blank saved for
+  an unanswered question records nothing, and a recorded first answer has `old_value` NULL.
+- *By* reads how, then who: "Public edit link", "Schedule Solver Apply", or "*Name* · Public edit link" when a
+  Joomla user was logged in.

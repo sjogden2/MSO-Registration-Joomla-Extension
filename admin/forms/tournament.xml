@@ -63,6 +63,18 @@
             size="60"
         />
         <field
+            name="track_history"
+            type="radio"
+            label="COM_REGFORMS_FIELD_TRACK_HISTORY"
+            description="COM_REGFORMS_FIELD_TRACK_HISTORY_DESC"
+            default="1"
+            class="btn-group"
+            filter="integer"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
             name="bcc_emails"
             type="text"
             label="COM_REGFORMS_FIELD_BCC_EMAILS"

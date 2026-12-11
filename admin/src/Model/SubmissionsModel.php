@@ -167,6 +167,7 @@ class SubmissionsModel extends ListModel
 
         // Bulk-load child counts and linked completion for each root submission
         $childCounts = $this->bulkLoadChildCounts($submissionIds, $childDefs);
+        $historyCounts = $this->historyCounts($submissionIds);
 
         // Assemble result
         $result = [];
@@ -190,6 +191,7 @@ class SubmissionsModel extends ListModel
                 'subFormCount' => $counts['subFormCount'],
                 'linkedCompleted' => $counts['linkedCompleted'],
                 'linkedExpected' => $counts['linkedExpected'],
+                'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
             ];
         }
 
@@ -244,7 +246,7 @@ class SubmissionsModel extends ListModel
 
         $excludeTypes = array_map([$db, 'quote'], self::DISPLAY_ONLY_TYPES);
         $query = $db->getQuery(true)
-            ->select('ff.label, ff.field_type, sv.value')
+            ->select('ff.id, ff.label, ff.field_type, sv.value')
             ->from($db->quoteName('#__regforms_submission_values', 'sv'))
             ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
             ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId)
@@ -252,11 +254,76 @@ class SubmissionsModel extends ListModel
             ->order($db->quoteName('ff.sort_order') . ' ASC');
 
         $rows = $db->setQuery($query)->loadObjectList() ?: [];
+        // Answers changed at least once (#81)
+        $changed = $db->setQuery($db->getQuery(true)
+            ->select('DISTINCT ' . $db->quoteName('field_id'))
+            ->from($db->quoteName('#__regforms_value_history'))
+            ->where($db->quoteName('submission_id') . ' = ' . (int) $submissionId))->loadColumn() ?: [];
+        $changed = array_flip(array_map('intval', $changed));
         $fields = [];
         foreach ($rows as $row) {
-            $fields[] = ['label' => $row->label, 'type' => $row->field_type, 'value' => $row->value];
+            $fields[] = ['label' => $row->label, 'type' => $row->field_type, 'value' => $row->value, 'changed' => isset($changed[(int) $row->id])];
         }
         return $fields;
+    }
+
+    /** How a change was made, as the history list shows it (#81). */
+    private const HISTORY_SOURCES = [
+        'edit' => 'Public edit link',
+        'solver' => 'Schedule Solver Apply',
+        'write_back' => 'Write-back',
+        'rule' => 'Hidden by a rule',
+        'import' => 'Import',
+    ];
+
+    /**
+     * An entry's answer history, newest first (#81): when, field, before, after, by (how, and the Joomla user if
+     * one was logged in). Admin only.
+     */
+    public function getHistory(int $submissionId): array
+    {
+        $db = $this->getDatabase();
+        $rows = $db->setQuery($db->getQuery(true)
+            ->select('h.changed_at, h.old_value, h.new_value, h.source, h.user_id, ff.label, u.name AS user_name, fd.title AS via_form')
+            ->from($db->quoteName('#__regforms_value_history', 'h'))
+            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('h.field_id'))
+            ->join('LEFT', $db->quoteName('#__users', 'u') . ' ON ' . $db->quoteName('u.id') . ' = ' . $db->quoteName('h.user_id'))
+            ->join('LEFT', $db->quoteName('#__regforms_submissions', 'vs') . ' ON ' . $db->quoteName('vs.id') . ' = ' . $db->quoteName('h.via_submission_id'))
+            ->join('LEFT', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('vs.form_definition_id'))
+            ->where($db->quoteName('h.submission_id') . ' = ' . (int) $submissionId)
+            ->order($db->quoteName('h.changed_at') . ' DESC, ' . $db->quoteName('h.id') . ' DESC'))->loadObjectList() ?: [];
+
+        return array_map(function ($r) {
+            $how = self::HISTORY_SOURCES[$r->source] ?? $r->source;
+            if ($r->source === 'write_back' && $r->via_form) {
+                $how .= ' from ' . $r->via_form;
+            }
+            $who = $r->user_id ? ($r->user_name ?? 'User #' . (int) $r->user_id) : null;
+
+            return [
+                'when' => $r->changed_at,
+                'field' => $r->label,
+                'before' => $r->old_value,
+                'after' => $r->new_value,
+                'by' => $who !== null ? $who . ' · ' . $how : $how,
+            ];
+        }, $rows);
+    }
+
+    /** Number of history rows per submission id (#81). */
+    private function historyCounts(array $submissionIds): array
+    {
+        if (!$submissionIds) {
+            return [];
+        }
+        $db = $this->getDatabase();
+        $rows = $db->setQuery($db->getQuery(true)
+            ->select([$db->quoteName('submission_id'), 'COUNT(*) AS ' . $db->quoteName('n')])
+            ->from($db->quoteName('#__regforms_value_history'))
+            ->whereIn($db->quoteName('submission_id'), array_map('intval', $submissionIds))
+            ->group($db->quoteName('submission_id')))->loadAssocList('submission_id', 'n') ?: [];
+
+        return array_map('intval', $rows);
     }
 
     /**
@@ -590,6 +657,7 @@ class SubmissionsModel extends ListModel
         $childIds = array_column($childSubs, 'id');
         $valuesMap = $this->bulkLoadFieldValues($childIds);
         $childCounts = $this->bulkLoadChildCounts($childIds, $grandchildDefs);
+        $historyCounts = $this->historyCounts($childIds);
 
         $entries = [];
         foreach ($childSubs as $sub) {
@@ -609,6 +677,7 @@ class SubmissionsModel extends ListModel
                 'subFormCount' => $counts['subFormCount'],
                 'linkedCompleted' => $counts['linkedCompleted'],
                 'linkedExpected' => $counts['linkedExpected'],
+                'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
             ];
         }
 
@@ -645,6 +714,7 @@ class SubmissionsModel extends ListModel
             'isTest' => $linked ? (bool) $linked->is_test : false,
             'created' => $linked ? $linked->created : null,
             'modified' => $linked ? $linked->modified : null,
+            'historyCount' => $linked ? ($this->historyCounts([(int) $linked->id])[(int) $linked->id] ?? 0) : 0,
         ];
     }
 

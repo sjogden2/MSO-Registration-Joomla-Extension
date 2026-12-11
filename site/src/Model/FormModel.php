@@ -17,6 +17,7 @@ use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
+use Joomla\Component\Regforms\Site\Service\ValueWriter;
 
 class FormModel extends BaseDatabaseModel
 {
@@ -582,14 +583,7 @@ class FormModel extends BaseDatabaseModel
                     $uuidToId[$uuid] = $submissionId;
                     $uuidToFormDef[$uuid] = (int) $formDef->id;
 
-                    foreach ($values as $fieldId => $value) {
-                        $valueRow = (object) [
-                            'submission_id' => $submissionId,
-                            'field_id' => (int) $fieldId,
-                            'value' => $value,
-                        ];
-                        $db->insertObject('#__regforms_submission_values', $valueRow);
-                    }
+                    (new ValueWriter($db))->insertNew($submissionId, $values);
 
                     $created[] = [
                         'uuid' => $uuid,
@@ -776,14 +770,8 @@ class FormModel extends BaseDatabaseModel
                 $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id, $previous);
 
-                foreach ($values as $fieldId => $value) {
-                    $db->setQuery(
-                        'INSERT INTO ' . $db->quoteName('#__regforms_submission_values')
-                        . ' (' . $db->quoteName('submission_id') . ', ' . $db->quoteName('field_id') . ', ' . $db->quoteName('value') . ')'
-                        . ' VALUES (' . (int) $submission->id . ', ' . (int) $fieldId . ', ' . $db->quote($value) . ')'
-                        . ' ON DUPLICATE KEY UPDATE ' . $db->quoteName('value') . ' = VALUES(' . $db->quoteName('value') . ')'
-                    )->execute();
-                }
+                // Stored, with a history row per changed answer (#81)
+                (new ValueWriter($db))->change((int) $submission->id, $values, ValueWriter::EDIT);
 
                 $query = $db->getQuery(true)
                     ->update($db->quoteName('#__regforms_submissions'))

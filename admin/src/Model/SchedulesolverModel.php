@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
+use Joomla\Component\Regforms\Site\Service\ValueWriter;
 
 /**
  * Builds the solver input from a tournament's entries, runs the solver, and writes the proposal into the
@@ -477,6 +478,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
             $now = Factory::getDate()->toSql();
             $entryOf = [];
+            $valuesOf = [];
             $db->transactionStart();
             try {
                 foreach ($plan['writes'] as $w) {
@@ -485,7 +487,16 @@ class SchedulesolverModel extends BaseDatabaseModel
                         $entryOf[$w['team']] = $team['selfScheduleSubmissionId']
                             ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], (int) $form->id, $tournamentId, $team['isTest'], $now);
                     }
-                    $this->upsertSubmissionValue($entryOf[$w['team']], $w['fieldId'], $w['value']);
+                    $valuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                }
+                // Existing entries: changed picks are recorded as the admin's "solver" changes (#81); new entries are first answers
+                $writer = new ValueWriter($db);
+                foreach ($valuesOf as $key => $values) {
+                    if ($report['teams'][$key]['selfScheduleSubmissionId']) {
+                        $writer->change($entryOf[$key], $values, ValueWriter::SOLVER);
+                    } else {
+                        $writer->insertNew($entryOf[$key], $values);
+                    }
                 }
                 // Entries that existed and changed are marked edited, as an edit by the team would be
                 foreach ($entryOf as $key => $submissionId) {
@@ -727,32 +738,6 @@ class SchedulesolverModel extends BaseDatabaseModel
         ];
         $db->insertObject('#__regforms_submissions', $sub);
         return (int) $db->insertid();
-    }
-
-    private function upsertSubmissionValue(int $submissionId, int $fieldId, string $value): void
-    {
-        $db = $this->getDatabase();
-        $query = $db->getQuery(true)
-            ->select('id')
-            ->from($db->quoteName('#__regforms_submission_values'))
-            ->where($db->quoteName('submission_id') . ' = ' . (int) $submissionId)
-            ->where($db->quoteName('field_id') . ' = ' . (int) $fieldId);
-        $existingId = $db->setQuery($query)->loadResult();
-
-        if ($existingId) {
-            $query = $db->getQuery(true)
-                ->update($db->quoteName('#__regforms_submission_values'))
-                ->set($db->quoteName('value') . ' = ' . $db->quote($value))
-                ->where($db->quoteName('id') . ' = ' . (int) $existingId);
-            $db->setQuery($query)->execute();
-        } else {
-            $obj = (object) [
-                'submission_id' => $submissionId,
-                'field_id' => $fieldId,
-                'value' => $value,
-            ];
-            $db->insertObject('#__regforms_submission_values', $obj);
-        }
     }
 
     /**

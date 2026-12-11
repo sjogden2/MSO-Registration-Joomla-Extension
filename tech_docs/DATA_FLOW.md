@@ -42,8 +42,9 @@ Browser                          FormController              FormModel          
   │                                   │                          │  validate answers (fields  │
   │                                   │                          │  of this form only),       │
   │                                   │                          │  capacity excl. self       │
-  │                                   │                          │  foreach field:            │
-  │                                   │                          │    UPSERT value ───────────┤
+  │                                   │                          │  ValueWriter::change():    │
+  │                                   │                          │    UPSERT changed values ──┤
+  │                                   │                          │    INSERT value_history ───┤ (if track_history)
   │                                   │                          │  UPDATE status=edited ─────┤
   │                                   │                          ├─ COMMIT ─────────────────→┤
   │                                   │                          ├─ sendEditEmails() ────────┤
