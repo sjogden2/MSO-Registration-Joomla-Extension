@@ -339,7 +339,8 @@ something else is refused, naming the other change.
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
-- Show in results toggle: whether the question is in the `[[#table]]` and `[[#list]]` email blocks.
+- Show in results toggle: whether the question is on the public summary page and in the `[[#table]]` and
+  `[[#list]]` email blocks (admin views and the CSV export show every question).
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions earlier in
   this form and on the forms above it, grouped by form), *Condition* (`is` / `is not` for one-choice questions;
   `includes` / `does not include` / `matches exactly` / `does not match exactly` for checkboxes) and *Choice* (from

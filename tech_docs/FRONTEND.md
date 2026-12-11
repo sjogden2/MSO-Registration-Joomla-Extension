@@ -84,7 +84,7 @@ The summary page, the email placeholders and linked-form auto-fill read answers 
   blank where an entry does not show it (`ShownAnswers::table()`).
 - **Values**: a picked timeslot reads as its time (`09:00:selected` → `09:00 AM`), on the page and in emails;
   other answers as stored (`ShownAnswers::text()`).
-- **Which questions**: the summary page lists every question; the email blocks only those marked *Show in results*.
+- **Which questions**: those marked *Show in results*, on the summary page and in the email blocks alike.
 - Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
 
 ## Form Rendering

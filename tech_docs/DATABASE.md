@@ -72,7 +72,7 @@ Individual fields on a form. Uses JSON columns for flexible per-type configurati
 | `validation_rules` | JSON | Custom validation config |
 | `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below). Any type: `showWhen` (see below) |
 | `sort_order` | INT | Display order within form |
-| `show_in_results` | TINYINT(1) | Include in the `[[#table]]` and `[[#list]]` email blocks (the summary page and CSV export show every question) |
+| `show_in_results` | TINYINT(1) | Include on the public summary page and in the `[[#table]]` and `[[#list]]` email blocks (`[[code]]` placeholders, admin views and the CSV export show every question) |
 | `created` / `modified` | DATETIME | |
 
 ### `#__regforms_submissions`

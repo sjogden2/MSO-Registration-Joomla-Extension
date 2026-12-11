@@ -173,7 +173,8 @@ answer is in the entry's history.
 - As designed. Calls made while building:
   - **Hidden comes first.** A team whose answers hide the question gets no answer there at all — not
     *Will not participate*, even when no student has the event (a hidden question has no answer, as on the
-    public form). The grid says **Not needed** with the rule.
+    public form). The grid says **Not needed** with the rule. Confirmed (Stephen, 2026-12-11): an answer written there would be
+    removed on the team's next edit.
   - **No answer yet to the deciding question: assumed shown** (Stephen, 2026-12-11: "Assume the worst-case - the
     field will be shown, and should be included", and flag it). This replaces the design's "counts as hidden".
     `ShowRules::plannedVisibility()` (shown / hidden / assumed); a question whose source is hidden is hidden for

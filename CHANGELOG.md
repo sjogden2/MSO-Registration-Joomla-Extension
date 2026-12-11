@@ -17,17 +17,19 @@ one service (plan Phase 5; note #6, Stephen 2026-12-11).
   stored hides them too.
 - `[[#table]]`: a column only for questions shown in at least one entry (before: every *Show in results* question).
 - Emails show a picked timeslot as its time (`09:00 AM`), as the summary page does (before: `09:00:selected`).
+- Summary page: respects **Show in results**, like the email blocks (Stephen, 2026-12-11: "respect it for
+  consistency"); before, it listed every question. Every question in the current tournaments has it on.
 - Summary page: a question added to the form after the entry was made is listed with "—" (before: left out). A
   typed answer that looks like a time (`12:30`) is no longer shown as `12:30 PM`; only timeslots are.
 
 ### Documentation
-- `show_in_results` controls the two email blocks only: `DATABASE.md` said it also controlled the CSV export, which
-  it never did.
+- `show_in_results`: `DATABASE.md` said it controlled the CSV export, which it never did; it now reads: summary page
+  and the two email blocks.
 
 ### Tests
 - Unit `ShownAnswersTest` (table columns and rows, timeslot text). Integration `[#6] public answers`: summary page,
-  `#list`, `#table`, `[[code]]`, `#each`, auto-fill, the page and email table alike, and answers stored before a rule
-  hid them. Shown failing on `main`.
+  `#list`, `#table`, `[[code]]`, `#each`, auto-fill, the page and email table alike, *Show in results* off on both,
+  and answers stored before a rule hid them. Shown failing on `main`.
 
 ## [1.24.0] - Unreleased
 
