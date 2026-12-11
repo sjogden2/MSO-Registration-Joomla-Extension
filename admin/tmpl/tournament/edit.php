@@ -75,6 +75,9 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
         <div class="col-lg-4">
             <fieldset class="options-form">
                 <legend><?php echo Text::_('COM_REGFORMS_SETTINGS'); ?></legend>
+                <?php echo $this->form->renderField('email_from_name'); ?>
+                <?php echo $this->form->renderField('email_reply_to'); ?>
+                <?php echo $this->form->renderField('email_from'); ?>
                 <?php echo $this->form->renderField('bcc_emails'); ?>
             </fieldset>
         </div>

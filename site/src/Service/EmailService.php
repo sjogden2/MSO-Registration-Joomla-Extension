@@ -194,14 +194,20 @@ class EmailService
             $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
             $body = $this->replacePlaceholders($body, $replacements, true);
 
-            // Get BCC from tournament
+            // The tournament's BCC list and sender (#30; empty sender fields = the site's mail settings)
             $query = $db->getQuery(true)
-                ->select('bcc_emails')
+                ->select($db->quoteName(['bcc_emails', 'email_from', 'email_from_name', 'email_reply_to']))
                 ->from($db->quoteName('#__regforms_tournaments'))
                 ->where($db->quoteName('id') . ' = ' . (int) $tournamentId);
-            $bccEmails = $db->setQuery($query)->loadResult();
+            $tournamentMail = $db->setQuery($query)->loadAssoc() ?: [];
+            $bccEmails = $tournamentMail['bcc_emails'] ?? '';
 
             $mailer = Factory::getContainer()->get(\Joomla\CMS\Mail\MailerFactoryInterface::class)->createMailer();
+            $app = Factory::getApplication();
+            TournamentSender::apply($mailer, TournamentSender::resolve($tournamentMail, [
+                'mailfrom' => $app->get('mailfrom'), 'fromname' => $app->get('fromname'),
+                'replyto' => $app->get('replyto'), 'replytoname' => $app->get('replytoname'),
+            ]));
             $mailer->addRecipient($toAddresses);
 
             if (!empty($bccEmails)) {

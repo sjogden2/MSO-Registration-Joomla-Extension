@@ -14,6 +14,17 @@
             <option value="0">JOPTION_DO_NOT_USE</option>
         </field>
     </fieldset>
+    <fieldset name="email" label="COM_REGFORMS_CONFIG_EMAIL_LABEL">
+        <field
+            name="sender_domains"
+            type="text"
+            label="COM_REGFORMS_CONFIG_SENDER_DOMAINS_LABEL"
+            description="COM_REGFORMS_CONFIG_SENDER_DOMAINS_DESC"
+            default=""
+            filter="string"
+            size="60"
+        />
+    </fieldset>
     <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
         <field
             name="rules"

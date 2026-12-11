@@ -7,8 +7,10 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Application\SiteApplication;
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
+use Joomla\Component\Regforms\Site\Service\TournamentSender;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\Database\DatabaseDriver;
 
@@ -51,7 +53,28 @@ class TournamentTable extends Table
             $this->status = 'draft';
         }
 
+        // Sender (#30): line breaks never reach a mail header; a From must be on a domain the site sends for
+        foreach (['email_from', 'email_from_name', 'email_reply_to'] as $col) {
+            $this->{$col} = trim(preg_replace('/[\r\n]+/', ' ', (string) ($this->{$col} ?? '')));
+        }
+        $error = TournamentSender::nameError($this->email_from_name)
+            ?? TournamentSender::replyToError($this->email_reply_to)
+            ?? TournamentSender::fromError($this->email_from, self::senderDomains());
+        if ($error !== null) {
+            $this->setError($error);
+            return false;
+        }
+
         return true;
+    }
+
+    /** Domains a tournament From address may use on this site (component option, else the site's From domain). */
+    public static function senderDomains(): array
+    {
+        return TournamentSender::allowedDomains(
+            (string) ComponentHelper::getParams('com_regforms')->get('sender_domains', ''),
+            (string) Factory::getApplication()->get('mailfrom', '')
+        );
     }
 
     /** The slug as stored: the site reads it with the CMD filter, so anything outside it is made URL-safe. */
@@ -65,7 +88,8 @@ class TournamentTable extends Table
     }
 
     /** Columns a save may not change while the tournament is hidden, with the editor's labels. */
-    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'description' => 'Description', 'bcc_emails' => 'BCC emails'];
+    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'description' => 'Description', 'bcc_emails' => 'BCC emails',
+        'email_from_name' => 'Sender name', 'email_reply_to' => 'Reply-To', 'email_from' => 'From address'];
 
     public function store($updateNulls = false): bool
     {

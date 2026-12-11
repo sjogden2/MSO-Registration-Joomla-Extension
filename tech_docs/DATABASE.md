@@ -18,6 +18,9 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `description` | TEXT | |
 | `status` | ENUM(`draft`, `open`, `closed`, `hidden`) | Public visibility and whether submissions are accepted |
 | `bcc_emails` | TEXT | Comma-separated BCC addresses for all outgoing emails |
+| `email_from` | VARCHAR(255) | From address of the tournament's emails; empty = the site's. Must be on an allowed sender domain ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)). Added in 1.21.0 |
+| `email_from_name` | VARCHAR(100) | Sender name; empty = the site's From name. Added in 1.21.0 |
+| `email_reply_to` | VARCHAR(255) | Reply-To address; empty = the site's Reply-To. Added in 1.21.0 |
 | `created` | DATETIME | |
 | `modified` | DATETIME | Auto-updated |
 | `created_by` | INT UNSIGNED | Joomla user ID |

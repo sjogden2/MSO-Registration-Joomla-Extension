@@ -718,11 +718,11 @@ $T('[B4] concurrent submits cannot exceed an option limit', function () use ($f)
     check($stored === 1, "limit 1 but $stored stored ($wins successful responses)");
 });
 
-$T('[B5] tournament export v3 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
+$T('[B5] tournament export v4 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '3', 'export not v3');
+    check(($data['version'] ?? '') === '4', 'export not v4');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -1777,7 +1777,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '3', 'export not v3');
+        check(($data['version'] ?? '') === '4', 'export not v4');   // v3 and v4 store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -2777,6 +2777,121 @@ $T('[Solver] Apply is not offered, and refused, when it cannot tell who is regis
             check(solverSnapshot($x) === $before, "$what: written");
         } finally {
             dropSolverFixture($x);
+        }
+    }
+});
+
+$T('[#30] tournament sender: name, Reply-To and From on every email; From only on an allowed domain', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $A = '/administrator/index.php?option=com_regforms';
+    $T0 = one("SELECT * FROM jos_regforms_tournaments WHERE id = {$f['t']}");
+    $params0 = one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'];
+    $setParams = fn (string $json) => q("UPDATE jos_extensions SET params = '" . addslashes($json) . "' WHERE element = 'com_regforms' AND type = 'component'");
+    // A header's value, folded lines joined
+    $header = fn (string $mail, string $name) => preg_match('/^' . $name . ':[ \t]*(.*(?:\r?\n[ \t]+.*)*)/mi', $mail, $m) ? trim(preg_replace('/\r?\n[ \t]+/', ' ', $m[1])) : null;
+    $sender = fn () => one("SELECT email_from, email_from_name, email_reply_to FROM jos_regforms_tournaments WHERE id = {$f['t']}");
+    $save = fn (array $s, string $status = '') => editorApply($jar, $token, 'tournament', $f['t'], ['title' => $T0['title'], 'slug' => $T0['slug'],
+        'status' => $status ?: $T0['status'], 'description' => $T0['description'], 'bcc_emails' => $T0['bcc_emails']] + $s + $sender());
+    $mailOf = function (string $number) use ($f): string {
+        resetThrottle();
+        $before = mailFiles();
+        [$root, , $r] = submitTeam($f, $number);
+        ok($r, "submit $number");
+        $mails = array_values(array_filter(newMail($before), fn ($m) => str_contains($m, 'coach@example.org')));
+        check(count($mails) === 1, "team $number: expected 1 email to the coach, got " . count($mails));
+        $GLOBALS['it30root'] = $root;
+        return $mails[0];
+    };
+    $created = [];
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-sender-%'");
+    try {
+        // Nothing set: the site's sender
+        $default = $mailOf('3001');
+        $siteFrom = $header($default, 'From');
+        check(preg_match('/<?([^<>\s]+@([^<>\s]+))>?$/', (string) $siteFrom, $m) === 1, 'default From: ' . $siteFrom);
+        [$siteAddress, $domain] = [$m[1], strtolower($m[2])];
+        check(!str_contains((string) $header($default, 'Reply-To'), 'director@gmail.com'), 'default Reply-To');
+
+        // All three set: every email of the tournament uses them, resend included
+        $page = $save(['email_from_name' => 'Macomb Tournament', 'email_reply_to' => 'director@gmail.com', 'email_from' => "tournament@$domain"]);
+        check($sender() == ['email_from' => "tournament@$domain", 'email_from_name' => 'Macomb Tournament', 'email_reply_to' => 'director@gmail.com'],
+            'not stored: ' . json_encode($sender()) . ' ' . substr(strip_tags($page), 0, 300));
+        $mail = $mailOf('3002');
+        check($header($mail, 'From') === "Macomb Tournament <tournament@$domain>", 'From: ' . $header($mail, 'From'));
+        check($header($mail, 'Reply-To') === 'director@gmail.com', 'Reply-To: ' . $header($mail, 'Reply-To'));
+        resetThrottle();
+        $before = mailFiles();
+        ok(api('form.resendEmail', ['submission_uuid' => $GLOBALS['it30root']]), 'resend');
+        $resent = array_values(array_filter(newMail($before), fn ($m) => str_contains($m, 'coach@example.org')));
+        check(count($resent) === 1 && $header($resent[0], 'From') === "Macomb Tournament <tournament@$domain>"
+            && $header($resent[0], 'Reply-To') === 'director@gmail.com', 'resend sender');
+
+        // Name alone: the site's address under the tournament's name
+        $save(['email_from' => '', 'email_reply_to' => '']);
+        $mail = $mailOf('3003');
+        check($header($mail, 'From') === "Macomb Tournament <$siteAddress>", 'name alone: ' . $header($mail, 'From'));
+        check(!str_contains((string) $header($mail, 'Reply-To'), 'director@gmail.com'), 'cleared Reply-To still sent');
+
+        // From on a domain the site cannot send as: refused, with the way out
+        $page = html_entity_decode($save(['email_from' => 'director@yahoo.com']), ENT_QUOTES);
+        check(str_contains($page, 'This site cannot send email as yahoo.com addresses') && str_contains($page, 'Reply-To'), 'yahoo From not refused: ' . substr(strip_tags($page), 0, 400));
+        check($sender()['email_from'] === '', 'refused From stored');
+        $page = html_entity_decode($save(['email_reply_to' => 'director']), ENT_QUOTES);
+        check(str_contains($page, 'Reply-To') && str_contains($page, 'not a valid email address'), 'bad Reply-To not refused');
+        check($sender()['email_reply_to'] === '', 'refused Reply-To stored');
+
+        // The Sender domains option widens it
+        $setParams(json_encode(['sender_domains' => "$domain, yahoo.com"] + (json_decode($params0, true) ?: [])));
+        $save(['email_from' => 'director@yahoo.com']);
+        check($sender()['email_from'] === 'director@yahoo.com', 'allowed domain refused');
+        $setParams($params0);
+
+        // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
+        $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '4' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+            && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
+            'export: ' . json_encode($data['tournament'] ?? null));
+        $data['tournament']['slug'] = 'it-sender-imp';
+        importDefinition($jar, $token, json_encode($data));
+        $imp = one("SELECT * FROM jos_regforms_tournaments WHERE slug = 'it-sender-imp'");
+        check($imp !== null, 'import failed');
+        $created[] = $imp['id'];
+        check([$imp['email_from'], $imp['email_from_name'], $imp['email_reply_to']] === ["tournament@$domain", 'Macomb Tournament', 'director@gmail.com'], 'import: ' . json_encode($imp));
+        $data['tournament']['slug'] = 'it-sender-imp2';
+        $data['tournament']['email_from'] = 'director@yahoo.com';
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
+        $imp2 = one("SELECT * FROM jos_regforms_tournaments WHERE slug = 'it-sender-imp2'");
+        check($imp2 !== null, 'import with a foreign From failed');
+        $created[] = $imp2['id'];
+        check($imp2['email_from'] === '' && $imp2['email_reply_to'] === 'director@gmail.com', 'foreign From imported: ' . json_encode($imp2));
+        check(str_contains($page, 'From address "director@yahoo.com" was not imported') && str_contains($page, 'cannot send email as yahoo.com'), 'no import warning');
+        foreach (['v3' => '3', 'v1' => '1'] as $v => $ver) {
+            $old = $data;
+            $old['version'] = $ver;
+            $old['tournament']['slug'] = "it-sender-$v";
+            unset($old['tournament']['email_from'], $old['tournament']['email_from_name'], $old['tournament']['email_reply_to']);
+            importDefinition($jar, $token, json_encode($old));
+            $row = one("SELECT * FROM jos_regforms_tournaments WHERE slug = 'it-sender-$v'");
+            check($row !== null && $row['email_from'] === '' && $row['email_from_name'] === '' && $row['email_reply_to'] === '', "$v import without sender: " . json_encode($row));
+            $created[] = $row['id'];
+        }
+        http('POST', "$A&task=tournament.duplicate&id={$f['t']}", [$token => 1, 'jform' => ['id' => $f['t']]], [], $jar);
+        $dup = one("SELECT * FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-copy-%' ORDER BY id DESC LIMIT 1");
+        check($dup !== null, 'duplicate failed');
+        $created[] = $dup['id'];
+        check([$dup['email_from'], $dup['email_from_name'], $dup['email_reply_to']] === ["tournament@$domain", 'Macomb Tournament', 'director@gmail.com'], 'duplicate: ' . json_encode($dup));
+
+        // A hidden tournament's sender is locked like its other settings
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$f['t']}");
+        $page = html_entity_decode($save(['email_reply_to' => 'other@gmail.com'], 'open'), ENT_QUOTES);
+        check(str_contains($page, 'only its status can change') && str_contains($page, 'Reply-To'), 'hidden: sender change not refused');
+        check($sender()['email_reply_to'] === 'director@gmail.com', 'hidden: sender changed');
+    } finally {
+        $setParams($params0);
+        q("UPDATE jos_regforms_tournaments SET status = '" . addslashes($T0['status']) . "', email_from = '', email_from_name = '', email_reply_to = '' WHERE id = {$f['t']}");
+        foreach ($created as $id) {
+            q('DELETE FROM jos_regforms_tournaments WHERE id = ' . (int) $id);
         }
     }
 });
