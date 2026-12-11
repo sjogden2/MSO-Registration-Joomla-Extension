@@ -3428,7 +3428,8 @@ $T('[#6] summary page: a hidden question is left out of the entry; in the sub-fo
         check(preg_match('#<table[^>]*>.*?<thead>(.*?)</thead>(.*?)</table>#s', $page, $m) === 1, 'no sub-form table');
         preg_match_all('#<th[^>]*>([^<]*)</th>#', $m[1], $h);
         $headers = array_values(array_diff(array_map('trim', $h[1]), ['Actions', 'Rules Permission']));
-        check($headers === ['Student Name', 'Events', 'Partner', 'Bus seat'], 'columns: ' . json_encode($headers));
+        // Shown but unanswered questions have a column too (Pair-only note: Ann; Seat side: by bus); Window note is hidden (Seat side unanswered)
+        check($headers === ['Student Name', 'Events', 'Partner', 'Bus seat', 'Pair-only note', 'Seat side'], 'columns: ' . json_encode($headers));
         preg_match_all('#<tr[^>]*>(.*?)</tr>#s', $m[2], $rows);
         $cells = array_map(fn ($row) => preg_match_all('#<t[hd][^>]*>(.*?)</t[hd]>#s', $row, $c) ? array_map(fn ($v) => trim(strip_tags($v)), array_slice($c[1], 0, 4)) : [], $rows[1]);
         check(($cells[0][0] ?? '') === 'Cid' && $cells[0][2] === '' && $cells[0][3] === '5', 'Cid row: ' . json_encode($cells[0] ?? null));
@@ -3438,6 +3439,70 @@ $T('[#6] summary page: a hidden question is left out of the entry; in the sub-fo
         ok($r, 'submit 2');
         $page2 = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root2")['body'], ENT_QUOTES);
         check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $page2, $dl) === 1 && !str_contains($dl[1], 'Bus company') && str_contains($dl[1], 'Coming by bus?'), 'hidden question listed on the summary');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#6] public answers: a hidden question is left out of the summary page, the #list and #table email blocks and the linked-form auto-fill, and is blank in [[field]] and #each; the page and the email show the same columns; a rule added after the answer was stored hides it too', function () {
+    $x = rulesFixture('public');
+    $now = date('Y-m-d H:i:s');
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label,
+        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $coach = $ff($x['team'], 'EMAIL', 'Coach email', 'coach-email', 10);
+    // Linked-form auto-fill takes a parent answer with the same code
+    $ff($x['perm'], 'TEXT', 'Team name (filled)', 'team-name', 10);
+    $ff($x['perm'], 'TEXT', 'Bus company (filled)', 'bus-company', 11);
+    ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => 'on_submit', 'subject' => 'Rules [[team-name]]',
+        'body' => '<div id="list">[[#list:team]]</div><div id="table">[[#table:student]]</div><p id="simple">Company=[[bus-company]];</p>'
+            . '<div id="each">[[#each:student]]<i>[[student-name]]:[[partner]]</i>[[/each]]</div>',
+        'recipient_fields' => json_encode(recipients($x['team'], ['coach-email'])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $part = fn (string $mail, string $id) => preg_match('#<(div|p) id="' . $id . '">(.*?)</\1>#s', $mail, $m) ? $m[2] : "(no #$id)";
+    $heads = function (string $html): array {
+        preg_match('#<thead>(.*?)</thead>#s', $html, $m);
+        preg_match_all('#<th[^>]*>([^<]*)</th>#', $m[1] ?? '', $h);
+        return array_values(array_diff(array_map('trim', $h[1]), ['Actions', 'Rules Permission']));
+    };
+    try {
+        // No bus: Bus company, every Bus seat / Seat side hidden; Cid (Solo) has no Partner, Ann (Pair) has one
+        $before = mailFiles();
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team P', $x['f_bus'] => 'No bus', $coach => 'public-coach@example.org'], [
+            [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event'],
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'],
+        ]);
+        ok($r, 'submit');
+        q("UPDATE jos_regforms_submissions SET created = created - INTERVAL 1 MINUTE WHERE uuid = '{$st[0]}'");
+        $mail = html_entity_decode(implode("\n", newMail($before)), ENT_QUOTES);
+        $list = $part($mail, 'list');
+        check(str_contains($list, 'Coming by bus?:</strong> No bus') && !str_contains($list, 'Bus company'), '#list: ' . $list);
+        $want = ['Student Name', 'Events', 'Partner', 'Pair-only note'];
+        check($heads($part($mail, 'table')) === $want, '#table columns: ' . json_encode($heads($part($mail, 'table'))));
+        check($part($mail, 'simple') === 'Company=;', '[[bus-company]] of a hidden question: ' . $part($mail, 'simple'));
+        check($part($mail, 'each') === '<i>Cid:</i><i>Ann:Ben</i>', '#each: ' . $part($mail, 'each'));
+        check(!str_contains($mail, '[['), 'a placeholder left in the email');
+
+        // The summary page shows the same columns as the email (one source), and leaves the hidden question out
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
+        check($heads($page) === $want, 'summary columns: ' . json_encode($heads($page)));
+        check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $page, $dl) === 1 && !str_contains($dl[1], 'Bus company'), 'hidden question on the summary');
+
+        // A rule added after the answers were stored (simulated: answers stored for questions No bus hides)
+        $cid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$st[0]}'")['id'];
+        $rid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+        ins('regforms_submission_values', ['submission_id' => $rid, 'field_id' => $x['f_company'], 'value' => 'Stale Coaches']);
+        ins('regforms_submission_values', ['submission_id' => $cid, 'field_id' => $x['f_seat'], 'value' => 'Stale seat 9']);
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
+        check(!str_contains($page, 'Stale') && $heads($page) === $want, 'a stored answer of a hidden question on the summary page');
+        resetThrottle();
+        $before = mailFiles();
+        ok(api('form.resendEmail', ['submission_uuid' => $root]), 'resend');
+        $mail = html_entity_decode(implode("\n", newMail($before)), ENT_QUOTES);
+        check($mail !== '' && !str_contains($mail, 'Stale') && $part($mail, 'simple') === 'Company=;' && $heads($part($mail, 'table')) === $want, 'a stored answer of a hidden question in the email');
+        // ... and the permission page below Cid fills Team name, but not the hidden Bus company
+        $perm = http('GET', "/registration/{$x['slug']}?linked_to={$st[0]}&form={$x['perm']}")['body'];
+        check(str_contains($perm, 'value="Team P"'), 'auto-fill control: Team name not filled');
+        check(!str_contains($perm, 'Stale'), 'a hidden parent answer filled into the linked form');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
