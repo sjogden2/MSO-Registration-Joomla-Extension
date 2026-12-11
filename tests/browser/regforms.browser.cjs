@@ -837,6 +837,7 @@ function collectErrors(page, sink) {
         for (const id of ['#jform_title', '#jform_slug', '#jform_description', '#jform_email_from_name', '#jform_email_reply_to', '#jform_email_from', '#jform_bcc_emails']) {
             assert(await admin.locator(id).getAttribute('readonly') !== null, id + ' editable');
         }
+        assert(await admin.locator('#jform_track_history0').isDisabled() && await admin.locator('#jform_track_history1').isDisabled(), 'Record answer history editable');
         assert(await admin.locator('#jform_status').isEnabled(), 'status disabled');
         assert(await admin.locator('.form-def-delete-btn, .drag-handle, a[href*="formdefinition.add"]').count() === 0, 'tree write controls shown');
         assert(await admin.locator('.form-def-row[draggable="true"]').count() === 0, 'tree rows draggable');
@@ -1537,6 +1538,32 @@ function collectErrors(page, sink) {
         await nested.waitFor({ timeout: 10000 });
         const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
         assert(nHeads[1] === 'Linked' && nHeads[2] === 'Student Name' && nHeads[3] === 'Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+    });
+
+    await test('admin: change history (#81) - History buttons only on changed entries; the dialog and the values dialog list the changes', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`);
+        assert(await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row .history-btn').count() === 1, 'History button on unchanged root rows');
+        const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
+        await row.locator('.history-btn').click();
+        await admin.locator('#historyDialog[open] .rf-history-table tbody tr').first().waitFor({ timeout: 10000 });
+        const cells = (await admin.locator('#historyDialog .rf-history-table tbody tr').first().locator('td').allInnerTexts()).map((t) => t.trim());
+        assert(cells[1] === 'Team Number' && cells[2] === '01' && cells[3] === '10' && cells[4] === 'Public edit link', 'root history row: ' + cells.join(' | '));
+        await admin.locator('#historyDialogCloseBtn').click();
+        await row.locator('.toggle-expand').click();
+        const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
+        await nested.waitFor({ timeout: 10000 });
+        await nested.locator('.history-btn').first().click();
+        await admin.locator('#historyDialog[open] .rf-history-table tbody tr').first().waitFor({ timeout: 10000 });
+        const sub = (await admin.locator('#historyDialog .rf-history-table tbody tr').first().locator('td').allInnerTexts()).map((t) => t.trim());
+        assert(sub[2] === 'Sorted Kidd' && sub[3] === 'Sorted Kid', 'sub-form history row: ' + sub.join(' | '));
+        await admin.locator('#historyDialogCloseBtn').click();
+        // Linked entry: the values dialog marks the changed answer and lists its history (no answer before = dash)
+        await admin.locator('.view-values-btn').first().click();
+        await admin.locator('#valuesDialog[open] h6', { hasText: 'History (1)' }).waitFor({ timeout: 10000 });
+        assert(await admin.locator('#valuesDialog dt', { hasText: 'Bus Company' }).locator('.badge', { hasText: 'changed' }).count() === 1, 'no "changed" chip');
+        const lrow = (await admin.locator('#valuesDialog .rf-history-table tbody tr').first().locator('td').allInnerTexts()).map((t) => t.trim());
+        assert(lrow[2] === '\u2014' && lrow[3] === 'Blue Bird', 'linked history row: ' + lrow.join(' | '));
+        await admin.locator('#valuesDialogCloseBtn').click();
     });
 
     await test('admin: submissions root table sorts by header click (natural order, URL hash, expanded rows follow)', async () => {

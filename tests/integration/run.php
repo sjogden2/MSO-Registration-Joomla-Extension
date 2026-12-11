@@ -347,7 +347,16 @@ function seed(): array
             ins('regforms_submission_values', ['submission_id' => $sid2, 'field_id' => $f['f_sort_student'], 'value' => 'Sorted Kid']);
         }
         if ($number === '10' || $number === '100') {
-            ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_linked'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            $lid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['t_sort'], 'form_definition_id' => $f['sort_linked'], 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        }
+        if ($number === '10') {
+            // Answer history (#81) for the History buttons and dialogs: root, sub-form and linked entry
+            ins('regforms_submission_values', ['submission_id' => $lid, 'field_id' => $f['f_sort_bus'], 'value' => 'Blue Bird']);
+            $hist = fn (int $sub, int $field, ?string $old, ?string $new, string $source) => ins('regforms_value_history', ['submission_id' => $sub, 'field_id' => $field,
+                'old_value' => $old, 'new_value' => $new, 'changed_at' => $now, 'source' => $source]);
+            $hist($rid, $f['f_sort_number'], '01', '10', 'edit');
+            $hist($sid2, $f['f_sort_student'], 'Sorted Kidd', 'Sorted Kid', 'edit');
+            $hist($lid, $f['f_sort_bus'], null, 'Blue Bird', 'edit');
         }
     }
 
@@ -2893,6 +2902,170 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         foreach ($created as $id) {
             q('DELETE FROM jos_regforms_tournaments WHERE id = ' . (int) $id);
         }
+    }
+});
+
+/** History rows of an entry, oldest first. */
+function historyOf(int $submissionId): array
+{
+    return q("SELECT field_id, old_value, new_value, source, via_submission_id, user_id FROM jos_regforms_value_history WHERE submission_id = $submissionId ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+}
+
+$T('[#81] history: an edit records each changed answer (before, after, how, who); unchanged answers, failed edits and tracking off record nothing', function () use ($f) {
+    resetThrottle();
+    [$root, $students] = submitTeam($f, '8101', [$f['f_notes'] => 'first note']);
+    $rootId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    check(historyOf($rootId) === [], 'the first submit is history');
+
+    // Two answers change, one stays, one is answered for the first time
+    ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8101', $f['f_coach_email'] => 'coach2@example.org',
+        $f['f_notes'] => 'second note', $f['f_budget'] => '3'])]), 'edit');
+    $h = historyOf($rootId);
+    $byField = array_column($h, null, 'field_id');
+    check(count($h) === 3, 'expected 3 rows, got ' . json_encode($h));
+    check($byField[$f['f_coach_email']] == ['field_id' => $f['f_coach_email'], 'old_value' => 'coach@example.org', 'new_value' => 'coach2@example.org',
+        'source' => 'edit', 'via_submission_id' => null, 'user_id' => null], 'email row: ' . json_encode($byField[$f['f_coach_email']] ?? null));
+    check($byField[$f['f_notes']]['old_value'] === 'first note' && $byField[$f['f_notes']]['new_value'] === 'second note', 'notes row');
+    check($byField[$f['f_budget']]['old_value'] === null && $byField[$f['f_budget']]['new_value'] === '3', 'first answer: old must be NULL');
+    check(one("SELECT changed_at FROM jos_regforms_value_history WHERE submission_id = $rootId LIMIT 1")['changed_at'] !== null, 'no time');
+
+    // Same answers again: nothing; an answer removed: new NULL
+    ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8101', $f['f_coach_email'] => 'coach2@example.org',
+        $f['f_notes'] => 'second note', $f['f_budget'] => '3'])]), 'unchanged edit');
+    check(count(historyOf($rootId)) === 3, 'an unchanged save added rows');
+    ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8101', $f['f_coach_email'] => 'coach2@example.org', $f['f_notes'] => ''])]), 'clear notes');
+    $last = historyOf($rootId)[3] ?? null;
+    check($last !== null && (int) $last['field_id'] === $f['f_notes'] && $last['old_value'] === 'second note' && $last['new_value'] === null, 'removed answer: ' . json_encode($last));
+
+    // A failing edit (option limit taken) writes neither the answer nor history
+    [$other] = submitTeam($f, '8102', [$f['f_shirt'] => 'S']);
+    rejected(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8101', $f['f_coach_email'] => 'coach3@example.org', $f['f_shirt'] => 'S'])]), 'capacity', 'shirt S taken');
+    check(count(historyOf($rootId)) === 4, 'a refused edit left history');
+
+    // A logged-in manager's edit (public page) records the user
+    $jar = siteManagerSession();
+    $adminId = (int) one("SELECT id FROM jos_users WHERE username = '" . addslashes(getenv('ADMIN_USER')) . "'")['id'];
+    $studentId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$students[0]}'")['id'];
+    ok(siteApi('form.update', ['submission_uuid' => $students[0], 'fields' => answers([$f['f_student_name'] => 'Renamed Kid', $f['f_events'] => 'Oral Argument'])], $jar), 'manager edit');
+    $h = historyOf($studentId);
+    check(count($h) === 1 && (int) $h[0]['user_id'] === $adminId && $h[0]['old_value'] === 'Student 1 of 8101' && $h[0]['new_value'] === 'Renamed Kid', 'manager row: ' . json_encode($h));
+
+    // Tracking off: answers change, no history
+    q("UPDATE jos_regforms_tournaments SET track_history = 0 WHERE id = {$f['t']}");
+    try {
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8101', $f['f_coach_email'] => 'coach4@example.org'])]), 'edit, tracking off');
+        check(one("SELECT value FROM jos_regforms_submission_values WHERE submission_id = $rootId AND field_id = {$f['f_coach_email']}")['value'] === 'coach4@example.org', 'answer not saved');
+        check(count(historyOf($rootId)) === 4, 'tracking off still recorded');
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET track_history = 1 WHERE id = {$f['t']}");
+    }
+
+    // Deleting the entry deletes its history
+    ok(api('form.delete', ['submission_uuid' => $students[0]]), 'delete student');
+    check(historyOf($studentId) === [], 'history outlived its entry');
+    q("DELETE FROM jos_regforms_submissions WHERE uuid IN ('$root', '$other')");
+    check(historyOf($rootId) === [], 'history outlived the team');
+});
+
+$T('[#81] history in the admin: the history endpoint lists an entry\'s changes newest first with the field and who; the Submissions view counts them', function () use ($f) {
+    [$jar, $token] = adminSession();
+    resetThrottle();
+    [$root] = submitTeam($f, '8103', [$f['f_notes'] => 'a'], 0);
+    $rootId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    try {
+        foreach (['b', 'c'] as $note) {
+            ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '8103', $f['f_coach_email'] => 'coach@example.org', $f['f_notes'] => $note])]), "edit $note");
+        }
+        $j = adminJson($jar, $token, 'submissions.getHistory', ['submission_id' => $rootId], 'GET');
+        check(($j['success'] ?? false) === true, 'getHistory failed: ' . json_encode($j));
+        $rows = $j['data'];
+        check(count($rows) === 2 && $rows[0]['before'] === 'b' && $rows[0]['after'] === 'c' && $rows[1]['before'] === 'a', 'not newest first: ' . json_encode($rows));
+        check($rows[0]['field'] === 'Notes' && $rows[0]['by'] === 'Public edit link' && $rows[0]['when'] !== '', 'row: ' . json_encode($rows[0]));
+        $r = http('GET', "/administrator/index.php?option=com_regforms&task=submissions.getHistory&format=json&submission_id=$rootId", null, [], $jar);
+        check(!str_contains($r['body'], 'second') && !str_contains($r['body'], '"field"'), 'history without a token: ' . substr($r['body'], 0, 200));
+        // The root row carries its count and a History button
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}", null, [], $jar)['body'];
+        check(preg_match('/class="[^"]*history-btn[^"]*" data-submission-id="' . $rootId . '"[^>]*title="Change history \(2\)"/', $page) === 1, 'no History button with count on the root row');
+    } finally {
+        q("DELETE FROM jos_regforms_submissions WHERE id = $rootId");
+    }
+});
+
+$T('[#81] history setting: Record answer history is a tournament setting, on by default, copied by duplicate, export and import', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $A = '/administrator/index.php?option=com_regforms';
+    $T0 = one("SELECT * FROM jos_regforms_tournaments WHERE id = {$f['t']}");
+    check((int) $T0['track_history'] === 1, 'not on by default');
+    $created = [];
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-hist-%'");
+    try {
+        editorApply($jar, $token, 'tournament', $f['t'], ['title' => $T0['title'], 'slug' => $T0['slug'], 'status' => $T0['status'], 'description' => $T0['description'],
+            'bcc_emails' => $T0['bcc_emails'], 'email_from' => '', 'email_from_name' => '', 'email_reply_to' => '', 'track_history' => '0']);
+        check((int) one("SELECT track_history FROM jos_regforms_tournaments WHERE id = {$f['t']}")['track_history'] === 0, 'setting not saved');
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
+        check(($data['tournament']['track_history'] ?? null) === 0, 'export: ' . json_encode($data['tournament']['track_history'] ?? 'missing'));
+        $data['tournament']['slug'] = 'it-hist-imp';
+        importDefinition($jar, $token, json_encode($data));
+        $imp = one("SELECT id, track_history FROM jos_regforms_tournaments WHERE slug = 'it-hist-imp'");
+        check($imp !== null && (int) $imp['track_history'] === 0, 'import: ' . json_encode($imp));
+        $created[] = $imp['id'];
+        unset($data['tournament']['track_history']);
+        $data['tournament']['slug'] = 'it-hist-old';
+        importDefinition($jar, $token, json_encode($data));
+        $old = one("SELECT id, track_history FROM jos_regforms_tournaments WHERE slug = 'it-hist-old'");
+        check($old !== null && (int) $old['track_history'] === 1, 'a file without the setting must record history: ' . json_encode($old));
+        $created[] = $old['id'];
+        http('POST', "$A&task=tournament.duplicate&id={$f['t']}", [$token => 1, 'jform' => ['id' => $f['t']]], [], $jar);
+        $dup = one("SELECT id, track_history FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-copy-%' ORDER BY id DESC LIMIT 1");
+        check($dup !== null && (int) $dup['track_history'] === 0, 'duplicate: ' . json_encode($dup));
+        $created[] = $dup['id'];
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET track_history = 1 WHERE id = {$f['t']}");
+        foreach ($created as $id) {
+            q('DELETE FROM jos_regforms_tournaments WHERE id = ' . (int) $id);
+        }
+    }
+});
+
+$T('[#81][Solver] Apply records each changed pick of an existing entry as "solver" with the admin; entries it creates and refused Applies record nothing', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('history');
+    $adminId = (int) one("SELECT id FROM jos_users WHERE username = '" . addslashes(getenv('ADMIN_USER')) . "'")['id'];
+    try {
+        $page = solverPage($jar, $x['t']);
+        $fp = fingerprintOf($page);
+        $all = fn () => q("SELECT h.* FROM jos_regforms_value_history h JOIN jos_regforms_submissions s ON s.id = h.submission_id WHERE s.tournament_id = {$x['t']}")->fetch_all(MYSQLI_ASSOC);
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        solverApply($jar, $token, $x['t'], $x['sched'], $fp);
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        check($all() === [], 'a refused Apply recorded history');
+
+        $before = q("SELECT field_id, value FROM jos_regforms_submission_values WHERE submission_id = {$x['sched_sub2']}")->fetch_all(MYSQLI_ASSOC);
+        $before = array_column($before, 'value', 'field_id');
+        $after = solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf(solverPage($jar, $x['t'])));
+        check(str_contains($after, 'Proposal applied'), 'not applied: ' . substr(strip_tags($after), 0, 300));
+        $now = q("SELECT field_id, value FROM jos_regforms_submission_values WHERE submission_id = {$x['sched_sub2']}")->fetch_all(MYSQLI_ASSOC);
+        $now = array_column($now, 'value', 'field_id');
+        $changed = [];
+        foreach ($now as $fid => $v) {
+            if (($before[$fid] ?? '') !== $v) {
+                $changed[(int) $fid] = [($before[$fid] ?? '') === '' ? null : $before[$fid], $v === '' ? null : $v];
+            }
+        }
+        check($changed !== [], 'fixture: Apply changed nothing in the existing entry');
+        $rows = $all();
+        $got = [];
+        foreach ($rows as $r) {
+            check((int) $r['submission_id'] === $x['sched_sub2'], 'history on an entry Apply created: ' . json_encode($r));
+            check($r['source'] === 'solver' && (int) $r['user_id'] === $adminId, 'row: ' . json_encode($r));
+            $got[(int) $r['field_id']] = [$r['old_value'], $r['new_value']];
+        }
+        ksort($got);
+        ksort($changed);
+        check($got === $changed, 'history ' . json_encode($got) . ' != changes ' . json_encode($changed));
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        dropSolverFixture($x);
     }
 });
 
