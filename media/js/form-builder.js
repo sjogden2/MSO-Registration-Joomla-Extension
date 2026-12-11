@@ -65,7 +65,11 @@ document.addEventListener('DOMContentLoaded', () => {
             })
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
-                if (!json.success) console.error('Reorder failed:', json.message);
+                // Refused (e.g. a question moved above the one its show rule depends on): say why, show the stored order
+                if (!json.success) {
+                    alert(json.message || 'The new order was not saved.');
+                    window.location.reload();
+                }
             })
             .catch(err => console.error('Reorder error:', err));
         });
@@ -259,6 +263,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     entries.append(n, ' with all their answers' + (c.testSubmissions ? ' (and ' + plural(c.testSubmissions, 'test entry', 'test entries') + ')' : ''));
                     what.append(entries);
                     nodes.push(what);
+                    // Show rules (#6) of questions that stay depend on its questions: refused, nothing to confirm
+                    if (d.refusals && d.refusals.length) {
+                        nodes.push(el('p', 'It cannot be deleted: these questions in forms that stay are shown only for answers to its questions. '
+                            + 'Change or remove their show rules first.', 'mb-1'));
+                        const ul = el('ul', undefined, 'delete-form-refusals mb-0');
+                        d.refusals.forEach((r) => ul.append(el('li', r)));
+                        nodes.push(ul);
+                        body.replaceChildren(...nodes);
+                        return;
+                    }
                     if (d.references.length) {
                         nodes.push(el('p', 'These references in forms that stay will stop working; fix them after deleting:', 'mb-1'));
                         const refs = el('ul', undefined, 'delete-form-references');

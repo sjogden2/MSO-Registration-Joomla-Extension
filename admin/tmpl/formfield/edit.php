@@ -256,6 +256,33 @@ if (!empty($this->item->field_config)) {
                     </div>
                 </div>
             </fieldset>
+
+            <!-- Show only when (#6): media/js/formfield-editor.js fills it from the page options -->
+            <fieldset class="options-form mt-3" id="showRuleSection">
+                <legend>Show Only When</legend>
+                <details id="showRuleDetails" class="regforms-collapsible"<?php echo !empty(($configArr ?? [])['showWhen']) ? ' open' : ''; ?>>
+                    <summary>Show this question only for some answers</summary>
+                    <p class="small text-muted mt-2 mb-2" id="showRuleHelp">
+                        The question appears only when an earlier choice question of this form, or of a form above it, has the
+                        answer you pick. Hidden, it is not required, and an answer it had is removed.
+                    </p>
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label for="showRuleSource" class="form-label">Question</label>
+                            <div class="rf-event-select"><select id="showRuleSource" class="form-select"></select></div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="showRuleOp" class="form-label">Condition</label>
+                            <select id="showRuleOp" class="form-select"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="showRuleValue" class="form-label">Choice</label>
+                            <div class="rf-event-select"><select id="showRuleValue" class="form-select"></select></div>
+                            <small class="text-muted regforms-hidden" id="showRuleValueHint">Ctrl-click (⌘-click on a Mac) to choose several. Shown when exactly these are ticked.</small>
+                        </div>
+                    </div>
+                </details>
+            </fieldset>
         </div>
 
         <!-- Sidebar settings -->

@@ -330,6 +330,21 @@ something else is refused, naming the other change.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
 - Show in results toggle.
+- **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions earlier in
+  this form and on the forms above it, grouped by form), *Condition* (`is` / `is not` for one-choice questions;
+  `includes` / `does not include` / `matches exactly` / `does not match exactly` for checkboxes) and *Choice* (from
+  the question's choices; for the two *exactly* conditions a list where several can be chosen — the question shows
+  when the ticked boxes are exactly those, in any order). *Always shown*
+  removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
+  **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
+  Name, Student Events) cannot have a rule; schedule questions cannot have one yet.
+- In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
+  "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
+- **Guards** (all refused with the questions named; the save dialog shows the refusal before saving): saving a
+  rule that does not fit; removing or renaming a choice a rule uses, or changing its question's type so the
+  condition no longer fits; moving a question above the one its rule depends on (drag-and-drop says why and puts
+  the order back); deleting a question another question's rule depends on (confirmed or not); deleting a form
+  when questions outside it depend on its questions (the delete dialog lists them and offers no Delete).
 
 ### Email Template Editor (`view=emailtemplate&layout=edit`)
 

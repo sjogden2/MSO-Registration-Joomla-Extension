@@ -37,7 +37,20 @@ function renderQuestion(array $question, string $prefix, bool $isTemplate = fals
 
     ob_start();
     include __DIR__ . '/' . $partial . '.php';
-    return ob_get_clean();
+    $html = ob_get_clean();
+
+    // Show rules (#6): a rule the page applies (source on the page), or a question a stored answer above hides
+    $attrs = '';
+    if (!empty($question['showWhen'])) {
+        $attrs = ' data-show-when="' . htmlspecialchars(json_encode($question['showWhen']), ENT_QUOTES, 'UTF-8') . '"';
+    } elseif (!empty($question['ruleHidden'])) {
+        $attrs = ' data-rule-hidden="1"';
+    }
+    if ($attrs !== '') {
+        $html = preg_replace('/<div class="question/', '<div' . $attrs . ' class="question', $html, 1);
+    }
+
+    return $html;
 }
 
 /**

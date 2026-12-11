@@ -83,6 +83,13 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
 - `RegFormsConfig` provides only orchestration metadata (form definition IDs, tournament ID, etc.) — no full question definitions in JSON.
 - Simple input field types (text, email, phone, number, date, datetime, time, duration, paragraph) share a common `_input.php` partial.
 - All field inputs include `aria-describedby` linking to help text and error messages.
+- **Show rules** (#6): a question whose rule's source is on the page (its own form, or — for a sub-form entry —
+  the page's main section) carries `data-show-when='{"fieldId":…,"op":…,"value":…}'`, applied live by
+  `form-app.js` with `RegForms.ShowRules` (`show-rules.js`). A question whose source is a stored entry above is
+  decided by the server and rendered with `data-rule-hidden="1"`; the source's answer is not in the page. A hidden
+  question gets `regforms-hidden` and `data-rule-hidden`, its controls are disabled (so the browser's required
+  check skips them; controls already disabled, e.g. full options, stay so), and `collectResponses()` leaves it out.
+  What was typed is kept while hidden and returns when the question shows again.
 
 ### Display modes (tournament status)
 

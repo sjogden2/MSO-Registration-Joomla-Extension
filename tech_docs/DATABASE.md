@@ -70,7 +70,7 @@ Individual fields on a form. Uses JSON columns for flexible per-type configurati
 | `required` | TINYINT(1) | |
 | `options` | JSON | Array of string options (for choice fields) |
 | `validation_rules` | JSON | Custom validation config |
-| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below) |
+| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below). Any type: `showWhen` (see below) |
 | `sort_order` | INT | Display order within form |
 | `show_in_results` | TINYINT(1) | Include in CSV export and `#table` email blocks |
 | `created` / `modified` | DATETIME | |
@@ -194,6 +194,26 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 - `TIMESTAMP` — Hidden field injected automatically on root and linked forms. Contains submission time.
 
 ---
+
+## Show rules (`field_config.showWhen`)
+
+A question shown only for some answers (#6, 1.23.0):
+
+```json
+"showWhen": { "fieldId": 42, "op": "is", "value": "5th grade" }
+```
+
+- `fieldId` — the source question: a multiple choice, dropdown or checkbox question **earlier in the same form or
+  on a form above it**. Stored as an id (duplicate and import remap it; one that cannot be mapped is stored as 0).
+- `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` / `matches` / `not_matches`
+  (checkboxes; *matches exactly*: the ticked boxes are exactly the chosen set, in any order).
+- `value` — the choice, as its text (choices have no ids); for `matches` / `not_matches` a list of choices.
+
+An unanswered (or hidden) source hides the question, for every condition. A hidden question has no stored
+answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is
+incomplete or points at a question it may not use shows its question; the editors flag it ("Rule broken") and
+refuse to save it. Evaluated by `site/src/Service/ShowRules.php` and its browser twin `media/js/show-rules.js`
+(one case file, `tests/Unit/show-rule-cases.json`); definition checks in `admin/src/Service/ShowRuleCheck.php`.
 
 ## `schedule_config` JSON Structure
 

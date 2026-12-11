@@ -1,0 +1,600 @@
+{
+    "rule": [
+        {
+            "name": "no rule",
+            "config": {
+                "min": 1
+            },
+            "rule": null
+        },
+        {
+            "name": "empty config",
+            "config": null,
+            "rule": null
+        },
+        {
+            "name": "is",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "is",
+                    "value": "5th grade"
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "is",
+                "value": "5th grade"
+            }
+        },
+        {
+            "name": "id as a string",
+            "config": {
+                "showWhen": {
+                    "fieldId": "42",
+                    "op": "includes",
+                    "value": "Rocks"
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "includes",
+                "value": "Rocks"
+            }
+        },
+        {
+            "name": "unknown condition: no rule",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "contains",
+                    "value": "x"
+                }
+            },
+            "rule": null
+        },
+        {
+            "name": "no source: no rule",
+            "config": {
+                "showWhen": {
+                    "fieldId": 0,
+                    "op": "is",
+                    "value": "x"
+                }
+            },
+            "rule": null
+        },
+        {
+            "name": "no option: no rule",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "is",
+                    "value": ""
+                }
+            },
+            "rule": null
+        },
+        {
+            "name": "matches exactly: a list of choices",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "matches",
+                    "value": [
+                        "Rocks",
+                        " Birds "
+                    ]
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            }
+        },
+        {
+            "name": "does not match exactly",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "not_matches",
+                    "value": [
+                        "Rocks"
+                    ]
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "not_matches",
+                "value": [
+                    "Rocks"
+                ]
+            }
+        },
+        {
+            "name": "matches exactly: one choice as text",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "matches",
+                    "value": "Rocks"
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "matches",
+                "value": [
+                    "Rocks"
+                ]
+            }
+        },
+        {
+            "name": "matches exactly: empty list is no rule",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "matches",
+                    "value": [
+                        "",
+                        " "
+                    ]
+                }
+            },
+            "rule": null
+        },
+        {
+            "name": "is: a list is no rule",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "is",
+                    "value": [
+                        "Rocks"
+                    ]
+                }
+            },
+            "rule": null
+        },
+        {
+            "name": "matches exactly: duplicates kept once",
+            "config": {
+                "showWhen": {
+                    "fieldId": 42,
+                    "op": "matches",
+                    "value": [
+                        "Rocks",
+                        "Rocks"
+                    ]
+                }
+            },
+            "rule": {
+                "fieldId": 42,
+                "op": "matches",
+                "value": [
+                    "Rocks"
+                ]
+            }
+        }
+    ],
+    "matches": [
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is",
+                "value": "Yes"
+            },
+            "answer": "Yes",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is",
+                "value": "Yes"
+            },
+            "answer": " Yes ",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is",
+                "value": "Yes"
+            },
+            "answer": "No",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is",
+                "value": "Yes"
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is_not",
+                "value": "Yes"
+            },
+            "answer": "No",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is_not",
+                "value": "Yes"
+            },
+            "answer": "Yes",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "is_not",
+                "value": "Yes"
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "includes",
+                "value": "Rocks"
+            },
+            "answer": "Birds | Rocks",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "includes",
+                "value": "Rocks"
+            },
+            "answer": "Rocks and Minerals",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "includes",
+                "value": "Rocks"
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "excludes",
+                "value": "Rocks"
+            },
+            "answer": "Birds",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "excludes",
+                "value": "Rocks"
+            },
+            "answer": "Birds | Rocks",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "excludes",
+                "value": "Rocks"
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Birds | Rocks",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Rocks | Birds",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Rocks",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Rocks | Birds | Fish",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks"
+                ]
+            },
+            "answer": "Rocks",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "matches",
+                "value": [
+                    "Rocks"
+                ]
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "not_matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Rocks",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "not_matches",
+                "value": [
+                    "Rocks",
+                    "Birds"
+                ]
+            },
+            "answer": "Birds | Rocks",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "not_matches",
+                "value": [
+                    "Rocks"
+                ]
+            },
+            "answer": "Rocks | Birds",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 1,
+                "op": "not_matches",
+                "value": [
+                    "Rocks"
+                ]
+            },
+            "answer": "",
+            "shown": false
+        }
+    ],
+    "visibility": [
+        {
+            "name": "no rules: all shown",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    null
+                ]
+            ],
+            "answers": {},
+            "shown": {
+                "1": true,
+                "2": true
+            }
+        },
+        {
+            "name": "same-form source",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "5th grade"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "5th grade"
+            },
+            "shown": {
+                "1": true,
+                "2": true
+            }
+        },
+        {
+            "name": "chain: C hides with B",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    3,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "Bus"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "No",
+                "2": "Bus"
+            },
+            "shown": {
+                "1": true,
+                "2": false,
+                "3": false
+            }
+        },
+        {
+            "name": "chain shown",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    3,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "Bus"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "Yes",
+                "2": "Bus"
+            },
+            "shown": {
+                "1": true,
+                "2": true,
+                "3": true
+            }
+        },
+        {
+            "name": "parent-form source (an answer not in this form)",
+            "fields": [
+                [
+                    10,
+                    {
+                        "fieldId": 1,
+                        "op": "includes",
+                        "value": "Amazing Arthropods"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "Amazing Arthropods | Ozo Orbit"
+            },
+            "shown": {
+                "10": true
+            }
+        },
+        {
+            "name": "parent-form source unanswered",
+            "fields": [
+                [
+                    10,
+                    {
+                        "fieldId": 1,
+                        "op": "is_not",
+                        "value": "No"
+                    }
+                ]
+            ],
+            "answers": {},
+            "shown": {
+                "10": false
+            }
+        },
+        {
+            "name": "a hidden question's own answer does not show its dependants",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    3,
+                    {
+                        "fieldId": 2,
+                        "op": "is_not",
+                        "value": "Car"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "No",
+                "2": "Bus"
+            },
+            "shown": {
+                "1": true,
+                "2": false,
+                "3": false
+            }
+        }
+    ]
+}

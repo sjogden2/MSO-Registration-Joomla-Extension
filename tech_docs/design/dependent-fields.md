@@ -1,6 +1,7 @@
 # Dependent fields: show a question only for some answers (#6)
 
-**Status:** decided 2026-12-10 (decisions 7 and 10 in [README.md](README.md)); build step 3.
+**Status:** decided 2026-12-10 (decisions 7 and 10 in [README.md](README.md)); built in 1.23.0 (step 3a);
+the Schedule Solver part (decision 10) is step 3b.
 Decided earlier: show/hide by another answer; option lists that depend on an answer are a separate,
 low-priority follow-up (not in this note).
 
@@ -145,3 +146,22 @@ answer is in the entry's history.
 
 `DATABASE.md` (`showWhen`), `FRONTEND.md`, `ADMIN.md` (field editor), `SECURITY.md`
 ("Server-side validation": the rule is enforced on the server), `DATA_FLOW.md` (edit flow).
+
+## As built (1.23.0, step 3a)
+
+- As designed, with these decisions made while building:
+  - **An unanswered source hides the question for every condition**, *is not* and *does not include* included:
+    a dependent question appears once its source is answered. A hidden source counts as unanswered (chains).
+  - **A rule that does not fit** (incomplete, its question gone or not allowed) **shows its question** on the
+    public form; the admin sees **Rule broken** and cannot save it until fixed. Failing open keeps a question from
+    silently disappearing; the admin is the one who must notice.
+  - **Every guard compares the rule problems before and after the change** (`ShowRuleCheck`): a question's own
+    rule must fit; any other edit is refused only if it breaks a rule that worked. A rule already broken (an
+    import) does not block unrelated saves.
+  - Field editor: *Always shown* in the Question picker removes the rule (no separate button).
+  - A refused drag-and-drop reorder says why and reloads the stored order.
+  - Schedule questions are refused a rule until step 3b makes the solver follow rules.
+  - Added on review (Stephen, 2026-12-11): checkbox conditions **matches exactly** / **does not match exactly**,
+    whose value is a set of choices (`value` is a list; order does not matter).
+- The `[N19] guard rail` test is unchanged: rules store question ids, so a code rename cannot reach them; the
+  `[#6]` duplicate/import test covers the remap.

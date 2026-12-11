@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
@@ -297,12 +298,38 @@ class FormModel extends BaseDatabaseModel
 
     /**
      * Build the form structure JSON for the frontend renderer.
+     *
+     * Show rules (#6): a rule whose source is on the page (this form, or with $parentOnPage the form of the
+     * page's main section) goes to the browser as 'showWhen'; one whose source is a stored entry above is
+     * decided here ('ruleHidden') without putting that entry's answer in the page. $aboveUuid: the stored entry above
+     * a sub-form template's parent section (not its own parent, which is the unsaved main section).
      */
-    public function getFormStructure(int $formDefId, ?string $fkValue = null, ?string $submissionUuid = null): array
+    public function getFormStructure(int $formDefId, ?string $fkValue = null, ?string $submissionUuid = null, bool $parentOnPage = false, ?string $aboveUuid = null): array
     {
         $formDef = $this->getFormDefinitionById($formDefId);
         if (!$formDef) {
             return ['error' => 'Form definition not found.'];
+        }
+
+        $validator = $this->getSubmissionValidator();
+        $rules = [];
+        foreach ($validator->formRules($formDef) as [$fid, $rule]) {
+            if ($rule !== null) {
+                $rules[$fid] = $rule;
+            }
+        }
+        $onPage = array_flip(array_keys($validator->getFields((int) $formDef->id)));
+        if ($parentOnPage && $formDef->parent_form_id) {
+            $onPage += array_flip(array_keys($validator->getFields((int) $formDef->parent_form_id)));
+        }
+        $storedAbove = [];
+        if ($rules) {
+            // The stored entry right above the page's sections: $aboveUuid (a sub-form template), the parent of a
+            // new entry, or the edited entry's parent
+            $aboveUuid ??= $fkValue;
+            $aboveId = $aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
+                : ($submissionUuid ? (int) ($this->getSubmissionByUuid($submissionUuid)->parent_submission_id ?? 0) : 0);
+            $storedAbove = $aboveId ? $this->chainAnswers($aboveId) : [];
         }
 
         // Pre-fill from existing submission if editing
@@ -372,6 +399,15 @@ class FormModel extends BaseDatabaseModel
                 'required' => (bool) $field->required,
                 'fieldId' => $field->id,
             ];
+
+            if (isset($rules[(int) $field->id])) {
+                $rule = $rules[(int) $field->id];
+                if (isset($onPage[$rule['fieldId']])) {
+                    $q['showWhen'] = $rule;
+                } elseif (!ShowRules::matches($rule, $storedAbove[$rule['fieldId']] ?? '')) {
+                    $q['ruleHidden'] = true;
+                }
+            }
 
             // Pre-fill from existing submission (edit mode)
             if ($existingData && isset($existingData[$field->name])) {
@@ -513,6 +549,7 @@ class FormModel extends BaseDatabaseModel
             $uuidToId = [];          // uuid => submission id (this request)
             $uuidToFormDef = [];     // uuid => form definition id (this request)
             $pendingChildren = [];   // "parentId:formDefId" => count added in this request
+            $chainAnswers = [];      // uuid => answers of that section and the entries above it (show rules, #6)
 
             $db->transactionStart();
 
@@ -557,7 +594,12 @@ class FormModel extends BaseDatabaseModel
                         }
                     }
 
-                    $values = $validator->normaliseAnswers($formDef, $fields);
+                    // Show rule sources above this section: a section of this request, or the stored entries
+                    $parentUuid = $section['parent_uuid'] ?? null;
+                    $parentAnswers = $parentSubmissionId === null ? []
+                        : ($chainAnswers[$parentUuid] ?? $this->chainAnswers((int) $parentSubmissionId));
+                    $values = $validator->normaliseAnswers($formDef, $fields, $parentAnswers);
+                    $chainAnswers[$uuid] = $values + $parentAnswers;
                     $fieldDefs = $validator->getFields((int) $formDef->id);
 
                     $this->validateOptionLimits($values, $fieldDefs);
@@ -657,6 +699,50 @@ class FormModel extends BaseDatabaseModel
         }
 
         return $parentId;
+    }
+
+    /**
+     * Answers (field id => value) of a stored entry and every entry above it: the show rule sources of the
+     * entries below it (#6). Never sent to the browser.
+     */
+    private function chainAnswers(int $submissionId): array
+    {
+        $db = $this->getDatabase();
+        $answers = [];
+        $seen = [];
+        while ($submissionId && !isset($seen[$submissionId])) {
+            $seen[$submissionId] = true;
+            $answers += $this->getStoredValues($submissionId);
+            $submissionId = (int) $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('parent_submission_id'))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('id') . ' = ' . $submissionId))->loadResult();
+        }
+
+        return $answers;
+    }
+
+    /**
+     * After an entry's answers changed: remove the answers of the entries below it whose questions a show
+     * rule now hides (#6), top down, recorded as "rule" changes. $answers: the entry's answers and its chain's.
+     */
+    private function applyRulesBelow(int $submissionId, array $answers, int $tournamentId): void
+    {
+        $db = $this->getDatabase();
+        $children = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'form_definition_id']))
+            ->from($db->quoteName('#__regforms_submissions'))
+            ->where($db->quoteName('parent_submission_id') . ' = ' . $submissionId))->loadObjectList() ?: [];
+        $validator = $this->getSubmissionValidator();
+        $writer = new ValueWriter($db);
+        foreach ($children as $child) {
+            $formDef = $validator->getFormDefinition($tournamentId, (int) $child->form_definition_id);
+            $own = $this->getStoredValues((int) $child->id);
+            $shown = ShowRules::visibility($validator->formRules($formDef), $own + $answers);
+            $hidden = array_keys(array_filter($shown, fn ($s) => !$s));
+            $writer->clear((int) $child->id, $hidden, ValueWriter::RULE);
+            $this->applyRulesBelow((int) $child->id, array_diff_key($own, array_flip($hidden)) + $answers, $tournamentId);
+        }
     }
 
     /**
@@ -763,15 +849,20 @@ class FormModel extends BaseDatabaseModel
             $db->transactionStart();
 
             try {
-                $values = $validator->normaliseAnswers($formDef, $fields);
+                $parentAnswers = $submission->parent_submission_id ? $this->chainAnswers((int) $submission->parent_submission_id) : [];
+                $values = $validator->normaliseAnswers($formDef, $fields, $parentAnswers, $hidden);
                 $fieldDefs = $validator->getFields((int) $formDef->id);
 
                 $previous = $this->getStoredValues((int) $submission->id);
                 $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id, $previous);
 
-                // Stored, with a history row per changed answer (#81)
-                (new ValueWriter($db))->change((int) $submission->id, $values, ValueWriter::EDIT);
+                // Stored, with a history row per changed answer (#81); answers of questions a show rule now
+                // hides are removed (#6), here and in the entries below this one
+                $writer = new ValueWriter($db);
+                $writer->change((int) $submission->id, $values, ValueWriter::EDIT);
+                $writer->clear((int) $submission->id, $hidden, ValueWriter::RULE);
+                $this->applyRulesBelow((int) $submission->id, $this->getStoredValues((int) $submission->id) + $parentAnswers, (int) $submission->tournament_id);
 
                 $query = $db->getQuery(true)
                     ->update($db->quoteName('#__regforms_submissions'))

@@ -32,6 +32,184 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // --- Show only when (#6): source question, condition, choice; stored in field_config.showWhen ---
+    // A stored rule that no longer fits (its question or choice is gone) stays selected, flagged, and blocks Save.
+    const showRule = (Joomla.getOptions('com_regforms.formfield') || {}).showRule || { rule: null, sources: [], ops: {} };
+    const ruleSource = document.getElementById('showRuleSource');
+    const ruleOp = document.getElementById('showRuleOp');
+    const ruleValue = document.getElementById('showRuleValue');
+    const sourceById = (id) => showRule.sources.find((s) => String(s.id) === String(id)) || null;
+    const flagged = (text) => {
+        const opt = document.createElement('option');
+        opt.textContent = '⚠ ' + text;
+        opt.dataset.missing = '1';
+        return opt;
+    };
+    const flagSelect = (select, chipText, title) => {
+        const opt = select.options[select.selectedIndex];
+        const missing = !!(opt && opt.dataset.missing);
+        const wrap = select.closest('.rf-event-select') || select.parentNode;
+        let chip = wrap.querySelector('.rf-rule-missing');
+        select.classList.toggle('is-invalid', missing);
+        if (missing && !chip) {
+            chip = document.createElement('span');
+            chip.className = 'badge rf-chip rf-error mt-1 rf-rule-missing';
+            chip.textContent = chipText;
+            chip.title = title;
+            wrap.appendChild(chip);
+        } else if (!missing && chip) {
+            chip.remove();
+        }
+    };
+
+    function fillRuleOps(source, current) {
+        ruleOp.textContent = '';
+        (source ? source.ops : []).forEach((op) => {
+            const opt = document.createElement('option');
+            opt.value = op;
+            opt.textContent = showRule.ops[op] || op;
+            ruleOp.appendChild(opt);
+        });
+        if (current && source && !source.ops.includes(current)) {
+            const opt = flagged((showRule.ops[current] || current) + ' (does not fit this question)');
+            opt.value = current;
+            ruleOp.insertBefore(opt, ruleOp.firstChild);
+        }
+        if (current) ruleOp.value = current;
+        ruleOp.disabled = !source;
+    }
+
+    // "matches exactly" / "does not match exactly" take a set of choices: the Choice list becomes a multi-select
+    const SET_OPS = ['matches', 'not_matches'];
+    const isSetOp = () => SET_OPS.includes(ruleOp.value);
+
+    function fillRuleValues(source, current) {
+        const multi = isSetOp();
+        const chosen = (Array.isArray(current) ? current : (current ? [current] : [])).map(String);
+        ruleValue.textContent = '';
+        ruleValue.multiple = multi;
+        ruleValue.size = multi ? Math.min(Math.max((source ? source.options.length : 0) + chosen.length, 2), 6) : 0;
+        if (!multi) {
+            const blank = document.createElement('option');
+            blank.value = '';
+            blank.textContent = source ? '— Select choice —' : '';
+            ruleValue.appendChild(blank);
+        }
+        (source ? source.options : []).forEach((o) => {
+            const opt = document.createElement('option');
+            opt.value = o;
+            opt.textContent = o;
+            opt.selected = chosen.includes(o);
+            ruleValue.appendChild(opt);
+        });
+        chosen.filter((c) => !(source ? source.options : []).includes(c)).forEach((c) => {
+            const opt = flagged(c + ' (not a choice)');
+            opt.value = c;
+            opt.selected = true;
+            ruleValue.insertBefore(opt, ruleValue.firstChild && !multi ? ruleValue.firstChild.nextSibling : ruleValue.firstChild);
+        });
+        if (!multi) ruleValue.value = chosen[0] || '';
+        ruleValue.disabled = !source;
+        document.getElementById('showRuleValueHint')?.classList.toggle('regforms-hidden', !multi);
+        flagRuleValues();
+    }
+
+    /** The "Not a choice" chip, when any chosen value is not a choice of the question. */
+    function flagRuleValues() {
+        const missing = Array.from(ruleValue.selectedOptions).some((o) => o.dataset.missing);
+        const wrap = ruleValue.closest('.rf-event-select') || ruleValue.parentNode;
+        let chip = wrap.querySelector('.rf-rule-missing');
+        ruleValue.classList.toggle('is-invalid', missing);
+        if (missing && !chip) {
+            chip = document.createElement('span');
+            chip.className = 'badge rf-chip rf-error mt-1 rf-rule-missing';
+            chip.textContent = 'Not a choice';
+            chip.title = 'The question it depends on has no such choice any more. Pick one of its choices.';
+            wrap.appendChild(chip);
+        } else if (!missing && chip) {
+            chip.remove();
+        }
+    }
+
+    const ruleValues = () => Array.from(ruleValue.selectedOptions).map((o) => o.value).filter((v) => v !== '');
+
+    function fillRuleSources() {
+        const rule = showRule.rule || {};
+        const stored = String(rule.fieldId || '');
+        ruleSource.textContent = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = showRule.sources.length ? '— Always shown (no rule) —' : '— Always shown (no earlier choice question) —';
+        ruleSource.appendChild(none);
+        const groups = {};
+        showRule.sources.forEach((s) => {
+            if (!groups[s.form]) {
+                groups[s.form] = document.createElement('optgroup');
+                groups[s.form].label = s.form;
+                ruleSource.appendChild(groups[s.form]);
+            }
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.label;
+            groups[s.form].appendChild(opt);
+        });
+        if (stored && !sourceById(stored)) {
+            const opt = flagged('A question that is not available (deleted, moved, or below this one)');
+            opt.value = stored;
+            ruleSource.insertBefore(opt, none.nextSibling);
+        }
+        ruleSource.value = stored;
+        flagSelect(ruleSource, 'Not available', 'Rules can depend on choice questions earlier in this form or on a form above it.');
+        fillRuleOps(sourceById(stored), rule.op || '');
+        fillRuleValues(sourceById(stored), rule.value || '');
+    }
+
+    if (ruleSource) {
+        fillRuleSources();
+        if (showRule.blocked) {
+            document.getElementById('showRuleHelp').textContent = showRule.blocked;
+            [ruleSource, ruleOp, ruleValue].forEach((s) => { s.disabled = true; });
+        }
+        ruleSource.addEventListener('change', () => {
+            const source = sourceById(ruleSource.value);
+            flagSelect(ruleSource, 'Not available', '');
+            fillRuleOps(source, source ? source.ops[0] : '');
+            fillRuleValues(source, '');
+        });
+        ruleValue.addEventListener('change', flagRuleValues);
+        // Switching between one choice and a set keeps what was chosen
+        ruleOp.addEventListener('change', () => fillRuleValues(sourceById(ruleSource.value), ruleValues()));
+        RegForms.DirtyForm.addCheck(function() {
+            if (!ruleSource.value) return [];
+            const missing = (s) => !!(s.options[s.selectedIndex] && s.options[s.selectedIndex].dataset.missing);
+            if (missing(ruleSource)) return ['Show only when: the question it depends on is not available. Choose another or "Always shown".'];
+            if (missing(ruleOp)) return ['Show only when: choose a condition that fits the question.'];
+            const values = ruleValues();
+            if (!values.length) return ['Show only when: choose the choice it depends on, or "Always shown".'];
+            const gone = Array.from(ruleValue.selectedOptions).find((o) => o.dataset.missing);
+            if (gone) return ['Show only when: "' + gone.value + '" is not a choice of that question. Choose one of its choices.'];
+            return [];
+        });
+    }
+
+    /** Write the rule into the config JSON (or take it out). */
+    function serializeShowRule() {
+        if (!ruleSource) return;
+        let config = {};
+        try {
+            const existing = configTextarea.value.trim();
+            if (existing) config = JSON.parse(existing);
+        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        if (ruleSource.value) {
+            config.showWhen = { fieldId: parseInt(ruleSource.value, 10), op: ruleOp.value, value: isSetOp() ? ruleValues() : (ruleValues()[0] || '') };
+        } else if ('showWhen' in config) {
+            delete config.showWhen;
+        } else {
+            return;
+        }
+        configTextarea.value = JSON.stringify(config, null, 2);
+    }
+
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
     const nameField = document.getElementById('jform_name');
@@ -307,6 +485,11 @@ document.addEventListener('DOMContentLoaded', function() {
     RegForms.DirtyForm.addSerializer(function() { serializeEditors(); });
 
     function serializeEditors() {
+        serializeTypeEditors();
+        serializeShowRule();
+    }
+
+    function serializeTypeEditors() {
         const type = fieldTypeSelect.value;
 
         // Serialize options and option limits

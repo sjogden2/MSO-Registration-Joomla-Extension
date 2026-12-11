@@ -74,25 +74,63 @@ final class ValueWriter
             }
         }
 
-        if ($changed && $this->tracksHistory($submissionId)) {
-            $userId ??= self::currentUserId();
-            $now = Factory::getDate()->toSql();
-            foreach ($changed as $fieldId => [$old, $new]) {
-                $row = (object) [
-                    'submission_id' => $submissionId,
-                    'field_id' => $fieldId,
-                    'old_value' => $old,
-                    'new_value' => $new,
-                    'changed_at' => $now,
-                    'source' => $source,
-                    'via_submission_id' => $viaSubmissionId,
-                    'user_id' => $userId ?: null,
-                ];
-                $db->insertObject('#__regforms_value_history', $row);
-            }
-        }
+        $this->record($submissionId, $changed, $source, $userId, $viaSubmissionId);
 
         return array_keys($changed);
+    }
+
+    /**
+     * Remove stored answers (a question a show rule now hides, #6); each answer removed is recorded.
+     *
+     * @return int[] ids of the fields whose answer was removed
+     */
+    public function clear(int $submissionId, array $fieldIds, string $source, ?int $userId = null): array
+    {
+        $fieldIds = array_values(array_unique(array_map('intval', $fieldIds)));
+        if (!$fieldIds) {
+            return [];
+        }
+        $db = $this->db;
+        $stored = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['field_id', 'value']))
+            ->from($db->quoteName('#__regforms_submission_values'))
+            ->where($db->quoteName('submission_id') . ' = ' . $submissionId)
+            ->whereIn($db->quoteName('field_id'), $fieldIds))->loadAssocList('field_id', 'value') ?: [];
+        if (!$stored) {
+            return [];
+        }
+        $db->setQuery($db->getQuery(true)
+            ->delete($db->quoteName('#__regforms_submission_values'))
+            ->where($db->quoteName('submission_id') . ' = ' . $submissionId)
+            ->whereIn($db->quoteName('field_id'), array_map('intval', array_keys($stored))))->execute();
+
+        $removed = array_filter($stored, fn ($v) => (string) $v !== '');
+        $this->record($submissionId, array_map(fn ($v) => [(string) $v, null], $removed), $source, $userId, null);
+
+        return array_map('intval', array_keys($removed));
+    }
+
+    /** History rows for [field id => [old, new]] when the tournament tracks history. */
+    private function record(int $submissionId, array $changed, string $source, ?int $userId, ?int $viaSubmissionId): void
+    {
+        if (!$changed || !$this->tracksHistory($submissionId)) {
+            return;
+        }
+        $userId ??= self::currentUserId();
+        $now = Factory::getDate()->toSql();
+        foreach ($changed as $fieldId => [$old, $new]) {
+            $row = (object) [
+                'submission_id' => $submissionId,
+                'field_id' => (int) $fieldId,
+                'old_value' => $old,
+                'new_value' => $new,
+                'changed_at' => $now,
+                'source' => $source,
+                'via_submission_id' => $viaSubmissionId,
+                'user_id' => $userId ?: null,
+            ];
+            $this->db->insertObject('#__regforms_value_history', $row);
+        }
     }
 
     private function tracksHistory(int $submissionId): bool

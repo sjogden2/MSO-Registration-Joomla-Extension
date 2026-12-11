@@ -79,6 +79,14 @@
             }
         },
         {
+            "name": "com_regforms.show-rules",
+            "type": "script",
+            "uri": "com_regforms/show-rules.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.form-app",
             "type": "script",
             "uri": "com_regforms/form-app.js",
@@ -86,7 +94,8 @@
                 "com_regforms.fetch-utils",
                 "com_regforms.dialogs",
                 "com_regforms.submit-responses",
-                "com_regforms.validation"
+                "com_regforms.validation",
+                "com_regforms.show-rules"
             ],
             "attributes": {
                 "defer": true

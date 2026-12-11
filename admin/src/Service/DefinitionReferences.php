@@ -71,7 +71,12 @@ class DefinitionReferences
             }
         }
 
+        // Show rules (#6) of questions that stay, depending on a question that goes: the delete is refused
+        $check = ShowRuleCheck::load($db, $def->tournamentId);
+        $refusals = ShowRuleCheck::deleteRefusals($db, $def->tournamentId, $check->fieldsOfForms($gone));
+
         return [
+            'refusals'   => $refusals,
             'title'      => $def->forms[$formId]->title,
             'forms'      => array_map(fn ($id) => ['title' => $def->forms[$id]->title, 'code' => $def->forms[$id]->code,
                 'relationship' => $def->forms[$id]->relationship_type], $gone),

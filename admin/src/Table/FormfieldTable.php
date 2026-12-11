@@ -10,6 +10,7 @@ use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -72,6 +73,15 @@ class FormfieldTable extends Table
                 $this->setError($error);
                 return false;
             }
+        }
+
+        // Show rules (#6): this question's own rule must be sound, and the save may not break another's
+        $tournamentId = DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id);
+        $refusals = ShowRuleCheck::fieldSaveRefusals($db, $tournamentId, (int) $this->id, ShowRuleCheck::fieldRow(
+            $this->form_definition_id, $this->sort_order ?? 0, $this->label, $this->field_type, $this->options, $this->field_config));
+        if ($refusals) {
+            $this->setError(implode(' ', $refusals));
+            return false;
         }
 
         // A changed code rewrites the email placeholders that use it (CodeRename)

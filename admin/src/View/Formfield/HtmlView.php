@@ -10,7 +10,10 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
+use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
@@ -49,9 +52,37 @@ class HtmlView extends BaseHtmlView
             'optionLimits' => (object) ($config['optionLimits'] ?? []),
             // SCHEDULE "Full Event Name" (N9): choices of the form's Student Events Field; null = none set
             'scheduleEvents' => ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->formDefinitionId)),
+            // Show only when (#6): the stored rule and the questions it may depend on
+            'showRule' => self::showRuleData($db, (int) $this->formDefinitionId, (int) ($this->item->id ?? 0), $config['showWhen'] ?? null),
         ]);
 
         parent::display($tpl);
+    }
+
+    /**
+     * The "Show only when" picker: choice questions earlier in this form and on the forms above it, grouped by
+     * form; the stored rule (kept even when it no longer fits, so the editor can flag it); why the question
+     * cannot have a rule (a field the schedule needs), if so.
+     */
+    private static function showRuleData(DatabaseInterface $db, int $formId, int $fieldId, mixed $rule): array
+    {
+        $check = ShowRuleCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $own = $check->fields[$fieldId] ?? null;
+        $sources = [];
+        foreach (array_merge([$formId], $check->ancestors($formId)) as $fid) {
+            foreach ($check->fields as $id => $f) {
+                $earlier = $fid !== $formId || $own === null || [$f['sort'], $id] < [$own['sort'], $fieldId];
+                if ($f['form'] === $fid && $id !== $fieldId && $earlier && ShowRules::opsFor($f['type'])) {
+                    $sources[] = ['id' => $id, 'label' => $f['label'], 'form' => $check->forms[$fid]['title'] ?? '',
+                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $f['options']];
+                }
+            }
+        }
+        $blocked = isset($check->scheduleRefs[$fieldId])
+            ? 'This question is the schedule\'s ' . $check->scheduleRefs[$fieldId] . ', which every team needs, so it cannot be shown only for some answers.'
+            : null;
+
+        return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::OPS, 'blocked' => $blocked];
     }
 
     protected function addToolbar(): void
