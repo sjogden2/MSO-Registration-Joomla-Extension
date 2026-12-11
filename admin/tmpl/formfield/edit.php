@@ -278,6 +278,7 @@ if (!empty($this->item->field_config)) {
                         <div class="col-md-4">
                             <label for="showRuleValue" class="form-label">Choice</label>
                             <div class="rf-event-select"><select id="showRuleValue" class="form-select"></select></div>
+                            <small class="text-muted regforms-hidden" id="showRuleValueHint">Ctrl-click (⌘-click on a Mac) to choose several. Shown when exactly these are ticked.</small>
                         </div>
                     </div>
                 </details>

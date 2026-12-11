@@ -79,27 +79,59 @@ document.addEventListener('DOMContentLoaded', function() {
         ruleOp.disabled = !source;
     }
 
+    // "matches exactly" / "does not match exactly" take a set of choices: the Choice list becomes a multi-select
+    const SET_OPS = ['matches', 'not_matches'];
+    const isSetOp = () => SET_OPS.includes(ruleOp.value);
+
     function fillRuleValues(source, current) {
+        const multi = isSetOp();
+        const chosen = (Array.isArray(current) ? current : (current ? [current] : [])).map(String);
         ruleValue.textContent = '';
-        const blank = document.createElement('option');
-        blank.value = '';
-        blank.textContent = source ? '— Select choice —' : '';
-        ruleValue.appendChild(blank);
+        ruleValue.multiple = multi;
+        ruleValue.size = multi ? Math.min(Math.max((source ? source.options.length : 0) + chosen.length, 2), 6) : 0;
+        if (!multi) {
+            const blank = document.createElement('option');
+            blank.value = '';
+            blank.textContent = source ? '— Select choice —' : '';
+            ruleValue.appendChild(blank);
+        }
         (source ? source.options : []).forEach((o) => {
             const opt = document.createElement('option');
             opt.value = o;
             opt.textContent = o;
+            opt.selected = chosen.includes(o);
             ruleValue.appendChild(opt);
         });
-        if (current && !(source ? source.options : []).includes(current)) {
-            const opt = flagged(current + ' (not a choice)');
-            opt.value = current;
-            ruleValue.insertBefore(opt, blank.nextSibling);
-        }
-        ruleValue.value = current || '';
+        chosen.filter((c) => !(source ? source.options : []).includes(c)).forEach((c) => {
+            const opt = flagged(c + ' (not a choice)');
+            opt.value = c;
+            opt.selected = true;
+            ruleValue.insertBefore(opt, ruleValue.firstChild && !multi ? ruleValue.firstChild.nextSibling : ruleValue.firstChild);
+        });
+        if (!multi) ruleValue.value = chosen[0] || '';
         ruleValue.disabled = !source;
-        flagSelect(ruleValue, 'Not a choice', 'The question it depends on has no such choice any more. Pick one of its choices.');
+        document.getElementById('showRuleValueHint')?.classList.toggle('regforms-hidden', !multi);
+        flagRuleValues();
     }
+
+    /** The "Not a choice" chip, when any chosen value is not a choice of the question. */
+    function flagRuleValues() {
+        const missing = Array.from(ruleValue.selectedOptions).some((o) => o.dataset.missing);
+        const wrap = ruleValue.closest('.rf-event-select') || ruleValue.parentNode;
+        let chip = wrap.querySelector('.rf-rule-missing');
+        ruleValue.classList.toggle('is-invalid', missing);
+        if (missing && !chip) {
+            chip = document.createElement('span');
+            chip.className = 'badge rf-chip rf-error mt-1 rf-rule-missing';
+            chip.textContent = 'Not a choice';
+            chip.title = 'The question it depends on has no such choice any more. Pick one of its choices.';
+            wrap.appendChild(chip);
+        } else if (!missing && chip) {
+            chip.remove();
+        }
+    }
+
+    const ruleValues = () => Array.from(ruleValue.selectedOptions).map((o) => o.value).filter((v) => v !== '');
 
     function fillRuleSources() {
         const rule = showRule.rule || {};
@@ -144,14 +176,18 @@ document.addEventListener('DOMContentLoaded', function() {
             fillRuleOps(source, source ? source.ops[0] : '');
             fillRuleValues(source, '');
         });
-        ruleValue.addEventListener('change', () => flagSelect(ruleValue, 'Not a choice', ''));
+        ruleValue.addEventListener('change', flagRuleValues);
+        // Switching between one choice and a set keeps what was chosen
+        ruleOp.addEventListener('change', () => fillRuleValues(sourceById(ruleSource.value), ruleValues()));
         RegForms.DirtyForm.addCheck(function() {
             if (!ruleSource.value) return [];
             const missing = (s) => !!(s.options[s.selectedIndex] && s.options[s.selectedIndex].dataset.missing);
             if (missing(ruleSource)) return ['Show only when: the question it depends on is not available. Choose another or "Always shown".'];
             if (missing(ruleOp)) return ['Show only when: choose a condition that fits the question.'];
-            if (!ruleValue.value) return ['Show only when: choose the choice it depends on, or "Always shown".'];
-            if (missing(ruleValue)) return ['Show only when: "' + ruleValue.value + '" is not a choice of that question. Choose one of its choices.'];
+            const values = ruleValues();
+            if (!values.length) return ['Show only when: choose the choice it depends on, or "Always shown".'];
+            const gone = Array.from(ruleValue.selectedOptions).find((o) => o.dataset.missing);
+            if (gone) return ['Show only when: "' + gone.value + '" is not a choice of that question. Choose one of its choices.'];
             return [];
         });
     }
@@ -165,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (existing) config = JSON.parse(existing);
         } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
         if (ruleSource.value) {
-            config.showWhen = { fieldId: parseInt(ruleSource.value, 10), op: ruleOp.value, value: ruleValue.value };
+            config.showWhen = { fieldId: parseInt(ruleSource.value, 10), op: ruleOp.value, value: isSetOp() ? ruleValues() : (ruleValues()[0] || '') };
         } else if ('showWhen' in config) {
             delete config.showWhen;
         } else {

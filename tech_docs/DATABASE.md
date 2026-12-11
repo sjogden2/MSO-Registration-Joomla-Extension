@@ -205,8 +205,9 @@ A question shown only for some answers (#6, 1.23.0):
 
 - `fieldId` — the source question: a multiple choice, dropdown or checkbox question **earlier in the same form or
   on a form above it**. Stored as an id (duplicate and import remap it; one that cannot be mapped is stored as 0).
-- `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` (checkboxes).
-- `value` — the choice, as its text (choices have no ids).
+- `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` / `matches` / `not_matches`
+  (checkboxes; *matches exactly*: the ticked boxes are exactly the chosen set, in any order).
+- `value` — the choice, as its text (choices have no ids); for `matches` / `not_matches` a list of choices.
 
 An unanswered (or hidden) source hides the question, for every condition. A hidden question has no stored
 answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is

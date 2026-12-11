@@ -10,7 +10,10 @@ Show a question only for some answers (plan Phase 5 step 3a; note #6). Design: `
 - **Show Only When** (field editor): a question can be shown only when an earlier multiple choice, dropdown or
   checkbox question of its form, or of a form above it, *is* / *is not* / *includes* / *does not include* a choice —
   e.g. a student's *Next school* only for grade 5, a student question only for teams coming by bus. All three parts
-  are pickers; stored as `field_config.showWhen` (the question by id).
+  are pickers; stored as `field_config.showWhen` (the question by id). Checkbox questions also offer **matches
+  exactly** / **does not match exactly**: pick several choices; shown when the ticked boxes are exactly those.
+- A conditional question can be **required**: the requirement applies whenever it is shown (e.g. *Co-Coach Name*,
+  required, shown when *Do you have a co-coach?* is Yes).
 - **On the public form** the question follows its source live — in its own entry, and in each student entry from
   the team answers on the same page. When the source is a saved entry above (a linked form, a student's edit page)
   the server decides, and the page does not contain that entry's answer. Closed pages show and hide from the saved
@@ -32,7 +35,8 @@ Show a question only for some answers (plan Phase 5 step 3a; note #6). Design: `
 - Schedule questions cannot have a show rule until the Schedule Solver follows rules (decision 10, next step).
 
 ### Tests
-- Unit `ShowRulesTest` on `tests/Unit/show-rule-cases.json`; the browser suite runs the same cases in the page.
+- Unit `ShowRulesTest` on `tests/Unit/show-rule-cases.json` (incl. *matches exactly* as a set, any order); the
+  browser suite runs the same cases in the page.
 - Integration `[#6]`: submit (hidden required may be empty, hidden answers dropped and not validated, rules per
   student entry and from the team section in the same request); edit (hidden answers removed with *rule* history,
   here and below; a refused edit removes nothing); the page (same-page rules sent, stored-source rules decided on

@@ -331,8 +331,10 @@ something else is refused, naming the other change.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
 - Show in results toggle.
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions earlier in
-  this form and on the forms above it, grouped by form), *Condition* (`is` / `is not` for one-choice questions,
-  `includes` / `does not include` for checkboxes) and *Choice* (from the question's choices). *Always shown*
+  this form and on the forms above it, grouped by form), *Condition* (`is` / `is not` for one-choice questions;
+  `includes` / `does not include` / `matches exactly` / `does not match exactly` for checkboxes) and *Choice* (from
+  the question's choices; for the two *exactly* conditions a list where several can be chosen — the question shows
+  when the ticked boxes are exactly those, in any order). *Always shown*
   removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
   **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
   Name, Student Events) cannot have a rule; schedule questions cannot have one yet.

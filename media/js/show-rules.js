@@ -4,7 +4,8 @@
  */
 window.RegForms = window.RegForms || {};
 RegForms.ShowRules = (function () {
-    const OPS = ['is', 'is_not', 'includes', 'excludes'];
+    const OPS = ['is', 'is_not', 'includes', 'excludes', 'matches', 'not_matches'];
+    const SET_OPS = ['matches', 'not_matches'];   // the value is a set of choices (the ticked boxes, any order)
 
     /** The rule in a field config (object or JSON), or null when there is none or it is incomplete. */
     function rule(config) {
@@ -15,7 +16,15 @@ RegForms.ShowRules = (function () {
         if (!r || typeof r !== 'object') return null;
         const fieldId = parseInt(r.fieldId, 10) || 0;
         const op = String(r.op || '');
-        const value = (typeof r.value === 'string' || typeof r.value === 'number') ? String(r.value).trim() : '';
+        const scalar = (v) => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
+        let value;
+        if (SET_OPS.includes(op)) {
+            const list = Array.isArray(r.value) ? r.value : [r.value];
+            value = [...new Set(list.map(scalar).filter((v) => v !== ''))];
+            if (!value.length) return null;
+        } else {
+            value = Array.isArray(r.value) ? '' : scalar(r.value);
+        }
         if (fieldId <= 0 || !OPS.includes(op) || value === '') return null;
         return { fieldId, op, value };
     }
@@ -24,8 +33,13 @@ RegForms.ShowRules = (function () {
     function matches(r, answer) {
         answer = String(answer ?? '').trim();
         if (answer === '') return false;
+        const ticked = answer.split(' | ').map((s) => s.trim());
+        if (SET_OPS.includes(r.op)) {
+            const same = ticked.every((t) => r.value.includes(t)) && r.value.every((v) => ticked.includes(v));
+            return r.op === 'matches' ? same : !same;
+        }
         const picked = (r.op === 'includes' || r.op === 'excludes')
-            ? answer.split(' | ').map((s) => s.trim()).includes(r.value)
+            ? ticked.includes(r.value)
             : answer === r.value;
         return (r.op === 'is' || r.op === 'includes') ? picked : !picked;
     }

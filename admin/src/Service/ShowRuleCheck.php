@@ -122,8 +122,10 @@ final class ShowRuleCheck
             return 'the condition "' . ShowRules::OPS[$rule['op']] . '" does not fit "' . $source['label'] . '"; use '
                 . implode(' or ', array_map(fn ($o) => '"' . ShowRules::OPS[$o] . '"', $ops)) . '.';
         }
-        if (!in_array($rule['value'], $source['options'], true)) {
-            return '"' . $rule['value'] . '" is not a choice of "' . $source['label'] . '".';
+        foreach ((array) $rule['value'] as $value) {
+            if (!in_array($value, $source['options'], true)) {
+                return '"' . $value . '" is not a choice of "' . $source['label'] . '".';
+            }
         }
 
         return null;
@@ -205,7 +207,7 @@ final class ShowRuleCheck
             $source = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
             if (!isset($gone[$id]) && isset($gone[$source])) {
                 $out[] = '"' . $field['label'] . '" (' . $check->formTitle($field['form']) . ') is shown only when "'
-                    . $check->fields[$source]['label'] . '" ' . (ShowRules::OPS[$raw['op'] ?? ''] ?? '…') . ' "' . ($raw['value'] ?? '') . '".';
+                    . $check->fields[$source]['label'] . '" ' . (ShowRules::OPS[$raw['op'] ?? ''] ?? '…') . ' ' . ShowRules::valueText($raw['value'] ?? '') . '.';
             }
         }
 

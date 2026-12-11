@@ -12,14 +12,18 @@ defined('_JEXEC') or die;
 final class ShowRules
 {
     /** Condition => wording */
-    public const OPS = ['is' => 'is', 'is_not' => 'is not', 'includes' => 'includes', 'excludes' => 'does not include'];
+    public const OPS = ['is' => 'is', 'is_not' => 'is not', 'includes' => 'includes', 'excludes' => 'does not include',
+        'matches' => 'matches exactly', 'not_matches' => 'does not match exactly'];
+
+    /** Conditions whose value is a set of choices (the ticked boxes, in any order) */
+    public const SET_OPS = ['matches', 'not_matches'];
 
     /** Source question types and their conditions */
     private const OPS_FOR = [
         'MULTIPLE_CHOICE' => ['is', 'is_not'],
         'LIST' => ['is', 'is_not'],
         'DROPDOWN' => ['is', 'is_not'],
-        'CHECKBOX' => ['includes', 'excludes'],
+        'CHECKBOX' => ['includes', 'excludes', 'matches', 'not_matches'],
     ];
 
     /** The conditions a question of $type offers as a source ([] = it cannot be a source). */
@@ -32,7 +36,7 @@ final class ShowRules
      * The rule in a field's config (array or JSON), or null when there is none or it is incomplete
      * (an incomplete rule shows its question; the editors flag it).
      *
-     * @return array{fieldId: int, op: string, value: string}|null
+     * @return array{fieldId: int, op: string, value: string|string[]}|null  value: a list for SET_OPS
      */
     public static function rule(mixed $fieldConfig): ?array
     {
@@ -45,8 +49,14 @@ final class ShowRules
         }
         $fieldId = (int) ($r['fieldId'] ?? 0);
         $op = (string) ($r['op'] ?? '');
-        $value = is_scalar($r['value'] ?? null) ? trim((string) $r['value']) : '';
-        if ($fieldId <= 0 || !isset(self::OPS[$op]) || $value === '') {
+        $raw = $r['value'] ?? null;
+        if (in_array($op, self::SET_OPS, true)) {
+            $list = is_array($raw) ? $raw : (is_scalar($raw) ? [$raw] : []);
+            $value = array_values(array_unique(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', $list), fn ($v) => $v !== '')));
+        } else {
+            $value = is_scalar($raw) ? trim((string) $raw) : '';
+        }
+        if ($fieldId <= 0 || !isset(self::OPS[$op]) || $value === '' || $value === []) {
             return null;
         }
 
@@ -60,8 +70,14 @@ final class ShowRules
         if ($answer === '') {
             return false;
         }
+        $ticked = array_map('trim', explode(' | ', $answer));
+        if (in_array($rule['op'], self::SET_OPS, true)) {
+            $same = !array_diff($ticked, $rule['value']) && !array_diff($rule['value'], $ticked);
+
+            return $rule['op'] === 'matches' ? $same : !$same;
+        }
         $picked = in_array($rule['op'], ['includes', 'excludes'], true)
-            ? in_array($rule['value'], array_map('trim', explode(' | ', $answer)), true)
+            ? in_array($rule['value'], $ticked, true)
             : $answer === $rule['value'];
 
         return in_array($rule['op'], ['is', 'includes'], true) ? $picked : !$picked;
@@ -95,6 +111,12 @@ final class ShowRules
     /** 'Shown when "Student Grade" is "5th grade"' */
     public static function describe(array $rule, string $sourceLabel): string
     {
-        return 'Shown when "' . $sourceLabel . '" ' . (self::OPS[$rule['op']] ?? $rule['op']) . ' "' . $rule['value'] . '"';
+        return 'Shown when "' . $sourceLabel . '" ' . (self::OPS[$rule['op']] ?? $rule['op']) . ' ' . self::valueText($rule['value']);
+    }
+
+    /** "Rocks" or "Rocks" + "Birds" */
+    public static function valueText(mixed $value): string
+    {
+        return implode(' + ', array_map(fn ($v) => '"' . $v . '"', (array) $value));
     }
 }
