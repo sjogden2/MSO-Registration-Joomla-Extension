@@ -61,7 +61,7 @@ const SCREENS = (site, f) => {
         // Schedule Solver (Phase 4): the grid has proposed, differing, unplaced and not-registered cells
         ['schedule solver (tournaments)', `${A}&view=schedulesolver`],
         ['schedule solver (proposal grid)', `${A}&view=schedulesolver&id=${f.solver.t}`],
-        ['schedule solver (Not needed: a show rule hides the question)', `${A}&view=schedulesolver&id=${f.solverRules.t}`],
+        ['schedule solver (Not needed, and Assumed shown: show rules)', `${A}&view=schedulesolver&id=${f.solverRules.t}`],
         ['schedule solver (Apply dialog open)', `${A}&view=schedulesolver&id=${f.solver.t}`, async (p) => {
             await p.locator('#applyProposalBtn').click();
             await p.locator('#applyProposalDialog[open] #applyProposalConfirm').waitFor({ timeout: 10000 });

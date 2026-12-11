@@ -743,6 +743,11 @@ class ScheduleSolverTest extends TestCase
             ['team' => '2', 'fieldId' => 11, 'value' => '09:00:selected', 'old' => ''],                          // team 2's hidden Rocks: nothing stored, nothing written
         ], $plan['writes']);
         $this->assertSame([1, 0, 0, 2, 1], [$plan['slots'], $plan['cleared'], $plan['notParticipating'], $plan['notShown'], $plan['newEntries']]);
+        $this->assertSame(0, $plan['assumed']);
+
+        // A timeslot for a question assumed shown (the deciding question unanswered) is written, and counted
+        $teams['2']['assumed'] = ['11' => 'Bring rocks?'];
+        $this->assertSame(1, SchedulesolverModel::planApply($teams, $events, $result, $existing)['assumed']);
     }
 
     // ── settings checks (the editor repeats these messages: form-definition-editor.js solverProblems) ──

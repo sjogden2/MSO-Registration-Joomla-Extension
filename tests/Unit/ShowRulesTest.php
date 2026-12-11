@@ -52,4 +52,35 @@ class ShowRulesTest extends TestCase
         $this->assertSame('Shown when "Events" does not include "Rocks"', ShowRules::describe(['fieldId' => 1, 'op' => 'excludes', 'value' => 'Rocks'], 'Events'));
         $this->assertSame('Shown when "Events" matches exactly "Rocks" + "Birds"', ShowRules::describe(['fieldId' => 1, 'op' => 'matches', 'value' => ['Rocks', 'Birds']], 'Events'));
     }
+
+
+    public function testPlannedVisibilityAssumesShownWhereTheDecidingAnswerIsMissing(): void
+    {
+        $rule = fn (int $source, string $value = 'Yes') => ['fieldId' => $source, 'op' => 'is', 'value' => $value];
+        // 1 (no rule) -> 2 when 1 is Yes -> 3 when 2 is Yes; 4 when 1 is No
+        $fields = [[1, null], [2, $rule(1)], [3, $rule(2)], [4, $rule(1, 'No')]];
+        $plan = function (array $answers, array $above = []) use ($fields): array {
+            $unknown = [];
+            $s = ShowRules::plannedVisibility($fields, $answers, $above, $unknown);
+            return [$s, $unknown];
+        };
+        [$s, $u] = $plan([]);
+        $this->assertSame([1 => 'shown', 2 => 'assumed', 3 => 'assumed', 4 => 'assumed'], $s, 'nothing answered: every ruled question assumed shown');
+        $this->assertSame([2 => 1, 3 => 2, 4 => 1], $u);
+        [$s, $u] = $plan([1 => 'Yes', 2 => 'Yes']);
+        $this->assertSame([1 => 'shown', 2 => 'shown', 3 => 'shown', 4 => 'hidden'], $s);
+        $this->assertSame([], $u);
+        [$s] = $plan([1 => 'No', 2 => 'Yes']);
+        $this->assertSame([1 => 'shown', 2 => 'hidden', 3 => 'hidden', 4 => 'shown'], $s, 'a hidden source hides for certain, whatever its stored answer');
+        [$s, $u] = $plan([2 => 'Yes'], [1 => 'assumed']);
+        $this->assertSame('assumed', $s[3], 'answered, but its source is only assumed shown');
+        [$s] = $plan([2 => 'No']);
+        $this->assertSame('hidden', $s[3], 'hidden whether or not 2 is shown');
+        // Sources on a form above (9): its states come in as $above
+        $below = [[5, $rule(9)], [6, $rule(9, 'No')]];
+        $this->assertSame([5 => 'hidden', 6 => 'hidden'], ShowRules::plannedVisibility($below, [9 => 'Yes'], [9 => 'hidden']), 'a source hidden on a form above');
+        $unknown = [];
+        $this->assertSame([5 => 'assumed', 6 => 'hidden'], ShowRules::plannedVisibility($below, [9 => 'Yes'], [9 => 'assumed'], $unknown));
+        $this->assertSame([5 => 9], $unknown, 'without the unknowns of the form above, its assumed source is named');
+    }
 }
