@@ -73,6 +73,10 @@ const SCREENS = (site, f) => {
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
         ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],
         ['form definition (Conditional and Rule broken chips)', `${A}&task=formdefinition.edit&id=${f.rules.student}`],
+        // Answers from an earlier form (#78): the picker, a question that is not available, the From / Source broken chips
+        ['field editor (answer from an earlier form)', `${A}&task=formfield.edit&id=${f.display.d_student}&form_definition_id=${f.display.perm}`],
+        ['field editor (answer from an earlier form, question not available)', `${A}&task=formfield.edit&id=${f.display.d_events}&form_definition_id=${f.display.perm}`],
+        ['form definition (From and Source broken chips)', `${A}&task=formdefinition.edit&id=${f.display.perm}`],
         ['submissions picker', `${A}&view=submissions`],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');

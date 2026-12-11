@@ -533,6 +533,12 @@ if ($filter === '--solver-rules-fixture') {
     exit(0);
 }
 
+if ($filter === '--display-fixture') {
+    // Browser tests: the show-rules tournament (it-rules-<tag>) with answers from an earlier form on its permission form
+    echo json_encode(displayFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -546,6 +552,9 @@ if ($filter === '--seed') {
     $f['rules'] = rulesFixture('gate');
     // ... one rule whose choice is gone: flagged in the field editor, "Rule broken" in the form's list
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $f['rules']['f_bus'], 'op' => 'is', 'value' => 'Gone choice']]) . "' WHERE id = {$f['rules']['f_seat']}");
+    // Answers from an earlier form (#78); one shows a question of its own form: flagged in the editor, "Source broken" in the list
+    $f['display'] = displayFixture('display-gate');
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['sourceFieldId' => $f['display']['f_photo']]) . "' WHERE id = {$f['display']['d_events']}");
     echo json_encode($f), "\n";
     exit(0);
 }
@@ -3709,6 +3718,206 @@ $T('[#6] show rules through duplicate, export and import: rules point at the cop
         $created[] = $imp2;
         check($imp2 > 0 && ($ruleOf($imp2, 'Bus seat')['fieldId'] ?? null) === 0, 'unmapped rule: ' . json_encode($ruleOf($imp2, 'Bus seat')));
         check(str_contains($page, 'Question "Bus seat": its show rule depends on a question that is not in the file'), 'no import warning');
+    } finally {
+        foreach ($created as $id) {
+            q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");
+            q("DELETE FROM jos_regforms_tournaments WHERE id = $id");
+        }
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+/** The rules fixture plus, on its permission form (linked under Student), questions that show answers from the forms above. */
+function displayFixture(string $tag): array
+{
+    $x = rulesFixture($tag);
+    $now = date('Y-m-d H:i:s');
+    $show = fn (string $label, string $name, int $sort, int $source) => ins('regforms_form_fields', ['form_definition_id' => $x['perm'], 'field_type' => 'DISPLAY',
+        'label' => $label, 'name' => $name, 'help_text' => 'From the coach', 'required' => 0, 'field_config' => ['sourceFieldId' => $source], 'sort_order' => $sort,
+        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x['d_student'] = $show('Student (from the coach)', 'shown-student', 10, $x['f_student']);
+    $x['d_team'] = $show('Team (from the coach)', 'shown-team', 11, $x['f_name']);
+    $x['d_company'] = $show('Bus company (from the coach)', 'shown-company', 12, $x['f_company']);
+    $x['d_events'] = $show('Events (from the coach)', 'shown-events', 13, $x['f_events']);
+    return $x;
+}
+
+/** The text a DISPLAY question shows on a page ('(not on the page)' when it is missing). */
+function shownAnswer(string $html, int $fieldId): string
+{
+    return preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>.*?<p class="displayAnswer"[^>]*>(.*?)<\/p>/s', $html, $m) === 1
+        ? html_entity_decode(trim($m[1]), ENT_QUOTES) : '(not on the page)';
+}
+
+$T('[#78] answer from an earlier form: the page shows the current answer of the entries above (new and edit), "—" when hidden or empty; nothing is posted or stored; no UUID above the link in the page', function () {
+    $x = displayFixture('display');
+    $page = fn (string $q) => http('GET', "/registration/{$x['slug']}?$q")['body'];
+    try {
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team D', $x['f_bus'] => 'No bus'], [
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event | Solo Event', $x['f_partner'] => 'Ben'],
+            [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event'],
+        ]);
+        ok($r, 'team');
+        // New permission entry for Ann: her answers and the team's (grandparent); Bus company hidden by "No bus"
+        $new = $page("linked_to={$st[0]}&form={$x['perm']}");
+        foreach ([$x['d_student'] => 'Ann', $x['d_team'] => 'Team D', $x['d_company'] => "\u{2014}", $x['d_events'] => 'Pair Event | Solo Event'] as $id => $want) {
+            check(shownAnswer($new, $id) === $want, "new page, field $id: " . shownAnswer($new, $id));
+        }
+        check(str_contains($new, 'From the coach'), 'help text missing');
+        check(!str_contains($new, $root), 'the team entry\'s UUID is in the permission page');
+        check(shownAnswer($page("linked_to={$st[1]}&form={$x['perm']}"), $x['d_student']) === 'Cid', 'Cid\'s page shows another entry');
+
+        // A value posted for it is refused; without it the entry saves, and nothing is stored for it
+        resetThrottle();
+        $perm = uuid();
+        $sec = fn (array $a) => ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0], 'fields' => answers($a)]]];
+        rejected(api('form.submit', $sec([$x['f_photo'] => 'No photos', $x['f_partner_ok'] => 'yes', $x['d_student'] => 'Mallory'])), 'Malformed form data', 'a posted display answer');
+        resetThrottle();
+        ok(api('form.submit', $sec([$x['f_photo'] => 'No photos', $x['f_partner_ok'] => 'yes'])), 'permission');
+        check(array_keys(storedOf($perm)) == [$x['f_photo'], $x['f_partner_ok']], 'stored: ' . json_encode(storedOf($perm)));
+
+        // The coach changes the answers above: the permission's edit page shows the current ones (bus now: company shown)
+        ok(api('form.update', ['submission_uuid' => $st[0], 'fields' => answers([$x['f_student'] => 'Annabel', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'])]), 'student edit');
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team D', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches'])]), 'team edit');
+        $edit = $page("edit_form=$perm");
+        foreach ([$x['d_student'] => 'Annabel', $x['d_company'] => 'Big Coaches', $x['d_events'] => 'Pair Event'] as $id => $want) {
+            check(shownAnswer($edit, $id) === $want, "edit page, field $id: " . shownAnswer($edit, $id));
+        }
+        check(!str_contains($edit, $root), 'the team entry\'s UUID is in the edit page');
+        // ... and it is not an answer of the permission entry: not on its summary
+        $summary = html_entity_decode($page("edit=$perm"), ENT_QUOTES);
+        check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $summary, $dl) === 1 && str_contains($dl[1], 'Photos allowed?') && !str_contains($dl[1], 'from the coach'), 'listed on the summary');
+
+        // A stored answer that a rule now hides (the team's answer changed outside the form): "—", as public views leave it out
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'No bus' WHERE s.uuid = '$root' AND v.field_id = {$x['f_bus']}");
+        check(shownAnswer($page("edit_form=$perm"), $x['d_company']) === "\u{2014}", 'a hidden stored answer is shown');
+        // A question whose source is gone (an import that could not map it) shows "—"
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['sourceFieldId' => 0]) . "' WHERE id = {$x['d_team']}");
+        check(shownAnswer($page("edit_form=$perm"), $x['d_team']) === "\u{2014}", 'unset source');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#78] answer from an earlier form in the admin: the editor offers the questions of earlier forms; save, the save preview, delete and form saves are refused when the source would not fit; list chips', function () {
+    [$jar, $token] = adminSession();
+    $x = displayFixture('display-admin');
+    $A = '/administrator/index.php?option=com_regforms';
+    $field = fn (int $id) => one("SELECT * FROM jos_regforms_form_fields WHERE id = $id");
+    $save = function (int $id, array $changes) use ($jar, $token, $field) {
+        $f = $field($id);
+        $jform = ['form_definition_id' => $f['form_definition_id'], 'field_type' => $f['field_type'], 'label' => $f['label'], 'name' => $f['name'],
+            'required' => $f['required'], 'options' => (string) $f['options'], 'field_config' => (string) $f['field_config']];
+        return html_entity_decode(editorApply($jar, $token, 'formfield', $id, $changes + $jform, '&form_definition_id=' . $f['form_definition_id']), ENT_QUOTES);
+    };
+    $src = fn (int $id) => (json_decode((string) $field($id)['field_config'], true) ?: [])['sourceFieldId'] ?? null;
+    $editorData = function (int $id, int $form) use ($jar, $token, $A) {
+        http('GET', "$A&task=formfield.edit&id=$id&form_definition_id=$form", null, [], $jar);
+        $page = http('GET', "$A&view=formfield&layout=edit&id=$id&form_definition_id=$form", null, [], $jar)['body'];
+        http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $id], $token => 1], [], $jar);
+        check(preg_match('/"answerSource":(\{"sourceId".*?\]\})/', $page, $m) === 1, 'no answerSource options');
+        return json_decode($m[1], true);
+    };
+    $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
+    try {
+        // The picker: questions with answers on Rules Student and Rules Team, grouped by form; not its own form's
+        $data = $editorData($x['d_student'], $x['perm']);
+        $ids = array_column($data['sources'], 'id');
+        check($data['sourceId'] === $x['f_student'], 'stored source not handed to the editor');
+        check(in_array($x['f_student'], $ids) && in_array($x['f_name'], $ids) && in_array($x['f_events'], $ids), 'sources: ' . json_encode($ids));
+        check(!in_array($x['f_photo'], $ids) && !in_array($x['d_team'], $ids), 'own form or display question offered');
+        $byId = array_column($data['sources'], null, 'id');
+        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name / Text)', 'option: ' . json_encode($byId[$x['f_student']]));
+        check($editorData($x['f_student'], $x['student'])['sources'] === [], 'a sub-form has no earlier form');
+
+        // Own source: none, its own form, a display question, a sub-form question on a sub-form
+        $out = $save($x['d_student'], ['field_config' => '{}']);
+        check(str_contains($out, 'The answer shown by "Student (from the coach)" (Rules Permission): choose the question whose answer it shows.'), 'no source saved: ' . substr(strip_tags($out), 0, 300));
+        $out = $save($x['d_student'], ['field_config' => json_encode(['sourceFieldId' => $x['f_photo']])]);
+        check(str_contains($out, '"Photos allowed?" ' . $msg), 'own form saved');
+        $out = $save($x['d_student'], ['field_config' => json_encode(['sourceFieldId' => $x['d_team']])]);
+        check(str_contains($out, '"Team (from the coach)" has no answer to show.'), 'display source saved');
+        check($src($x['d_student']) === $x['f_student'], 'a refused source was stored');
+        $out = $save($x['f_seat'], ['field_type' => 'DISPLAY', 'field_config' => json_encode(['sourceFieldId' => $x['f_name']])]);
+        check(str_contains($out, '"Team Name" ' . $msg), 'sub-form display saved');
+        check($field($x['f_seat'])['field_type'] === 'TEXT', 'refused type change stored');
+        $impact = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['d_team'], 'field_type' => 'DISPLAY', 'label' => 'Team (from the coach)',
+            'name' => 'shown-team', 'field_config' => json_encode(['sourceFieldId' => $x['f_photo']])]])['data'] ?? [];
+        check(count(array_filter($impact['refusals'] ?? [], fn ($r) => str_contains($r, '"Photos allowed?" ' . $msg))) === 1, 'save preview: ' . json_encode($impact));
+        // A good change saves
+        $save($x['d_team'], ['field_config' => json_encode(['sourceFieldId' => $x['f_bus']])]);
+        check($src($x['d_team']) === $x['f_bus'], 'source change not saved');
+
+        // Deleting a question that is shown elsewhere is refused, naming it
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_student'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Student (from the coach)" (Rules Permission) shows the answer to "Student Name".'), 'source delete: ' . json_encode($r));
+        check($field($x['f_student']) !== null, 'source deleted');
+
+        // A form save that would break a dependant: the permission form as a sub-form (display), or moved under the team (show rules)
+        $perm = one("SELECT * FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
+        $formSave = fn (array $changes) => html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['perm'], $changes + ['tournament_id' => $x['t'],
+            'parent_form_id' => $perm['parent_form_id'], 'relationship_type' => $perm['relationship_type'], 'title' => $perm['title'], 'code' => $perm['code'],
+            'description' => '', 'max_instances' => $perm['max_instances'], 'schedule_config' => '']), ENT_QUOTES);
+        $out = $formSave(['relationship_type' => 'sub_form']);
+        // (the full refusal: the form's list shows the same problem in a chip title once the change is stored)
+        check(str_contains($out, 'The form was not saved. The answer shown by "Student (from the coach)" (Rules Permission): "Student Name" ' . $msg), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
+        $out = $formSave(['parent_form_id' => $x['team']]);
+        check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be earlier in the same form or on a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
+        $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
+        check($now === ['parent_form_id' => (string) $x['student'], 'relationship_type' => 'linked'], 'a refused form change was stored: ' . json_encode($now));
+        $formSave(['title' => 'Rules Permission Form']);
+        check(one("SELECT title FROM jos_regforms_form_definitions WHERE id = {$x['perm']}")['title'] === 'Rules Permission Form', 'harmless form save refused');
+
+        // The form's list: a chip naming the form it reads from; a broken source shows "Source broken"
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['sourceFieldId' => 0]) . "' WHERE id = {$x['d_events']}");
+        http('GET', "$A&task=formdefinition.edit&id={$x['perm']}", null, [], $jar);
+        $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['perm']}", null, [], $jar)['body'], ENT_QUOTES);
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['perm']], $token => 1], [], $jar);
+        check(str_contains($list, 'title="Shows the answer to "Student Name" (Rules Student)">From Rules Student</span>'), 'no source chip');
+        check(preg_match('/rf-error rf-source-chip" title="The answer shown by "Events \(from the coach\)"[^"]*: choose the question/', $list) === 1, 'no Source broken chip');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#78] answer from an earlier form through duplicate, export and import: the source points at the copied question; one not in the file is kept unset with a warning', function () {
+    [$jar, $token] = adminSession();
+    $x = displayFixture('display-copy');
+    $A = '/administrator/index.php?option=com_regforms';
+    $created = [];
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-rules-display-copy-%' OR slug LIKE 'it-display-imp%'");
+    $sourceOf = fn (int $tid, string $label) => (json_decode((string) one("SELECT ff.field_config FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE fd.tournament_id = $tid AND ff.label = '" . addslashes($label) . "'")['field_config'], true) ?: [])['sourceFieldId'] ?? null;
+    $idOf = fn (int $tid, string $label) => (int) one("SELECT ff.id FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE fd.tournament_id = $tid AND ff.label = '" . addslashes($label) . "'")['id'];
+    try {
+        http('POST', "$A&task=tournament.duplicate&id={$x['t']}", [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $dup = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-rules-display-copy-%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        $created[] = $dup;
+        check($dup > 0 && $sourceOf($dup, 'Student (from the coach)') === $idOf($dup, 'Student Name') && $idOf($dup, 'Student Name') !== $x['f_student'], 'duplicate: ' . json_encode($sourceOf($dup, 'Student (from the coach)')));
+
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
+        $data['tournament']['slug'] = 'it-display-imp';
+        importDefinition($jar, $token, json_encode($data));
+        $imp = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-display-imp'")['id'] ?? 0);
+        $created[] = $imp;
+        check($imp > 0 && $sourceOf($imp, 'Team (from the coach)') === $idOf($imp, 'Team Name'), 'import: ' . json_encode($sourceOf($imp, 'Team (from the coach)')));
+
+        foreach ($data['form_definitions'] as &$fd) {
+            foreach ($fd['fields'] as &$fld) {
+                if ($fld['label'] === 'Events (from the coach)') {
+                    $fld['field_config']['sourceFieldId'] = 999999999;
+                }
+            }
+        }
+        unset($fd, $fld);
+        $data['tournament']['slug'] = 'it-display-imp2';
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
+        $imp2 = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-display-imp2'")['id'] ?? 0);
+        $created[] = $imp2;
+        check($imp2 > 0 && $sourceOf($imp2, 'Events (from the coach)') === 0, 'unmapped source: ' . json_encode($sourceOf($imp2, 'Events (from the coach)')));
+        check(str_contains($page, 'Question "Events (from the coach)": the question whose answer it shows is not in the file.'), 'no import warning');
     } finally {
         foreach ($created as $id) {
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");

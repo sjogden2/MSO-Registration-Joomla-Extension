@@ -1161,6 +1161,49 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: answer from an earlier form (#78) - the picker groups the earlier forms\' questions; a change saves; a question that is not available is flagged and blocks Save; the type shows the section', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run(['--display-fixture', 'editor']));
+        const config = (id) => JSON.parse(run(['--field-config', String(id)]));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        await admin.goto(`${A}&task=formfield.edit&id=${x.d_student}&form_definition_id=${x.perm}`);
+        assert(await admin.locator('#displaySection').isVisible(), 'section hidden for the type');
+        assert(await admin.inputValue('#displaySource') === String(x.f_student), 'stored question not selected');
+        const groups = await admin.locator('#displaySource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
+        assert(JSON.stringify(groups) === JSON.stringify(['Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
+        const text = await admin.locator(`#displaySource option[value="${x.f_name}"]`).innerText();
+        assert(text === 'Team Name (team-name / Text)', 'option text: ' + text);
+        await admin.selectOption('#displaySource', String(x.f_name));
+        await toolbar('formfield.apply');
+        assert(config(x.d_student).sourceFieldId === x.f_name, 'saved source: ' + JSON.stringify(config(x.d_student)));
+        await toolbar('formfield.cancel');
+
+        // A stored question of its own form: flagged, Save blocked with the reason
+        run(['--field-config', String(x.d_student), JSON.stringify({ sourceFieldId: x.f_photo })]);
+        await admin.goto(`${A}&task=formfield.edit&id=${x.d_student}&form_definition_id=${x.perm}`);
+        assert(await admin.locator('#displaySection .rf-rule-missing').innerText() === 'Not available', 'no "Not available" chip');
+        await admin.fill('#jform_help_text', 'changed');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
+        await admin.waitForTimeout(500);
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.some((a) => a.includes('Answer from an earlier form: that question is not available')), 'Save not blocked: ' + JSON.stringify(alerts));
+        await toolbar('formfield.cancel');
+
+        // Another type: the section is hidden and its source leaves the config; back to the type, it is chosen again
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
+        assert(!(await admin.locator('#displaySection').isVisible()), 'section shown for a text question');
+        await admin.selectOption('#jform_field_type', 'DISPLAY');
+        assert(await admin.locator('#displaySection').isVisible(), 'section not shown after choosing the type');
+        await admin.selectOption('#displaySource', String(x.f_student));
+        await toolbar('formfield.apply');
+        assert(config(x.f_photo_name).sourceFieldId === x.f_student && config(x.f_photo_name).showWhen, 'saved: ' + JSON.stringify(config(x.f_photo_name)));
+        await admin.selectOption('#jform_field_type', 'TEXT');
+        await toolbar('formfield.apply');
+        assert(!('sourceFieldId' in config(x.f_photo_name)) && config(x.f_photo_name).showWhen, 'source kept on a text question: ' + JSON.stringify(config(x.f_photo_name)));
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: the editor parses team lists exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/team-list-cases.json'), 'utf8'));
