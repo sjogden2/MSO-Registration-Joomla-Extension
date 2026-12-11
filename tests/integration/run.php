@@ -3448,9 +3448,12 @@ $T('[#6] summary page: a hidden question is left out of the entry; in the sub-fo
 $T('[#6] public answers: a hidden question is left out of the summary page, the #list and #table email blocks and the linked-form auto-fill, and is blank in [[field]] and #each; the page and the email show the same columns; a rule added after the answer was stored hides it too', function () {
     $x = rulesFixture('public');
     $now = date('Y-m-d H:i:s');
-    $ff = fn (int $form, string $type, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label,
-        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort, int $inResults = 1) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label,
+        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => $inResults, 'created' => $now, 'modified' => $now]);
     $coach = $ff($x['team'], 'EMAIL', 'Coach email', 'coach-email', 10);
+    // "Show in results" off: left out of the summary page and the email blocks alike
+    $note = $ff($x['team'], 'TEXT', 'Office note', 'office-note', 11, 0);
+    $kid = $ff($x['student'], 'TEXT', 'Kid office note', 'kid-office-note', 20, 0);
     // Linked-form auto-fill takes a parent answer with the same code
     $ff($x['perm'], 'TEXT', 'Team name (filled)', 'team-name', 10);
     $ff($x['perm'], 'TEXT', 'Bus company (filled)', 'bus-company', 11);
@@ -3467,8 +3470,8 @@ $T('[#6] public answers: a hidden question is left out of the summary page, the 
     try {
         // No bus: Bus company, every Bus seat / Seat side hidden; Cid (Solo) has no Partner, Ann (Pair) has one
         $before = mailFiles();
-        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team P', $x['f_bus'] => 'No bus', $coach => 'public-coach@example.org'], [
-            [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event'],
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team P', $x['f_bus'] => 'No bus', $coach => 'public-coach@example.org', $note => 'Paid cash'], [
+            [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event', $kid => 'Allergy list'],
             [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'],
         ]);
         ok($r, 'submit');
@@ -3486,6 +3489,8 @@ $T('[#6] public answers: a hidden question is left out of the summary page, the 
         $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
         check($heads($page) === $want, 'summary columns: ' . json_encode($heads($page)));
         check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $page, $dl) === 1 && !str_contains($dl[1], 'Bus company'), 'hidden question on the summary');
+        check(str_contains($dl[1], 'Coach email') && !str_contains($page, 'Office note') && !str_contains($page, 'Paid cash') && !str_contains($page, 'Allergy list'), 'a question not shown in results on the summary page');
+        check(!str_contains($mail, 'Paid cash') && !str_contains($mail, 'Allergy list'), 'a question not shown in results in the email blocks');
 
         // A rule added after the answers were stored (simulated: answers stored for questions No bus hides)
         $cid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$st[0]}'")['id'];
