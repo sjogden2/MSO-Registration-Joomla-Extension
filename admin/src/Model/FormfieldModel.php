@@ -73,6 +73,7 @@ class FormfieldModel extends AdminModel
             'PAGE_BREAK' => ['label' => 'Page Break', 'hasOptions' => false, 'isDisplay' => true],
             'IMAGE' => ['label' => 'Image', 'hasOptions' => false, 'isMedia' => true],
             'VIDEO' => ['label' => 'Video', 'hasOptions' => false, 'isMedia' => true],
+            'DISPLAY' => ['label' => 'Answer from an Earlier Form', 'hasOptions' => false, 'isDisplay' => true],
             'SCHEDULE' => ['label' => 'Schedule', 'hasOptions' => false, 'hasSchedule' => true],
         ];
     }

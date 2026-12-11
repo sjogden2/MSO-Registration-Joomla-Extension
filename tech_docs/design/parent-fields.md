@@ -1,7 +1,8 @@
 # Fields that use a parent form's answer (#78, #79–80)
 
 **Status:** decided 2026-12-10 (decisions 4, 5, 6 and the one-copy write-back in [README.md](README.md));
-build steps 4–5.
+build steps 4–5. **#78 built** (1.26.0): the type, the "earlier forms" rule and picker, the by-id resolver
+(`ShownAnswers::chainTexts()`), and the checks (`DependencyCheck`, which also checks show rules).
 Decided earlier: explicit "fill from parent field" selector with **no code-matching fallback** (plan
 N19 / R2); write-back is **opt-in per field**; it is a change to the capability-link model and is
 documented in `SECURITY.md`.
@@ -45,11 +46,16 @@ option "Label (code / type)". The stored value is the **field id**. A stored id 
 at a question of an earlier form shows flagged and blocks save. Both references (`sourceFieldId`,
 `fillFrom`) follow the four steps of `MAINTENANCE.md` "References to fields, forms and options" (1.16.0):
 picker + flagged, remap on duplicate/import, listed by `DefinitionReferences::fieldDeletion()` in the
-delete preview, and added to the `[N19] guard rail` test.
+delete preview, and added to the `[N19] guard rail` test. *As built (1.26.0):* deleting the question a `DISPLAY`
+shows is **refused** with the question named (like a show rule's source, Stephen's "refuse deleting
+dependencies"), not listed; a form save whose new parent or relationship breaks it is refused too. Its copy
+test is `[#78] … duplicate, export and import` (the source is an id, so a code rename cannot affect it).
 
 **Resolver:** the answers of the saved parent chain **by field id** (not by code).
 `EmailService::getChainValuesByFieldId()` (1.16.0, used for recipients) already does this; it moves to
-a shared site service and the form renderer uses it too. New entries resolve from the parent link's
+a shared site service and the form renderer uses it too. *As built (1.26.0):* `ShownAnswers::chainTexts()` —
+the answers as the public views show them (1.25.0), so a hidden answer above shows as "—"; recipients keep
+their own lookup until step 5's `Answers`. New entries resolve from the parent link's
 entry; edit pages from the entry's own parent, on the server — the parent's link is still never put
 in the page (`SECURITY.md`, "No ancestor is ever exposed").
 

@@ -257,6 +257,22 @@ if (!empty($this->item->field_config)) {
                 </div>
             </fieldset>
 
+            <!-- Answer from an earlier form (#78): media/js/formfield-editor.js fills it from the page options -->
+            <fieldset class="options-form mt-3 regforms-hidden" id="displaySection">
+                <legend>Answer from an Earlier Form</legend>
+                <p class="small text-muted mb-2">
+                    Shows the current answer to a question of an earlier form, read-only. Earlier forms are the forms above
+                    this one whose entry is always saved before this form opens: those with a linked form on the way down.
+                    Nothing is stored for this question; the summary, the CSV export and the email blocks leave it out.
+                </p>
+                <div class="row g-2">
+                    <div class="col-md-8">
+                        <label for="displaySource" class="form-label">Question</label>
+                        <div class="rf-event-select"><select id="displaySource" class="form-select"></select></div>
+                    </div>
+                </div>
+            </fieldset>
+
             <!-- Show only when (#6): media/js/formfield-editor.js fills it from the page options -->
             <fieldset class="options-form mt-3" id="showRuleSection">
                 <legend>Show Only When</legend>

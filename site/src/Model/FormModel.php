@@ -323,15 +323,19 @@ class FormModel extends BaseDatabaseModel
         if ($parentOnPage && $formDef->parent_form_id) {
             $onPage += array_flip(array_keys($validator->getFields((int) $formDef->parent_form_id)));
         }
+        // The stored entry right above the page's sections: $aboveUuid (a sub-form template), the parent of a new entry,
+        // or the edited entry's parent. Show rules on its answers are decided here; answers from an earlier form show them.
+        $aboveUuid ??= $fkValue;
+        $aboveIdOnce = null;
+        $aboveId = function () use (&$aboveIdOnce, $aboveUuid, $submissionUuid): int {
+            return $aboveIdOnce ??= (int) ($aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
+                : ($submissionUuid ? ($this->getSubmissionByUuid($submissionUuid)->parent_submission_id ?? 0) : 0));
+        };
         $storedAbove = [];
         if ($rules) {
-            // The stored entry right above the page's sections: $aboveUuid (a sub-form template), the parent of a
-            // new entry, or the edited entry's parent
-            $aboveUuid ??= $fkValue;
-            $aboveId = $aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
-                : ($submissionUuid ? (int) ($this->getSubmissionByUuid($submissionUuid)->parent_submission_id ?? 0) : 0);
-            $storedAbove = $aboveId ? $this->chainAnswers($aboveId) : [];
+            $storedAbove = $aboveId() ? $this->chainAnswers($aboveId()) : [];
         }
+        $shownAbove = null;
 
         // Pre-fill from existing submission if editing
         $existingData = null;
@@ -408,6 +412,13 @@ class FormModel extends BaseDatabaseModel
                 } elseif (!ShowRules::matches($rule, $storedAbove[$rule['fieldId']] ?? '')) {
                     $q['ruleHidden'] = true;
                 }
+            }
+
+            // Answer from an earlier form (#78): the current answer of the entries above, as the public views show it
+            if ($field->field_type === 'DISPLAY') {
+                $shownAbove ??= $aboveId() ? $this->shownAnswers()->chainTexts($aboveId()) : [];
+                $source = (int) ((json_decode((string) $field->field_config, true) ?: [])['sourceFieldId'] ?? 0);
+                $q['displayValue'] = $shownAbove[$source] ?? '';
             }
 
             // Pre-fill from existing submission (edit mode)

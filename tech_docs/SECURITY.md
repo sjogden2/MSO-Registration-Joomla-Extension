@@ -47,6 +47,10 @@ Rules that keep a link from granting more than its subtree:
 - *Linked-form auto-fill*: a new linked form pre-fills fields whose code matches a field anywhere in
   its parent chain, so the holder of a child link sees those matching ancestor values (and only those).
   Give fields distinct codes if a value must not flow down.
+- *Answer from an earlier form* (#78, `DISPLAY`): the page shows the current answer to the one ancestor question
+  the admin picked, read-only, to the holder of the child link — and only that answer: never the ancestor's
+  UUID, never a hidden answer (shown as "—", `ShownAnswers`). Nothing is posted back; an answer sent for it is
+  refused. The source must be on an earlier form (`DependencyCheck`), checked on every save.
 - *Schedule data*: `form.getScheduleData` returns the team number and the names/event lists of the
   team's students to anyone holding the self-schedule link (needed to draw conflicts).
 - Student conflict blocking (block events, cross-event overlaps) is enforced in the browser only; the

@@ -74,8 +74,8 @@ Sections are ordered parent-first so that parent UUIDs resolve correctly during 
 
 ### Shown answers (what a family sees of an entry)
 
-The summary page, the email placeholders and linked-form auto-fill read answers through one service,
-`site/src/Service/ShownAnswers.php`:
+The summary page, the email placeholders, linked-form auto-fill and *Answer from an earlier form* questions read
+answers through one service, `site/src/Service/ShownAnswers.php`:
 
 - **A question a show rule hides is left out** — of the summary page's list and table, the `[[#list]]` and
   `[[#table]]` email blocks and auto-fill; `[[code]]` and `[[#each]]` give `''` for it (never the placeholder
@@ -86,6 +86,11 @@ The summary page, the email placeholders and linked-form auto-fill read answers 
   other answers as stored (`ShownAnswers::text()`).
 - **Which questions**: those marked *Show in results*, on the summary page and in the email blocks alike.
 - Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
+- **Answer from an earlier form** (#78, type `DISPLAY`, partial `site/tmpl/form/fields/display.php`): the current
+  answer to the chosen question in the saved entries above the page (`ShownAnswers::chainTexts()`, from the
+  parent link's entry on a new page, from the entry's own parent on an edit page), as read-only text; "—" when
+  empty or hidden. It has no input, so nothing is posted; the server resolves the entry above itself, so no
+  ancestor UUID reaches the page.
 
 ## Form Rendering
 

@@ -28,6 +28,7 @@ function renderQuestion(array $question, string $prefix, bool $isTemplate = fals
         'UUID' => 'uuid', 'UUID-FK' => 'uuid',
         'TIMESTAMP' => 'timestamp', 'SECTION_HEADER' => 'section_header',
         'SCHEDULE' => 'schedule',
+        'DISPLAY' => 'display',
     ];
 
     $partial = $typeMap[$type] ?? null;

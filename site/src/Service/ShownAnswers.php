@@ -92,6 +92,23 @@ final class ShownAnswers
     }
 
     /**
+     * The answers of an entry and the entries above it by field id, as shown ('' where hidden or unanswered): what an
+     * "Answer from an earlier form" question (#78) displays.
+     *
+     * @return array<int, string>
+     */
+    public function chainTexts(int $submissionId): array
+    {
+        $out = [];
+        for ($id = $submissionId, $seen = []; $id && !isset($seen[$id]) && $this->submission($id); $id = (int) $this->submission($id)->parent_submission_id) {
+            $seen[$id] = true;
+            $out += array_column($this->entry($id), 'text', 'fieldId');
+        }
+
+        return $out;
+    }
+
+    /**
      * Stored answers of an entry and the entries above it by field code, nearest entry first, hidden questions left
      * out (linked-form auto-fill).
      *

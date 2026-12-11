@@ -240,7 +240,7 @@ class TournamentModel extends AdminModel
 
             // Recipients and show rules point at the copied fields, like the schedule references
             $this->remapRecipients($newTemplates, $fieldIdMap);
-            $this->remapShowRules(array_values($fieldIdMap), $fieldIdMap);
+            $this->remapFieldDependencies(array_values($fieldIdMap), $fieldIdMap);
 
             $db->transactionCommit();
         } catch (\Throwable $e) {
@@ -253,33 +253,42 @@ class TournamentModel extends AdminModel
     }
 
     /**
-     * Point the show rules (#6) of copied questions at the copied questions. A rule whose question has no copy
-     * keeps fieldId 0: the editors flag it and the public form shows the question.
+     * Point the questions that depend on another at the copies: show rules (#6, showWhen.fieldId) and answers from an
+     * earlier form (#78, sourceFieldId). One whose question has no copy keeps 0: the editors flag it, the public form
+     * shows the question (a rule) or "—" (an answer).
      *
      * @param int[] $newFieldIds the copied questions
-     * @return string[] labels of the questions whose rule could not be mapped
+     * @return array{rules: string[], sources: string[]} labels of the questions whose reference could not be mapped
      */
-    private function remapShowRules(array $newFieldIds, array $fieldIdMap): array
+    private function remapFieldDependencies(array $newFieldIds, array $fieldIdMap): array
     {
+        $lost = ['rules' => [], 'sources' => []];
         if (!$newFieldIds) {
-            return [];
+            return $lost;
         }
         $db = $this->getDatabase();
-        $lost = [];
         $rows = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'label', 'field_config']))
             ->from($db->quoteName('#__regforms_form_fields'))
             ->whereIn($db->quoteName('id'), array_map('intval', $newFieldIds))
-            ->where($db->quoteName('field_config') . ' LIKE ' . $db->quote('%showWhen%')))->loadObjectList() ?: [];
+            ->where('(' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%showWhen%')
+                . ' OR ' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%sourceFieldId%') . ')'))->loadObjectList() ?: [];
         foreach ($rows as $row) {
             $config = json_decode((string) $row->field_config, true);
-            if (!is_array($config['showWhen'] ?? null)) {
+            if (!is_array($config)) {
                 continue;
             }
-            $old = (int) ($config['showWhen']['fieldId'] ?? 0);
-            $config['showWhen']['fieldId'] = $fieldIdMap[$old] ?? 0;
-            if (!$config['showWhen']['fieldId']) {
-                $lost[] = (string) $row->label;
+            if (is_array($config['showWhen'] ?? null)) {
+                $config['showWhen']['fieldId'] = $fieldIdMap[(int) ($config['showWhen']['fieldId'] ?? 0)] ?? 0;
+                if (!$config['showWhen']['fieldId']) {
+                    $lost['rules'][] = (string) $row->label;
+                }
+            }
+            if (array_key_exists('sourceFieldId', $config)) {
+                $config['sourceFieldId'] = $fieldIdMap[(int) $config['sourceFieldId']] ?? 0;
+                if (!$config['sourceFieldId']) {
+                    $lost['sources'][] = (string) $row->label;
+                }
             }
             $db->setQuery($db->getQuery(true)
                 ->update($db->quoteName('#__regforms_form_fields'))
@@ -364,7 +373,8 @@ class TournamentModel extends AdminModel
             'format' => 'com_regforms_tournament',
             // v2: each field carries 'ref' (its source ID) so schedule_config.fieldRefs can be remapped on import
             // v3: email template recipients are [{field_id: <a field's ref>}] (v1/v2 had {field_name: code})
-            // v4: the tournament's sender (email_from, email_from_name, email_reply_to) and track_history (missing = 1)
+            // v4: the tournament's sender (email_from, email_from_name, email_reply_to) and track_history (missing = 1);
+            //     field references in field_config: showWhen.fieldId (#6) and sourceFieldId (#78), remapped like fieldRefs
             'version' => '4',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
@@ -633,9 +643,14 @@ class TournamentModel extends AdminModel
                 $this->importWarnings[] = 'Email template "' . $subject($templateId) . '": ' . $count
                     . ' recipient(s) point at fields that are not in the file. They are kept as flagged recipients; choose their fields in the template editor.';
             }
-            foreach ($this->remapShowRules($newFieldIds, $fieldIdMap) as $label) {
+            $lost = $this->remapFieldDependencies($newFieldIds, $fieldIdMap);
+            foreach ($lost['rules'] as $label) {
                 $this->importWarnings[] = 'Question "' . $label . '": its show rule depends on a question that is not in the file. '
                     . 'It is kept, flagged; choose its question in the field editor (until then the question is always shown).';
+            }
+            foreach ($lost['sources'] as $label) {
+                $this->importWarnings[] = 'Question "' . $label . '": the question whose answer it shows is not in the file. '
+                    . 'Choose it in the field editor (until then the form shows "—").';
             }
             foreach (RecipientFields::migrateDatabase($db, (int) $newTournamentId)['missing'] as $lost) {
                 $this->importWarnings[] = 'Email template "' . $subject($lost['template']) . '": recipient "' . $lost['code']

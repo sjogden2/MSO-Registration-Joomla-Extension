@@ -2,6 +2,44 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.26.0] - Unreleased
+
+Answer from an earlier form (plan Phase 5 step 4; note #78; design `tech_docs/design/parent-fields.md`).
+
+### Added
+- **New question type *Answer from an Earlier Form*** (`DISPLAY`, `field_config.sourceFieldId`): shows the family
+  the current answer to a question of an *earlier form*, read-only — a form above this one whose entry is always
+  saved before this form opens (a linked form on the way down; e.g. *Student Information* can show the coach's
+  answers on *Student* and *Team Registration*). New and edit pages show the answer as it is now; "—" when it is
+  empty or a show rule hides it (as public views show answers, `ShownAnswers`). Nothing is posted or stored: the
+  summary page, CSV export and email blocks leave it out, and an answer sent for it is refused.
+- Field editor: the *Question* picker (the earlier forms' questions with answers, grouped by form, "Label (code /
+  type)"); a stored question that is no longer on an earlier form is flagged **Not available** and blocks Save.
+  The form's question list shows **From \<form\>** (or a red **Source broken** with the reason).
+- Duplicate and export/import carry the source (remapped to the copied question; one not in the file is kept
+  unset with an import warning). Export format stays v4 (comment updated).
+
+### Changed
+- `ShowRuleCheck` is now **`DependencyCheck`**: one check for show rules and answers from an earlier form, used by
+  the field save and its save preview, reorder, field and form delete.
+- **Deleting a question that another question shows is refused**, naming it (as for a show rule's source; the
+  design note had it only listed). Field delete message: "other questions depend on it".
+- **Saving a form with a new parent or relationship that breaks a dependant is refused** ("The form was not
+  saved. …"), for show rules too: before, moving a form, or turning a linked form into a sub-form, could silently
+  break the rules of its questions. The form editor's save preview shows the same refusal.
+- `DISPLAY` joins the display-only types (one shared list, `SubmissionValidator::DISPLAY_ONLY_TYPES`; the admin
+  Submissions model no longer keeps its own copy).
+- Upgrades leave the old `admin/src/Service/ShowRuleCheck.php` on the site (Joomla does not delete removed files);
+  nothing loads it.
+
+### Tests
+- Unit `DependencyCheckTest` (the earlier-forms rule on Stephen's form tree, source problems, form-change and
+  delete refusals). Integration `[#78]` × 3: the page (new, edit, current answers, hidden, unset source, nothing
+  posted or stored, no ancestor UUID), the admin (picker, refusals on field save, save preview, delete and form
+  save, list chips), duplicate/export/import. Browser: the picker, the flagged source blocking Save, type switch;
+  admin UI gate on three new screens (light and dark). All shown failing on `main`; three mutations (stored instead
+  of shown answers, form-save guard off, delete dependants off) each fail them.
+
 ## [1.25.0] - Unreleased
 
 Public views leave hidden questions out, and the summary page and the email placeholders read answers through

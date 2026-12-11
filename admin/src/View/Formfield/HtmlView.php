@@ -12,7 +12,7 @@ use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
-use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
+use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -54,6 +54,8 @@ class HtmlView extends BaseHtmlView
             'scheduleEvents' => ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->formDefinitionId)),
             // Show only when (#6): the stored rule and the questions it may depend on
             'showRule' => self::showRuleData($db, (int) $this->formDefinitionId, (int) ($this->item->id ?? 0), $config['showWhen'] ?? null),
+            // Answer from an earlier form (#78): the stored source and the questions of the earlier forms
+            'answerSource' => self::answerSourceData($db, (int) $this->formDefinitionId, $config['sourceFieldId'] ?? null),
         ]);
 
         parent::display($tpl);
@@ -66,7 +68,7 @@ class HtmlView extends BaseHtmlView
      */
     private static function showRuleData(DatabaseInterface $db, int $formId, int $fieldId, mixed $rule): array
     {
-        $check = ShowRuleCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
         $own = $check->fields[$fieldId] ?? null;
         $sources = [];
         foreach (array_merge([$formId], $check->ancestors($formId)) as $fid) {
@@ -83,6 +85,32 @@ class HtmlView extends BaseHtmlView
             : null;
 
         return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::OPS, 'blocked' => $blocked];
+    }
+
+    /**
+     * The "Answer from an earlier form" picker: the questions with answers on the earlier forms (DependencyCheck::
+     * earlierForms), grouped by form, nearest first, as "Label (code / type)"; the stored source id (kept even when it
+     * is not among them, so the editor can flag it).
+     */
+    private static function answerSourceData(DatabaseInterface $db, int $formId, mixed $sourceId): array
+    {
+        $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $types = FormfieldModel::getFieldTypes();
+        $codes = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'name']))
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->whereIn($db->quoteName('form_definition_id'), $check->earlierForms($formId) ?: [0]))->loadAssocList('id', 'name') ?: [];
+        $sources = [];
+        foreach ($check->earlierForms($formId) as $fid) {
+            foreach ($check->fields as $id => $f) {
+                if ($f['form'] === $fid && DependencyCheck::hasAnswers($f['type'])) {
+                    $sources[] = ['id' => $id, 'form' => $check->formTitle($fid),
+                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
+                }
+            }
+        }
+
+        return ['sourceId' => $sourceId === null ? null : (int) $sourceId, 'sources' => $sources];
     }
 
     protected function addToolbar(): void

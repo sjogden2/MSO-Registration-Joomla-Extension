@@ -70,7 +70,7 @@ Individual fields on a form. Uses JSON columns for flexible per-type configurati
 | `required` | TINYINT(1) | |
 | `options` | JSON | Array of string options (for choice fields) |
 | `validation_rules` | JSON | Custom validation config |
-| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below). Any type: `showWhen` (see below) |
+| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below); `DISPLAY`: `sourceFieldId` (see below). Any type: `showWhen` (see below) |
 | `sort_order` | INT | Display order within form |
 | `show_in_results` | TINYINT(1) | Include on the public summary page and in the `[[#table]]` and `[[#list]]` email blocks (`[[code]]` placeholders, admin views and the CSV export show every question) |
 | `created` / `modified` | DATETIME | |
@@ -178,6 +178,7 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 | `DURATION` | `<input type="time">` | — | — | HH:MM:SS |
 | `SECTION_HEADER` | Display only | — | — | Visual section divider |
 | `PAGE_BREAK` | Display only | — | — | Multi-page form separator |
+| `DISPLAY` | Display only (read-only text) | — | `sourceFieldId` | Answer from an earlier form (#78): the current answer to a question of a form above; nothing stored |
 | `IMAGE` | Display only | — | `mediaUrl` | Shows image |
 | `RANK` | Drag-and-drop list | String array | — | Users reorder options by preference. Stored pipe-delimited in ranked order |
 | `VIDEO` | Display only | — | `mediaUrl` | Embeds video |
@@ -213,7 +214,22 @@ An unanswered (or hidden) source hides the question, for every condition. A hidd
 answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is
 incomplete or points at a question it may not use shows its question; the editors flag it ("Rule broken") and
 refuse to save it. Evaluated by `site/src/Service/ShowRules.php` and its browser twin `media/js/show-rules.js`
-(one case file, `tests/Unit/show-rule-cases.json`); definition checks in `admin/src/Service/ShowRuleCheck.php`.
+(one case file, `tests/Unit/show-rule-cases.json`); definition checks in `admin/src/Service/DependencyCheck.php`.
+
+## Answer from an earlier form (`DISPLAY`, `field_config.sourceFieldId`)
+
+A read-only question that shows another form's current answer (#78, 1.26.0):
+
+```json
+"sourceFieldId": 42
+```
+
+- `sourceFieldId` — a question with answers on an **earlier form**: a form above this one with a linked form on
+  the way down, so its entry is always saved before this form opens. Stored as an id (duplicate and import remap
+  it; one that cannot be mapped is stored as 0 and the form shows "—").
+- No answer is stored for a `DISPLAY` question (it is a display-only type: an answer sent for it is refused as
+  malformed). The page shows the answer of the entry above as the public views show it (`ShownAnswers`): "—" when
+  it is empty or a show rule hides it. Checks in `admin/src/Service/DependencyCheck.php`.
 
 ## `schedule_config` JSON Structure
 

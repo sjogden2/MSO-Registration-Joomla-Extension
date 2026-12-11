@@ -37,6 +37,7 @@
             <option value="PAGE_BREAK">Page Break</option>
             <option value="IMAGE">Image</option>
             <option value="VIDEO">Video</option>
+            <option value="DISPLAY">Answer from an Earlier Form</option>
             <option value="SCHEDULE">Schedule</option>
         </field>
         <field

@@ -210,6 +210,70 @@ document.addEventListener('DOMContentLoaded', function() {
         configTextarea.value = JSON.stringify(config, null, 2);
     }
 
+    // --- Answer from an earlier form (#78): field_config.sourceFieldId ---
+    // A stored question that is not on an earlier form any more stays selected, flagged, and blocks Save.
+    const answerSource = (Joomla.getOptions('com_regforms.formfield') || {}).answerSource || { sourceId: null, sources: [] };
+    const displaySource = document.getElementById('displaySource');
+
+    function fillDisplaySources() {
+        const stored = answerSource.sourceId ? String(answerSource.sourceId) : '';
+        displaySource.textContent = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = answerSource.sources.length ? '— Select question —' : '— No earlier form (this form is not below a linked form) —';
+        displaySource.appendChild(none);
+        const groups = {};
+        answerSource.sources.forEach((s) => {
+            if (!groups[s.form]) {
+                groups[s.form] = document.createElement('optgroup');
+                groups[s.form].label = s.form;
+                displaySource.appendChild(groups[s.form]);
+            }
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.text;
+            groups[s.form].appendChild(opt);
+        });
+        if (stored && !answerSource.sources.some((s) => String(s.id) === stored)) {
+            const opt = flagged('A question that is not available (deleted, or not on an earlier form)');
+            opt.value = stored;
+            displaySource.insertBefore(opt, none.nextSibling);
+        }
+        displaySource.value = stored;
+        flagSelect(displaySource, 'Not available', 'Only questions of the forms above this one with a linked form on the way down can be shown.');
+    }
+
+    if (displaySource) {
+        fillDisplaySources();
+        displaySource.addEventListener('change', () => flagSelect(displaySource, 'Not available', ''));
+        RegForms.DirtyForm.addCheck(function() {
+            if (fieldTypeSelect.value !== 'DISPLAY') return [];
+            const opt = displaySource.options[displaySource.selectedIndex];
+            if (!displaySource.value) return ['Answer from an earlier form: choose the question whose answer it shows.'];
+            if (opt && opt.dataset.missing) return ['Answer from an earlier form: that question is not available. Choose a question of an earlier form.'];
+            return [];
+        });
+    }
+
+    /** Write the source into the config JSON (or take it out when the question is not of this type). */
+    function serializeDisplaySource() {
+        if (!displaySource) return;
+        let config = {};
+        try {
+            const existing = configTextarea.value.trim();
+            if (existing) config = JSON.parse(existing);
+        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        const id = parseInt(displaySource.value, 10);
+        if (fieldTypeSelect.value === 'DISPLAY' && id) {
+            config.sourceFieldId = id;
+        } else if ('sourceFieldId' in config) {
+            delete config.sourceFieldId;
+        } else {
+            return;
+        }
+        configTextarea.value = JSON.stringify(config, null, 2);
+    }
+
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
     const nameField = document.getElementById('jform_name');
@@ -252,6 +316,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const scaleTypes = ['SCALE', 'RATING'];
     const mediaTypes = ['IMAGE', 'VIDEO'];
     const scheduleTypes = ['SCHEDULE'];
+    const displayTypes = ['DISPLAY'];
 
     function showTypeEditors(type) {
         optionsSection.classList.toggle('regforms-hidden', !choiceTypes.includes(type));
@@ -260,6 +325,7 @@ document.addEventListener('DOMContentLoaded', function() {
         scaleSection.classList.toggle('regforms-hidden', !scaleTypes.includes(type));
         mediaSection.classList.toggle('regforms-hidden', !mediaTypes.includes(type));
         scheduleSection.classList.toggle('regforms-hidden', !scheduleTypes.includes(type));
+        document.getElementById('displaySection')?.classList.toggle('regforms-hidden', !displayTypes.includes(type));
     }
 
     fieldTypeSelect.addEventListener('change', function() {
@@ -486,6 +552,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function serializeEditors() {
         serializeTypeEditors();
+        serializeDisplaySource();
         serializeShowRule();
     }
 

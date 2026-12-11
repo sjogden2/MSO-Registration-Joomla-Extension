@@ -351,11 +351,23 @@ something else is refused, naming the other change.
   Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
-- **Guards** (all refused with the questions named; the save dialog shows the refusal before saving): saving a
-  rule that does not fit; removing or renaming a choice a rule uses, or changing its question's type so the
-  condition no longer fits; moving a question above the one its rule depends on (drag-and-drop says why and puts
-  the order back); deleting a question another question's rule depends on (confirmed or not); deleting a form
-  when questions outside it depend on its questions (the delete dialog lists them and offers no Delete).
+- **Answer from an Earlier Form** (#78, type `DISPLAY`): shows the family the current answer to a question of an
+  *earlier form*, read-only — a form above this one whose entry is always saved before this form opens, i.e. with
+  a linked form on the way down (Student Information under Student under Team Registration reads Student and Team
+  Registration; a sub-form such as Student has none). *Question* lists the questions with answers on those forms,
+  grouped by form, as "Label (code / type)"; stored by field id. A stored question that is no longer on an earlier
+  form stays selected with a red **Not available** chip and blocks Save. Nothing is stored for the question: the
+  summary page, CSV export and email blocks leave it out. A hidden or empty answer above shows "—". It can have a
+  show rule like any question.
+- In the form's question list such a question carries a **From \<form\>** chip (tooltip: the question it shows);
+  one whose question is unset or not available shows a red **Source broken** chip with the reason.
+- **Guards** (all refused with the questions named; the save dialog shows the refusal before saving), for show
+  rules and answers from an earlier form alike (`DependencyCheck`): saving a rule or source that does not fit;
+  removing or renaming a choice a rule uses, or changing its question's type so the condition no longer fits;
+  moving a question above the one its rule depends on (drag-and-drop says why and puts the order back); deleting a
+  question another question depends on (confirmed or not); deleting a form when questions outside it depend on its
+  questions (the delete dialog lists them and offers no Delete); saving a form with a new parent or relationship
+  that breaks a question that depends on another ("The form was not saved. …", 1.26.0).
 
 ### Email Template Editor (`view=emailtemplate&layout=edit`)
 

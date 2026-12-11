@@ -67,7 +67,7 @@ class SaveImpact
 
         // Show rules (#6): the same refusals as FormfieldTable::check()
         [, $tid] = DefinitionSnapshot::formOfField($db, $id);
-        $out['refusals'] = ShowRuleCheck::fieldSaveRefusals($db, $tid, $id, ShowRuleCheck::fieldRow(
+        $out['refusals'] = DependencyCheck::fieldSaveRefusals($db, $tid, $id, DependencyCheck::fieldRow(
             $jform['form_definition_id'] ?? $row->form_definition_id, $row->sort_order, $jform['label'] ?? $row->label,
             $jform['field_type'] ?? $row->field_type, $jform['options'] ?? $row->options, $jform['field_config'] ?? $row->field_config));
 
@@ -146,11 +146,16 @@ class SaveImpact
             return $out;
         }
         $def = new DefinitionSnapshot($this->db, $tournamentId);
+        // A new parent or relationship that breaks a dependant: the same refusal as FormdefinitionTable::check()
+        if (isset($jform['relationship_type'])) {
+            $out['refusals'] = DependencyCheck::load($this->db, $tournamentId)
+                ->formChangeRefusals($id, (int) ($jform['parent_form_id'] ?? 0), (string) $jform['relationship_type']);
+        }
         // Sanitised as FormdefinitionTable::check() does
         $code = OutputFilter::stringURLSafe(trim((string) ($jform['code'] ?? '')) !== '' ? $jform['code'] : ($jform['title'] ?? $def->forms[$id]->title));
         if ($code !== $def->forms[$id]->code) {
             $plan = (new CodeRename($def))->formRename($id, $code);
-            $out['refusals'] = array_values(array_unique($plan['refusals']));
+            $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
             $out['impacts'] = CodeRename::impactGroups($plan, 'form code');
         }
 
