@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
+use Joomla\Component\Regforms\Site\Service\ShownAnswers;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
@@ -912,53 +913,22 @@ class FormModel extends BaseDatabaseModel
     }
 
     /**
-     * Get all field values from a submission and its ancestors, keyed by field code (name).
-     * Child values take priority over parent values when codes collide.
+     * The answers of a submission and its ancestors by field code (linked-form auto-fill): the nearest entry wins a
+     * shared code; questions a show rule hides are left out (ShownAnswers).
      */
     public function getParentChainValuesByCode(string $uuid): array
     {
-        $db = $this->getDatabase();
+        $id = $this->getSubmissionIdByUuid($uuid);
 
-        // Resolve the submission
-        $query = $db->getQuery(true)
-            ->select('id, parent_submission_id')
-            ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('uuid') . ' = ' . $db->quote($uuid));
-        $submission = $db->setQuery($query)->loadObject();
+        return $id ? $this->shownAnswers()->chainByCode($id) : [];
+    }
 
-        if (!$submission) {
-            return [];
-        }
+    private ?ShownAnswers $shownAnswers = null;
 
-        // Walk up the parent chain collecting values keyed by field code
-        $allValues = [];
-        $currentId = (int) $submission->id;
-
-        while ($currentId) {
-            $query = $db->getQuery(true)
-                ->select('ff.name, sv.value')
-                ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-                ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-                ->where($db->quoteName('sv.submission_id') . ' = ' . $currentId);
-            $rows = $db->setQuery($query)->loadObjectList() ?: [];
-
-            foreach ($rows as $row) {
-                // Child values take priority — don't overwrite
-                if (!isset($allValues[$row->name])) {
-                    $allValues[$row->name] = $row->value;
-                }
-            }
-
-            // Move to parent
-            $query = $db->getQuery(true)
-                ->select('parent_submission_id')
-                ->from($db->quoteName('#__regforms_submissions'))
-                ->where($db->quoteName('id') . ' = ' . $currentId);
-            $parentId = $db->setQuery($query)->loadResult();
-            $currentId = $parentId ? (int) $parentId : 0;
-        }
-
-        return $allValues;
+    /** What a family sees of the entries (summary page, auto-fill); one per model, so it caches across a page */
+    private function shownAnswers(): ShownAnswers
+    {
+        return $this->shownAnswers ??= new ShownAnswers($this->getDatabase(), $this->getSubmissionValidator());
     }
 
     /**
@@ -991,7 +961,8 @@ class FormModel extends BaseDatabaseModel
     {
         $db = $this->getDatabase();
 
-        $fields = $this->getSubmissionFieldsWithLabels((int) $submission->id);
+        // As in the email blocks: hidden questions and those not marked "Show in results" left out
+        $fields = array_values(array_filter($this->shownAnswers()->entry((int) $submission->id), fn ($q) => $q['inResults']));
         $childDefs = $this->getChildFormDefinitions((int) $submission->form_def_id);
 
         $subFormGroups = [];
@@ -1031,29 +1002,6 @@ class FormModel extends BaseDatabaseModel
             'subFormGroups' => $subFormGroups,
             'linkedForms' => $linkedForms,
         ];
-    }
-
-    /**
-     * Get submission field values with labels, excluding display-only fields.
-     */
-    private function getSubmissionFieldsWithLabels(int $submissionId): array
-    {
-        $db = $this->getDatabase();
-        $excludeTypes = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
-        $query = $db->getQuery(true)
-            ->select('ff.label, ff.field_type, ff.sort_order, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId)
-            ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', array_map([$db, 'quote'], $excludeTypes)) . ')')
-            ->order($db->quoteName('ff.sort_order') . ' ASC');
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
-        $fields = [];
-        foreach ($rows as $row) {
-            $fields[] = ['label' => $row->label, 'value' => $row->value, 'sort' => (int) $row->sort_order];
-        }
-        return $fields;
     }
 
     /**

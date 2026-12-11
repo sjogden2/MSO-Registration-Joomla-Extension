@@ -2,6 +2,35 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.25.0] - Unreleased
+
+Public views leave hidden questions out, and the summary page and the email placeholders read answers through
+one service (plan Phase 5; note #6, Stephen 2026-12-11).
+
+### Changed
+- **One source for what a family sees of an entry** (`site/src/Service/ShownAnswers.php`): the summary page's list
+  and table, `[[#list]]`, `[[#table]]`, `[[code]]`, `[[#each]]` and linked-form auto-fill. The summary page and the
+  email table now show the same columns and values.
+- **Hidden questions are left out** of the summary page, `[[#list]]`, `[[#table]]` and auto-fill; `[[code]]` and
+  `[[#each]]` give nothing for them (before: a blank line or column, and the placeholder text itself, e.g.
+  `[[bus-company]]`). Hidden is decided from the stored answers when read, so a rule added after answers were
+  stored hides them too.
+- `[[#table]]`: a column only for questions shown in at least one entry (before: every *Show in results* question).
+- Emails show a picked timeslot as its time (`09:00 AM`), as the summary page does (before: `09:00:selected`).
+- Summary page: respects **Show in results**, like the email blocks (Stephen, 2026-12-11: "respect it for
+  consistency"); before, it listed every question. Every question in the current tournaments has it on.
+- Summary page: a question added to the form after the entry was made is listed with "—" (before: left out). A
+  typed answer that looks like a time (`12:30`) is no longer shown as `12:30 PM`; only timeslots are.
+
+### Documentation
+- `show_in_results`: `DATABASE.md` said it controlled the CSV export, which it never did; it now reads: summary page
+  and the two email blocks.
+
+### Tests
+- Unit `ShownAnswersTest` (table columns and rows, timeslot text). Integration `[#6] public answers`: summary page,
+  `#list`, `#table`, `[[code]]`, `#each`, auto-fill, the page and email table alike, *Show in results* off on both,
+  and answers stored before a rule hid them. Shown failing on `main`.
+
 ## [1.24.0] - Unreleased
 
 Schedule questions with a show rule, and the Schedule Solver follows them (plan Phase 5 step 3b; note #6,
