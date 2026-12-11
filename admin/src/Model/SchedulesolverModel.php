@@ -203,7 +203,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'students' => $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId),
             ];
         }
-        $this->markNotShown($teams, $tournamentId, $selfScheduleForm, $eventFieldIds);
+        $this->markNotShown($teams, $tournamentId, $rootForm, $selfScheduleForm, $eventFieldIds);
         if ($withoutNumber) {
             $report['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
         }
@@ -437,6 +437,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     if (trim($old) !== '') {
                         $plan['changed']++;
                     }
+                    if (isset($team['assumed'][(string) $evKey])) {
+                        $plan['assumed']++;
+                    }
                 }
             }
             if ($writes && empty($team['selfScheduleSubmissionId'])) {
@@ -545,34 +548,43 @@ class SchedulesolverModel extends BaseDatabaseModel
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * Schedule questions a show rule hides for a team (#6, decision 10): $teams[...]['notShown'][eventKey] = the
-     * rule, from the team entry's and its self-schedule entry's stored answers, as the public form decides. A team
-     * without a self-schedule entry has no answers on that form (a rule on it hides the question). Part of the
-     * solver input, so a changed answer that shows or hides a question changes the input hash.
+     * Schedule questions a team's show rules decide (#6, decision 10), from its team entry's and self-schedule
+     * entry's stored answers, planning for the worst case (ShowRules::plannedVisibility()):
+     *   $team['notShown'][eventKey] = the rule that hides the question;
+     *   $team['assumed'][eventKey]  = the unanswered question it depends on (assumed shown: the answer may still come;
+     *                                 a team without a self-schedule entry has answered nothing on that form).
+     * Part of the solver input, so an answer that changes either changes the input hash.
      */
-    private function markNotShown(array &$teams, int $tournamentId, object $selfScheduleForm, array $eventFieldIds): void
+    private function markNotShown(array &$teams, int $tournamentId, object $rootForm, object $selfScheduleForm, array $eventFieldIds): void
     {
-        $db = $this->getDatabase();
-        $validator = new SubmissionValidator($db);
+        $validator = new SubmissionValidator($this->getDatabase());
         $rules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $selfScheduleForm->id));
         $eventOf = array_flip(array_map('intval', $eventFieldIds));
-        $ruled = array_filter($rules, fn ($r) => $r[1] !== null);
-        if (!array_intersect_key($eventOf, array_flip(array_column($ruled, 0)))) {
-            return;   // no schedule question has a rule (also: no question its visibility depends on matters)
+        $ruleOf = array_column(array_filter($rules, fn ($r) => $r[1] !== null), 1, 0);
+        if (!array_intersect_key($eventOf, $ruleOf)) {
+            return;   // no schedule question has a rule
         }
-        $labels = $db->setQuery($db->getQuery(true)
-            ->select($db->quoteName(['id', 'label']))
-            ->from($db->quoteName('#__regforms_form_fields'))
-            ->whereIn($db->quoteName('id'), array_map(fn ($r) => (int) $r[1]['fieldId'], $ruled)))->loadAssocList('id', 'label') ?: [];
-        $ruleOf = array_column($ruled, 1, 0);
-        foreach ($teams as &$team) {
-            $answers = $this->storedAnswers($team['rootSubmissionId']);
-            if ($team['selfScheduleSubmissionId']) {
-                $answers = $this->storedAnswers($team['selfScheduleSubmissionId']) + $answers;
+        $teamRules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $rootForm->id));
+        $labels = [];
+        foreach ([(int) $rootForm->id, (int) $selfScheduleForm->id] as $formId) {
+            foreach ($validator->getFields($formId) as $id => $field) {
+                $labels[(int) $id] = (string) $field->label;
             }
-            foreach (ShowRules::visibility($rules, $answers) as $fieldId => $shown) {
-                if (!$shown && isset($eventOf[$fieldId])) {
-                    $team['notShown'][(string) $eventOf[$fieldId]] = ShowRules::describe($ruleOf[$fieldId], (string) ($labels[$ruleOf[$fieldId]['fieldId']] ?? ''));
+        }
+        foreach ($teams as &$team) {
+            $teamAnswers = $this->storedAnswers($team['rootSubmissionId']);
+            $answers = ($team['selfScheduleSubmissionId'] ? $this->storedAnswers($team['selfScheduleSubmissionId']) : []) + $teamAnswers;
+            $unknown = [];
+            $above = ShowRules::plannedVisibility($teamRules, $teamAnswers, [], $unknown);
+            foreach (ShowRules::plannedVisibility($rules, $answers, $above, $unknown) as $fieldId => $state) {
+                if (!isset($eventOf[$fieldId])) {
+                    continue;
+                }
+                $evKey = (string) $eventOf[$fieldId];
+                if ($state === ShowRules::HIDDEN) {
+                    $team['notShown'][$evKey] = ShowRules::describe($ruleOf[$fieldId], $labels[$ruleOf[$fieldId]['fieldId']] ?? '');
+                } elseif ($state === ShowRules::ASSUMED) {
+                    $team['assumed'][$evKey] = $labels[$unknown[$fieldId]] ?? '';
                 }
             }
         }
@@ -823,7 +835,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
     private static function emptyPlan(): array
     {
-        return ['writes' => [], 'slots' => 0, 'changed' => 0, 'cleared' => 0, 'notParticipating' => 0, 'notShown' => 0, 'newEntries' => 0, 'fingerprint' => ''];
+        return ['writes' => [], 'slots' => 0, 'changed' => 0, 'cleared' => 0, 'notParticipating' => 0, 'notShown' => 0, 'assumed' => 0, 'newEntries' => 0, 'fingerprint' => ''];
     }
 
     private function emptyResult(): array

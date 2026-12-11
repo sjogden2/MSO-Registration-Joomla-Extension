@@ -14,6 +14,10 @@ decision 10). Design: `tech_docs/design/dependent-fields.md`.
   answers (team entry and self-schedule entry, as the public form decides) show the question. A hidden one gets
   no proposal; its places go to other teams. The grid shows **Not needed** with the rule. A changed answer that
   shows or hides a question makes Apply refuse the reviewed proposal, like any other change.
+- **No answer yet means planned, and flagged:** where the question a schedule question depends on is not answered
+  (e.g. the team has no self-schedule entry yet), the solver assumes the worst case — the question will be shown
+  — and marks the cell **Assumed shown**, naming the unanswered question; the Apply dialog counts these timeslots
+  (`ShowRules::plannedVisibility()`).
 - **Apply removes a pick the team's answers now hide** (e.g. one stored before the rule was added), recorded in
   the answer history as a *rule* change; the dialog and the result message count them. A hidden question gets
   no *Will not participate* either.
@@ -21,6 +25,9 @@ decision 10). Design: `tech_docs/design/dependent-fields.md`.
   check, Apply's plan and the grid (they each worked it out before). Solver `VERSION` 4.
 
 ### Fixed
+- Summary page, sub-form table: columns follow the form's question order. A column for a question hidden in the
+  first entries (show rules: no answer stored) was added at the end. A hidden question is still left out of an
+  entry's list and blank in the table.
 - On the public form a pick in a hidden schedule question no longer blocks the student's other schedule
   questions ("Blocked by Self-Schedule"); showing the question again blocks them again.
 
@@ -31,6 +38,11 @@ decision 10). Design: `tech_docs/design/dependent-fields.md`.
   that answered No or has no answer; Apply refused after the answer changed; Apply removes the hidden pick with
   history *rule*; a source on the team form decides for a team without a self-schedule entry; the public submit
   drops a pick for a hidden schedule question. All shown failing on `main`; three mutations each failed it.
+- Unit `plannedVisibility()` (assumed where unanswered, chains, sources on the form above).
+- Integration: *Assumed shown* for a team without an entry, and through a chain; `[#6] nested rules` — a three-form
+  chain (team → student → linked permission) in one request, on the permission page and on a team edit (each
+  removal recorded as *rule*); `[#6] summary page` (column order, hidden left out). Browser: the nested chain on the
+  page (shown failing with the page ignoring a hidden source).
 - Browser: hiding a schedule question unblocks the other question's overlapping slot, showing it blocks again,
   the hidden pick is kept (shown failing with the listener broken, and without the hidden-widget filter).
 

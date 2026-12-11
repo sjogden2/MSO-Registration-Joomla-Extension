@@ -92,15 +92,16 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
         <h2><?= $this->escape($group['formTitle']) ?> (<?= count($group['entries']) ?>)</h2>
 
         <?php if (!empty($group['entries'])) :
-            // Collect all unique field labels for table headers
+            // Table headers: every field label any entry has, in form order (an entry's hidden questions have no
+            // answer, so a column can come from a later entry)
             $headers = [];
             foreach ($group['entries'] as $entry) {
                 foreach ($entry['fields'] as $f) {
-                    if (!in_array($f['label'], $headers, true)) {
-                        $headers[] = $f['label'];
-                    }
+                    $headers[$f['label']] = min($headers[$f['label']] ?? PHP_INT_MAX, $f['sort']);
                 }
             }
+            asort($headers, SORT_NUMERIC);
+            $headers = array_map('strval', array_keys($headers));
 
             // Collect linked form titles for status columns
             $linkedFormTitles = [];

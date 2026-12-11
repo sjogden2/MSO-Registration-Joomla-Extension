@@ -172,10 +172,12 @@ answer is in the entry's history.
   - **Hidden comes first.** A team whose answers hide the question gets no answer there at all — not
     *Will not participate*, even when no student has the event (a hidden question has no answer, as on the
     public form). The grid says **Not needed** with the rule.
-  - **"A team with no self-schedule entry counts as hidden"** holds for a rule whose source is on the
-    self-schedule form (no answers there yet). A source on the team form is read from the team entry, so such a
-    team can get a proposal and Apply creates its entry.
-  - **The input hash takes which questions are hidden, not the source answers.** A changed answer that
+  - **No answer yet to the deciding question: assumed shown** (Stephen, 2026-12-11: "Assume the worst-case - the
+    field will be shown, and should be included", and flag it). This replaces the design's "counts as hidden".
+    `ShowRules::plannedVisibility()` (shown / hidden / assumed); a question whose source is hidden is hidden for
+    certain. Flagged **Assumed shown** in the grid only where it puts an event on the team's schedule (a team with no
+    student in the event gets *Will not participate* either way).
+  - **The input hash takes which questions are hidden or assumed, not the source answers.** A changed answer that
     does not change what is shown leaves the reviewed proposal valid.
   - Apply's removals of hidden picks are recorded as *rule*, not *solver* (the same change a public edit makes).
 - **Structure (Stephen asked whether later solver rules, e.g. U10, get easier):** "does this team need this
