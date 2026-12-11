@@ -470,6 +470,19 @@ if ($filter === '--solver-fixture') {
             'pairingRequiredEvents' => ['Rocks', 'Oral argument']];
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . $db->real_escape_string(json_encode($x['config'])) . "' WHERE id = " . $x['sched']);
     }
+    if (($argv[3] ?? '') === 'rules') {
+        // ... Rocks shown only when "Will you bring a Rocks collection?" is Yes; team 3 (the Rocks student) answered No
+        $now = date('Y-m-d H:i:s');
+        $bring = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => -1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.showWhen', JSON_OBJECT('fieldId', $bring, 'op', 'is', 'value', 'Yes')) WHERE id = {$x['f_rocks']}");
+        $s3 = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'], 'status' => 'submitted', 'is_test' => 0, 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $s3, 'field_id' => $bring, 'value' => 'No']);
+        // ... team 4 gets a Rocks student and has no self-schedule entry: Rocks assumed shown
+        $st = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['student'], 'parent_submission_id' => $x['sub']['4'], 'status' => 'submitted', 'is_test' => 0, 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $st, 'field_id' => $x['f_name'], 'value' => 'Rocky']);
+        ins('regforms_submission_values', ['submission_id' => $st, 'field_id' => $x['f_events'], 'value' => 'Rocks']);
+    }
     echo json_encode($x), "\n";
     exit(0);
 }
@@ -500,6 +513,23 @@ if ($filter === '--del-fixture') {
     q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-del-$tag'");
     q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-del-$tag'");
     echo json_encode(delFixture($tag, preg_replace('/[^a-z]/', '', $argv[3] ?? 'open'))), "\n";
+    exit(0);
+}
+
+if ($filter === '--solver-rules-fixture') {
+    // Browser tests: team 1's self-schedule page; its student has Oral (09:00, 09:20, 09:40) and Rocks (09:00), Rocks
+    // shown only when "Will you bring a Rocks collection?" is Yes
+    $x = solverFixture('browser');
+    $now = date('Y-m-d H:i:s');
+    q("UPDATE jos_regforms_form_fields SET sort_order = sort_order + 1 WHERE form_definition_id = {$x['sched']}");
+    $x['f_bring'] = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
+        'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fullName' => 'Rocks', 'abbreviation' => 'R', 'length' => 20, 'passingTime' => 0,
+        'timeslots' => [['day' => '', 'startTime' => '09:00', 'capacity' => 0]], 'showWhen' => ['fieldId' => $x['f_bring'], 'op' => 'is', 'value' => 'Yes']]) . "' WHERE id = {$x['f_rocks']}");
+    q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'Oral Argument | Rocks'
+        WHERE s.parent_submission_id = {$x['sub']['1']} AND v.field_id = {$x['f_events']}");
+    echo json_encode(['slug' => 'it-solver-browser', 'team' => one("SELECT uuid FROM jos_regforms_submissions WHERE id = {$x['sub']['1']}")['uuid']]
+        + array_intersect_key($x, array_flip(['sched', 'f_oral', 'f_rocks', 'f_bring']))), "\n";
     exit(0);
 }
 
@@ -3098,6 +3128,100 @@ $T('[#81][Solver] Apply records each changed pick of an existing entry as "solve
     }
 });
 
+$T('[#6][Solver] a schedule question with a show rule: the solver proposes it only for teams whose answers show it, Apply removes a pick the rule hides (history "rule"), and a changed answer makes Apply refuse', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('rules');
+    $now = date('Y-m-d H:i:s');
+    $A = '/administrator/index.php?option=com_regforms';
+    $setRule = fn (int $field, int $source) => q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(COALESCE(field_config, '{}'), '$.showWhen', JSON_OBJECT('fieldId', $source, 'op', 'is', 'value', 'Yes')) WHERE id = $field");
+    $val = fn (int $sub, int $field) => one("SELECT value FROM jos_regforms_submission_values WHERE submission_id = $sub AND field_id = $field")['value'] ?? null;
+    try {
+        // "Will you bring a Rocks collection?" (Yes / No) before the Rocks check-in on the schedule form (the Arthropods case)
+        q("UPDATE jos_regforms_form_fields SET sort_order = sort_order + 1 WHERE form_definition_id = {$x['sched']}");
+        $bring = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+
+        // The admin may now give a schedule question a rule (the field save takes it)
+        $f = one("SELECT * FROM jos_regforms_form_fields WHERE id = {$x['f_rocks']}");
+        $cfg = json_decode($f['field_config'], true) + ['showWhen' => ['fieldId' => $bring, 'op' => 'is', 'value' => 'Yes']];
+        $out = html_entity_decode(editorApply($jar, $token, 'formfield', $x['f_rocks'], ['form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE', 'label' => $f['label'], 'name' => $f['name'],
+            'required' => 0, 'options' => '', 'field_config' => json_encode($cfg)], '&form_definition_id=' . $x['sched']), ENT_QUOTES);
+        check(str_contains($out, 'saved'), 'schedule question with a rule not saved: ' . substr(strip_tags($out), 0, 300));
+        check((json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = {$x['f_rocks']}")['field_config'], true)['showWhen']['fieldId'] ?? 0) === $bring, 'rule not stored');
+
+        // Team 3 (the Rocks student) answered No, and still holds a Rocks pick from before the rule
+        $s3 = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'], 'status' => 'submitted', 'is_test' => 0, 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $s3, 'field_id' => $bring, 'value' => 'No']);
+        ins('regforms_submission_values', ['submission_id' => $s3, 'field_id' => $x['f_rocks'], 'value' => '10:00:selected']);
+        $page = solverPage($jar, $x['t']);
+        $cell = solverCells($page)['3'][$x['f_rocks']];
+        check(str_contains($cell['class'], 'ss-notshown') && $cell['slot'] === null && str_contains($cell['text'], 'Not needed')
+            && str_contains($cell['text'], 'Shown when "Will you bring a Rocks collection?" is "Yes"'), 'team 3 Rocks: ' . json_encode($cell));
+        // Team 1 (no Rocks student, no self-schedule entry, so no answer to the source): assumed shown, and with no
+        // student in the event it needs no slot (no flag: the assumption puts nothing on its schedule)
+        $c1 = solverCells($page)['1'][$x['f_rocks']];
+        check($c1['class'] === 'ss-absent' && !str_contains($c1['text'], 'Assumed'), 'team 1 Rocks: ' . json_encode($c1));
+        $text = html_entity_decode($page, ENT_QUOTES);
+        check(str_contains($text, '1 pick removed (questions their show rule hides)'), 'Apply dialog does not count the removed pick');
+
+        // Changing the answer after the page was shown: the reviewed proposal is refused
+        $fp = fingerprintOf($page);
+        q("UPDATE jos_regforms_submission_values SET value = 'Yes' WHERE submission_id = $s3 AND field_id = $bring");
+        $after = solverApply($jar, $token, $x['t'], $x['sched'], $fp);
+        check(str_contains($after, 'no longer current') && $val($s3, $x['f_rocks']) === '10:00:selected', 'Apply wrote a proposal reviewed before the answer changed');
+        $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
+        check($cell['slot'] === '10:00' && !str_contains($cell['class'], 'ss-notshown'), 'Yes: Rocks not proposed: ' . json_encode($cell));
+
+        // Back to No: Apply removes the pick, recorded as "rule" (not "solver"); a hidden question gets no "Will not participate"
+        q("UPDATE jos_regforms_submission_values SET value = 'No' WHERE submission_id = $s3 AND field_id = $bring");
+        $after = solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf(solverPage($jar, $x['t'])));
+        check(str_contains($after, 'Proposal applied'), 'not applied: ' . substr(strip_tags($after), 0, 300));
+        check($val($s3, $x['f_rocks']) === null, 'hidden pick not removed: ' . var_export($val($s3, $x['f_rocks']), true));
+        $h = one("SELECT source, old_value, new_value FROM jos_regforms_value_history WHERE submission_id = $s3 AND field_id = {$x['f_rocks']}");
+        check(($h['source'] ?? '') === 'rule' && $h['old_value'] === '10:00:selected' && $h['new_value'] === null, 'history: ' . json_encode($h));
+        foreach (['1', '2', '4'] as $team) {
+            $sub = (int) (one("SELECT id FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']} AND parent_submission_id = {$x['sub'][$team]}")['id'] ?? 0);
+            check($val($sub, $x['f_rocks']) === 'Will not participate', "team $team (no Rocks student, question assumed shown): " . var_export($val($sub, $x['f_rocks']), true));
+        }
+
+        // No self-schedule entry yet (no answer to the source): the worst case - shown - is planned, and flagged
+        q("DELETE FROM jos_regforms_submissions WHERE id = $s3");
+        $page = solverPage($jar, $x['t']);
+        $cell = solverCells($page)['3'][$x['f_rocks']];
+        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Assumed shown') && str_contains($cell['text'], 'No answer yet to “Will you bring a Rocks collection?”'), 'no entry: ' . json_encode($cell));
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 for questions assumed shown'), 'Apply dialog does not count the assumed timeslot');
+        check(!str_contains(solverCells($page)['2'][$x['f_oral']]['text'], 'Assumed'), 'a question without a rule flagged');
+        // A chain: the source question itself shown only when the team form says so, and that is unanswered
+        $setRule($bring, $kit = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Rocks kit ordered?', 'name' => 'rocks-kit',
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]));
+        $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
+        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Assumed shown'), 'chain, nothing answered: ' . json_encode($cell));
+        ins('regforms_submission_values', ['submission_id' => $x['sub']['3'], 'field_id' => $kit, 'value' => 'No']);
+        $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
+        check(str_contains($cell['class'], 'ss-notshown'), 'chain, the team form hides the source: ' . json_encode($cell));
+        q("DELETE FROM jos_regforms_submission_values WHERE submission_id = {$x['sub']['3']} AND field_id = $kit");
+        q("UPDATE jos_regforms_form_fields SET field_config = NULL WHERE id = $bring");
+
+        // The source on the team form: a team without a self-schedule entry yet is decided by its team answers
+        $setRule($x['f_rocks'], $kit);
+        ins('regforms_submission_values', ['submission_id' => $x['sub']['3'], 'field_id' => $kit, 'value' => 'Yes']);
+        $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
+        check($cell['slot'] === '10:00' && !str_contains($cell['text'], 'Assumed'), 'team-form source Yes, no entry yet: ' . json_encode($cell));
+
+        // The public form: a pick for the hidden schedule question is dropped (not checked against its capacity)
+        $setRule($x['f_rocks'], $bring);
+        q("DELETE FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']} AND parent_submission_id = {$x['sub']['4']}");   // Apply created it
+        resetThrottle();
+        $u2 = one("SELECT uuid FROM jos_regforms_submissions WHERE id = {$x['sub']['4']}")['uuid'];
+        $r = api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['sched'], 'uuid' => $su = uuid(), 'parent_uuid' => $u2,
+            'fields' => answers([$bring => 'No', $x['f_rocks'] => '11:00:selected'])]]]);
+        ok($r, 'public submit with a pick for a hidden schedule question');
+        check(!isset(storedOf($su)[$x['f_rocks']]) && (storedOf($su)[$bring] ?? '') === 'No', 'hidden schedule pick stored: ' . json_encode(storedOf($su)));
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
 /**
  * Show rules (#6): team (Bus? -> Bus company), student sub-form (Events -> Partner; Seat <- team's Bus?),
  * permission linked under student (Photo -> Photo name; Partner permission <- student's Events; Bus permission <- team's Bus?).
@@ -3129,6 +3253,10 @@ function rulesFixture(string $tag): array
     $x['f_photo_name'] = $ff($x['perm'], 'TEXT', 'Name for photos', 'photo-name', 1, true, null, $when($x['f_photo'], 'is', 'Photos OK'));
     $x['f_partner_ok'] = $ff($x['perm'], 'TEXT', 'Partner permission', 'partner-ok', 2, false, null, $when($x['f_events'], 'includes', 'Pair Event'));
     $x['f_bus_ok'] = $ff($x['perm'], 'TEXT', 'Bus permission', 'bus-ok', 3, true, null, $when($x['f_bus'], 'is', 'Yes, by bus'));
+    // A chain over three forms: team Bus? -> student Seat side -> student Window note and permission Window permission
+    $x['f_side'] = $ff($x['student'], 'MULTIPLE_CHOICE', 'Seat side', 'seat-side', 5, false, ['Window', 'Aisle'], $when($x['f_bus'], 'is', 'Yes, by bus'));
+    $x['f_window'] = $ff($x['student'], 'TEXT', 'Window note', 'window-note', 6, false, null, $when($x['f_side'], 'is', 'Window'));
+    $x['f_window_ok'] = $ff($x['perm'], 'TEXT', 'Window permission', 'window-ok', 4, false, null, $when($x['f_side'], 'is', 'Window'));
     return $x;
 }
 
@@ -3236,6 +3364,80 @@ $T('[#6] show rules on edit: hiding a question removes its stored answer (histor
         // A failed edit removes nothing (the photo name stays when the edit is refused)
         rejected(api('form.update', ['submission_uuid' => $perm, 'fields' => answers([$x['f_photo'] => 'Maybe'])]), '', 'bad choice');
         check((storedOf($perm)[$x['f_photo_name']] ?? null) === 'Annie', 'a refused edit removed an answer');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#6] nested rules: a question hidden because the one above it is hidden, in the same form, the same request and the forms below (the source\'s answer still says show)', function () {
+    $x = rulesFixture('chain');
+    $id = fn (string $uuid) => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$uuid'")['id'];
+    try {
+        // Bus -> Seat side Window -> Window note (student) and Window permission (linked permission form)
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team A', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Blue Bird'], [
+            [$x['f_student'] => 'Ann', $x['f_side'] => 'Window', $x['f_window'] => 'cold'],
+        ]);
+        ok($r, 'submit');
+        check((storedOf($st[0])[$x['f_window']] ?? null) === 'cold', 'shown chain not stored');
+        $perm = uuid();
+        resetThrottle();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0],
+            'fields' => answers([$x['f_photo'] => 'No photos', $x['f_bus_ok'] => 'signed', $x['f_window_ok'] => 'blanket'])]]]), 'permission');
+        check((storedOf($perm)[$x['f_window_ok']] ?? null) === 'blanket', 'permission chain not stored');
+
+        // Same request: No bus hides Seat side, so Window note is hidden though "Window" was sent for Seat side
+        [, $stB, $r] = rulesSubmit($x, [$x['f_name'] => 'Team B', $x['f_bus'] => 'No bus'], [
+            [$x['f_student'] => 'Bo', $x['f_side'] => 'Window', $x['f_window'] => 'sent anyway'],
+        ]);
+        ok($r, 'submit with a hidden chain');
+        check(!isset(storedOf($stB[0])[$x['f_side']]) && !isset(storedOf($stB[0])[$x['f_window']]), 'hidden chain stored: ' . json_encode(storedOf($stB[0])));
+        // ... and Bo's permission page: the Window permission is decided on the server (hidden)
+        $page = http('GET', "/registration/{$x['slug']}?linked_to={$stB[0]}&form={$x['perm']}")['body'];
+        check(preg_match('/<div([^>]*)class="question[^"]*"[^>]*data-field-id="' . $x['f_window_ok'] . '"/', $page, $m) === 1 && str_contains($m[1], 'data-rule-hidden="1"'), 'Window permission not hidden on the page');
+
+        // Edit: the coach switches to No bus. Seat side goes (its rule), then Window note (its source is now hidden),
+        // in the student entry, and the permission's Window permission and Bus permission, each recorded as "rule"
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team A', $x['f_bus'] => 'No bus'])]), 'team edit');
+        $s = storedOf($st[0]);
+        check(!isset($s[$x['f_side']]) && !isset($s[$x['f_window']]) && ($s[$x['f_student']] ?? '') === 'Ann', 'student after the team edit: ' . json_encode($s));
+        $p = storedOf($perm);
+        check(!isset($p[$x['f_window_ok']]) && !isset($p[$x['f_bus_ok']]) && ($p[$x['f_photo']] ?? '') === 'No photos', 'permission after the team edit: ' . json_encode($p));
+        $rules = q("SELECT submission_id, field_id FROM jos_regforms_value_history WHERE source = 'rule' AND submission_id IN ({$id($st[0])}, {$id($perm)}) ORDER BY submission_id, field_id")->fetch_all(MYSQLI_ASSOC);
+        $got = array_map(fn ($r) => [(int) $r['submission_id'], (int) $r['field_id']], $rules);
+        $want = [[$id($st[0]), $x['f_side']], [$id($st[0]), $x['f_window']], [$id($perm), $x['f_bus_ok']], [$id($perm), $x['f_window_ok']]];
+        sort($want);
+        check($got === $want, 'rule history ' . json_encode($got) . ' != ' . json_encode($want));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#6] summary page: a hidden question is left out of the entry; in the sub-form table its column follows the form order, blank where hidden', function () {
+    $x = rulesFixture('summary');
+    try {
+        // Cid (Solo: Partner hidden) is listed first, Ann (Pair: Partner shown) second
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team S', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Blue Bird'], [
+            [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event', $x['f_seat'] => '5'],
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben', $x['f_seat'] => '6'],
+        ]);
+        ok($r, 'submit');
+        q("UPDATE jos_regforms_submissions SET created = created - INTERVAL 1 MINUTE WHERE uuid = '{$st[0]}'");
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
+        check(preg_match('#<table[^>]*>.*?<thead>(.*?)</thead>(.*?)</table>#s', $page, $m) === 1, 'no sub-form table');
+        preg_match_all('#<th[^>]*>([^<]*)</th>#', $m[1], $h);
+        $headers = array_values(array_diff(array_map('trim', $h[1]), ['Actions', 'Rules Permission']));
+        check($headers === ['Student Name', 'Events', 'Partner', 'Bus seat'], 'columns: ' . json_encode($headers));
+        preg_match_all('#<tr[^>]*>(.*?)</tr>#s', $m[2], $rows);
+        $cells = array_map(fn ($row) => preg_match_all('#<t[hd][^>]*>(.*?)</t[hd]>#s', $row, $c) ? array_map(fn ($v) => trim(strip_tags($v)), array_slice($c[1], 0, 4)) : [], $rows[1]);
+        check(($cells[0][0] ?? '') === 'Cid' && $cells[0][2] === '' && $cells[0][3] === '5', 'Cid row: ' . json_encode($cells[0] ?? null));
+        check(($cells[1][0] ?? '') === 'Ann' && $cells[1][2] === 'Ben' && $cells[1][3] === '6', 'Ann row: ' . json_encode($cells[1] ?? null));
+        // The team entry: a hidden question is not listed
+        [$root2, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team T', $x['f_bus'] => 'No bus'], [[$x['f_student'] => 'Dee']]);
+        ok($r, 'submit 2');
+        $page2 = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root2")['body'], ENT_QUOTES);
+        check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $page2, $dl) === 1 && !str_contains($dl[1], 'Bus company') && str_contains($dl[1], 'Coming by bus?'), 'hidden question listed on the summary');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);

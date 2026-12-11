@@ -108,6 +108,57 @@ final class ShowRules
         return $shown;
     }
 
+    /** plannedVisibility() states */
+    public const SHOWN = 'shown';
+    public const HIDDEN = 'hidden';
+    public const ASSUMED = 'assumed';
+
+    /**
+     * Which questions will be shown, for planning ahead (the Schedule Solver): like visibility(), but where a rule
+     * depends on a question with no answer yet, the question is assumed shown (the worst case: the answer may still
+     * come) instead of hidden. A rule whose source is hidden hides its question for certain.
+     *
+     * @param array $fields   [[field id, rule|null], ...] in form order
+     * @param array $answers  field id => stored answer, this form's and the forms' above
+     * @param array $above    field id => state, from this call for the forms above
+     * @param array $unknown  out: field id => the unanswered question an ASSUMED state rests on
+     * @return array<int, string> field id => SHOWN | HIDDEN | ASSUMED
+     */
+    public static function plannedVisibility(array $fields, array $answers, array $above = [], array &$unknown = []): array
+    {
+        $state = [];
+        foreach ($above as $id => $s) {
+            $state[(int) $id] = $s;
+        }
+        $out = [];
+        foreach ($fields as [$id, $rule]) {
+            $id = (int) $id;
+            if ($rule === null) {
+                $s = self::SHOWN;
+            } else {
+                $source = (int) $rule['fieldId'];
+                $sourceState = $state[$source] ?? self::SHOWN;
+                $answer = trim((string) ($answers[$source] ?? ''));
+                if ($sourceState === self::HIDDEN) {
+                    $s = self::HIDDEN;
+                } elseif ($answer === '') {
+                    $s = self::ASSUMED;
+                    $unknown[$id] = $source;
+                } elseif (!self::matches($rule, $answer)) {
+                    $s = self::HIDDEN;   // also when the source is only assumed shown: hidden either way
+                } elseif ($sourceState === self::ASSUMED) {
+                    $s = self::ASSUMED;
+                    $unknown[$id] = $unknown[$source] ?? $source;   // $unknown of the forms above: pass the same array
+                } else {
+                    $s = self::SHOWN;
+                }
+            }
+            $state[$id] = $out[$id] = $s;
+        }
+
+        return $out;
+    }
+
     /** 'Shown when "Student Grade" is "5th grade"' */
     public static function describe(array $rule, string $sourceLabel): string
     {

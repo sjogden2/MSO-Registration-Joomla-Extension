@@ -1029,6 +1029,66 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
+    await test('show rules (#6) on a schedule question: hidden, its pick stops blocking the other events and returns when shown again', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--solver-rules-fixture']).toString());
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        await p.goto(`${SITE}/registration/${x.slug}?linked_to=${x.team}&form=${x.sched}`);
+        const q = (id) => p.locator(`.question[data-field-id="${id}"]`);
+        const slot = (id, time) => q(id).locator('.schedule-container .dp-evt-slot', { hasText: time });
+        await slot(x.f_oral, '9:00').waitFor({ timeout: 15000 });
+        assert(await q(x.f_rocks).evaluate((e) => e.hasAttribute('data-rule-hidden')), 'Rocks shown before an answer');
+        const blocked = async () => (await slot(x.f_oral, '9:00').getAttribute('class')).includes('cross_blocked');
+
+        await q(x.f_bring).locator('input[value="Yes"]').check();
+        await slot(x.f_rocks, '9:00').waitFor({ state: 'visible', timeout: 5000 });
+        await slot(x.f_rocks, '9:00').click();
+        assert(await q(x.f_rocks).locator('.schedule-value').inputValue() === '09:00:selected', 'Rocks pick not taken');
+        assert(await blocked(), 'Oral 9:00 not blocked by the Rocks pick');
+
+        await q(x.f_bring).locator('input[value="No"]').check();
+        assert(!(await blocked()), 'a hidden Rocks pick still blocks Oral 9:00');
+        await slot(x.f_oral, '9:00').click();
+        assert(await q(x.f_oral).locator('.schedule-value').inputValue() === '09:00:selected', 'Oral 9:00 not selectable once Rocks is hidden');
+
+        await slot(x.f_oral, '9:20').click();
+        await q(x.f_bring).locator('input[value="Yes"]').check();
+        assert(await q(x.f_rocks).locator('.schedule-value').inputValue() === '09:00:selected', 'Rocks pick lost while hidden');
+        assert(await blocked(), 'Rocks shown again: Oral 9:00 not blocked');
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        await p.close();
+    });
+
+    await test('show rules (#6) nested on the page: hiding a question hides the ones that depend on it, though its answer still says show', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'chain']).toString());
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        await p.goto(`${SITE}/registration/${x.slug}`);
+        const main = p.locator('#primaryQuestions');
+        const q = (scope, id) => scope.locator(`.question[data-field-id="${id}"]`);
+        const shown = async (scope, id) => !(await q(scope, id).evaluate((e) => e.hasAttribute('data-rule-hidden')));
+        await p.locator(`#addSubFormBtn_${x.student}`).click();
+        const s1 = p.locator('.sub-form-entry').nth(0);
+        // 1 (team: by bus) shows 2 (Seat side), 2 (Window) shows 3 (Window note)
+        await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
+        await q(s1, x.f_side).locator('input[value="Window"]').check();
+        assert(await shown(s1, x.f_side) && await shown(s1, x.f_window), 'chain not shown');
+        await q(s1, x.f_window).locator('input').fill('cold');
+        // 1 changes: 2 hidden, and 3 hidden too though "Window" is still ticked in 2
+        await q(main, x.f_bus).locator('input[value="No bus"]').check();
+        assert(!(await shown(s1, x.f_side)), 'Seat side shown for No bus');
+        assert(await q(s1, x.f_side).locator('input[value="Window"]').isChecked(), 'fixture: Window no longer ticked in the background');
+        assert(!(await shown(s1, x.f_window)), 'Window note shown below a hidden Seat side');
+        // back: both return with what was entered
+        await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await shown(s1, x.f_side) && await shown(s1, x.f_window), 'chain not shown again');
+        assert(await q(s1, x.f_window).locator('input').inputValue() === 'cold', 'typed answer lost');
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        await p.close();
+    });
+
     await test('show rules (#6): the page evaluates rules exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/show-rule-cases.json'), 'utf8'));

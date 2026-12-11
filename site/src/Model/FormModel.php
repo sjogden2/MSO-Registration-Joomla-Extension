@@ -1041,7 +1041,7 @@ class FormModel extends BaseDatabaseModel
         $db = $this->getDatabase();
         $excludeTypes = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
         $query = $db->getQuery(true)
-            ->select('ff.label, ff.field_type, sv.value')
+            ->select('ff.label, ff.field_type, ff.sort_order, sv.value')
             ->from($db->quoteName('#__regforms_submission_values', 'sv'))
             ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
             ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId)
@@ -1051,7 +1051,7 @@ class FormModel extends BaseDatabaseModel
         $rows = $db->setQuery($query)->loadObjectList() ?: [];
         $fields = [];
         foreach ($rows as $row) {
-            $fields[] = ['label' => $row->label, 'value' => $row->value];
+            $fields[] = ['label' => $row->label, 'value' => $row->value, 'sort' => (int) $row->sort_order];
         }
         return $fields;
     }

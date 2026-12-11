@@ -71,9 +71,8 @@ final class ShowRuleCheck
 
     /**
      * Problems of every rule: [['field' => carrier id, 'source' => source id|0, 'message' => string], ...].
-     * $scheduleRules: SCHEDULE questions may carry a rule.
      */
-    public function problems(bool $scheduleRules = false): array
+    public function problems(): array
     {
         $out = [];
         foreach ($this->fields as $id => $field) {
@@ -82,7 +81,7 @@ final class ShowRuleCheck
                 continue;
             }
             $sourceId = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
-            $problem = $this->problem($id, $field, $raw, $sourceId, $scheduleRules);
+            $problem = $this->problem($id, $field, $raw, $sourceId);
             if ($problem !== null) {
                 $out[] = ['field' => $id, 'source' => $sourceId, 'message' => 'The show rule of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem];
             }
@@ -91,13 +90,10 @@ final class ShowRuleCheck
         return $out;
     }
 
-    private function problem(int $id, array $field, mixed $raw, int $sourceId, bool $scheduleRules): ?string
+    private function problem(int $id, array $field, mixed $raw, int $sourceId): ?string
     {
         if (isset($this->scheduleRefs[$id])) {
             return 'it is the schedule\'s ' . $this->scheduleRefs[$id] . ', which every team needs, so it cannot be shown only for some answers.';
-        }
-        if ($field['type'] === 'SCHEDULE' && !$scheduleRules) {
-            return 'Schedule questions cannot have a show rule yet.';
         }
         $rule = ShowRules::rule(['showWhen' => $raw]);
         if ($rule === null) {
@@ -161,10 +157,10 @@ final class ShowRuleCheck
      * Why saving a field (new: $id 0) as $row may not happen: its own rule must be sound, and the change may
      * not break another question's rule (a removed or renamed choice, a type change, a move).
      */
-    public static function fieldSaveRefusals(DatabaseInterface $db, int $tournamentId, int $id, array $row, bool $scheduleRules = false): array
+    public static function fieldSaveRefusals(DatabaseInterface $db, int $tournamentId, int $id, array $row): array
     {
         $check = self::load($db, $tournamentId);
-        $before = $check->problems($scheduleRules);
+        $before = $check->problems();
         if ($id) {
             $row['sort'] = $check->fields[$id]['sort'] ?? $row['sort'];
             if (($check->fields[$id]['form'] ?? $row['form']) !== $row['form']) {
@@ -175,7 +171,7 @@ final class ShowRuleCheck
             $row['sort'] = PHP_INT_MAX;
         }
         $check->fields[$id] = $row;
-        $after = $check->problems($scheduleRules);
+        $after = $check->problems();
 
         $own = array_column(array_filter($after, fn ($p) => $p['field'] === $id), 'message');
 
@@ -183,17 +179,17 @@ final class ShowRuleCheck
     }
 
     /** Why the fields of a form may not take the order $fieldIds (a question above the one its rule depends on). */
-    public static function reorderRefusals(DatabaseInterface $db, int $tournamentId, array $fieldIds, bool $scheduleRules = false): array
+    public static function reorderRefusals(DatabaseInterface $db, int $tournamentId, array $fieldIds): array
     {
         $check = self::load($db, $tournamentId);
-        $before = $check->problems($scheduleRules);
+        $before = $check->problems();
         foreach (array_values($fieldIds) as $sort => $fid) {
             if (isset($check->fields[(int) $fid])) {
                 $check->fields[(int) $fid]['sort'] = $sort;
             }
         }
 
-        return self::newProblems($before, $check->problems($scheduleRules));
+        return self::newProblems($before, $check->problems());
     }
 
     /** Questions whose rule depends on one of $fieldIds, outside them: [message, ...] (deleting is refused). */

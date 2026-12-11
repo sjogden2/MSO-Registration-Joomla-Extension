@@ -61,6 +61,7 @@ const SCREENS = (site, f) => {
         // Schedule Solver (Phase 4): the grid has proposed, differing, unplaced and not-registered cells
         ['schedule solver (tournaments)', `${A}&view=schedulesolver`],
         ['schedule solver (proposal grid)', `${A}&view=schedulesolver&id=${f.solver.t}`],
+        ['schedule solver (Not needed, and Assumed shown: show rules)', `${A}&view=schedulesolver&id=${f.solverRules.t}`],
         ['schedule solver (Apply dialog open)', `${A}&view=schedulesolver&id=${f.solver.t}`, async (p) => {
             await p.locator('#applyProposalBtn').click();
             await p.locator('#applyProposalDialog[open] #applyProposalConfirm').waitFor({ timeout: 10000 });
@@ -196,7 +197,7 @@ async function adminPage(browser, site, scheme, watch) {
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
-    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings') };
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

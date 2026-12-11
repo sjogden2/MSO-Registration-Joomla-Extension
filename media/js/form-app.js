@@ -52,6 +52,7 @@
     }
 
     function setRuleHidden(qEl, hidden) {
+        const changed = hidden !== qEl.hasAttribute('data-rule-hidden');
         qEl.classList.toggle('regforms-hidden', hidden);
         qEl.toggleAttribute('data-rule-hidden', hidden);
         // Disabled controls are left out of the browser's required checks; only the ones disabled here come back
@@ -64,6 +65,10 @@
                 delete el.dataset.ruleDisabled;
             }
         });
+        if (changed) {
+            // e.g. a hidden schedule question's pick stops blocking the other schedule questions (schedule-timeline.js)
+            document.dispatchEvent(new CustomEvent('regforms:ruleVisibility', { detail: { question: qEl, hidden } }));
+        }
     }
 
     function applyShowRules() {

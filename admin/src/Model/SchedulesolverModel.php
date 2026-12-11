@@ -11,6 +11,8 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\ShowRules;
+use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
@@ -201,6 +203,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'students' => $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId),
             ];
         }
+        $this->markNotShown($teams, $tournamentId, $rootForm, $selfScheduleForm, $eventFieldIds);
         if ($withoutNumber) {
             $report['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
         }
@@ -396,9 +399,10 @@ class SchedulesolverModel extends BaseDatabaseModel
     }
 
     /**
-     * What Apply writes, per team and SCHEDULE field: the proposed slot ("<slot>:selected"), "Will not
-     * participate" where no student of the team is registered for the event, '' where the solver could not
-     * place the event (a stored pick would clash with the new ones). Unchanged values are not written.
+     * What Apply writes, per team and SCHEDULE field (ScheduleSolver::need()): the proposed slot ("<slot>:selected"),
+     * "Will not participate" where no student of the team is registered for the event, '' where the solver could not
+     * place the event (a stored pick would clash with the new ones) and where the team's show rule hides the
+     * question (marked 'rule': recorded as a rule change). Unchanged values are not written.
      * The fingerprint identifies the plan, so Apply can refuse one the admin has not seen.
      */
     public static function planApply(array $teams, array $events, array $result, array $existingValues): array
@@ -408,22 +412,23 @@ class SchedulesolverModel extends BaseDatabaseModel
             $key = (string) $key;
             $writes = 0;
             foreach ($events as $evKey => $ev) {
-                $participates = false;
-                foreach ($team['students'] as $st) {
-                    if (in_array($ev['fullName'], $st['events'], true)) {
-                        $participates = true;
-                        break;
-                    }
-                }
+                $need = ScheduleSolver::need($team, (string) $evKey, $ev);
                 $proposal = $result['proposals'][$key][$evKey] ?? null;
-                $target = !$participates ? ScheduleValidator::NOT_PARTICIPATING : ($proposal !== null ? $proposal . ':selected' : '');
+                $target = match ($need) {
+                    ScheduleSolver::NOT_SHOWN => '',
+                    ScheduleSolver::NO_STUDENT => ScheduleValidator::NOT_PARTICIPATING,
+                    default => $proposal !== null ? $proposal . ':selected' : '',
+                };
                 $old = (string) ($existingValues[$key][$evKey] ?? '');
                 if ($old === $target) {
                     continue;
                 }
-                $plan['writes'][] = ['team' => $key, 'fieldId' => (int) $ev['fieldId'], 'value' => $target, 'old' => $old];
+                $plan['writes'][] = ['team' => $key, 'fieldId' => (int) $ev['fieldId'], 'value' => $target, 'old' => $old]
+                    + ($need === ScheduleSolver::NOT_SHOWN ? ['rule' => true] : []);
                 $writes++;
-                if (!$participates) {
+                if ($need === ScheduleSolver::NOT_SHOWN) {
+                    $plan['notShown']++;
+                } elseif ($need === ScheduleSolver::NO_STUDENT) {
                     $plan['notParticipating']++;
                 } elseif ($proposal === null) {
                     $plan['cleared']++;
@@ -431,6 +436,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $plan['slots']++;
                     if (trim($old) !== '') {
                         $plan['changed']++;
+                    }
+                    if (isset($team['assumed'][(string) $evKey])) {
+                        $plan['assumed']++;
                     }
                 }
             }
@@ -479,6 +487,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             $now = Factory::getDate()->toSql();
             $entryOf = [];
             $valuesOf = [];
+            $ruleValuesOf = [];   // picks a show rule hides: removed as the public form would, recorded as "rule" (#6)
             $db->transactionStart();
             try {
                 foreach ($plan['writes'] as $w) {
@@ -487,7 +496,11 @@ class SchedulesolverModel extends BaseDatabaseModel
                         $entryOf[$w['team']] = $team['selfScheduleSubmissionId']
                             ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], (int) $form->id, $tournamentId, $team['isTest'], $now);
                     }
-                    $valuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                    if (!empty($w['rule'])) {
+                        $ruleValuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                    } else {
+                        $valuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                    }
                 }
                 // Existing entries: changed picks are recorded as the admin's "solver" changes (#81); new entries are first answers
                 $writer = new ValueWriter($db);
@@ -497,6 +510,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                     } else {
                         $writer->insertNew($entryOf[$key], $values);
                     }
+                }
+                foreach ($ruleValuesOf as $key => $values) {
+                    $writer->clear($entryOf[$key], array_keys($values), ValueWriter::RULE);   // only stored picks are written
                 }
                 // Entries that existed and changed are marked edited, as an edit by the team would be
                 foreach ($entryOf as $key => $submissionId) {
@@ -521,6 +537,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'changed' => $plan['changed'],
                 'cleared' => $plan['cleared'],
                 'notParticipating' => $plan['notParticipating'],
+                'notShown' => $plan['notShown'],
                 'newEntries' => $plan['newEntries'],
             ];
         });
@@ -529,6 +546,61 @@ class SchedulesolverModel extends BaseDatabaseModel
     // ──────────────────────────────────────────────────────────────
     // Helpers
     // ──────────────────────────────────────────────────────────────
+
+    /**
+     * Schedule questions a team's show rules decide (#6, decision 10), from its team entry's and self-schedule
+     * entry's stored answers, planning for the worst case (ShowRules::plannedVisibility()):
+     *   $team['notShown'][eventKey] = the rule that hides the question;
+     *   $team['assumed'][eventKey]  = the unanswered question it depends on (assumed shown: the answer may still come;
+     *                                 a team without a self-schedule entry has answered nothing on that form).
+     * Part of the solver input, so an answer that changes either changes the input hash.
+     */
+    private function markNotShown(array &$teams, int $tournamentId, object $rootForm, object $selfScheduleForm, array $eventFieldIds): void
+    {
+        $validator = new SubmissionValidator($this->getDatabase());
+        $rules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $selfScheduleForm->id));
+        $eventOf = array_flip(array_map('intval', $eventFieldIds));
+        $ruleOf = array_column(array_filter($rules, fn ($r) => $r[1] !== null), 1, 0);
+        if (!array_intersect_key($eventOf, $ruleOf)) {
+            return;   // no schedule question has a rule
+        }
+        $teamRules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $rootForm->id));
+        $labels = [];
+        foreach ([(int) $rootForm->id, (int) $selfScheduleForm->id] as $formId) {
+            foreach ($validator->getFields($formId) as $id => $field) {
+                $labels[(int) $id] = (string) $field->label;
+            }
+        }
+        foreach ($teams as &$team) {
+            $teamAnswers = $this->storedAnswers($team['rootSubmissionId']);
+            $answers = ($team['selfScheduleSubmissionId'] ? $this->storedAnswers($team['selfScheduleSubmissionId']) : []) + $teamAnswers;
+            $unknown = [];
+            $above = ShowRules::plannedVisibility($teamRules, $teamAnswers, [], $unknown);
+            foreach (ShowRules::plannedVisibility($rules, $answers, $above, $unknown) as $fieldId => $state) {
+                if (!isset($eventOf[$fieldId])) {
+                    continue;
+                }
+                $evKey = (string) $eventOf[$fieldId];
+                if ($state === ShowRules::HIDDEN) {
+                    $team['notShown'][$evKey] = ShowRules::describe($ruleOf[$fieldId], $labels[$ruleOf[$fieldId]['fieldId']] ?? '');
+                } elseif ($state === ShowRules::ASSUMED) {
+                    $team['assumed'][$evKey] = $labels[$unknown[$fieldId]] ?? '';
+                }
+            }
+        }
+        unset($team);
+    }
+
+    /** field id => stored answer of a submission */
+    private function storedAnswers(int $submissionId): array
+    {
+        $db = $this->getDatabase();
+
+        return $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['field_id', 'value']))
+            ->from($db->quoteName('#__regforms_submission_values'))
+            ->where($db->quoteName('submission_id') . ' = ' . $submissionId))->loadAssocList('field_id', 'value') ?: [];
+    }
 
     /** Tournaments that have at least one form with a schedule configuration (the landing list). */
     public function getTournamentSummaries(): array
@@ -763,7 +835,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
     private static function emptyPlan(): array
     {
-        return ['writes' => [], 'slots' => 0, 'changed' => 0, 'cleared' => 0, 'notParticipating' => 0, 'newEntries' => 0, 'fingerprint' => ''];
+        return ['writes' => [], 'slots' => 0, 'changed' => 0, 'cleared' => 0, 'notParticipating' => 0, 'notShown' => 0, 'assumed' => 0, 'newEntries' => 0, 'fingerprint' => ''];
     }
 
     private function emptyResult(): array

@@ -91,6 +91,25 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 
 7. **Testing**: Submit a team registration with students assigned to events, then open the self-schedule linked form to verify timelines and conflicts render correctly.
 
+## Adding a Schedule Solver rule
+
+The search (`ScheduleSolver`: branch and bound over precomputed arrays) stays fixed; a rule changes its
+inputs. Decide which kind the rule is:
+
+1. **Which events a team needs.** One decision, `ScheduleSolver::need()`, read by the search, the rule check
+   (`violations()`), Apply's plan and the grid. Today: a student has the event, and the team's show rule does
+   not hide the question (`notShown`, filled by `SchedulesolverModel::markNotShown()`). A new rule of this kind
+   adds a state to `need()` and the input that drives it — nothing in the search changes.
+2. **Which placements may go together** (capacity, cutoffs, a student's events with passing time, block
+   events, paired teams). These are applied in the static domains (step 2 of `solve()`), the search's clash
+   checks (`clashes()`, forward checking over students' shared events), `violations()`, and on the public side
+   in `ScheduleValidator` and `schedule-timeline.js`. A rule of this kind (e.g. plan U10, conflicts allowed with
+   a warning) changes that relation: make it an input on the event, and change every place above together;
+   `violations()` is the independent check that the search kept it.
+
+Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
+(`orderedValues()`), never which schedules are allowed.
+
 ## Hidden tournaments (admin lock)
 
 A hidden tournament is read-only in the admin ([SECURITY.md](SECURITY.md#tournament-status)). A new
