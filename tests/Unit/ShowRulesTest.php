@@ -41,7 +41,7 @@ class ShowRulesTest extends TestCase
     {
         $this->assertSame(['is', 'is_not'], ShowRules::opsFor('MULTIPLE_CHOICE'));
         $this->assertSame(['is', 'is_not'], ShowRules::opsFor('LIST'));
-        $this->assertSame(['includes', 'excludes'], ShowRules::opsFor('CHECKBOX'));
+        $this->assertSame(['includes', 'excludes', 'matches', 'not_matches'], ShowRules::opsFor('CHECKBOX'));
         $this->assertSame([], ShowRules::opsFor('TEXT'));
         $this->assertSame([], ShowRules::opsFor('RANK'));
     }
@@ -50,5 +50,6 @@ class ShowRulesTest extends TestCase
     {
         $this->assertSame('Shown when "Student Grade" is "5th grade"', ShowRules::describe(['fieldId' => 1, 'op' => 'is', 'value' => '5th grade'], 'Student Grade'));
         $this->assertSame('Shown when "Events" does not include "Rocks"', ShowRules::describe(['fieldId' => 1, 'op' => 'excludes', 'value' => 'Rocks'], 'Events'));
+        $this->assertSame('Shown when "Events" matches exactly "Rocks" + "Birds"', ShowRules::describe(['fieldId' => 1, 'op' => 'matches', 'value' => ['Rocks', 'Birds']], 'Events'));
     }
 }

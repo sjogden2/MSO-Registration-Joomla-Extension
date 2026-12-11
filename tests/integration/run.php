@@ -3123,6 +3123,7 @@ function rulesFixture(string $tag): array
     $x['f_events'] = $ff($x['student'], 'CHECKBOX', 'Events', 'events', 1, false, ['Pair Event', 'Solo Event']);
     $x['f_partner'] = $ff($x['student'], 'TEXT', 'Partner', 'partner', 2, true, null, $when($x['f_events'], 'includes', 'Pair Event'));
     $x['f_seat'] = $ff($x['student'], 'TEXT', 'Bus seat', 'seat', 3, false, null, $when($x['f_bus'], 'is', 'Yes, by bus'));
+    $x['f_pair_only'] = $ff($x['student'], 'TEXT', 'Pair-only note', 'pair-only', 4, false, null, ['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'matches', 'value' => ['Pair Event']]]);
     $x['perm'] = $fd(['parent_form_id' => $x['student'], 'relationship_type' => 'linked', 'title' => 'Rules Permission', 'code' => 'permission', 'sort_order' => 2, 'max_instances' => 1]);
     $x['f_photo'] = $ff($x['perm'], 'MULTIPLE_CHOICE', 'Photos allowed?', 'photo', 0, true, ['Photos OK', 'No photos']);
     $x['f_photo_name'] = $ff($x['perm'], 'TEXT', 'Name for photos', 'photo-name', 1, true, null, $when($x['f_photo'], 'is', 'Photos OK'));
@@ -3161,10 +3162,14 @@ $T('[#6] show rules on submit: a hidden required question may be empty, an answe
     try {
         // Bus "No bus": Bus company hidden though required, its answer dropped; student 1 Pair -> Partner required; student 2 Solo -> Partner dropped
         [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team A', $x['f_bus'] => 'No bus', $x['f_company'] => 'Sneaky Coaches'], [
-            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben', $x['f_seat'] => '12'],
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben', $x['f_seat'] => '12', $x['f_pair_only'] => 'only pair'],
             [$x['f_student'] => 'Cid', $x['f_events'] => 'Solo Event', $x['f_partner'] => 'Dropped Partner'],
+            [$x['f_student'] => 'Dee', $x['f_events'] => 'Solo Event | Pair Event', $x['f_partner'] => 'Eli', $x['f_pair_only'] => 'dropped: not exactly'],
         ]);
         ok($r, 'submit');
+        // matches exactly: shown for exactly the chosen boxes, not for more
+        check((storedOf($st[0])[$x['f_pair_only']] ?? null) === 'only pair', 'matches exactly: answer not stored for exactly Pair Event');
+        check(!isset(storedOf($st[2])[$x['f_pair_only']]) && (storedOf($st[2])[$x['f_partner']] ?? null) === 'Eli', 'matches exactly: answer stored for Solo + Pair: ' . json_encode(storedOf($st[2])));
         check(!isset(storedOf($root)[$x['f_company']]), 'answer of a hidden question stored: ' . json_encode(storedOf($root)));
         check((storedOf($st[0])[$x['f_partner']] ?? null) === 'Ben', 'shown answer not stored');
         check(!isset(storedOf($st[0])[$x['f_seat']]), 'seat stored though the team said No bus (rule on the team form, same request)');
@@ -3317,6 +3322,12 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         check(str_contains($out, '"Maybe" is not a choice of "Photos allowed?"'), 'bad choice saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['f_photo_name'], ['field_config' => $rule($x['f_photo'], 'includes', 'Photos OK')]);
         check(str_contains($out, 'the condition "includes" does not fit "Photos allowed?"'), 'bad condition saved');
+        $out = $save($x['f_photo_name'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_photo'], 'op' => 'matches', 'value' => ['Photos OK']]])]);
+        check(str_contains($out, 'the condition "matches exactly" does not fit "Photos allowed?"'), 'matches exactly saved on a one-choice question');
+        $out = $save($x['f_pair_only'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Relay']]])]);
+        check(str_contains($out, '"Relay" is not a choice of "Events"'), 'matches exactly with a missing choice saved');
+        $save($x['f_pair_only'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']]])]);
+        check($cfg($x['f_pair_only'])['showWhen'] === ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']], 'set rule not saved: ' . json_encode($cfg($x['f_pair_only'])));
         $out = $save($x['f_photo'], ['field_config' => $rule($x['f_bus_ok'], 'is', 'x')]);
         check(str_contains($out, '"Bus permission" must be earlier in the same form or on a form above it'), 'later source saved');
         $out = $save($x['f_bus_ok'], ['field_config' => $rule($x['f_photo_name'], 'is', 'x')]);
@@ -3330,6 +3341,8 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         // A change to a source that breaks a rule: removing or renaming a choice, a type change; the save preview says so too
         $out = $save($x['f_bus'], ['options' => json_encode(['Yes, by coach', 'No bus'])]);
         check(str_contains($out, 'The show rule of "Bus company" (Rules Team): "Yes, by bus" is not a choice of "Coming by bus?"'), 'renamed choice saved: ' . substr(strip_tags($out), 0, 300));
+        $out = $save($x['f_events'], ['options' => json_encode(['Pair Event', 'Single Event'])]);
+        check(str_contains($out, 'The show rule of "Pair-only note" (Rules Student): "Solo Event" is not a choice of "Events"'), 'renamed choice in a set rule saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['f_events'], ['field_type' => 'MULTIPLE_CHOICE']);
         check(str_contains($out, 'the condition "includes" does not fit "Events"'), 'type change saved');
         check(json_decode($field($x['f_bus'])['options'], true) === ['Yes, by bus', 'No bus'] && $field($x['f_events'])['field_type'] === 'CHECKBOX', 'a refused change was stored');
@@ -3351,6 +3364,7 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         // Deleting a source question is refused (even confirmed), naming the questions that depend on it
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_events'], 'confirm_data_loss' => 1]);
         check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Partner" (Rules Student) is shown only when "Events" includes "Pair Event"')
+            && str_contains($r['message'], '"Pair-only note" (Rules Student) is shown only when "Events" does not match exactly "Pair Event" + "Solo Event"')
             && str_contains($r['message'], '"Partner permission" (Rules Permission)'), 'source delete not refused: ' . json_encode($r));
         check($field($x['f_events']) !== null, 'source deleted');
         // Deleting a form that holds a source of a question outside it: the preview names it, the delete is refused

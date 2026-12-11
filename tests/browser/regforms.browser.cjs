@@ -991,6 +991,11 @@ function collectErrors(page, sink) {
         await q(s1, x.f_events).locator('input[value="Pair Event"]').check();
         await q(s2, x.f_events).locator('input[value="Solo Event"]').check();
         assert(await shown(s1, x.f_partner) && !(await shown(s2, x.f_partner)), 'Partner per entry');
+        // matches exactly (Pair Event only): shown for exactly that box, hidden once another is ticked too
+        assert(await shown(s1, x.f_pair_only), 'Pair-only note hidden for exactly Pair Event');
+        await q(s1, x.f_events).locator('input[value="Solo Event"]').check();
+        assert(!(await shown(s1, x.f_pair_only)) && await shown(s1, x.f_partner), 'Pair-only note shown for Pair + Solo');
+        await q(s1, x.f_events).locator('input[value="Solo Event"]').uncheck();
         await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
         assert(await shown(s1, x.f_seat) && await shown(s2, x.f_seat), 'seat does not follow the team section');
         await q(main, x.f_bus).locator('input[value="No bus"]').check();
@@ -1055,6 +1060,26 @@ function collectErrors(page, sink) {
         await toolbar('formfield.apply');
         const rule = stored().showWhen;
         assert(rule && rule.fieldId === x.f_bus && rule.op === 'is_not' && rule.value === 'No bus', 'saved rule: ' + JSON.stringify(rule));
+
+        // Checkboxes: "matches exactly" takes several choices (a multi-select); back to "includes" keeps one
+        await admin.selectOption('#showRuleSource', String(x.f_events));
+        const cops = await admin.locator('#showRuleOp option').allInnerTexts();
+        assert(JSON.stringify(cops) === JSON.stringify(['includes', 'does not include', 'matches exactly', 'does not match exactly']), 'checkbox conditions: ' + cops.join(' | '));
+        await admin.selectOption('#showRuleOp', 'matches');
+        assert(await admin.locator('#showRuleValue').evaluate((s) => s.multiple), 'Choice not a multi-select for matches exactly');
+        assert(await admin.locator('#showRuleValueHint').isVisible(), 'no "choose several" hint');
+        await admin.selectOption('#showRuleValue', ['Pair Event', 'Solo Event']);
+        await toolbar('formfield.apply');
+        const set = stored().showWhen;
+        assert(set && set.op === 'matches' && JSON.stringify(set.value) === JSON.stringify(['Pair Event', 'Solo Event']), 'saved set rule: ' + JSON.stringify(set));
+        assert(await admin.locator('#showRuleValue').evaluate((s) => s.multiple && s.selectedOptions.length === 2), 'set rule not shown back');
+        await admin.selectOption('#showRuleOp', 'includes');
+        assert(await admin.locator('#showRuleValue').evaluate((s) => !s.multiple && s.value === 'Pair Event'), 'one choice not kept when switching to includes');
+        await admin.selectOption('#showRuleOp', 'is_not').catch(() => {});
+        await admin.selectOption('#showRuleSource', String(x.f_bus));
+        await admin.selectOption('#showRuleOp', 'is_not');
+        await admin.selectOption('#showRuleValue', 'No bus');
+        await toolbar('formfield.apply');
 
         // A stored choice that is gone: flagged, Save blocked with the reason
         execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--field-config', String(x.f_photo_name),
