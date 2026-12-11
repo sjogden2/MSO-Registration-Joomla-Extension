@@ -72,6 +72,21 @@ Sections are ordered parent-first so that parent UUIDs resolve correctly during 
 
 ---
 
+### Shown answers (what a family sees of an entry)
+
+The summary page, the email placeholders and linked-form auto-fill read answers through one service,
+`site/src/Service/ShownAnswers.php`:
+
+- **A question a show rule hides is left out** — of the summary page's list and table, the `[[#list]]` and
+  `[[#table]]` email blocks and auto-fill; `[[code]]` and `[[#each]]` give `''` for it (never the placeholder
+  text). Hidden is decided from the stored answers when read, so a rule added after answers were stored hides them.
+- **Tables** (summary page, `[[#table]]`): a column for every question shown in at least one entry, in form order;
+  blank where an entry does not show it (`ShownAnswers::table()`).
+- **Values**: a picked timeslot reads as its time (`09:00:selected` → `09:00 AM`), on the page and in emails;
+  other answers as stored (`ShownAnswers::text()`).
+- **Which questions**: the summary page lists every question; the email blocks only those marked *Show in results*.
+- Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
+
 ## Form Rendering
 
 Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation is needed for the initial form display.
@@ -151,7 +166,7 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - **Non-business hours**: Uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours (modified DayPilot source in `daypilot-scheduler.src.js`).
 - **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events. A timeslot overlapping a student's passing time gets the `passing` (WARNING) state; it stays selectable, and while it is selected a `.schedule-warning` line under the widget names the students and block events (`Selected time 9:40 AM overlaps passing time for: <name> (<abbr>)`).
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
-- **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page (availability variant still shows raw text).
+- **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page and in emails (availability variant still shows raw text; "Shown answers" above).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
 - **Read-only**: when `RegFormsConfig.displayMode === 'locked'` (closed tournament) slot clicks are disabled; the stored selection is still shown.
 - New linked forms send `RegFormsConfig.fkValue` as `parent_uuid`; edit pages send only `edit_uuid` (`RegFormsConfig.submissionUuid`) — the parent UUID is never exposed to an edit page.

@@ -8,6 +8,9 @@
 - Replaced in both subject and body.
 - Uses the field's code (the `name` column), not the label.
 - Resolves to the field value from this submission or its parent chain (child values take precedence).
+- A question of the form that is hidden by a show rule, or not answered, resolves to nothing. A code no form on the
+  path has stays as written, so a typo shows. Timeslots read as times (`09:00 AM`). Values come from
+  `ShownAnswers` (`FRONTEND.md`, "Shown answers"), as on the summary page.
 - **Parent placeholder syntax**: `[[form-code:field-code]]` explicitly identifies which form a field belongs to (e.g. `[[team-registration:coach-email]]`). The bare `[[field-code]]` syntax still works via parent chain resolution.
 - System placeholders: `[[baseURL]]` (registration page URL), `[[editURL]]` (edit link for the submission).
 
@@ -16,8 +19,8 @@
 | Syntax | Resolves To | Valid For |
 |--------|-------------|-----------|
 | `[[#each:form-code]]...[[/each]]` | Loop over child submissions matching form code. `[[field-code]]` inside resolves per child. | Sub-form children |
-| `[[#table:form-code]]` | HTML `<table>` of child submissions. Columns = fields with `show_in_results=1`. | Sub-form children |
-| `[[#list:form-code]]` | `<strong>Label:</strong> value<br>` for each visible field. | Own form or parent form |
+| `[[#table:form-code]]` | HTML `<table>` of child submissions: the summary page's table, limited to fields with `show_in_results=1`. A column for every such question shown in at least one entry, in form order; blank where an entry hides it. | Sub-form children |
+| `[[#list:form-code]]` | `<strong>Label:</strong> value<br>` for each field with `show_in_results=1` the entry shows (a hidden question is left out). | Own form or parent form |
 | `[[#linkedFormURL:form-code]]` | URL to the linked form submission page with FK reference. | Linked child forms |
 
 ---

@@ -12,6 +12,7 @@ use Joomla\Database\DatabaseInterface;
 class EmailService
 {
     private DatabaseInterface $db;
+    private ?ShownAnswers $shownAnswers = null;
 
     public function __construct(DatabaseInterface $db)
     {
@@ -136,7 +137,10 @@ class EmailService
         $db = $this->db;
 
         // Build replacement map from this submission + parent chain
-        $replacements = $this->buildReplacementMap($submissionId);
+        // [[code]] / [[form-code:code]] of this submission and its parent chain (nearest wins), as the family sees them:
+        // a hidden or unanswered question is '' (ShownAnswers)
+        $this->shownAnswers = null;
+        $replacements = $this->shownAnswers()->placeholders($submissionId);
 
         // Get submission UUID and form definition for system placeholders
         $query = $db->getQuery(true)
@@ -186,7 +190,7 @@ class EmailService
             $body = $template->body;
             $body = $this->resolveEachBlocks($body, $submissionId);
             $body = $this->resolveTablePlaceholders($body, $submissionId);
-            $body = $this->resolveListPlaceholders($body, $submissionId, $replacements);
+            $body = $this->resolveListPlaceholders($body, $submissionId);
             $body = $this->resolveLinkedFormUrlPlaceholders($body, $submissionId, $subInfo);
 
             // Replace simple placeholders in subject and body
@@ -233,32 +237,10 @@ class EmailService
         return ['status' => self::SENT, 'message' => ''];
     }
 
-    /**
-     * Build a replacement map from a submission and its parent chain.
-     */
-    private function buildReplacementMap(int $submissionId): array
+    /** What the family sees of the entries: placeholders, #each, #table and #list (one per email, it caches) */
+    private function shownAnswers(): ShownAnswers
     {
-        $db = $this->db;
-        $map = [];
-
-        // Get this submission's values
-        $values = $this->getSubmissionValuesMapById($submissionId);
-        $map = array_merge($map, $values);
-
-        // Get parent submission values (walk up the chain)
-        $query = $db->getQuery(true)
-            ->select('parent_submission_id')
-            ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('id') . ' = ' . (int) $submissionId);
-        $parentSubId = $db->setQuery($query)->loadResult();
-
-        if ($parentSubId) {
-            $parentValues = $this->buildReplacementMap((int) $parentSubId);
-            // Parent values don't overwrite child values
-            $map = array_merge($parentValues, $map);
-        }
-
-        return $map;
+        return $this->shownAnswers ??= new ShownAnswers($this->db);
     }
 
     /**
@@ -330,7 +312,7 @@ class EmailService
 
                 $output = '';
                 foreach ($childSubmissions as $childSub) {
-                    $values = $this->getSubmissionValuesMapById($childSub->id);
+                    $values = $this->shownAnswers()->placeholders((int) $childSub->id, false);
                     $output .= $this->replacePlaceholders($template, $values, true);
                 }
 
@@ -355,31 +337,22 @@ class EmailService
                     return '<p><em>No entries.</em></p>';
                 }
 
-                $db = $this->db;
-                $query = $db->getQuery(true)
-                    ->select('ff.id, ff.name, ff.label')
-                    ->from($db->quoteName('#__regforms_form_fields', 'ff'))
-                    ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $childSubmissions[0]->form_definition_id)
-                    ->where($db->quoteName('ff.show_in_results') . ' = 1')
-                    ->order($db->quoteName('ff.sort_order') . ' ASC');
-                $fields = $db->setQuery($query)->loadObjectList() ?: [];
-
-                if (empty($fields)) {
+                // The summary page's table (ShownAnswers::table), questions marked "Show in results"
+                $table = ShownAnswers::table(array_map(fn ($c) => $this->shownAnswers()->entry((int) $c->id), $childSubmissions), true);
+                if (!$table['columns']) {
                     return '';
                 }
 
                 $html = '<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;">';
                 $html .= '<thead><tr>';
-                foreach ($fields as $field) {
-                    $html .= '<th>' . self::escapeValue($field->label) . '</th>';
+                foreach ($table['columns'] as $label) {
+                    $html .= '<th>' . self::escapeValue($label) . '</th>';
                 }
                 $html .= '</tr></thead><tbody>';
-
-                foreach ($childSubmissions as $childSub) {
-                    $values = $this->getSubmissionValuesMapById($childSub->id);
+                foreach ($table['rows'] as $row) {
                     $html .= '<tr>';
-                    foreach ($fields as $field) {
-                        $html .= '<td>' . self::escapeValue($values[$field->name] ?? '') . '</td>';
+                    foreach ($row as $text) {
+                        $html .= '<td>' . self::escapeValue($text) . '</td>';
                     }
                     $html .= '</tr>';
                 }
@@ -394,58 +367,49 @@ class EmailService
     /**
      * Resolve [[#list:FormCode]] — generates a bold label + value list for own or parent form.
      */
-    private function resolveListPlaceholders(string $body, int $submissionId, array $replacements): string
+    private function resolveListPlaceholders(string $body, int $submissionId): string
     {
         return preg_replace_callback(
             Placeholders::LIST,
-            function ($matches) use ($submissionId, $replacements) {
+            function ($matches) use ($submissionId) {
                 $formCode = trim($matches[1]);
                 $db = $this->db;
 
-                $query = $db->getQuery(true)
-                    ->select('s.form_definition_id')
-                    ->from($db->quoteName('#__regforms_submissions', 's'))
-                    ->where($db->quoteName('s.id') . ' = ' . (int) $submissionId);
-                $formDefId = $db->setQuery($query)->loadResult();
+                $sub = $db->setQuery($db->getQuery(true)
+                    ->select($db->quoteName(['form_definition_id', 'parent_submission_id']))
+                    ->from($db->quoteName('#__regforms_submissions'))
+                    ->where($db->quoteName('id') . ' = ' . (int) $submissionId))->loadObject();
 
                 $query = $db->getQuery(true)
                     ->select('fd.id, fd.code, fd.parent_form_id')
                     ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
-                    ->where($db->quoteName('fd.id') . ' = ' . (int) $formDefId);
+                    ->where($db->quoteName('fd.id') . ' = ' . (int) ($sub->form_definition_id ?? 0));
                 $ownDef = $db->setQuery($query)->loadObject();
 
-                $targetFormDefId = null;
+                // The entry whose answers are listed: this one, or the one above it
+                $target = null;
                 if ($ownDef && $ownDef->code === $formCode) {
-                    $targetFormDefId = $ownDef->id;
-                } elseif ($ownDef && $ownDef->parent_form_id) {
+                    $target = (int) $submissionId;
+                } elseif ($ownDef && $ownDef->parent_form_id && $sub->parent_submission_id) {
                     $query = $db->getQuery(true)
-                        ->select('fd.id, fd.code')
+                        ->select('fd.code')
                         ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
                         ->where($db->quoteName('fd.id') . ' = ' . (int) $ownDef->parent_form_id);
-                    $parentDef = $db->setQuery($query)->loadObject();
-                    if ($parentDef && $parentDef->code === $formCode) {
-                        $targetFormDefId = $parentDef->id;
+                    if ($db->setQuery($query)->loadResult() === $formCode) {
+                        $target = (int) $sub->parent_submission_id;
                     }
                 }
 
-                if (!$targetFormDefId) {
+                if (!$target) {
                     return $matches[0];
                 }
 
-                $query = $db->getQuery(true)
-                    ->select('ff.name, ff.label')
-                    ->from($db->quoteName('#__regforms_form_fields', 'ff'))
-                    ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $targetFormDefId)
-                    ->where($db->quoteName('ff.show_in_results') . ' = 1')
-                    ->order($db->quoteName('ff.sort_order') . ' ASC');
-                $fields = $db->setQuery($query)->loadObjectList() ?: [];
-
-                // Read the target form's own values via the form-code-prefixed key. The bare key is
-                // filled child-first, so for a parent form it can hold the child's same-named value.
+                // As on the summary page (ShownAnswers::entry), questions marked "Show in results"
                 $html = '';
-                foreach ($fields as $field) {
-                    $value = $replacements[$formCode . ':' . $field->name] ?? '';
-                    $html .= '<strong>' . self::escapeValue($field->label) . ':</strong> ' . self::escapeValue($value) . '<br>';
+                foreach ($this->shownAnswers()->entry($target) as $q) {
+                    if ($q['inResults']) {
+                        $html .= '<strong>' . self::escapeValue($q['label']) . ':</strong> ' . self::escapeValue($q['text']) . '<br>';
+                    }
                 }
 
                 return $html;
@@ -509,37 +473,5 @@ class EmailService
             ->order($db->quoteName('s.created') . ' ASC');
 
         return $db->setQuery($query)->loadObjectList() ?: [];
-    }
-
-    /**
-     * Get submission values by internal submission ID.
-     */
-    private function getSubmissionValuesMapById(int $submissionId): array
-    {
-        $db = $this->db;
-
-        $query = $db->getQuery(true)
-            ->select('fd.code')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.id') . ' = ' . (int) $submissionId);
-        $formCode = $db->setQuery($query)->loadResult();
-
-        $query = $db->getQuery(true)
-            ->select('ff.name, ff.label, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId);
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
-        $map = [];
-        foreach ($rows as $row) {
-            $map[$row->name] = $row->value;
-            if ($formCode) {
-                $map[$formCode . ':' . $row->name] = $row->value;
-            }
-        }
-
-        return $map;
     }
 }

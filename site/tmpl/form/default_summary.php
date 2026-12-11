@@ -3,6 +3,7 @@
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Uri\Uri;
+use Joomla\Component\Regforms\Site\Service\ShownAnswers;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /**
@@ -55,7 +56,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
         <dl class="summary-fields">
             <?php foreach ($data['fields'] as $field) : ?>
                 <dt><?= $this->escape($field['label']) ?></dt>
-                <dd><?= $this->escape(($v = str_replace(':selected', '', $field['value'])) && preg_match('/^\d{2}:\d{2}$/', $v) ? date('h:i A', strtotime($v)) : ($v ?: "\u{2014}")) ?></dd>
+                <dd><?= $this->escape($field['text'] !== '' ? $field['text'] : "\u{2014}") ?></dd>
             <?php endforeach; ?>
         </dl>
     <?php endif; ?>
@@ -92,16 +93,9 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
         <h2><?= $this->escape($group['formTitle']) ?> (<?= count($group['entries']) ?>)</h2>
 
         <?php if (!empty($group['entries'])) :
-            // Table headers: every field label any entry has, in form order (an entry's hidden questions have no
-            // answer, so a column can come from a later entry)
-            $headers = [];
-            foreach ($group['entries'] as $entry) {
-                foreach ($entry['fields'] as $f) {
-                    $headers[$f['label']] = min($headers[$f['label']] ?? PHP_INT_MAX, $f['sort']);
-                }
-            }
-            asort($headers, SORT_NUMERIC);
-            $headers = array_map('strval', array_keys($headers));
+            // The same columns and values as the email's [[#table]] (ShownAnswers::table), every question here
+            $table = ShownAnswers::table(array_column($group['entries'], 'fields'));
+            $headers = $table['columns'];
 
             // Collect linked form titles for status columns
             $linkedFormTitles = [];
@@ -126,12 +120,8 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($group['entries'] as $entry) :
-                        // Build a label => value map for quick lookup
-                        $valMap = [];
-                        foreach ($entry['fields'] as $f) {
-                            $valMap[$f['label']] = $f['value'];
-                        }
+                    <?php foreach ($group['entries'] as $e => $entry) :
+                        $cells = array_values($table['rows'][$e]);
                         // Build a title => linked form map
                         $lfMap = [];
                         foreach ($entry['linkedForms'] as $lf) {
@@ -139,11 +129,11 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                         }
                     ?>
                         <tr>
-                            <?php foreach ($headers as $i => $header) : ?>
+                            <?php foreach ($cells as $i => $cell) : ?>
                                 <?php if ($i === 0) : ?>
-                                    <th scope="row"><?= $this->escape($valMap[$header] ?? '') ?></th>
+                                    <th scope="row"><?= $this->escape($cell) ?></th>
                                 <?php else : ?>
-                                    <td><?= $this->escape($valMap[$header] ?? '') ?></td>
+                                    <td><?= $this->escape($cell) ?></td>
                                 <?php endif; ?>
                             <?php endforeach; ?>
                             <?php foreach ($linkedFormTitles as $lfTitle) :
@@ -177,7 +167,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                                             <strong><?= $this->escape($nestedGroup['formTitle']) ?> (<?= count($nestedGroup['entries']) ?>)</strong>
                                             <ul class="nested-list">
                                                 <?php foreach ($nestedGroup['entries'] as $nested) :
-                                                    $firstVal = !empty($nested['fields']) ? $nested['fields'][0]['value'] : '';
+                                                    $firstVal = !empty($nested['fields']) ? $nested['fields'][0]['text'] : '';
                                                 ?>
                                                     <li><?= $this->escape($firstVal ?: $nested['uuid']) ?></li>
                                                 <?php endforeach; ?>

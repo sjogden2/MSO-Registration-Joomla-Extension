@@ -118,8 +118,10 @@ The rule evaluator is shared, so the solver part is the input read, the hash and
 
 ### Results
 
-A hidden question has no stored answer: the summary, CSV, admin values dialog and emails show it like
-an unanswered optional question. Option limits count stored answers only, so hidden answers never use
+A hidden question has no stored answer. Public views leave it out (Stephen, 2026-12-11: "Anywhere public-facing
+should leave hidden questions out, including both of the email placeholders"): the summary page, `[[#list]]`,
+`[[#table]]` and auto-fill through one service (`ShownAnswers`, 1.25.0); `[[code]]` and `[[#each]]` give nothing.
+Admin views (Submissions, CSV, values dialog) show it blank. Option limits count stored answers only, so hidden answers never use
 capacity. Clearing goes through `ValueWriter` ([value-history.md](value-history.md)), so a cleared
 answer is in the entry's history.
 
