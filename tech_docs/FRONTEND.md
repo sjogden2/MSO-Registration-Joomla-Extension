@@ -89,7 +89,9 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
   decided by the server and rendered with `data-rule-hidden="1"`; the source's answer is not in the page. A hidden
   question gets `regforms-hidden` and `data-rule-hidden`, its controls are disabled (so the browser's required
   check skips them; controls already disabled, e.g. full options, stay so), and `collectResponses()` leaves it out.
-  What was typed is kept while hidden and returns when the question shows again.
+  What was typed is kept while hidden and returns when the question shows again. Showing or hiding a question
+  fires `regforms:ruleVisibility` on `document`; `schedule-timeline.js` uses it so a hidden schedule question's
+  pick stops blocking the student's other schedule questions (and blocks them again when shown).
 
 ### Display modes (tournament status)
 

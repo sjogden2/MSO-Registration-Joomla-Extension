@@ -203,12 +203,18 @@ them), from the entries as they are now. Opening it writes nothing.
   one more required event beats any number of optional ones. Apply writes both. Preferences order the choices:
   sharing with the paired team in other events, then more spare time between a student's events (beyond the
   passing time, up to 30 minutes), then spreading teams over the slots.
+- **Schedule questions with a show rule** (#6, 1.24.0): a team needs an event when one of its students has it
+  and the team's answers show the question — read from the team entry and its self-schedule entry, as the public
+  form decides (a team without a self-schedule entry has no answers on that form, so a rule whose source is
+  there hides the question). The solver proposes nothing for a hidden question, and its places go to other
+  teams. A changed answer that shows or hides one changes the proposal, so a reviewed one is refused.
 - **Block events that clash** for a student (overlapping, or closer than the passing time) are listed in yellow
   above the grid. The block schedule sets them, so the solver cannot change them; fix them in the block events.
 - **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
   hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
   differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
-  team is registered for it. Warnings list what the solver ignored (unregistered paired teams, pairing events
+  team is registered for it; **Not needed** and the rule (*Shown when "…" is "Yes"*) when the team's answers hide
+  the question (this comes first: a hidden question has no answer, not even *Will not participate*). Warnings list what the solver ignored (unregistered paired teams, pairing events
   with no schedule field, schedule fields whose event is not a choice).
 - **How it searches:** it places as many events as possible, required events first; the preferences above
   only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
@@ -233,7 +239,8 @@ them), from the entries as they are now. Opening it writes nothing.
 - **Apply proposal** (needs edit permission; not in a hidden tournament) opens a dialog stating what will be
   written: timeslots (and how many replace a different pick), picks cleared (events that could not be
   placed: an old pick would clash with the new ones), events set to *Will not participate* (no student
-  registered), and new self-schedule entries. Unchanged values are not written; changed entries are marked
+  registered), picks removed because the team's answers now hide the question (recorded in the answer history
+  as a *rule* change, as a public edit would), and new self-schedule entries. Unchanged values are not written; changed entries are marked
   *edited*. No emails are sent. Apply writes the proposal shown on the page; if anything changed since the
   page was opened (a team edited its picks, a new entry), or the page was opened in another session, nothing
   is written and the page asks to review the proposal again
@@ -337,7 +344,7 @@ something else is refused, naming the other change.
   when the ticked boxes are exactly those, in any order). *Always shown*
   removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
   **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
-  Name, Student Events) cannot have a rule; schedule questions cannot have one yet.
+  Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
 - **Guards** (all refused with the questions named; the save dialog shows the refusal before saving): saving a

@@ -1,7 +1,7 @@
 # Dependent fields: show a question only for some answers (#6)
 
-**Status:** decided 2026-12-10 (decisions 7 and 10 in [README.md](README.md)); built in 1.23.0 (step 3a);
-the Schedule Solver part (decision 10) is step 3b.
+**Status:** decided 2026-12-10 (decisions 7 and 10 in [README.md](README.md)); built in 1.23.0 (step 3a)
+and 1.24.0 (step 3b, schedule questions and the Schedule Solver).
 Decided earlier: show/hide by another answer; option lists that depend on an answer are a separate,
 low-priority follow-up (not in this note).
 
@@ -160,8 +160,27 @@ answer is in the entry's history.
     import) does not block unrelated saves.
   - Field editor: *Always shown* in the Question picker removes the rule (no separate button).
   - A refused drag-and-drop reorder says why and reloads the stored order.
-  - Schedule questions are refused a rule until step 3b makes the solver follow rules.
+  - Schedule questions were refused a rule until step 3b (1.24.0).
   - Added on review (Stephen, 2026-12-11): checkbox conditions **matches exactly** / **does not match exactly**,
     whose value is a set of choices (`value` is a list; order does not matter).
 - The `[N19] guard rail` test is unchanged: rules store question ids, so a code rename cannot reach them; the
   `[#6]` duplicate/import test covers the remap.
+
+## As built (1.24.0, step 3b)
+
+- As designed. Calls made while building:
+  - **Hidden comes first.** A team whose answers hide the question gets no answer there at all — not
+    *Will not participate*, even when no student has the event (a hidden question has no answer, as on the
+    public form). The grid says **Not needed** with the rule.
+  - **"A team with no self-schedule entry counts as hidden"** holds for a rule whose source is on the
+    self-schedule form (no answers there yet). A source on the team form is read from the team entry, so such a
+    team can get a proposal and Apply creates its entry.
+  - **The input hash takes which questions are hidden, not the source answers.** A changed answer that
+    does not change what is shown leaves the reviewed proposal valid.
+  - Apply's removals of hidden picks are recorded as *rule*, not *solver* (the same change a public edit makes).
+- **Structure (Stephen asked whether later solver rules, e.g. U10, get easier):** "does this team need this
+  event" is now one function (`ScheduleSolver::need()`) instead of four copies; new rules of that kind go there.
+  U10 is the other kind (which placements may go together); `MAINTENANCE.md` "Adding a Schedule Solver rule"
+  lists where it must change. It is not built ahead of U10's design.
+- Public form: a hidden schedule question's pick no longer blocks the student's other schedule questions
+  (`regforms:ruleVisibility`, `FRONTEND.md`).

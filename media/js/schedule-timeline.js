@@ -636,10 +636,15 @@ document.addEventListener('DOMContentLoaded', function () {
         widget.warningEl.hidden = lines.length === 0;
     }
 
+    /** A schedule question a show rule hides (#6): its pick is not sent, so it blocks nothing. */
+    function ruleHidden(widget) {
+        return !!widget.el.closest('.question[data-rule-hidden]');
+    }
+
     function updateCrossEventBlocking(widget, changedSlots) {
         const otherEvents = new Set(widget.students
             .flatMap((s) => Array.from(widgetsByStudents[s.name]))
-            .filter((w) => w.fieldId != widget.fieldId)
+            .filter((w) => w.fieldId != widget.fieldId && !ruleHidden(w))
             .flatMap((w) => Object.values(w.slotEvents))
             .filter((e) => !!getCurrentSelectedState(widget.variant, e._states))
         );
@@ -692,6 +697,13 @@ document.addEventListener('DOMContentLoaded', function () {
             handleStateChange(widget, widget.slotEvents[slot], sel);
         });
     }
+
+    // A schedule question shown or hidden by a show rule: the others recount what blocks them
+    document.addEventListener('regforms:ruleVisibility', function (e) {
+        if (!e.detail.question.matches('.schedule-question')) return;
+        const all = new Set(Object.values(widgetsByStudents).flatMap((set) => Array.from(set)));
+        all.forEach((w) => updateCrossEventBlocking(w, []));
+    });
 
     // Initialize all schedule fields on the page
     const proms = Array.from(document.querySelectorAll('.schedule-question')).map(initScheduleField);

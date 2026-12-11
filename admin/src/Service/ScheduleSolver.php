@@ -47,7 +47,12 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 3;
+    public const VERSION = 4;
+
+    /** need(): the team needs the event / none of its students has it / its entry's show rule hides the question */
+    public const NEEDED = 'needed';
+    public const NO_STUDENT = 'no_student';
+    public const NOT_SHOWN = 'not_shown';
 
     /** Spare minutes (beyond the passing time) up to which a larger gap between a student's events is preferred. */
     public const GAP_PREFERENCE_CAP = 30;
@@ -119,7 +124,8 @@ class ScheduleSolver
      *                          'endMin' => int, 'capacity' => int (0 = unlimited) ], ... ],
      *     ],
      *   ]
-     *   teams = [ '<teamNumber>' => [ 'students' => [ [ 'name' => string (unique in the team), 'events' => [fullName,...] ], ... ] ] ]
+     *   teams = [ '<teamNumber>' => [ 'students' => [ [ 'name' => string (unique in the team), 'events' => [fullName,...] ], ... ],
+     *                                 'notShown' => [ '<eventKey>' => why (text), ... ] (optional: questions a show rule hides) ] ]
      *   blockedIntervalsByTeam = [ '<teamNumber>' => [ [ 'start' => int, 'end' => int, 'passingTime' => int (default 0),
      *                              'eventFullName' => string, 'startTime' => string (display only) ], ... ] ]
      *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int (minutes after midnight) ], ... ]
@@ -142,13 +148,13 @@ class ScheduleSolver
         $pairings = $input['pairings'] ?? [];
         $requiredPairEvents = $input['pairingRequiredEvents'] ?? [];
 
-        // ── 1. Cells: (team, event) where the team has a student in the event.
+        // ── 1. Cells: (team, event) the team needs (need()).
         $variables = [];
         foreach ($teams as $teamNumber => $team) {
             foreach ($events as $evKey => $ev) {
                 $evFullName = (string) ($ev['fullName'] ?? '');
                 $participatingStudents = $this->studentsWithEvent($team['students'], $evFullName);
-                if (!empty($participatingStudents)) {
+                if (self::need($team, (string) $evKey, $ev) === self::NEEDED) {
                     $variables[$this->varKey((string) $teamNumber, (string) $evKey)] = [
                         'teamNumber' => (string) $teamNumber,
                         'eventKey' => (string) $evKey,
@@ -305,8 +311,11 @@ class ScheduleSolver
                     }
                 }
                 $takers = array_filter($input['teams'][$team]['students'] ?? [], fn ($st) => in_array($events[$evKey]['fullName'], $st['events'], true));
-                if (!$takers) {
+                $need = self::need($input['teams'][$team] ?? [], $evKey, $events[$evKey]);
+                if ($need === self::NO_STUDENT) {
                     $out[] = "team $team: placed in $evKey with no student registered.";
+                } elseif ($need === self::NOT_SHOWN) {
+                    $out[] = "team $team: placed in $evKey, which its show rule hides.";
                 }
                 $pass = self::passingOf($events[$evKey]);
                 foreach ($takers as $st) {
@@ -371,6 +380,26 @@ class ScheduleSolver
         }
 
         return $out;
+    }
+
+    /**
+     * Whether a team needs an event: the one decision the search, the rule check, the apply plan and the grid read.
+     * A question its show rule hides comes first (a hidden question has no answer, not even "Will not participate");
+     * then a team needs the events its students have. Rules that decide which teams need which events belong here,
+     * as inputs on the team (e.g. notShown); the search only sees the cells this leaves.
+     */
+    public static function need(array $team, string $evKey, array $ev): string
+    {
+        if (isset($team['notShown'][$evKey])) {
+            return self::NOT_SHOWN;
+        }
+        foreach ($team['students'] ?? [] as $st) {
+            if (in_array((string) ($ev['fullName'] ?? ''), $st['events'] ?? [], true)) {
+                return self::NEEDED;
+            }
+        }
+
+        return self::NO_STUDENT;
     }
 
     /** An event's or block event's passing time in minutes; missing or negative is 0 (one rule for every reader). */

@@ -5,6 +5,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Schedulesolver\HtmlView $this */
 $report = $this->report;
@@ -149,18 +150,24 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                         </th>
                         <?php foreach ($eventKeys as $evKey) :
                             $ev = $events[$evKey];
-                            $participants = 0;
-                            foreach ($team['students'] as $st) {
-                                if (in_array($ev['fullName'], $st['events'], true)) $participants++;
-                            }
+                            $need = ScheduleSolver::need($team, (string) $evKey, $ev);
                             $proposal = $solver['proposals'][$key][$evKey] ?? null;
                             $conflict = $solver['conflicts'][$key][$evKey] ?? null;
                             $was = $existing[$key][$evKey] ?? null;
                             $mismatch = $proposal !== null && $was !== null && $was !== $proposal;
-                            $cls = $participants === 0 ? 'ss-absent' : ($conflict ? 'ss-infeasible' : ($proposal !== null ? 'ss-assigned' : ''));
+                            $cls = match (true) {
+                                $need === ScheduleSolver::NOT_SHOWN => 'ss-absent ss-notshown',
+                                $need === ScheduleSolver::NO_STUDENT => 'ss-absent',
+                                (bool) $conflict => 'ss-infeasible',
+                                $proposal !== null => 'ss-assigned',
+                                default => '',
+                            };
                             ?>
                             <td class="ss-cell <?php echo $cls . ($mismatch ? ' ss-mismatch' : ''); ?>" data-event="<?php echo (int) $ev['fieldId']; ?>">
-                                <?php if ($participants === 0) : ?>
+                                <?php if ($need === ScheduleSolver::NOT_SHOWN) : ?>
+                                    <span class="ss-dash" title="<?php echo $this->escape(Text::_('COM_REGFORMS_SCHEDULESOLVER_NOT_SHOWN_TITLE')); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NOT_SHOWN'); ?></span>
+                                    <span class="ss-reason small"><?php echo $this->escape($team['notShown'][(string) $evKey]); ?></span>
+                                <?php elseif ($need === ScheduleSolver::NO_STUDENT) : ?>
                                     <span class="ss-dash" title="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_ABSENT_TITLE', $ev['fullName'])); ?>">—</span>
                                 <?php elseif ($conflict) : ?>
                                     <span class="ss-fail"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_FAIL_MARK'); ?></span>
@@ -195,6 +202,7 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
             <ul id="applyProposalSummary">
                 <li><?php echo $n($plan['slots'], 'timeslot', 'timeslots'); ?><?php echo $plan['changed'] ? ', ' . $plan['changed'] . ' of them replacing a different pick' : ''; ?></li>
                 <?php if ($plan['cleared']) : ?><li><?php echo $n($plan['cleared'], 'pick', 'picks'); ?> cleared (events the solver could not place)</li><?php endif; ?>
+                <?php if ($plan['notShown']) : ?><li><?php echo $n($plan['notShown'], 'pick', 'picks'); ?> removed (questions their show rule hides)</li><?php endif; ?>
                 <?php if ($plan['notParticipating']) : ?><li><?php echo $n($plan['notParticipating'], 'event', 'events'); ?> set to "Will not participate" (no student registered)</li><?php endif; ?>
                 <?php if ($plan['newEntries']) : ?><li><?php echo $n($plan['newEntries'], 'new self-schedule entry', 'new self-schedule entries'); ?></li><?php endif; ?>
             </ul>
