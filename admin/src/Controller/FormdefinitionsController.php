@@ -106,6 +106,10 @@ class FormdefinitionsController extends BaseController
         Session::checkToken('post') or die('Invalid Token');
         $this->deleteFormEndpoint(function (DefinitionReferences $refs, int $formId, DatabaseInterface $db) {
             $preview = $refs->formDeletion($formId, $db);
+            if ($preview['refusals']) {
+                throw new \RuntimeException('Nothing was deleted: questions outside this form are shown only for answers to its questions. '
+                    . 'Change or remove their show rules first. ' . implode(' ', $preview['refusals']));
+            }
             if (Factory::getApplication()->getInput()->getString('confirm_title', '') !== $preview['title']) {
                 throw new \RuntimeException('The typed title does not match the form\'s title; nothing was deleted.');
             }

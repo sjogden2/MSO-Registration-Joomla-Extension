@@ -65,12 +65,18 @@ class SaveImpact
             return $out;
         }
 
+        // Show rules (#6): the same refusals as FormfieldTable::check()
+        [, $tid] = DefinitionSnapshot::formOfField($db, $id);
+        $out['refusals'] = ShowRuleCheck::fieldSaveRefusals($db, $tid, $id, ShowRuleCheck::fieldRow(
+            $jform['form_definition_id'] ?? $row->form_definition_id, $row->sort_order, $jform['label'] ?? $row->label,
+            $jform['field_type'] ?? $row->field_type, $jform['options'] ?? $row->options, $jform['field_config'] ?? $row->field_config));
+
         // Code (sanitised as FormfieldTable::check() does)
         $code = OutputFilter::stringURLSafe(trim((string) ($jform['name'] ?? '')) !== '' ? $jform['name'] : ($jform['label'] ?? $row->label));
         if ($code !== $row->name) {
             [, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
             $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename($id, $code);
-            $out['refusals'] = array_values(array_unique($plan['refusals']));
+            $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
             $out['impacts'] = CodeRename::impactGroups($plan, 'field code');
         }
 

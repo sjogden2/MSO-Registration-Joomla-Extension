@@ -48,7 +48,7 @@ It remaps `parent_form_id` references to the newly created form definition IDs a
 
 ## References to fields, forms and options
 
-**Configuration that points at a field, form or option stores its id and gets a selector** — never a typed or stored code or label. A code is editable; an id is not, so a rename can never silently disconnect the configuration. Today's references: schedule `fieldRefs`, `parent_form_id`, answer rows (`field_id`) and email recipients (`field_id`).
+**Configuration that points at a field, form or option stores its id and gets a selector** — never a typed or stored code or label. A code is editable; an id is not, so a rename can never silently disconnect the configuration. Today's references: schedule `fieldRefs`, `parent_form_id`, answer rows (`field_id`), email recipients (`field_id`) and show rules (`field_config.showWhen.fieldId`; the choice is text, guarded like schedule event names but refused rather than listed — `ShowRuleCheck`).
 
 When adding a reference:
 1. Store the id; show the code/label for display only (picker from the existing records; a stored id that no longer resolves is shown flagged and blocks save).

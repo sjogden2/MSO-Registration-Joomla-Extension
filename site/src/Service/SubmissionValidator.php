@@ -104,13 +104,52 @@ class SubmissionValidator
     }
 
     /**
+     * The show rules of a form in field order: [[field id, rule|null], ...] (#6). A rule counts only when its
+     * source is an earlier question of the form or a question of a form above it; any other rule (stale, or
+     * broken by an import) shows its question, and the admin editors flag it.
+     */
+    public function formRules(object $formDef): array
+    {
+        $allowed = array_flip($this->ancestorFieldIds($formDef));
+        $rules = [];
+        foreach ($this->getFields((int) $formDef->id) as $id => $field) {
+            $rule = ShowRules::rule($field->config);
+            $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $rule : null];
+            $allowed[$id] = true;   // later questions may use this one
+        }
+
+        return $rules;
+    }
+
+    /** Ids of the questions of the forms above $formDef (parent, grandparent, ...). */
+    private function ancestorFieldIds(object $formDef): array
+    {
+        $ids = [];
+        $seen = [];
+        $parentId = (int) ($formDef->parent_form_id ?? 0);
+        while ($parentId && !isset($seen[$parentId])) {
+            $seen[$parentId] = true;
+            $parent = $this->getFormDefinition((int) $formDef->tournament_id, $parentId);
+            $ids = array_merge($ids, array_keys($this->getFields($parentId)));
+            $parentId = (int) ($parent->parent_form_id ?? 0);
+        }
+
+        return $ids;
+    }
+
+    /**
      * Validate one section's answers against its form definition.
+     *
+     * Show rules (#6): questions hidden by a rule are not required, and an answer sent for one is dropped
+     * without an error; their ids are returned in $hidden.
      *
      * @param  object $formDef        The section's form definition
      * @param  array  $payloadFields  [{fieldId, answer, ...}, ...] as sent by the browser
-     * @return array  fieldId => normalised string value (only fields of this form)
+     * @param  array  $parentAnswers  field id => answer of the entries above this one (show rule sources)
+     * @param  array|null $hidden     out: ids of the questions a rule hides
+     * @return array  fieldId => normalised string value (only shown fields of this form)
      */
-    public function normaliseAnswers(object $formDef, array $payloadFields): array
+    public function normaliseAnswers(object $formDef, array $payloadFields, array $parentAnswers = [], ?array &$hidden = null): array
     {
         $fields = $this->getFields((int) $formDef->id);
         $values = [];
@@ -150,15 +189,24 @@ class SubmissionValidator
                 throw new ValidationException('The answer for "' . $field->label . '" is too long.');
             }
 
-            if (trim($answer) !== '') {
-                $this->validateValue($field, $answer);
-            }
-
             $values[$fieldId] = $answer;
         }
 
+        // Questions a show rule hides: no answer, not required
+        $shown = ShowRules::visibility($this->formRules($formDef), $values + $parentAnswers);
+        $hidden = array_keys(array_filter($shown, fn ($s) => !$s));
+        foreach ($hidden as $fieldId) {
+            unset($values[$fieldId]);
+        }
+
+        foreach ($values as $fieldId => $answer) {
+            if (trim($answer) !== '') {
+                $this->validateValue($fields[$fieldId], $answer);
+            }
+        }
+
         foreach ($fields as $fieldId => $field) {
-            if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true)) {
+            if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true) || !($shown[$fieldId] ?? true)) {
                 continue;
             }
             if (trim($values[$fieldId] ?? '') === '') {

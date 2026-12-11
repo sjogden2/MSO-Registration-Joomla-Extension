@@ -238,8 +238,9 @@ class TournamentModel extends AdminModel
                 }
             }
 
-            // Recipients point at the copied fields, like the schedule references
+            // Recipients and show rules point at the copied fields, like the schedule references
             $this->remapRecipients($newTemplates, $fieldIdMap);
+            $this->remapShowRules(array_values($fieldIdMap), $fieldIdMap);
 
             $db->transactionCommit();
         } catch (\Throwable $e) {
@@ -249,6 +250,44 @@ class TournamentModel extends AdminModel
         }
 
         return $newTournamentId;
+    }
+
+    /**
+     * Point the show rules (#6) of copied questions at the copied questions. A rule whose question has no copy
+     * keeps fieldId 0: the editors flag it and the public form shows the question.
+     *
+     * @param int[] $newFieldIds the copied questions
+     * @return string[] labels of the questions whose rule could not be mapped
+     */
+    private function remapShowRules(array $newFieldIds, array $fieldIdMap): array
+    {
+        if (!$newFieldIds) {
+            return [];
+        }
+        $db = $this->getDatabase();
+        $lost = [];
+        $rows = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'label', 'field_config']))
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->whereIn($db->quoteName('id'), array_map('intval', $newFieldIds))
+            ->where($db->quoteName('field_config') . ' LIKE ' . $db->quote('%showWhen%')))->loadObjectList() ?: [];
+        foreach ($rows as $row) {
+            $config = json_decode((string) $row->field_config, true);
+            if (!is_array($config['showWhen'] ?? null)) {
+                continue;
+            }
+            $old = (int) ($config['showWhen']['fieldId'] ?? 0);
+            $config['showWhen']['fieldId'] = $fieldIdMap[$old] ?? 0;
+            if (!$config['showWhen']['fieldId']) {
+                $lost[] = (string) $row->label;
+            }
+            $db->setQuery($db->getQuery(true)
+                ->update($db->quoteName('#__regforms_form_fields'))
+                ->set($db->quoteName('field_config') . ' = ' . $db->quote(json_encode($config)))
+                ->where($db->quoteName('id') . ' = ' . (int) $row->id))->execute();
+        }
+
+        return $lost;
     }
 
     /**
@@ -495,6 +534,7 @@ class TournamentModel extends AdminModel
             $newTournamentId = $table->id;
             $indexToNewId = [];
             $fieldIdMap = []; // exported field ref => new field ID
+            $newFieldIds = [];
             $newTemplates = []; // new email template ID => recipient_fields as in the file
 
             foreach ($data['form_definitions'] as $index => $fdData) {
@@ -534,6 +574,7 @@ class TournamentModel extends AdminModel
                     ];
 
                     $db->insertObject('#__regforms_form_fields', $fieldObj);
+                    $newFieldIds[] = (int) $db->insertid();
                     if (isset($fieldData['ref'])) {
                         $fieldIdMap[(int) $fieldData['ref']] = (int) $db->insertid();
                     }
@@ -591,6 +632,10 @@ class TournamentModel extends AdminModel
             foreach ($this->remapRecipients($newTemplates, $fieldIdMap) as $templateId => $count) {
                 $this->importWarnings[] = 'Email template "' . $subject($templateId) . '": ' . $count
                     . ' recipient(s) point at fields that are not in the file. They are kept as flagged recipients; choose their fields in the template editor.';
+            }
+            foreach ($this->remapShowRules($newFieldIds, $fieldIdMap) as $label) {
+                $this->importWarnings[] = 'Question "' . $label . '": its show rule depends on a question that is not in the file. '
+                    . 'It is kept, flagged; choose its question in the field editor (until then the question is always shown).';
             }
             foreach (RecipientFields::migrateDatabase($db, (int) $newTournamentId)['missing'] as $lost) {
                 $this->importWarnings[] = 'Email template "' . $subject($lost['template']) . '": recipient "' . $lost['code']

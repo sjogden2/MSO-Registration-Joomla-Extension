@@ -173,7 +173,8 @@ class HtmlView extends BaseHtmlView
             $childDefs = $model->getChildFormDefinitions($this->formDefinitionId);
             foreach ($childDefs as $child) {
                 if ($child->relationship_type === 'sub_form') {
-                    $this->subFormStructures[$child->id] = $model->getFormStructure((int) $child->id);
+                    // The page's main section is the sub-form's parent: its answers drive the show rules live
+                    $this->subFormStructures[$child->id] = $model->getFormStructure((int) $child->id, null, null, true, $this->fkValue ?: null);
                 }
             }
         }

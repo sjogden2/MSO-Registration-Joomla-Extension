@@ -2,6 +2,48 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.23.0] - Unreleased
+
+Show a question only for some answers (plan Phase 5 step 3a; note #6). Design: `tech_docs/design/dependent-fields.md`.
+
+### Added
+- **Show Only When** (field editor): a question can be shown only when an earlier multiple choice, dropdown or
+  checkbox question of its form, or of a form above it, *is* / *is not* / *includes* / *does not include* a choice —
+  e.g. a student's *Next school* only for grade 5, a student question only for teams coming by bus. All three parts
+  are pickers; stored as `field_config.showWhen` (the question by id).
+- **On the public form** the question follows its source live — in its own entry, and in each student entry from
+  the team answers on the same page. When the source is a saved entry above (a linked form, a student's edit page)
+  the server decides, and the page does not contain that entry's answer. Closed pages show and hide from the saved
+  answers. Hiding keeps what was typed until the question shows again.
+- **Enforced on the server:** a hidden question is not required, an answer sent for it is dropped without an
+  error, and an edit that hides a question removes its saved answer — also in the entries below when a team or
+  student edit hides their questions. Each removal is in the answer history as a *rule* change. Option and
+  timeslot places a removed answer held are freed.
+- **Admin:** a **Conditional** chip in the form's question list (a red **Rule broken** chip, with the reason, for a
+  rule that no longer fits); the editor flags a stored rule whose question or choice is gone and blocks Save.
+- **Guards**, refused with the questions named: a rule that does not fit; removing or renaming a choice a rule
+  uses, or a type change that breaks its condition; moving a question above the one its rule depends on; deleting
+  a question other rules depend on; deleting a form when questions outside it depend on its questions.
+- Duplicate and definition import point rules at the copied questions; an import whose rule names a question not
+  in the file keeps it flagged, with a warning.
+- `ShowRules` (site, with its twin `media/js/show-rules.js` and one shared case file) and `ShowRuleCheck` (admin).
+
+### Not yet
+- Schedule questions cannot have a show rule until the Schedule Solver follows rules (decision 10, next step).
+
+### Tests
+- Unit `ShowRulesTest` on `tests/Unit/show-rule-cases.json`; the browser suite runs the same cases in the page.
+- Integration `[#6]`: submit (hidden required may be empty, hidden answers dropped and not validated, rules per
+  student entry and from the team section in the same request); edit (hidden answers removed with *rule* history,
+  here and below; a refused edit removes nothing); the page (same-page rules sent, stored-source rules decided on
+  the server with the answer not in the page, including a sub-form template under a linked form, whose parent link
+  stays empty); admin guards (own rule, choice removal or rename, type change, the
+  save preview, reorder, field and form delete, chips); duplicate and import. Shown failing on `main`, and ten
+  mutations (each guard and server path broken in the installed copy) each failed the right test.
+- Browser: live show/hide per entry and from the team section, typed answers kept, hidden required questions do
+  not block Submit, a closed page from saved answers; the field editor pickers, a flagged rule blocking Save,
+  removing a rule. Admin UI gate: the field editor with a rule and with a flagged one, the question list's chips.
+
 ## [1.22.0] - Unreleased
 
 Change history of answers (plan Phase 5 step 2; note #81). Design: `tech_docs/design/value-history.md`.

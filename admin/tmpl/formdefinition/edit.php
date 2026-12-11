@@ -316,6 +316,13 @@ $viewOrEdit = fn (string $what) => $this->locked
                                 <?php if ($field->required) : ?>
                                     <span class="badge rf-chip rf-tag">Required</span>
                                 <?php endif; ?>
+                                <?php if (isset($this->showRules[$field->id])) : $rule = $this->showRules[$field->id]; ?>
+                                    <?php if ($rule['problem'] !== null) : ?>
+                                        <span class="badge rf-chip rf-error rf-rule-chip" title="<?php echo $this->escape($rule['problem']); ?>">Rule broken</span>
+                                    <?php else : ?>
+                                        <span class="badge rf-chip rf-tag rf-rule-chip" title="<?php echo $this->escape($rule['text']); ?>">Conditional</span>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <a href="<?php echo Route::_('index.php?option=com_regforms&task=formfield.edit&id=' . $field->id . '&form_definition_id=' . $this->item->id); ?>"
                                    class="btn btn-sm rf-btn rf-icon-btn" <?php echo $viewOrEdit('field'); ?></a>
                                 <?php if (!$this->locked) : ?>

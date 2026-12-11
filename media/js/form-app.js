@@ -37,6 +37,53 @@
         });
     }
 
+    // --- Show rules (#6) ---
+    // A question with data-show-when follows its source on the page: in its own section, else in the page's
+    // main section (a sub-form entry's parent). data-rule-hidden marks a hidden question (set by the server
+    // when the source is a stored entry above): not shown, not required, not sent. Hiding keeps what was typed.
+
+    function answerOf(qEl) {
+        if (!qEl || qEl.hasAttribute('data-rule-hidden')) return '';
+        const checked = Array.from(qEl.querySelectorAll('input[type="radio"], input[type="checkbox"]')).filter(e => e.checked);
+        if (checked.length || qEl.querySelector('input[type="radio"], input[type="checkbox"]')) {
+            return checked.map(e => e.value).join(' | ');
+        }
+        return qEl.querySelector('select, input, textarea')?.value || '';
+    }
+
+    function setRuleHidden(qEl, hidden) {
+        qEl.classList.toggle('regforms-hidden', hidden);
+        qEl.toggleAttribute('data-rule-hidden', hidden);
+        // Disabled controls are left out of the browser's required checks; only the ones disabled here come back
+        qEl.querySelectorAll('input, select, textarea').forEach(el => {
+            if (hidden && !el.disabled) {
+                el.disabled = true;
+                el.dataset.ruleDisabled = '1';
+            } else if (!hidden && el.dataset.ruleDisabled) {
+                el.disabled = false;
+                delete el.dataset.ruleDisabled;
+            }
+        });
+    }
+
+    function applyShowRules() {
+        const primary = document.getElementById('primaryQuestions');
+        const sections = [primary, ...document.querySelectorAll('.sub-form-list .sub-form-entry')];
+        sections.forEach(section => {
+            if (!section) return;
+            section.querySelectorAll('.question').forEach(qEl => {
+                const rule = qEl.dataset.showWhen ? RegForms.ShowRules.rule({ showWhen: JSON.parse(qEl.dataset.showWhen) }) : null;
+                if (!rule) return;
+                const sel = '.question[data-field-id="' + rule.fieldId + '"]';
+                const source = section.querySelector(sel) || (section !== primary ? primary.querySelector(sel) : null);
+                setRuleHidden(qEl, !RegForms.ShowRules.matches(rule, answerOf(source)));
+            });
+        });
+    }
+
+    form.addEventListener('change', applyShowRules);
+    form.addEventListener('input', applyShowRules);
+
     // --- Sub-form state ---
 
     const subFormState = {};
@@ -97,6 +144,7 @@
             .addEventListener('click', () => removeSubFormEntry(sfId, entry));
 
         st.listEl.appendChild(entry);
+        applyShowRules();
         updateSubFormButtons();
     }
 
@@ -309,6 +357,8 @@
     // --- Initialize ---
 
     wireValidationListeners(document.getElementById('primaryQuestions'));
+    document.querySelectorAll('.question[data-rule-hidden]').forEach(qEl => setRuleHidden(qEl, true));
+    applyShowRules();
 
     if (config.fkValue) {
         const fkInput = document.querySelector('#primaryQuestions input[name="parent_uuid"]');

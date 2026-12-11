@@ -42,9 +42,13 @@ Browser                          FormController              FormModel          
   │                                   │                          │  validate answers (fields  │
   │                                   │                          │  of this form only),       │
   │                                   │                          │  capacity excl. self       │
+  │                                   │                          │  show rules: hidden =      │
+  │                                   │                          │  not required, dropped     │
   │                                   │                          │  ValueWriter::change():    │
   │                                   │                          │    UPSERT changed values ──┤
   │                                   │                          │    INSERT value_history ───┤ (if track_history)
+  │                                   │                          │  ValueWriter::clear(): ────┤ hidden answers, here
+  │                                   │                          │    and in entries below    │ and below (source rule)
   │                                   │                          │  UPDATE status=edited ─────┤
   │                                   │                          ├─ COMMIT ─────────────────→┤
   │                                   │                          ├─ sendEditEmails() ────────┤

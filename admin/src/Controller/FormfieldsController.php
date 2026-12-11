@@ -11,6 +11,7 @@ use Joomla\CMS\Response\JsonResponse;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
+use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 
 class FormfieldsController extends BaseController
@@ -49,6 +50,15 @@ class FormfieldsController extends BaseController
         }
 
         $db = Factory::getContainer()->get('DatabaseDriver');
+
+        // Show rules (#6): a question may not move above the one its rule depends on
+        [, $tournamentId] = $fieldIds ? DefinitionSnapshot::formOfField($db, (int) reset($fieldIds)) : [0, 0];
+        $refusals = $tournamentId ? ShowRuleCheck::reorderRefusals($db, $tournamentId, array_map('intval', $fieldIds)) : [];
+        if ($refusals) {
+            echo new JsonResponse(null, 'The new order was not saved. ' . implode(' ', $refusals), true);
+            $app->close();
+            return;
+        }
 
         foreach ($fieldIds as $sortOrder => $fieldId) {
             $query = $db->getQuery(true)
@@ -103,6 +113,14 @@ class FormfieldsController extends BaseController
                 ->where($db->quoteName('value') . ' != ' . $db->quote(''))
         )->loadResult();
         [, $tournamentId] = DefinitionSnapshot::formOfField($db, $fieldId);
+        // Show rules (#6): a question others depend on is not deleted until their rules change
+        $dependants = $tournamentId ? ShowRuleCheck::deleteRefusals($db, $tournamentId, [$fieldId]) : [];
+        if ($dependants) {
+            echo new JsonResponse(['dependants' => $dependants], 'This question was not deleted: other questions are shown only for its answers. '
+                . 'Change or remove their show rules first. ' . implode(' ', $dependants), true);
+            $app->close();
+            return;
+        }
         $references = $tournamentId ? (new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)))->fieldDeletion($fieldId) : [];
 
         if (($answerCount > 0 || $references) && !$app->getInput()->getBool('confirm_data_loss', false)) {

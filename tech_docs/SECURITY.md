@@ -147,6 +147,11 @@ with a logged reference.
 The browser validates for convenience only; `SubmissionValidator` re-checks everything:
 required fields, email / phone / number (min/max) / date / time formats, choices against the
 configured options, grid rows and columns, a 10,000-character cap per answer.
+**Show rules** (#6) are enforced here, not only drawn: the server works out which questions are shown from the
+submitted answers and the answers above the entry (same request or stored), skips `required` for hidden ones,
+drops an answer sent for a hidden question without an error, and on edit removes a hidden question's stored
+answer (recorded in the answer history). A rule whose source is a stored entry above is decided on the server:
+the page gets the question shown or hidden, never that entry's answer (no ancestor is exposed).
 Option capacity limits and schedule timeslot capacity are checked while holding a per-tournament
 lock (`GET_LOCK`, `site/src/Service/TournamentMutex.php`), so concurrent submissions cannot overfill a
 limit. The admin's Schedule Solver Apply writes under the same lock.
