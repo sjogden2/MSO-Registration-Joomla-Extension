@@ -1029,6 +1029,37 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
+    await test('show rules (#6) on a schedule question: hidden, its pick stops blocking the other events and returns when shown again', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--solver-rules-fixture']).toString());
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        await p.goto(`${SITE}/registration/${x.slug}?linked_to=${x.team}&form=${x.sched}`);
+        const q = (id) => p.locator(`.question[data-field-id="${id}"]`);
+        const slot = (id, time) => q(id).locator('.schedule-container .dp-evt-slot', { hasText: time });
+        await slot(x.f_oral, '9:00').waitFor({ timeout: 15000 });
+        assert(await q(x.f_rocks).evaluate((e) => e.hasAttribute('data-rule-hidden')), 'Rocks shown before an answer');
+        const blocked = async () => (await slot(x.f_oral, '9:00').getAttribute('class')).includes('cross_blocked');
+
+        await q(x.f_bring).locator('input[value="Yes"]').check();
+        await slot(x.f_rocks, '9:00').waitFor({ state: 'visible', timeout: 5000 });
+        await slot(x.f_rocks, '9:00').click();
+        assert(await q(x.f_rocks).locator('.schedule-value').inputValue() === '09:00:selected', 'Rocks pick not taken');
+        assert(await blocked(), 'Oral 9:00 not blocked by the Rocks pick');
+
+        await q(x.f_bring).locator('input[value="No"]').check();
+        assert(!(await blocked()), 'a hidden Rocks pick still blocks Oral 9:00');
+        await slot(x.f_oral, '9:00').click();
+        assert(await q(x.f_oral).locator('.schedule-value').inputValue() === '09:00:selected', 'Oral 9:00 not selectable once Rocks is hidden');
+
+        await slot(x.f_oral, '9:20').click();
+        await q(x.f_bring).locator('input[value="Yes"]').check();
+        assert(await q(x.f_rocks).locator('.schedule-value').inputValue() === '09:00:selected', 'Rocks pick lost while hidden');
+        assert(await blocked(), 'Rocks shown again: Oral 9:00 not blocked');
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        await p.close();
+    });
+
     await test('show rules (#6): the page evaluates rules exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/show-rule-cases.json'), 'utf8'));

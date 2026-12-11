@@ -702,6 +702,49 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame(1, $other['changed']);
     }
 
+    public function testATeamNeedsTheEventsItsStudentsHaveUnlessItsShowRuleHidesTheQuestion(): void
+    {
+        $ev = self::event('Rocks', 20, ['10:00' => 1]);
+        $this->assertSame(ScheduleSolver::NEEDED, ScheduleSolver::need(self::team(['A' => ['Rocks']]), '1', $ev));
+        $this->assertSame(ScheduleSolver::NO_STUDENT, ScheduleSolver::need(self::team(['A' => ['Oral']]), '1', $ev));
+        $hidden = self::team(['A' => ['Rocks']]) + ['notShown' => ['1' => 'Shown when "Bring rocks?" is "Yes"']];
+        $this->assertSame(ScheduleSolver::NOT_SHOWN, ScheduleSolver::need($hidden, '1', $ev));
+        $this->assertSame(ScheduleSolver::NOT_SHOWN, ScheduleSolver::need(['notShown' => ['1' => 'x']] + self::team(['A' => ['Oral']]), '1', $ev), 'hidden comes before "no student"');
+        $this->assertSame(ScheduleSolver::NEEDED, ScheduleSolver::need($hidden, '2', $ev), 'notShown is per event');
+    }
+
+    public function testTheSolverPlacesNoEventAShowRuleHidesAndItsPlaceGoesToAnotherTeam(): void
+    {
+        $in = ['events' => ['1' => self::event('Rocks', 20, ['10:00' => 1])], 'teams' => [
+            '1' => self::team(['A' => ['Rocks']]) + ['notShown' => ['1' => 'Shown when "Bring rocks?" is "Yes"']],
+            '2' => self::team(['B' => ['Rocks']]),
+        ]];
+        $r = self::solve($in);
+        $this->assertNull($r['proposals']['1']['1']);
+        $this->assertSame('10:00', $r['proposals']['2']['1'], 'the one place goes to the team that needs it');
+        $this->assertSame([], $r['conflicts'], 'a hidden cell is not a conflict');
+        $this->assertSame('solved', $r['status']);
+        $this->assertSame(['team 1: placed in 1, which its show rule hides.'], ScheduleSolver::violations($in, ['1' => ['1' => '10:00'], '2' => ['1' => null]]));
+    }
+
+    public function testApplyPlanRemovesAPickAShowRuleHidesAsARuleChange(): void
+    {
+        $events = ['10' => ['fieldId' => 10, 'fullName' => 'Rocks'], '11' => ['fieldId' => 11, 'fullName' => 'Oral']];
+        $teams = [
+            '1' => ['selfScheduleSubmissionId' => 50, 'students' => [['events' => ['Rocks']]], 'notShown' => ['10' => 'rule', '11' => 'rule']],
+            '2' => ['selfScheduleSubmissionId' => null, 'students' => [['events' => ['Oral']]], 'notShown' => ['10' => 'rule']],
+        ];
+        $result = ['proposals' => ['1' => ['10' => null, '11' => null], '2' => ['10' => null, '11' => '09:00']]];
+        $existing = ['1' => ['10' => '10:00:selected', '11' => 'Will not participate']];
+        $plan = SchedulesolverModel::planApply($teams, $events, $result, $existing);
+        $this->assertSame([
+            ['team' => '1', 'fieldId' => 10, 'value' => '', 'old' => '10:00:selected', 'rule' => true],
+            ['team' => '1', 'fieldId' => 11, 'value' => '', 'old' => 'Will not participate', 'rule' => true],   // a hidden question has no answer at all
+            ['team' => '2', 'fieldId' => 11, 'value' => '09:00:selected', 'old' => ''],                          // team 2's hidden Rocks: nothing stored, nothing written
+        ], $plan['writes']);
+        $this->assertSame([1, 0, 0, 2, 1], [$plan['slots'], $plan['cleared'], $plan['notParticipating'], $plan['notShown'], $plan['newEntries']]);
+    }
+
     // ── settings checks (the editor repeats these messages: form-definition-editor.js solverProblems) ──
 
     public function testSolverSettingsMessages(): void
