@@ -961,6 +961,121 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('show rules (#6): questions follow their source live, per sub-form entry and from the team section; hidden ones do not block submit', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'browser']).toString());
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        await p.goto(`${SITE}/registration/${x.slug}`);
+        const q = (scope, id) => scope.locator(`.question[data-field-id="${id}"]`);
+        const shown = async (scope, id) => !(await q(scope, id).evaluate((e) => e.hasAttribute('data-rule-hidden') || e.classList.contains('regforms-hidden')));
+        const main = p.locator('#primaryQuestions');
+        assert(!(await shown(main, x.f_company)), 'Bus company shown before an answer');
+        await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await shown(main, x.f_company), 'Bus company not shown for Yes');
+        await q(main, x.f_company).locator('input').fill('Blue Bird');
+        await q(main, x.f_bus).locator('input[value="No bus"]').check();
+        assert(!(await shown(main, x.f_company)), 'Bus company still shown for No');
+        await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await q(main, x.f_company).locator('input').inputValue() === 'Blue Bird', 'typed answer lost when hidden and shown again');
+        await q(main, x.f_bus).locator('input[value="No bus"]').check();
+        await q(main, x.f_name).locator('input').fill('Rules Browser Team');
+
+        // Two students: each applies its own Events; the seat follows the team's answer
+        const add = p.locator(`#addSubFormBtn_${x.student}`);
+        await add.click();
+        await add.click();
+        const s1 = p.locator('.sub-form-entry').nth(0);
+        const s2 = p.locator('.sub-form-entry').nth(1);
+        assert(!(await shown(s1, x.f_partner)) && !(await shown(s1, x.f_seat)), 'student rules not applied on add');
+        await q(s1, x.f_events).locator('input[value="Pair Event"]').check();
+        await q(s2, x.f_events).locator('input[value="Solo Event"]').check();
+        assert(await shown(s1, x.f_partner) && !(await shown(s2, x.f_partner)), 'Partner per entry');
+        await q(main, x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await shown(s1, x.f_seat) && await shown(s2, x.f_seat), 'seat does not follow the team section');
+        await q(main, x.f_bus).locator('input[value="No bus"]').check();
+        assert(!(await shown(s1, x.f_seat)), 'seat stays for No bus');
+        await q(s1, x.f_student).locator('input').fill('Ann');
+        await q(s1, x.f_partner).locator('input').fill('Ben');
+        await q(s2, x.f_student).locator('input').fill('Cid');
+
+        // Hidden required questions (Bus company, Cid's Partner) do not block Submit
+        if (process.env.CAPTCHA_PLUGIN) await p.fill('#regformsCaptchaContainer input', 'pass');
+        await p.locator('#submitBtn').click();
+        await confirmDialog(p);
+        const uuid = await waitForSummary(p);
+        assert(uuid, 'not submitted');
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+
+        // Closed: the student's page is read-only and still shows/hides from the stored answers
+        const studs = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--uuids', x.slug, String(x.student)]).toString());
+        setStatus(x.slug, 'closed');
+        try {
+            for (const [u, partnerShown] of [[studs[0], true], [studs[1], false]]) {
+                await p.goto(`${SITE}/registration/${x.slug}?edit_form=${u}`);
+                const m = p.locator('#primaryQuestions');
+                await m.waitFor();
+                assert(await shown(m, x.f_partner) === partnerShown, `closed page: Partner shown=${!partnerShown}`);
+                assert(!(await shown(m, x.f_seat)), 'closed page: seat shown for a No bus team');
+            }
+        } finally {
+            setStatus(x.slug, 'open');
+        }
+        await p.close();
+    });
+
+    await test('show rules (#6): the page evaluates rules exactly as the server does (shared cases)', async () => {
+        const json = JSON.stringify;
+        const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/show-rule-cases.json'), 'utf8'));
+        await page.goto(`${SITE}/registration/it-open`);
+        const got = await page.evaluate((c) => ({
+            rule: c.rule.map((x) => RegForms.ShowRules.rule(x.config)),
+            matches: c.matches.map((x) => RegForms.ShowRules.matches(x.rule, x.answer)),
+            visibility: c.visibility.map((x) => RegForms.ShowRules.visibility(x.fields, x.answers)),
+        }), cases);
+        cases.rule.forEach((c, i) => assert(json(got.rule[i]) === json(c.rule), `rule "${c.name}": ${json(got.rule[i])}`));
+        cases.matches.forEach((c, i) => assert(got.matches[i] === c.shown, `matches ${json(c)}`));
+        cases.visibility.forEach((c, i) => assert(json(got.visibility[i]) === json(c.shown), `visibility "${c.name}": ${json(got.visibility[i])}`));
+    });
+
+    await test('admin: show rules (#6) - the field editor picks the question, condition and choice; a rule whose choice is gone is flagged and blocks Save', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'editor']).toString());
+        const stored = () => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--field-config', String(x.f_photo_name)]).toString());
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
+        assert(await admin.locator('#showRuleDetails').evaluate((d) => d.open), 'section closed for a question with a rule');
+        assert(await admin.inputValue('#showRuleSource') === String(x.f_photo), 'stored question not selected');
+        const groups = await admin.locator('#showRuleSource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
+        assert(JSON.stringify(groups) === JSON.stringify(['Rules Permission', 'Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
+        // Switch to the team's bus question: the conditions and choices follow
+        await admin.selectOption('#showRuleSource', String(x.f_bus));
+        const ops = await admin.locator('#showRuleOp option').allInnerTexts();
+        assert(JSON.stringify(ops) === JSON.stringify(['is', 'is not']), 'conditions: ' + ops.join(' | '));
+        await admin.selectOption('#showRuleOp', 'is_not');
+        await admin.selectOption('#showRuleValue', 'No bus');
+        await toolbar('formfield.apply');
+        const rule = stored().showWhen;
+        assert(rule && rule.fieldId === x.f_bus && rule.op === 'is_not' && rule.value === 'No bus', 'saved rule: ' + JSON.stringify(rule));
+
+        // A stored choice that is gone: flagged, Save blocked with the reason
+        execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--field-config', String(x.f_photo_name),
+            JSON.stringify({ showWhen: { fieldId: x.f_bus, op: 'is', value: 'Gone choice' } })]);
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=formfield&layout=edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
+        assert(await admin.locator('#showRuleValue + .rf-rule-missing, .rf-event-select .rf-rule-missing').count() === 1, 'no "Not a choice" chip');
+        await admin.fill('#jform_help_text', 'changed');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
+        await admin.waitForTimeout(500);
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.some((a) => a.includes('"Gone choice" is not a choice of that question')), 'Save not blocked: ' + JSON.stringify(alerts));
+        await toolbar('formfield.cancel');
+        // Choosing "Always shown" removes the rule
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
+        await admin.selectOption('#showRuleSource', '');
+        await toolbar('formfield.apply');
+        assert(!('showWhen' in stored()), 'rule not removed: ' + JSON.stringify(stored()));
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: the editor parses team lists exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/team-list-cases.json'), 'utf8'));

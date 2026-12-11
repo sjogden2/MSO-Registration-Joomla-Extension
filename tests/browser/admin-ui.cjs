@@ -68,6 +68,10 @@ const SCREENS = (site, f) => {
         ['form definition (schedule solver settings, a pairing event that is not a choice)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
         }],
+        // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
+        ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
+        ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],
+        ['form definition (Conditional and Rule broken chips)', `${A}&task=formdefinition.edit&id=${f.rules.student}`],
         ['submissions picker', `${A}&view=submissions`],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
