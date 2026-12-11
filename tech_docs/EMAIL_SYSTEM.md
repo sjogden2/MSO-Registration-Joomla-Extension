@@ -87,13 +87,38 @@ email, From name, Reply-To).
   **Sender domains**, or, when that is empty, the domain of the site's From email. Another domain is
   refused on save, and a definition import leaves it out with a warning. A personal address (gmail.com,
   yahoo.com) belongs in **Reply-To**, which accepts any address.
-- **Sending through Google Workspace** (a domain whose mail is Google, on a web host that is not):
-  point Joomla's mail settings at Google — the SMTP relay service (`smtp-relay.gmail.com`, Allowed
-  senders *Only addresses in my domains*) lets every tournament use its own address on the domain;
-  `smtp.gmail.com` with one account sends only as that account or its *Send mail as* addresses. Check a
-  test email's headers for SPF, DKIM and DMARC *PASS*. Details: [design/tournament-sender.md](design/tournament-sender.md).
+- **Sending through Google Workspace**: see [Google Workspace SMTP relay](#google-workspace-smtp-relay) below.
 - Before 1.21.0 the site's Reply-To setting was not applied to these emails (Joomla's mailer leaves it
   to the caller); now it is, when the tournament has none.
+
+### Google Workspace SMTP relay
+
+For a domain whose mail is Google Workspace while the website runs elsewhere. Google's relay sends as any
+address on the Workspace domain, so every tournament can have its own From. Google's pages: *Route outgoing
+SMTP relay messages through Google* and *Send email from a printer, scanner, or app*.
+
+1. **Google Admin console** (needs the Gmail Settings admin privilege) → Apps → Google Workspace → Gmail →
+   **Routing** → **SMTP relay service** → Configure (top-level organisation only):
+   - *Allowed senders*: **Only addresses in my domains** (the From may be any address on the primary
+     domain, mailbox or not).
+   - *Authentication*: **Require SMTP Authentication**. Add *Only accept mail from the specified IP
+     addresses* too when the web server has a fixed public IP.
+   - *Encryption*: **Require TLS encryption**.
+   Save. Changes can take up to 24 hours (usually minutes).
+2. **The sign-in account**: a Workspace user with Gmail, 2-Step Verification on, and an **app password**
+   (Google Account → Security → App passwords). Workspace no longer accepts the normal password from apps.
+3. **Joomla** → System → Global Configuration → Server → Mail: Mailer **SMTP**; From Email e.g.
+   `registration@<domain>`; SMTP Host `smtp-relay.gmail.com`; Port **587**; Security **STARTTLS**;
+   Authentication **Yes**; Username = the full address of that user; Password = the app password.
+   Save, then **Send Test Mail**.
+4. **Registration Forms → Options → Email → Sender domains**: the Workspace domain (empty works too when the
+   site's From email is on it).
+5. **Check**: send a test to a Gmail address → ⋮ → *Show original*: SPF, DKIM and DMARC should all say
+   **PASS**, DKIM for the Workspace domain. DKIM needs Gmail → *Authenticate email* to show *Authenticating
+   email* in the Admin console.
+
+Limits: 10,000 messages per user per day, at most 100 recipients per message (To + BCC). Google suggests the
+server present its own name, not `localhost`, in EHLO; a relay refusal that mentions HELO points there.
 
 ---
 
