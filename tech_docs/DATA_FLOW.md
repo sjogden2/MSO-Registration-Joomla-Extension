@@ -68,10 +68,31 @@ the question it fills from, in the entry above (one copy). In the same lock and 
 2. `FormModel::writeBack()` finds the entry above whose form holds the question (`Answers::entryAbove()`), drops an
    answer a rule hides there (with the new answers), checks that question's option limits for that entry, and
    writes through `ValueWriter::change()` with source `write_back` and the family's entry in `via_submission_id`.
-3. `applyRulesAt()` applies the rules of that entry and the entries below it (an answer they now hide is removed,
+3. `RuleCleanup::atEntry()` applies the rules of that entry and the entries below it (an answer they now hide is removed,
    source `rule`).
 
 The earlier form's edit emails are not sent; this form's emails are. Any refusal fails the whole save.
+
+## CSV Import
+
+Admin only (Submissions view → **Import CSV**; `tech_docs/ADMIN.md` "CSV import"). The file lives in the admin's
+session from upload until Import or Cancel.
+
+```
+Upload (submissions.importUpload) ── CsvImportFile::parse() ── staged in the session
+Map    (view=submissionimport&layout=map) ── CsvImportMapping::auto() / chosen(); problems()
+Preview (layout=preview) ─┐
+Import (importCommit) ────┴─ CsvImportEntries::build() (rows → entries, parents first)
+                             CsvImport::run(): TournamentMutex (GET_LOCK) → TournamentLock → transaction
+                               per entry: UUID owner and form, parent (file or stored), linked/sub-form counts,
+                               SubmissionValidator::normaliseAnswers() (show rules; answer checks collected),
+                               OptionLimits::check(), ScheduleValidator, then insert (ValueWriter::insertNew)
+                               or ValueWriter::change(source import) + RuleCleanup
+                             preview: rollback · import: commit only if nothing refused, "Import anyway" when
+                             needed, and the fingerprint of the writes equals the preview's
+```
+
+No emails are sent.
 
 ## Delete Sub-form Entry
 

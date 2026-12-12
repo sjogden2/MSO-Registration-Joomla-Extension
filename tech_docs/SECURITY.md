@@ -104,7 +104,7 @@ create a new tournament). The editors render read-only (`tech_docs/ADMIN.md`, "H
 but that is convenience; the server decides.
 
 **Every new admin action that writes to a tournament's data must go through the lock** — e.g. the
-Schedule Solver's Apply (it does, below), a data import into an existing tournament, a bulk resend that
+Schedule Solver's Apply (it does, below), the CSV import (it does, below), a bulk resend that
 records anything.
 `tests/Unit/TournamentLockGateTest.php` enumerates the admin controllers' tasks (own and inherited) and
 fails on a write task that neither calls `TournamentLock::` nor is listed as not writing; it also checks
@@ -210,6 +210,25 @@ The hidden status is checked again inside the lock. Places held by entries the s
 (test entries in a live tournament, teams without a number) count against capacity, as on the site.
 The lock is held only while the inputs are read and the values written. Entries
 it creates under a test entry are test entries. It sends no emails.
+
+## CSV import
+
+The CSV import (1.29.0) writes entries and answers into an existing tournament, so it is held to what a public
+submit or edit enforces, and more:
+
+- Every step (upload, map, import) needs the form token, **Create and Edit**, and a tournament that is not hidden
+  (`TournamentLock`, checked again inside the lock). The file stays in the admin's session; a 4 MB cap.
+- One pass under the tournament's `GET_LOCK`, in one transaction, all or nothing. Never bypassed: UUID format, a UUID
+  of another tournament or another form (refused; "Insert as new copies" gives new UUIDs), the parent entry (in
+  the file or this tournament, of the parent form; entries are never moved), one linked entry per parent,
+  Max entries of a sub-form, option limits, schedule checks, show rules (a hidden question's answer is dropped and
+  stored ones are removed, as on an edit). **Import anyway** covers only Required questions left empty, answers that
+  fail their question's check and unreadable Created/Modified times; they are listed first.
+- Import commits only when the fingerprint of its writes equals the preview's, so nothing the admin did not see is
+  written (an entry changed in between refuses the import).
+- Display only and Write back columns are not imported (their answer is the earlier question's own column).
+- Writes go through `ValueWriter` (history source *import*, the admin as user). **No emails are sent.**
+- The formula guard of the export is undone exactly where the export added it (`CsvCells::unguard()`).
 
 ## Answer history
 

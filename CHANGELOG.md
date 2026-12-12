@@ -2,6 +2,29 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.29.0] - Unreleased
+
+CSV import (plan Phase 6, step 3; notes #37). Port of `4a430b1` and `c7d52b0` from the `data-import` branch,
+reworked on 1.28.0 to the decisions of 2026-12-12 (Stephen). Needs 1.28.0 (export metadata).
+
+### Added
+- **Import CSV** on a tournament's Submissions page (Create and Edit; not in a hidden tournament): upload a CSV export,
+  check where each column goes (by code, by label, or chosen), preview every change and problem, then **Import**.
+  Updates entries by UUID, adds the others (**Insert as new copies** gives every entry a new UUID). All or nothing,
+  under the tournament lock, with the checks of a public submit or edit; Required, answer-format and timestamp
+  problems can be imported anyway after review. Show rules apply as on an edit; Display only and Write back columns
+  are not imported. History source *import*. No emails are sent. Details: `tech_docs/ADMIN.md` "CSV import",
+  `tech_docs/SECURITY.md` "CSV import".
+
+### Changed
+- The branch's email opt-in, dry run, result page and "download skipped rows" are not ported (decisions 5, 14: the
+  preview is the dry run; nothing is skipped, a refused entry stops the import).
+- Option limits and show-rule cleanup moved out of `FormModel` into `OptionLimits` and `RuleCleanup`, shared by the
+  public path and the import (no behaviour change). A new entry's answers are stored in one statement (the import
+  of 1,269 real entries went from 18 s to 7 s).
+- CSV export formula guard: a typed apostrophe before a formula (`'=x`) now gets the guard too (`''=x`), so the import
+  can tell it apart from a guarded `=x`. Spreadsheets show both as before.
+
 ## [1.28.0] - Unreleased
 
 CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of `f35e0e2` from the

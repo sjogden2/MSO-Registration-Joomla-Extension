@@ -4,85 +4,70 @@ namespace Joomla\Component\Regforms\Administrator\View\Submissionimport;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
-use Joomla\CMS\Language\Text;
-use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
+use Joomla\Database\DatabaseInterface;
 
+/**
+ * CSV import (tech_docs/ADMIN.md "CSV import"): layout "map" (which column goes where) and "preview" (the import
+ * pass, rolled back: what would be created and changed, and every problem).
+ */
 class HtmlView extends BaseHtmlView
 {
     public int $tournamentId = 0;
     public ?object $tournament = null;
-    public string $stage = 'preview';
-    public array $stash = [];
-    public array $targetCatalog = [];
+    public array $staged = [];
+    /** SubmissionimportModel::mapping() / run() */
+    public array $data = [];
 
     public function display($tpl = null): void
     {
         $app = Factory::getApplication();
         $this->tournamentId = $app->getInput()->getInt('tournament_id', 0);
-        $this->stage = $app->getInput()->getCmd('stage', 'preview');
+        $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $this->tournamentId;
 
-        if (!$this->tournamentId) {
-            $app->enqueueMessage('No tournament specified.', 'error');
-            $app->redirect('index.php?option=com_regforms&view=submissions');
-            return;
-        }
-
-        $db = Factory::getContainer()->get('DatabaseDriver');
-        $query = $db->getQuery(true)
-            ->select('id, title, slug, status')
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $this->tournament = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'title', 'status']))
             ->from($db->quoteName('#__regforms_tournaments'))
-            ->where($db->quoteName('id') . ' = ' . (int) $this->tournamentId);
-        $this->tournament = $db->setQuery($query)->loadObject();
+            ->where($db->quoteName('id') . ' = ' . $this->tournamentId))->loadObject() ?: null;
+        /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionimportModel $model */
+        $model = $this->getModel();
+        $staged = $this->tournament ? $model->staged($this->tournamentId) : null;
+        if (!$staged) {
+            $app->enqueueMessage('No file to import: upload it from the tournament\'s Submissions page.', 'warning');
+            $app->redirect($this->tournament ? $back : 'index.php?option=com_regforms&view=submissions');
+            return;
+        }
+        $this->staged = $staged;
 
-        if (!$this->tournament) {
-            $app->enqueueMessage('Tournament not found.', 'error');
-            $app->redirect('index.php?option=com_regforms&view=submissions');
+        try {
+            $this->data = $this->getLayout() === 'preview' ? $model->run($this->tournamentId, $staged) : $model->mapping($this->tournamentId, $staged);
+        } catch (ValidationException|\RuntimeException|\InvalidArgumentException $e) {
+            $app->enqueueMessage($e->getMessage(), 'error');
+            $app->redirect($back);
+            return;
+        } catch (\Throwable $e) {
+            $app->enqueueMessage('The import could not be checked (reference ' . ErrorLog::error('CSV import preview failed', $e) . ').', 'error');
+            $app->redirect($back);
             return;
         }
 
-        $session = $app->getSession();
-        $this->stash = $session->get('regforms.import.' . $this->tournamentId, []);
+        $wa = $this->getDocument()->getWebAssetManager();
+        $wa->useStyle('com_regforms.admin');
+        $wa->useScript('com_regforms.admin-submission-import');
 
-        if (empty($this->stash)) {
-            $app->enqueueMessage('No active import session for this tournament. Please upload a file.', 'warning');
-            $app->redirect('index.php?option=com_regforms&view=submissions&tournament_id=' . $this->tournamentId);
-            return;
+        $app->getInput()->set('hidemainmenu', true);
+        ToolbarHelper::title(Text::_('COM_REGFORMS_SUBMISSIONS') . ': ' . $this->escape($this->tournament->title) . ' — Import CSV', 'upload');
+        if ($this->getLayout() === 'preview') {
+            ToolbarHelper::link('index.php?option=com_regforms&view=submissionimport&layout=map&tournament_id=' . $this->tournamentId, 'Back to mapping', 'arrow-left');
         }
+        ToolbarHelper::cancel('submissions.importCancel', 'Cancel import');
 
-        if ($this->stage === 'map' || $this->stage === 'preview') {
-            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
-            $model = $app->bootComponent('com_regforms')
-                ->getMVCFactory()
-                ->createModel('Submissions', 'Administrator', ['ignore_request' => true]);
-            $this->targetCatalog = $model->getTargetCatalog($this->tournamentId);
-
-            $wa = $app->getDocument()->getWebAssetManager();
-            $wa->useScript('com_regforms.admin-submission-import');
-        }
-
-        $this->addToolbar();
-
-        $layout = match ($this->stage) {
-            'map' => 'map',
-            'result' => 'result',
-            default => 'preview',
-        };
-        $this->setLayout($layout);
-        parent::display();
-    }
-
-    protected function addToolbar(): void
-    {
-        Factory::getApplication()->getInput()->set('hidemainmenu', true);
-        ToolbarHelper::title(
-            Text::_('COM_REGFORMS_SUBMISSIONS') . ': ' . $this->escape($this->tournament->title) . ' — Import CSV',
-            'upload'
-        );
-        ToolbarHelper::back(
-            'JTOOLBAR_BACK',
-            'index.php?option=com_regforms&view=submissions&tournament_id=' . $this->tournamentId
-        );
+        parent::display($tpl);
     }
 }

@@ -9,6 +9,10 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Administrator\Model\SubmissionimportModel;
+use Joomla\Component\Regforms\Administrator\Service\CsvCells;
+use Joomla\Component\Regforms\Administrator\Service\CsvImportFile;
+use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -237,23 +241,153 @@ class SubmissionsController extends AdminController
     }
 
     /**
-     * Neutralise spreadsheet formulas: a cell starting with = @ tab or CR, or with + / - followed by
-     * anything other than a plain number or phone number, is prefixed with an apostrophe so
-     * Excel/Sheets show it as text instead of evaluating submitted data.
+     * CSV import (tech_docs/ADMIN.md "CSV import"): every step needs Create and Edit, and the tournament must not be
+     * hidden. Returns the tournament id, or redirects with the reason and returns 0.
      */
+    private function importAllowed(): int
+    {
+        $this->checkToken();
+        $app = Factory::getApplication();
+        $tournamentId = $app->getInput()->getInt('tournament_id', 0);
+        $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId;
+        $user = $app->getIdentity();
+        if (!$user->authorise('core.create', 'com_regforms') || !$user->authorise('core.edit', 'com_regforms')) {
+            $this->setRedirect($back, Text::_('JLIB_APPLICATION_ERROR_CREATE_RECORD_NOT_PERMITTED'), 'error');
+            return 0;
+        }
+        try {
+            TournamentLock::assertEditable(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId);
+        } catch (\RuntimeException $e) {
+            $this->setRedirect($back, $e->getMessage(), 'error');
+            return 0;
+        }
+
+        return $tournamentId;
+    }
+
+    private function importModel(): SubmissionimportModel
+    {
+        return $this->getModel('Submissionimport', 'Administrator', ['ignore_request' => true]);
+    }
+
+    private function importPage(int $tournamentId, string $layout): string
+    {
+        return 'index.php?option=com_regforms&view=submissionimport&layout=' . $layout . '&tournament_id=' . $tournamentId;
+    }
+
+    /** Upload: read and check the file, stage it, open the map screen. */
+    public function importUpload(): void
+    {
+        if (!$tournamentId = $this->importAllowed()) {
+            return;
+        }
+        $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId;
+        $file = $this->input->files->get('import_file', null, 'raw');
+        $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            $this->setRedirect($back, 'The file is larger than this server accepts for uploads (' . ini_get('upload_max_filesize') . ').', 'error');
+            return;
+        }
+        if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
+            $this->setRedirect($back, 'Choose a CSV file to import.', 'error');
+            return;
+        }
+        if ((int) $file['size'] > CsvImportFile::MAX_BYTES) {
+            $this->setRedirect($back, 'The file is larger than 4 MB. Import it in parts (export fewer forms).', 'error');
+            return;
+        }
+        $text = (string) file_get_contents($file['tmp_name']);
+        try {
+            CsvImportFile::parse($text);
+        } catch (\InvalidArgumentException $e) {
+            $this->setRedirect($back, $e->getMessage(), 'error');
+            return;
+        }
+        $this->importModel()->stage($tournamentId, [
+            'name' => basename((string) ($file['name'] ?? 'import.csv')),
+            'text' => $text,
+            'copies' => (bool) $this->input->getInt('copies', 0),
+        ]);
+        $this->setRedirect($this->importPage($tournamentId, 'map'));
+    }
+
+    /** Map: keep the admin's column choices, open the preview. */
+    public function importMap(): void
+    {
+        if (!$tournamentId = $this->importAllowed()) {
+            return;
+        }
+        $model = $this->importModel();
+        $staged = $model->staged($tournamentId);
+        if (!$staged) {
+            $this->setRedirect('index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId, 'No file to import: upload it again.', 'warning');
+            return;
+        }
+        $choices = array_map('strval', (array) $this->input->get('target', [], 'array'));
+        $staged['choices'] = $choices;
+        try {
+            $model->mapping($tournamentId, $staged);
+        } catch (\InvalidArgumentException $e) {
+            $this->setRedirect($this->importPage($tournamentId, 'map'), $e->getMessage(), 'error');
+            return;
+        }
+        $model->stage($tournamentId, $staged);
+        $this->setRedirect($this->importPage($tournamentId, 'preview'));
+    }
+
+    /** Import: the same pass as the preview, committed when nothing refuses and it matches the preview. */
+    public function importCommit(): void
+    {
+        if (!$tournamentId = $this->importAllowed()) {
+            return;
+        }
+        $model = $this->importModel();
+        $staged = $model->staged($tournamentId);
+        $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId;
+        if (!$staged) {
+            $this->setRedirect($back, 'No file to import: upload it again.', 'warning');
+            return;
+        }
+        try {
+            $run = $model->run($tournamentId, $staged, true, (bool) $this->input->getInt('bypass', 0), $this->input->getString('fingerprint', ''));
+        } catch (ValidationException|\RuntimeException $e) {
+            $this->setRedirect($this->importPage($tournamentId, 'preview'), $e->getMessage(), 'error');
+            return;
+        }
+        $result = $run['result'];
+        if (!$result || !$result['committed']) {
+            $why = !$result || array_filter($result['problems'], fn ($p) => !$p['bypassable'])
+                ? 'Nothing was imported: the file has problems that stop the import.'
+                : (!$this->input->getInt('bypass', 0) && $result['problems']
+                    ? 'Nothing was imported: tick "Import anyway" to import with the answer problems listed.'
+                    : 'Nothing was imported: the entries changed since the preview. Check the preview again.');
+            $this->setRedirect($this->importPage($tournamentId, 'preview'), $why, 'warning');
+            return;
+        }
+        $model->clear($tournamentId);
+        $sum = ['create' => 0, 'update' => 0, 'unchanged' => 0];
+        foreach ($result['counts'] as $c) {
+            foreach ($sum as $k => $n) {
+                $sum[$k] = $n + ($c[$k] ?? 0);
+            }
+        }
+        $this->setRedirect($back, sprintf('Imported %s: %d new entries, %d changed, %d unchanged%s. No emails were sent.',
+            $staged['name'], $sum['create'], $sum['update'], $sum['unchanged'],
+            $result['removedByRules'] ? '; ' . $result['removedByRules'] . ' answers removed by show rules' : ''));
+    }
+
+    /** Cancel: forget the staged file. */
+    public function importCancel(): void
+    {
+        $this->checkToken();
+        $tournamentId = $this->input->getInt('tournament_id', 0);
+        $this->importModel()->clear($tournamentId);
+        $this->setRedirect('index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId);
+    }
+
+    /** The export's formula guard (CsvCells::guard()). */
     public static function csvSafe(mixed $value): string
     {
-        $value = (string) $value;
-        if ($value === '') {
-            return $value;
-        }
-
-        $first = $value[0];
-        if (in_array($first, ['=', '@', "\t", "\r"], true)
-            || (in_array($first, ['+', '-'], true) && !preg_match('/^[+-][\d\s().-]*$/', $value))) {
-            return "'" . $value;
-        }
-
-        return $value;
+        return CsvCells::guard($value);
     }
 }

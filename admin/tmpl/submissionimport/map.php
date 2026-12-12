@@ -2,253 +2,109 @@
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\Language\Text;
-use Joomla\CMS\Session\Session;
+use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\Component\Regforms\Administrator\Service\CsvImportMapping;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissionimport\HtmlView $this */
 
-$stash = $this->stash;
-$columns = $stash['parsed']['columns'] ?? [];
-$mapping = $stash['mapping'] ?? [];
-$autoMapping = $stash['autoMapping'] ?? $mapping;
-$unknownFormCodes = $stash['unknownFormCodes'] ?? [];
-$catalog = $this->targetCatalog;
-$filename = $stash['filename'] ?? '';
-$options = $stash['options'] ?? [];
-$hasTokens = (bool) ($stash['parsed']['hasTokens'] ?? false);
-
-$autoTargetByIdx = [];
-foreach ($autoMapping as $idx => $m) {
-    $autoTargetByIdx[(int) $idx] = $m['action'] === 'map' ? (string) $m['target'] : 'ignore';
+$d = $this->data;
+$columns = $d['file']['columns'];
+$chip = [
+    CsvImportMapping::BY_CODE => ['rf-done', 'By code'],
+    CsvImportMapping::CHOSEN => ['rf-done', 'Chosen'],
+    CsvImportMapping::BY_LABEL => ['rf-pending', 'By label: check'],
+];
+$groups = [];
+foreach ($d['targets'] as $t) {
+    $groups[$t['group']][] = $t;
 }
 ?>
-
-<div class="row submissions-import-map">
-    <div class="col-md-12">
-        <div id="j-main-container" class="j-main-container">
-
-            <div class="alert alert-info">
-                <strong>File:</strong> <?php echo $this->escape($filename); ?><br>
-                <strong>Tournament:</strong> <?php echo $this->escape($this->tournament->title); ?><br>
-                <strong>Token row detected:</strong> <?php echo $hasTokens ? 'yes' : 'no — using fuzzy label match'; ?>
-            </div>
-
-            <?php if (!empty($unknownFormCodes)) : ?>
-                <div class="alert alert-warning">
-                    <strong>Form codes not in this tournament:</strong>
-                    <code><?php echo $this->escape(implode(', ', $unknownFormCodes)); ?></code>.
-                    Affected columns are set to <em>Ignore</em> by default. Remap below to import those values.
-                </div>
-            <?php endif; ?>
-
-            <form method="post" action="index.php" id="importMapForm">
-                <input type="hidden" name="option" value="com_regforms">
-                <input type="hidden" name="task" value="submissions.importMap">
-                <input type="hidden" name="tournament_id" value="<?php echo (int) $this->tournamentId; ?>">
-                <input type="hidden" name="force_insert_as_new" value="<?php echo !empty($options['forceInsertAsNew']) ? 1 : 0; ?>">
-                <input type="hidden" name="send_emails" value="<?php echo !empty($options['sendEmails']) ? 1 : 0; ?>">
-                <input type="hidden" name="<?php echo Session::getFormToken(); ?>" value="1">
-
-                <div class="card mb-3">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <strong>Column mapping</strong>
-                        <div class="d-flex gap-2 align-items-center">
-                            <input type="text" id="mapFilter" class="form-control form-control-sm" placeholder="Filter columns…" style="width: 220px;">
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnIgnoreUnmapped" title="Set every currently-Ignored column's status badge to confirmed">
-                                Ignore all unmapped
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnResetAuto" title="Reset every dropdown to the auto-mapper's choice">
-                                Reset to auto-map
-                            </button>
-                        </div>
-                    </div>
-                    <div class="card-body p-0">
-                        <table class="table table-sm table-hover mb-0" id="mapTable">
-                            <thead>
-                                <tr>
-                                    <th style="width: 28%;">CSV column</th>
-                                    <th style="width: 22%;">Token</th>
-                                    <th style="width: 12%;">Detected</th>
-                                    <th style="width: 30%;">Target</th>
-                                    <th style="width: 8%;">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($columns as $col) :
-                                    $idx = (int) $col['index'];
-                                    $m = $mapping[$idx] ?? ['action' => 'ignore', 'target' => null, 'kind' => null, 'source' => null];
-                                    $current = $m['action'] === 'map' ? (string) $m['target'] : 'ignore';
-                                    $autoTarget = $autoTargetByIdx[$idx] ?? 'ignore';
-                                    $kind = $col['kind'] ?? 'unknown';
-                                    $source = $m['source'] ?? null;
-
-                                    $statusBadge = 'bg-secondary';
-                                    $statusText = 'Ignored';
-                                    if ($m['action'] === 'map') {
-                                        if ($source === 'token') {
-                                            $statusBadge = 'bg-success';
-                                            $statusText = 'Auto (token)';
-                                        } elseif ($source === 'fuzzy') {
-                                            $statusBadge = 'bg-info text-dark';
-                                            $statusText = 'Auto (label)';
-                                        } elseif ($source === 'manual') {
-                                            $statusBadge = 'bg-primary';
-                                            $statusText = 'Manual';
-                                        } else {
-                                            $statusBadge = 'bg-success';
-                                            $statusText = 'Mapped';
-                                        }
-                                    } elseif ($kind !== 'unknown' && $kind !== null) {
-                                        $statusBadge = 'bg-warning text-dark';
-                                        $statusText = 'Needs attention';
-                                    }
-
-                                    $filterText = strtolower(trim(
-                                        ($col['fieldLabel'] ?? '') . ' '
-                                        . ($col['formTitle'] ?? '') . ' '
-                                        . ($col['token'] ?? '')
-                                    ));
-                                ?>
-                                    <tr data-col-idx="<?php echo $idx; ?>"
-                                        data-auto-target="<?php echo $this->escape($autoTarget); ?>"
-                                        data-filter="<?php echo $this->escape($filterText); ?>">
-                                        <td>
-                                            <div><strong><?php echo $this->escape($col['fieldLabel'] ?? '(no label)'); ?></strong></div>
-                                            <div class="text-muted small"><?php echo $this->escape($col['formTitle'] ?? ''); ?></div>
-                                        </td>
-                                        <td>
-                                            <?php if (!empty($col['token'])) : ?>
-                                                <code class="small"><?php echo $this->escape($col['token']); ?></code>
-                                            <?php else : ?>
-                                                <span class="text-muted small">—</span>
-                                            <?php endif; ?>
-                                        </td>
-                                        <td class="small">
-                                            <?php
-                                            $kindLabel = match ($kind) {
-                                                'uuid' => 'UUID',
-                                                'parent_uuid' => 'Parent UUID',
-                                                'created' => 'Created',
-                                                'modified' => 'Modified',
-                                                'field' => 'Field',
-                                                default => 'Unknown',
-                                            };
-                                            echo $this->escape($kindLabel);
-                                            ?>
-                                        </td>
-                                        <td>
-                                            <select name="mapping[<?php echo $idx; ?>]"
-                                                    class="form-select form-select-sm map-target-select">
-                                                <option value="ignore" <?php echo $current === 'ignore' ? 'selected' : ''; ?>>— Ignore —</option>
-                                                <?php foreach ($catalog as $form) : ?>
-                                                    <optgroup label="<?php echo $this->escape($form['title']); ?>">
-                                                        <?php
-                                                        $uuidVal = 'uuid:' . $form['id'];
-                                                        ?>
-                                                        <option value="<?php echo $this->escape($uuidVal); ?>" <?php echo $current === $uuidVal ? 'selected' : ''; ?>>
-                                                            UUID
-                                                        </option>
-                                                        <?php if (!$form['isRoot']) :
-                                                            $puVal = 'parent_uuid:' . $form['id'];
-                                                        ?>
-                                                            <option value="<?php echo $this->escape($puVal); ?>" <?php echo $current === $puVal ? 'selected' : ''; ?>>
-                                                                Parent UUID
-                                                            </option>
-                                                        <?php endif; ?>
-                                                        <?php
-                                                        $createdVal = 'created:' . $form['id'];
-                                                        $modifiedVal = 'modified:' . $form['id'];
-                                                        ?>
-                                                        <option value="<?php echo $this->escape($createdVal); ?>" <?php echo $current === $createdVal ? 'selected' : ''; ?>>
-                                                            Created
-                                                        </option>
-                                                        <option value="<?php echo $this->escape($modifiedVal); ?>" <?php echo $current === $modifiedVal ? 'selected' : ''; ?>>
-                                                            Modified
-                                                        </option>
-                                                        <?php foreach ($form['fields'] as $field) :
-                                                            $fVal = 'field:' . $form['id'] . ':' . $field['id'];
-                                                        ?>
-                                                            <option value="<?php echo $this->escape($fVal); ?>" <?php echo $current === $fVal ? 'selected' : ''; ?>>
-                                                                <?php echo $this->escape($field['label']); ?><?php echo $field['required'] ? ' *' : ''; ?>
-                                                            </option>
-                                                        <?php endforeach; ?>
-                                                    </optgroup>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </td>
-                                        <td>
-                                            <span class="badge map-status <?php echo $statusBadge; ?>"><?php echo $this->escape($statusText); ?></span>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="d-flex flex-column gap-1 mb-3">
-                    <div class="form-check">
-                        <input type="checkbox" id="mapForceInsert" class="form-check-input"
-                               <?php echo !empty($options['forceInsertAsNew']) ? 'checked' : ''; ?>>
-                        <label for="mapForceInsert" class="form-check-label">
-                            Force insert as new (replace UUIDs before commit)
-                        </label>
-                    </div>
-                    <div class="form-check">
-                        <input type="checkbox" id="mapSendEmails" class="form-check-input"
-                               <?php echo !empty($options['sendEmails']) ? 'checked' : ''; ?>>
-                        <label for="mapSendEmails" class="form-check-label">
-                            Send emails after import (also configurable on the preview page)
-                        </label>
-                    </div>
-                </div>
-
-                <button type="submit" class="btn btn-primary">
-                    Continue to preview
-                </button>
-            </form>
-
-            <form method="post" action="index.php" id="importResetAutoForm" class="d-inline ms-1">
-                <input type="hidden" name="option" value="com_regforms">
-                <input type="hidden" name="task" value="submissions.importMap">
-                <input type="hidden" name="tournament_id" value="<?php echo (int) $this->tournamentId; ?>">
-                <input type="hidden" name="reset_auto" value="1">
-                <input type="hidden" name="force_insert_as_new" id="resetAutoForceInsert" value="<?php echo !empty($options['forceInsertAsNew']) ? 1 : 0; ?>">
-                <input type="hidden" name="<?php echo Session::getFormToken(); ?>" value="1">
-                <button type="submit" class="btn btn-outline-secondary" id="btnResetAutoServer">
-                    Re-run auto-map (server)
-                </button>
-            </form>
-
-            <form method="post" action="index.php" class="d-inline ms-1">
-                <input type="hidden" name="option" value="com_regforms">
-                <input type="hidden" name="task" value="submissions.importCancel">
-                <input type="hidden" name="tournament_id" value="<?php echo (int) $this->tournamentId; ?>">
-                <input type="hidden" name="<?php echo Session::getFormToken(); ?>" value="1">
-                <button type="submit" class="btn btn-outline-secondary">Cancel</button>
-            </form>
-        </div>
+<form action="index.php?option=com_regforms" method="post" name="adminForm" id="adminForm">
+    <div class="alert alert-info">
+        <strong><?php echo $this->escape($this->staged['name']); ?></strong>:
+        <?php echo count($d['file']['rows']); ?> rows, <?php echo count($columns); ?> columns.
+        <?php echo $this->staged['copies'] ? 'Insert as new copies: every entry in the file is added as a new entry.' : 'Entries whose UUID is already in this tournament are updated; the others are added.'; ?>
+        No emails are sent.
+        <?php if (!$d['file']['hasCodes']) : ?>
+            <br>The file has no codes row (exported without “Include import metadata”): columns are matched by label.
+        <?php endif; ?>
     </div>
-</div>
 
-<script>
-    (function () {
-        var force = document.getElementById('mapForceInsert');
-        var hidden = document.querySelector('#importMapForm input[name="force_insert_as_new"]');
-        var resetHidden = document.getElementById('resetAutoForceInsert');
-        if (force && hidden) {
-            force.addEventListener('change', function () {
-                hidden.value = force.checked ? 1 : 0;
-                if (resetHidden) resetHidden.value = force.checked ? 1 : 0;
-            });
-        }
+    <?php if ($d['problems']) : ?>
+        <div class="alert alert-danger" id="importMapProblems">
+            <ul class="mb-0">
+                <?php foreach ($d['problems'] as $p) : ?>
+                    <li><?php echo $this->escape($p); ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
 
-        var emails = document.getElementById('mapSendEmails');
-        var emailsHidden = document.querySelector('#importMapForm input[name="send_emails"]');
-        if (emails && emailsHidden) {
-            emails.addEventListener('change', function () {
-                emailsHidden.value = emails.checked ? 1 : 0;
-            });
-        }
-    })();
-</script>
+    <fieldset class="options-form">
+        <legend>Columns</legend>
+        <p class="text-muted">Each column of the file and where it goes in this tournament. A column set to <em>Not imported</em> leaves those answers as they are.</p>
+        <div class="table-responsive">
+            <table class="table table-striped rf-rows-middle" id="importMapTable">
+                <thead>
+                    <tr>
+                        <th scope="col" class="w-1">Column</th>
+                        <th scope="col">In the file</th>
+                        <th scope="col">Code</th>
+                        <th scope="col">Goes to</th>
+                        <th scope="col">Match</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($columns as $col) : $m = $d['mapping'][$col['index']]; ?>
+                        <tr data-column="<?php echo (int) $col['index']; ?>">
+                            <td><?php echo CsvImportMapping::letter($col['index']); ?></td>
+                            <td><?php echo $this->escape($col['formTitle']); ?>: <strong><?php echo $this->escape($col['label']); ?></strong></td>
+                            <td><?php if ($col['code'] !== null) : ?><code><?php echo $this->escape($col['code']); ?></code><?php endif; ?></td>
+                            <td>
+                                <select name="target[<?php echo (int) $col['index']; ?>]" class="form-select form-select-sm" aria-label="Where column <?php echo CsvImportMapping::letter($col['index']); ?> goes">
+                                    <option value="">Not imported</option>
+                                    <?php foreach ($groups as $group => $targets) : ?>
+                                        <optgroup label="<?php echo $this->escape($group); ?>">
+                                            <?php foreach ($targets as $t) : ?>
+                                                <option value="<?php echo $this->escape($t['value']); ?>"<?php echo $t['value'] === $m['target'] ? ' selected' : ''; ?>><?php echo $this->escape($t['label']); ?></option>
+                                            <?php endforeach; ?>
+                                        </optgroup>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td>
+                                <span class="d-block">
+                                    <?php if ($m['target'] !== '' && isset($chip[$m['how']])) : ?>
+                                        <span class="badge rf-chip <?php echo $chip[$m['how']][0]; ?>"><?php echo $chip[$m['how']][1]; ?></span>
+                                    <?php else : ?>
+                                        <span class="badge rf-chip rf-neutral">Not imported</span>
+                                    <?php endif; ?>
+                                    <?php if ($m['note']) : ?>
+                                        <span class="small text-muted"><?php echo $this->escape($m['note']); ?></span>
+                                    <?php endif; ?>
+                                </span>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if ($d['notInFile']) : ?>
+            <details class="mb-3" id="importNotInFile">
+                <summary>Questions not in the file (left as they are on updated entries, empty on new ones)</summary>
+                <ul>
+                    <?php foreach ($d['notInFile'] as $form => $labels) : ?>
+                        <li><?php echo $this->escape($form); ?>: <?php echo $this->escape(implode(', ', $labels)); ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
+        <?php endif; ?>
+        <button type="submit" class="btn btn-sm btn-primary" id="importPreviewBtn" data-task="submissions.importMap">
+            <span class="icon-search" aria-hidden="true"></span> Preview
+        </button>
+    </fieldset>
+
+    <input type="hidden" name="task" value="">
+    <input type="hidden" name="tournament_id" value="<?php echo (int) $this->tournamentId; ?>">
+    <?php echo HTMLHelper::_('form.token'); ?>
+</form>

@@ -19,6 +19,11 @@ $tournamentId = $this->tournamentId;
 $canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')
     && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
 
+// CSV import: Create and Edit, and not in a hidden tournament (the controller checks both again)
+$user = Factory::getApplication()->getIdentity();
+$canImport = $user->authorise('core.create', 'com_regforms') && $user->authorise('core.edit', 'com_regforms')
+    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
+
 $jsConfig = [
     'token' => Session::getFormToken(),
     'siteRoot' => $siteRoot,
@@ -34,7 +39,12 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
     <div class="col-md-12 submissions-hierarchy-wrap">
         <div id="j-main-container" class="j-main-container submissions-hierarchy">
 
-            <div class="mb-3 d-flex justify-content-end">
+            <div class="mb-3 d-flex justify-content-end gap-2">
+                <?php if ($canImport) : ?>
+                    <button type="button" class="btn btn-sm rf-btn" id="btnImportCsv">
+                        <span class="icon-upload" aria-hidden="true"></span> Import CSV
+                    </button>
+                <?php endif; ?>
                 <button type="button" class="btn btn-sm btn-primary" id="btnExportCsv">
                     <span class="icon-download" aria-hidden="true"></span> Export CSV
                 </button>
@@ -162,6 +172,39 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
         </button>
     </div>
 </dialog>
+
+<?php if ($canImport) : ?>
+<!-- CSV Import Dialog -->
+<dialog id="importDialog" class="regforms-admin-dialog" closedby="any">
+    <form method="post" action="index.php?option=com_regforms" enctype="multipart/form-data">
+        <div class="dialog-header">
+            <h5>Import CSV</h5>
+            <button type="button" class="btn-close" id="importDialogClose" aria-label="Close"></button>
+        </div>
+        <div class="dialog-body">
+            <p class="text-muted">A CSV exported from this component's Export CSV, ideally with “Include import metadata”. Next you check where each column goes, then a preview shows every change before anything is stored. No emails are sent.</p>
+            <div class="mb-3">
+                <label for="importFileInput" class="form-label">CSV file</label>
+                <input type="file" id="importFileInput" name="import_file" accept=".csv,text/csv" class="form-control" required>
+            </div>
+            <div class="form-check">
+                <input type="checkbox" id="importCopies" name="copies" value="1" class="form-check-input">
+                <label for="importCopies" class="form-check-label">Insert as new copies</label>
+                <div class="form-text">Every entry in the file is added as a new entry with a new UUID (for a file from another tournament, or to copy entries). Without it, an entry whose UUID is in this tournament is updated.</div>
+            </div>
+            <input type="hidden" name="task" value="submissions.importUpload">
+            <input type="hidden" name="tournament_id" value="<?php echo (int) $tournamentId; ?>">
+            <?php echo HTMLHelper::_('form.token'); ?>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn rf-btn" id="importDialogCloseBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="importUploadBtn">
+                <span class="icon-upload" aria-hidden="true"></span> Upload
+            </button>
+        </div>
+    </form>
+</dialog>
+<?php endif; ?>
 
 <!-- CSV Export Dialog -->
 <dialog id="exportDialog" class="regforms-admin-dialog" closedby="any">
