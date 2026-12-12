@@ -1161,6 +1161,46 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: Fill from (#79) - the picker offers the earlier forms\' questions of the same type; a change saves; one that is not available is flagged and blocks Save; a choice question warns about missing choices', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run(['--fill-fixture', 'editor']));
+        const fill = (id) => JSON.parse(run(['--field-config', String(id)])).fillFrom;
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        await admin.goto(`${A}&task=formfield.edit&id=${x.p_student}&form_definition_id=${x.perm}`);
+        assert(await admin.locator('#fillFromDetails').evaluate((d) => d.open), 'section closed for a question with Fill from');
+        assert(await admin.inputValue('#fillFromSource') === String(x.f_student), 'stored question not selected');
+        const groups = await admin.locator('#fillFromSource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
+        assert(JSON.stringify(groups) === JSON.stringify(['Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
+        assert(await admin.locator(`#fillFromSource option[value="${x.f_name}"]`).innerText() === 'Team Name (team-name / Text)', 'option text');
+        assert(await admin.locator(`#fillFromSource option[value="${x.f_bus}"]`).count() === 0, 'a question of another type offered');
+        assert(await admin.inputValue('#fillFromMode') === 'start', 'mode');
+        await admin.selectOption('#fillFromSource', String(x.f_name));
+        await toolbar('formfield.apply');
+        assert(JSON.stringify(fill(x.p_student)) === JSON.stringify({ fieldId: x.f_name, mode: 'start' }), 'saved: ' + JSON.stringify(fill(x.p_student)));
+
+        // Another type: the questions follow it; the stored Text question is flagged and blocks Save until "No Fill from"
+        await admin.selectOption('#jform_field_type', 'CHECKBOX');
+        assert(await admin.locator(`#fillFromSource option[value="${x.f_events}"]`).count() === 1 && await admin.locator(`#fillFromSource option[value="${x.f_student}"]`).count() === 0, 'questions do not follow the type');
+        assert(await admin.locator('#fillFromSection .rf-rule-missing').innerText() === 'Not available', 'no "Not available" chip');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
+        await admin.waitForTimeout(500);
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.some((a) => a.includes('Fill from: that question is not available')), 'Save not blocked: ' + JSON.stringify(alerts));
+        await toolbar('formfield.cancel');
+        await admin.goto(`${A}&task=formfield.edit&id=${x.p_student}&form_definition_id=${x.perm}`);
+        await admin.selectOption('#fillFromSource', '');
+        await toolbar('formfield.apply');
+        assert(fill(x.p_student) === undefined, 'Fill from not removed: ' + JSON.stringify(fill(x.p_student)));
+        await toolbar('formfield.cancel');
+
+        // A checkbox question with fewer choices than its source: the editor says which answers are not filled in
+        await admin.goto(`${A}&task=formfield.edit&id=${x.p_events}&form_definition_id=${x.perm}`);
+        const hint = await admin.locator('#fillFromHint').innerText();
+        assert(await admin.locator('#fillFromHint').isVisible() && hint.includes('"Solo Event"'), 'choice hint: ' + hint);
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: the editor parses team lists exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/team-list-cases.json'), 'utf8'));

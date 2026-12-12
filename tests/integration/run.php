@@ -293,9 +293,10 @@ function seed(): array
     $f['f_draft_email'] = $ff($f['draft_team'], 'EMAIL', 'Coach Email', 'coach-email', 1, false);
     $f['draft_student'] = $dfd(['parent_form_id' => $f['draft_team'], 'relationship_type' => 'sub_form', 'title' => 'Draft Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 18]);
     $f['f_draft_student'] = $ff($f['draft_student'], 'TEXT', 'Student Name', 'student-name', 0, true);
-    // Linked form: its 'name' field is filled from the team's 'name' (same code)
+    // Linked form: its 'name' field fills from the team's 'name' (Fill from, Starting value)
     $f['draft_travel'] = $dfd(['parent_form_id' => $f['draft_team'], 'relationship_type' => 'linked', 'title' => 'Draft Travel', 'code' => 'travel', 'sort_order' => 2, 'max_instances' => 1]);
     $f['f_draft_travel_name'] = $ff($f['draft_travel'], 'TEXT', 'Team Name', 'name', 0, false);
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['f_draft_name'], 'mode' => 'start']]) . "' WHERE id = {$f['f_draft_travel_name']}");
     $f['f_draft_bus'] = $ff($f['draft_travel'], 'TEXT', 'Bus Company', 'bus', 1, true);
     ins('regforms_email_templates', ['form_definition_id' => $f['draft_team'], 'event' => 'on_submit', 'subject' => 'Draft registered [[name]]', 'body' => '<p>[[editURL]]</p>',
         'recipient_fields' => recipients($f['draft_team'], ['coach-email']), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
@@ -533,6 +534,12 @@ if ($filter === '--solver-rules-fixture') {
     exit(0);
 }
 
+if ($filter === '--fill-fixture') {
+    // Browser tests: the show-rules tournament (it-rules-<tag>) with Fill from questions on its permission form
+    echo json_encode(fillFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -546,6 +553,9 @@ if ($filter === '--seed') {
     $f['rules'] = rulesFixture('gate');
     // ... one rule whose choice is gone: flagged in the field editor, "Rule broken" in the form's list
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $f['rules']['f_bus'], 'op' => 'is', 'value' => 'Gone choice']]) . "' WHERE id = {$f['rules']['f_seat']}");
+    // Fill from (#79); one points at a question of its own form: flagged in the editor, "Fill broken" in the list
+    $f['fill'] = fillFixture('fill-gate');
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['fill']['f_photo_name'], 'mode' => 'start']]) . "' WHERE id = {$f['fill']['p_team']}");
     echo json_encode($f), "\n";
     exit(0);
 }
@@ -786,11 +796,11 @@ $T('[B4] concurrent submits cannot exceed an option limit', function () use ($f)
     check($stored === 1, "limit 1 but $stored stored ($wins successful responses)");
 });
 
-$T('[B5] tournament export v4 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
+$T('[B5] tournament export v5 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '4', 'export not v4');
+    check(($data['version'] ?? '') === '5', 'export not v5');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -1024,7 +1034,7 @@ $T('[B8] linked form submitted under a test entry is a test entry, also after th
     [$root, , $payload] = draftTeamPayload($f, 'Linked Test', 1);
     ok(siteApi('form.submit', $payload, $jar, $token), 'draft team');
 
-    // linked form page fills 'name' from the team's 'name' (same code)
+    // linked form page fills 'name' from the team's 'name' (Fill from)
     $page = http('GET', "/registration/it-draft?linked_to=$root&form={$f['draft_travel']}", null, [], $jar)['body'];
     check(str_contains($page, 'value="Linked Test"'), 'linked form not filled from the parent');
 
@@ -1595,7 +1605,7 @@ $T('[N14] deleting a field lists the references that would break, even without s
  *   Team (root, team): team-number, head-coach-email (EMAIL), team-name
  *     Student (sub_form, student): student-name, team-number   ← same code as Team's (shadowing)
  *       Permission (linked, permission): guardian
- *     Self Scheduling (linked, self-scheduling): team-number   ← autofilled from Team by code, slot
+ *     Self Scheduling (linked, self-scheduling): team-number   ← Fill from the Team's team-number, slot
  *   Templates: tpl_team (on_submit, Team; links, mailto, #linkedFormURL, #each, #list, #table, subject
  *   placeholder, whitespace inside brackets, recipient by bare code), tpl_student (Student), tpl_sched
  *   (Self Scheduling), tpl_perm (Permission; recipient by prefixed code).
@@ -1845,7 +1855,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '4', 'export not v4');   // v3 and v4 store recipients alike
+        check(($data['version'] ?? '') === '5', 'export not v5');   // v3 and v4 store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -1877,10 +1887,18 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     }
 });
 
-$T('[N19] guard rail: after renaming field codes, recipients and schedule refs still resolve - in the original, a duplicate and an import', function () {
+$T('[N19] guard rail: after renaming field codes, recipients, schedule refs and Fill from still resolve - in the original, a duplicate and an import', function () {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-guard%'");
     $x = renameFixture('guard');
+    // Fill from (#79): Self Scheduling's team-number starts with the team's
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $x['f_team_number'], 'mode' => 'start']]) . "' WHERE id = {$x['f_sched_team']}");
+    $fillName = function (int $tid): string {
+        $cfg = json_decode((string) one("SELECT ff.field_config FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id
+            WHERE fd.tournament_id = $tid AND fd.code = 'self-scheduling' AND ff.name = 'team-number'")['field_config'], true) ?: [];
+        $f = one('SELECT ff.name, fd.code, fd.tournament_id tid FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE ff.id = ' . (int) ($cfg['fillFrom']['fieldId'] ?? 0));
+        return $f && (int) $f['tid'] === $tid ? $f['code'] . ':' . $f['name'] : '(none)';
+    };
     try {
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['variant' => 'single_select', 'blockEvents' => [],
             'fieldRefs' => ['teamNumberFieldId' => $x['f_team_number'], 'studentNameFieldId' => $x['f_student_name'], 'studentEventsFieldId' => $x['f_team_name']]]) . "' WHERE id = " . $x['sched']);
@@ -1910,6 +1928,7 @@ $T('[N19] guard rail: after renaming field codes, recipients and schedule refs s
             check($refNames($tid) === $expect, "$what: schedule refs " . json_encode($refNames($tid)));
             check(recipientCodes($tid, 'team') === ['Registered - [[team-name]]' => ['coach-email']], "$what: team recipients " . json_encode(recipientCodes($tid, 'team')));
             check(recipientCodes($tid, 'permission') === ['Permission' => ['coach-email']], "$what: permission recipients " . json_encode(recipientCodes($tid, 'permission')));
+            check($fillName($tid) === 'team:team-id', "$what: Fill from " . $fillName($tid));
         }
         check($copies['duplicate'] !== $copies['import'] && $copies['import'] !== $x['t'], 'copies are not distinct');
     } finally {
@@ -1944,10 +1963,11 @@ $T('[N16-C] save preview: field rename, removed choices and type change, with th
         $d = $preview(['id' => $x['f_team_number'], 'name' => 'team-id', 'field_type' => 'TEXT', 'label' => 'Team Number']);
         $all = $text($d);
         foreach (['Renaming the field code \"team-number\" to \"team-id\"', 'Registered - [[team-name]]', '[[team-number]] → [[team-id]]',
-            '[[team:team-number]] → [[team:team-id]]', 'check these by hand', '[[team-number]] inside [[#each:student]]',
-            '\"Team Number\" in \"Self Scheduling\" is filled from this field'] as $part) {
+            '[[team:team-number]] → [[team:team-id]]', 'check these by hand', '[[team-number]] inside [[#each:student]]'] as $part) {
             check(str_contains($all, $part), "rename preview lacks '$part': $all");
         }
+        // Fill from points at the field itself (#79): a code rename does not touch it, so nothing is listed
+        check(!str_contains($all, 'filled from'), 'rename preview lists a fill: ' . $all);
         check($d['refusals'] === [], 'unexpected refusal: ' . $all);
         // Refusal shown before the save
         $d = $preview(['id' => $x['f_student_name'], 'name' => 'team-name', 'field_type' => 'TEXT', 'label' => 'Student Name']);
@@ -2917,7 +2937,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '4' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '5' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -3454,9 +3474,12 @@ $T('[#6] public answers: a hidden question is left out of the summary page, the 
     // "Show in results" off: left out of the summary page and the email blocks alike
     $note = $ff($x['team'], 'TEXT', 'Office note', 'office-note', 11, 0);
     $kid = $ff($x['student'], 'TEXT', 'Kid office note', 'kid-office-note', 20, 0);
-    // Linked-form auto-fill takes a parent answer with the same code
-    $ff($x['perm'], 'TEXT', 'Team name (filled)', 'team-name', 10);
-    $ff($x['perm'], 'TEXT', 'Bus company (filled)', 'bus-company', 11);
+    // Fill from (Starting value) takes the answer above, but not a hidden one
+    $filled = $ff($x['perm'], 'TEXT', 'Team name (filled)', 'team-name', 10);
+    $filledCompany = $ff($x['perm'], 'TEXT', 'Bus company (filled)', 'bus-company', 11);
+    foreach ([$filled => $x['f_name'], $filledCompany => $x['f_company']] as $id => $source) {
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $source, 'mode' => 'start']]) . "' WHERE id = $id");
+    }
     ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => 'on_submit', 'subject' => 'Rules [[team-name]]',
         'body' => '<div id="list">[[#list:team]]</div><div id="table">[[#table:student]]</div><p id="simple">Company=[[bus-company]];</p>'
             . '<div id="each">[[#each:student]]<i>[[student-name]]:[[partner]]</i>[[/each]]</div>',
@@ -3709,6 +3732,254 @@ $T('[#6] show rules through duplicate, export and import: rules point at the cop
         $created[] = $imp2;
         check($imp2 > 0 && ($ruleOf($imp2, 'Bus seat')['fieldId'] ?? null) === 0, 'unmapped rule: ' . json_encode($ruleOf($imp2, 'Bus seat')));
         check(str_contains($page, 'Question "Bus seat": its show rule depends on a question that is not in the file'), 'no import warning');
+    } finally {
+        foreach ($created as $id) {
+            q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");
+            q("DELETE FROM jos_regforms_tournaments WHERE id = $id");
+        }
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+/**
+ * The rules fixture plus, on its permission form (linked under Student), questions that fill from the forms above
+ * (Starting value), and one with a parent question's code but no Fill from (code matching is gone).
+ */
+function fillFixture(string $tag): array
+{
+    $x = rulesFixture($tag);
+    $now = date('Y-m-d H:i:s');
+    $q = fn (string $type, string $label, string $name, int $sort, ?int $source, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $x['perm'],
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options,
+        'field_config' => $source === null ? null : ['fillFrom' => ['fieldId' => $source, 'mode' => 'start']], 'sort_order' => $sort,
+        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x['p_student'] = $q('TEXT', 'Student (from the coach)', 'kid-name', 10, $x['f_student']);
+    $x['p_team'] = $q('TEXT', 'Team (from the coach)', 'squad', 11, $x['f_name']);
+    $x['p_company'] = $q('TEXT', 'Bus company (from the coach)', 'company-copy', 12, $x['f_company']);
+    // Only "Pair Event": a coach's answer with "Solo Event" does not fit and is not filled in
+    $x['p_events'] = $q('CHECKBOX', 'Events (from the coach)', 'events-copy', 13, $x['f_events'], ['Pair Event']);
+    $x['p_same_code'] = $q('TEXT', 'Team name (same code, no Fill from)', 'team-name', 14, null);
+    return $x;
+}
+
+/** The value a text input of a question starts with on a page ('(none)' without a value, '(not on the page)'). */
+function inputValue(string $html, int $fieldId): string
+{
+    if (preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>.*?<\/div>/s', $html, $m) !== 1) {
+        return '(not on the page)';
+    }
+    return preg_match('/<input[^>]*type="text"[^>]*value="([^"]*)"/', $m[0], $v) === 1 ? html_entity_decode($v[1], ENT_QUOTES) : '(none)';
+}
+
+/** The boxes ticked in a checkbox question on a page. */
+function ticked(string $html, int $fieldId): array
+{
+    preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>.*?<p class="questionError"/s', $html, $m);
+    preg_match_all('/<input[^>]*type="checkbox"[^>]*value="([^"]*)"[^>]*checked/', $m[0] ?? '', $c);
+    return array_map(fn ($v) => html_entity_decode($v, ENT_QUOTES), $c[1]);
+}
+
+$T('[#79] Fill from (Starting value): a new linked entry starts with the answers above, editable and stored as its own; an edit fills only unanswered ones; hidden or unfitting answers are not filled; no code matching; no UUID above the link in the page', function () {
+    $x = fillFixture('fill');
+    $page = fn (string $q) => http('GET', "/registration/{$x['slug']}?$q")['body'];
+    try {
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team F', $x['f_bus'] => 'No bus'], [
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'],
+            [$x['f_student'] => 'Cid', $x['f_events'] => 'Pair Event | Solo Event', $x['f_partner'] => 'Dee'],
+        ]);
+        ok($r, 'team');
+        // A Bus company answer stored before its rule hid it (as public views decide hidden: from the answers, when read)
+        ins('regforms_submission_values', ['submission_id' => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'],
+            'field_id' => $x['f_company'], 'value' => 'Stale Coaches']);
+        // Ann's new permission entry: her answer and the team's (grandparent); Bus company hidden by "No bus"
+        $new = $page("linked_to={$st[0]}&form={$x['perm']}");
+        check(inputValue($new, $x['p_student']) === 'Ann', 'student: ' . inputValue($new, $x['p_student']));
+        check(inputValue($new, $x['p_team']) === 'Team F', 'team: ' . inputValue($new, $x['p_team']));
+        check(inputValue($new, $x['p_company']) === '(none)', 'hidden answer filled: ' . inputValue($new, $x['p_company']));
+        check(ticked($new, $x['p_events']) === ['Pair Event'], 'events: ' . json_encode(ticked($new, $x['p_events'])));
+        check(inputValue($new, $x['p_same_code']) === '(none)', 'filled by code matching');
+        check(!str_contains($new, $root), 'the team entry\'s UUID is in the permission page');
+        // Cid's: his answer; "Pair Event | Solo Event" has a choice the question lacks, so nothing is ticked
+        $cid = $page("linked_to={$st[1]}&form={$x['perm']}");
+        check(inputValue($cid, $x['p_student']) === 'Cid' && ticked($cid, $x['p_events']) === [], 'Cid: ' . inputValue($cid, $x['p_student']) . json_encode(ticked($cid, $x['p_events'])));
+
+        // The family changes the starting value: stored as the entry's own answer; the coach's entry keeps its own
+        resetThrottle();
+        $perm = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0],
+            'fields' => answers([$x['f_photo'] => 'No photos', $x['f_partner_ok'] => 'yes', $x['p_student'] => 'Annie', $x['p_team'] => ''])]]]), 'permission');
+        check((storedOf($perm)[$x['p_student']] ?? null) === 'Annie' && (storedOf($st[0])[$x['f_student']] ?? null) === 'Ann', 'own answer: ' . json_encode(storedOf($perm)));
+
+        // Edit page: a stored answer stays; an empty one, or a question added later, starts with the current answer above
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team Fox', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches'])]), 'team edit');
+        q("DELETE v FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id WHERE s.uuid = '$perm' AND v.field_id = {$x['p_company']}");
+        $edit = $page("edit_form=$perm");
+        check(inputValue($edit, $x['p_student']) === 'Annie', 'stored answer replaced: ' . inputValue($edit, $x['p_student']));
+        check(inputValue($edit, $x['p_team']) === 'Team Fox', 'empty answer not filled: ' . inputValue($edit, $x['p_team']));
+        check(inputValue($edit, $x['p_company']) === 'Big Coaches', 'unanswered question not filled: ' . inputValue($edit, $x['p_company']));
+        check(!str_contains($edit, $root), 'the team entry\'s UUID is in the edit page');
+
+        // An entry holding only some answers (as the Schedule Solver's Apply creates self-schedule entries): its edit page fills the rest
+        $pid = ins('regforms_submissions', ['uuid' => $bare = uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['perm'],
+            'parent_submission_id' => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$st[1]}'")['id'], 'created' => date('Y-m-d H:i:s')]);
+        ins('regforms_submission_values', ['submission_id' => $pid, 'field_id' => $x['f_photo'], 'value' => 'No photos']);
+        check(inputValue($page("edit_form=$bare"), $x['p_student']) === 'Cid', 'entry with only some answers not filled');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#79] Fill from in the admin: the editor offers the earlier forms\' questions; field save, the save preview, delete and form saves are refused when it would not fit; list chips', function () {
+    [$jar, $token] = adminSession();
+    $x = fillFixture('fill-admin');
+    $A = '/administrator/index.php?option=com_regforms';
+    $field = fn (int $id) => one("SELECT * FROM jos_regforms_form_fields WHERE id = $id");
+    $save = function (int $id, array $changes) use ($jar, $token, $field) {
+        $f = $field($id);
+        $jform = ['form_definition_id' => $f['form_definition_id'], 'field_type' => $f['field_type'], 'label' => $f['label'], 'name' => $f['name'],
+            'required' => $f['required'], 'options' => (string) $f['options'], 'field_config' => (string) $f['field_config']];
+        return html_entity_decode(editorApply($jar, $token, 'formfield', $id, $changes + $jform, '&form_definition_id=' . $f['form_definition_id']), ENT_QUOTES);
+    };
+    $fill = fn (int $id) => (json_decode((string) $field($id)['field_config'], true) ?: [])['fillFrom'] ?? null;
+    $cfg = fn (int $source, string $mode = 'start') => json_encode(['fillFrom' => ['fieldId' => $source, 'mode' => $mode]]);
+    $editorData = function (int $id, int $form) use ($jar, $token, $A) {
+        http('GET', "$A&task=formfield.edit&id=$id&form_definition_id=$form", null, [], $jar);
+        $page = http('GET', "$A&view=formfield&layout=edit&id=$id&form_definition_id=$form", null, [], $jar)['body'];
+        http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $id], $token => 1], [], $jar);
+        check(preg_match('#<script type="application/json" class="joomla-script-options new">(.*?)</script>#s', $page, $m) === 1, 'no script options');
+        $data = json_decode($m[1], true)['com_regforms.formfield']['fillFrom'] ?? null;
+        check(is_array($data), 'no fillFrom options');
+        return $data;
+    };
+    $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
+    try {
+        // The picker: the questions with answers on Rules Student and Rules Team, grouped by form, with type and choices
+        $data = $editorData($x['p_student'], $x['perm']);
+        check($data['fill'] === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'stored setting not handed to the editor: ' . json_encode($data['fill']));
+        $byId = array_column($data['sources'], null, 'id');
+        check(isset($byId[$x['f_student']], $byId[$x['f_name']], $byId[$x['f_events']]) && !isset($byId[$x['f_photo']]), 'sources: ' . json_encode(array_keys($byId)));
+        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name / Text)'
+            && $byId[$x['f_student']]['type'] === 'TEXT', 'option: ' . json_encode($byId[$x['f_student']]));
+        check($byId[$x['f_events']]['options'] === ['Pair Event', 'Solo Event'], 'choices: ' . json_encode($byId[$x['f_events']]));
+        check($editorData($x['f_student'], $x['student'])['sources'] === [], 'a sub-form has no earlier form');
+
+        // Own setting: its own form, another type, a mode that is not available, a sub-form question
+        $out = $save($x['p_student'], ['field_config' => $cfg($x['f_photo_name'])]);
+        check(str_contains($out, 'Fill from of "Student (from the coach)" (Rules Permission): "Name for photos" ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
+        $out = $save($x['p_student'], ['field_config' => $cfg($x['f_bus'])]);
+        check(str_contains($out, '"Coming by bus?" is a Multiple Choice question and this one is Text; Fill from needs the same type.'), 'other type saved');
+        $out = $save($x['p_student'], ['field_config' => $cfg($x['f_student'], 'display')]);
+        check(str_contains($out, 'choose how it fills ("Starting value").'), 'Display only saved');
+        check($fill($x['p_student']) === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'a refused setting was stored');
+        $out = $save($x['f_seat'], ['field_config' => $cfg($x['f_name'])]);
+        check(str_contains($out, '"Team Name" ' . $msg), 'sub-form Fill from saved');
+        // ... and a change to the source that breaks it: its type
+        $out = $save($x['f_name'], ['field_type' => 'PARAGRAPH_TEXT']);
+        check(str_contains($out, 'Fill from of "Team (from the coach)" (Rules Permission): "Team Name" is a Paragraph Text question and this one is Text'), 'source type change saved: ' . substr(strip_tags($out), 0, 300));
+        $impact = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['p_team'], 'field_type' => 'TEXT', 'label' => 'Team (from the coach)',
+            'name' => 'squad', 'field_config' => $cfg($x['f_photo_name'])]])['data'] ?? [];
+        check(count(array_filter($impact['refusals'] ?? [], fn ($r) => str_contains($r, '"Name for photos" ' . $msg))) === 1, 'save preview: ' . json_encode($impact));
+        // A good change saves; "no Fill from" removes it
+        $save($x['p_team'], ['field_config' => $cfg($x['f_company'])]);
+        check(($fill($x['p_team'])['fieldId'] ?? 0) === $x['f_company'], 'change not saved');
+        $save($x['p_company'], ['field_config' => '{}']);
+        check($fill($x['p_company']) === null, 'Fill from not removed');
+
+        // Deleting a question another fills from is refused, naming it
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_student'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Student (from the coach)" (Rules Permission) fills from "Student Name".'), 'source delete: ' . json_encode($r));
+        check($field($x['f_student']) !== null, 'source deleted');
+
+        // A form save that would break a dependant: the permission form as a sub-form (Fill from), or moved under the team (show rules)
+        $perm = one("SELECT * FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
+        $formSave = fn (array $changes) => html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['perm'], $changes + ['tournament_id' => $x['t'],
+            'parent_form_id' => $perm['parent_form_id'], 'relationship_type' => $perm['relationship_type'], 'title' => $perm['title'], 'code' => $perm['code'],
+            'description' => '', 'max_instances' => $perm['max_instances'], 'schedule_config' => '']), ENT_QUOTES);
+        $out = $formSave(['relationship_type' => 'sub_form']);
+        check(str_contains($out, 'The form was not saved. Fill from of "Student (from the coach)" (Rules Permission): "Student Name" ' . $msg), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
+        $out = $formSave(['parent_form_id' => $x['team']]);
+        check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be earlier in the same form or on a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
+        $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
+        check($now === ['parent_form_id' => (string) $x['student'], 'relationship_type' => 'linked'], 'a refused form change was stored: ' . json_encode($now));
+        $formSave(['title' => 'Rules Permission Form']);
+        check(one("SELECT title FROM jos_regforms_form_definitions WHERE id = {$x['perm']}")['title'] === 'Rules Permission Form', 'harmless form save refused');
+
+        // The form's list: a chip naming the form it fills from; a broken one shows "Fill broken"
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => 0, 'mode' => 'start']]) . "' WHERE id = {$x['p_events']}");
+        http('GET', "$A&task=formdefinition.edit&id={$x['perm']}", null, [], $jar);
+        $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['perm']}", null, [], $jar)['body'], ENT_QUOTES);
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['perm']], $token => 1], [], $jar);
+        check(str_contains($list, 'title="Starting value from "Student Name" (Rules Student)">Fill from Rules Student</span>'), 'no Fill from chip');
+        check(preg_match('/rf-error rf-fill-chip" title="Fill from of "Events \(from the coach\)"[^"]*: choose the question/', $list) === 1, 'no Fill broken chip');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#79] Fill from through duplicate, export and import: it points at the copied question; one not in the file is kept unset with a warning; a file before format 5 gets Fill from where code matching filled; a pair of different types is kept flagged and listed', function () {
+    [$jar, $token] = adminSession();
+    $x = fillFixture('fill-copy');
+    $A = '/administrator/index.php?option=com_regforms';
+    $created = [];
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-rules-fill-copy-%' OR slug LIKE 'it-fill-imp%'");
+    $fillOf = fn (int $tid, string $label) => (json_decode((string) one("SELECT ff.field_config FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE fd.tournament_id = $tid AND ff.label = '" . addslashes($label) . "'")['field_config'], true) ?: [])['fillFrom'] ?? null;
+    $idOf = fn (int $tid, string $label) => (int) one("SELECT ff.id FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id WHERE fd.tournament_id = $tid AND ff.label = '" . addslashes($label) . "'")['id'];
+    $import = function (array $data, string $slug) use ($jar, $token, &$created) {
+        $data['tournament']['slug'] = $slug;
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
+        $created[] = $tid = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug = '$slug'")['id'] ?? 0);
+        check($tid > 0, "import $slug failed: " . substr(strip_tags($page), 0, 300));
+        return [$tid, $page];
+    };
+    try {
+        http('POST', "$A&task=tournament.duplicate&id={$x['t']}", [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $created[] = $dup = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-rules-fill-copy-%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        check($dup > 0 && $fillOf($dup, 'Student (from the coach)') === ['fieldId' => $idOf($dup, 'Student Name'), 'mode' => 'start'] && $idOf($dup, 'Student Name') !== $x['f_student'],
+            'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
+
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '5', 'export format: ' . json_encode($data['version'] ?? null));
+        [$imp] = $import($data, 'it-fill-imp');
+        check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
+        check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
+
+        // Not in the file: kept unset, with a warning
+        $bad = $data;
+        foreach ($bad['form_definitions'] as &$fd) {
+            foreach ($fd['fields'] as &$fld) {
+                if ($fld['label'] === 'Events (from the coach)') {
+                    $fld['field_config']['fillFrom']['fieldId'] = 999999999;
+                }
+            }
+        }
+        unset($fd, $fld);
+        [$imp2, $page] = $import($bad, 'it-fill-imp2');
+        check($fillOf($imp2, 'Events (from the coach)') === ['fieldId' => 0, 'mode' => 'start'], 'unmapped: ' . json_encode($fillOf($imp2, 'Events (from the coach)')));
+        check(str_contains($page, 'Question "Events (from the coach)": the question it fills from is not in the file.'), 'no import warning');
+
+        // An older file (format 4 and 3, no Fill from): code matching becomes Fill from; a pair of different types is listed
+        $old = $data;
+        foreach ($old['form_definitions'] as &$fd) {
+            foreach ($fd['fields'] as &$fld) {
+                unset($fld['field_config']['fillFrom']);
+                if ($fld['label'] === 'Bus permission') {
+                    $fld['name'] = 'bus';   // the team's "Coming by bus?" is a Multiple Choice question: not converted
+                }
+            }
+        }
+        unset($fd, $fld);
+        foreach (['4', '3'] as $v) {
+            $old['version'] = $v;
+            [$tid, $page] = $import($old, "it-fill-imp-v$v");
+            check($fillOf($tid, 'Team name (same code, no Fill from)') === ['fieldId' => $idOf($tid, 'Team Name'), 'mode' => 'start'], "v$v: code match not converted");
+            check($fillOf($tid, 'Student (from the coach)') === null, "v$v: converted without a code match");
+            check($fillOf($tid, 'Bus permission') === ['fieldId' => 0, 'mode' => 'start'], "v$v: different types not kept flagged: " . json_encode($fillOf($tid, 'Bus permission')));
+            check(str_contains($page, '"Bus permission" (Rules Permission) was filled from "Coming by bus?" (Rules Team) by its code; they are different types, so it no longer is. Its Fill from is kept, flagged'),
+                "v$v: no type mismatch warning: " . substr(strip_tags($page), 0, 400));
+        }
     } finally {
         foreach ($created as $id) {
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");
