@@ -172,6 +172,7 @@ class SubmissionsController extends AdminController
         $app = Factory::getApplication();
         $tournamentId = $app->getInput()->getInt('tournament_id', 0);
         $formIdsRaw = $app->getInput()->getString('form_ids', '');
+        $includeMetadata = (bool) $app->getInput()->getInt('include_metadata', 0);
 
         if (!$tournamentId) {
             $app->enqueueMessage('No tournament specified.', 'error');
@@ -189,7 +190,7 @@ class SubmissionsController extends AdminController
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
         $model = $this->getModel('Submissions');
-        $export = $model->getExportData($tournamentId, $selectedFormIds);
+        $export = $model->getExportData($tournamentId, $selectedFormIds, $includeMetadata);
         $columns = $export['columns'] ?? [];
         $rows = $export['rows'] ?? [];
 
@@ -200,6 +201,11 @@ class SubmissionsController extends AdminController
         $output = fopen('php://output', 'w');
 
         if (!empty($columns)) {
+            // Row 0 (metadata mode only): machine-readable tokens for import auto-map
+            if ($includeMetadata) {
+                fputcsv($output, array_map([self::class, 'csvSafe'], array_column($columns, 'token')));
+            }
+
             // Row 1: form names — only in the first column for each form
             $formNameRow = [];
             $lastFormTitle = null;

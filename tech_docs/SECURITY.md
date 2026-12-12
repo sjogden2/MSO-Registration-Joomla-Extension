@@ -240,3 +240,11 @@ so holders can still edit their other answers.
   `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`.
 - CSV export prefixes cells that would be read as spreadsheet formulas with `'`
   (plain numbers and phone numbers such as `+1 555 …` / `-42` are left alone).
+
+## CSV export
+
+A CSV export with **Include import metadata** carries every exported entry's UUID, and a UUID is that entry's
+capability link (view, edit, delete — "Access by capability link" above): the file grants whoever holds it the
+same access as every family's email link. The option is off by default and the dialog says to keep the file
+private. Without it the export has no UUIDs. Exports need the admin's access to the component; the submissions
+screen shows the same UUIDs to the same admins.

@@ -495,6 +495,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
+            const includeMetadata = document.getElementById('includeMetadataCheckbox')?.checked ? 1 : 0;
+
             // Submit via hidden POST form for CSRF safety
             const form = document.createElement('form');
             form.method = 'POST';
@@ -506,6 +508,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 task: 'submissions.exportCsv',
                 tournament_id: config.tournamentId,
                 form_ids: JSON.stringify(formIds),
+                include_metadata: includeMetadata,
                 [config.token]: 1,
             };
             for (const [key, value] of Object.entries(fields)) {

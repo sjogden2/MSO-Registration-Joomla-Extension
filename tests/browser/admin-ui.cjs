@@ -92,6 +92,10 @@ const SCREENS = (site, f) => {
             await p.locator('.view-values-btn').first().click();
             await p.locator('#valuesDialog[open] .btn').first().waitFor({ timeout: 10000 });
         }],
+        ['submissions (export dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
+            await p.locator('#btnExportCsv').click();
+            await p.locator('#exportDialog[open] #includeMetadataCheckbox').waitFor({ timeout: 10000 });
+        }],
         ['submissions (change history dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             await p.locator('#rootSubmissionsTable .history-btn').first().click();
             await p.locator('#historyDialog[open] .rf-history-table').waitFor({ timeout: 10000 });

@@ -19,7 +19,7 @@ com_regforms is a Joomla 5 component for building dynamic, hierarchical registra
 - **Email automation** — Template-driven emails with placeholder variables (including parent chain `[[form-code:field-code]]` syntax), block loops, and tables. Triggered on submit or edit. Placeholder validation on save. User-submitted data is HTML-escaped to prevent XSS.
 - **EAV data model** — Submissions use Entity-Attribute-Value storage: one header row per submission, one value row per field answer. This allows forms to have arbitrary fields without schema changes.
 - **Submission summary** — Per-submission summary page showing all field values, sub-form entries, linked form status, with edit and resend email actions.
-- **CSV export** — Hierarchical export with selectable forms via checkbox tree. Parent data repeated on every row for self-contained rows. Uses POST with CSRF token.
+- **CSV export** — Hierarchical export with selectable forms via checkbox tree. Parent data repeated on every row for self-contained rows. Uses POST with CSRF token. Optional import metadata (codes row, UUID and timestamp columns) for re-import.
 - **Tournament export/import** — Export a full tournament definition (settings, form definitions, fields, email templates) as JSON. Import creates a new draft tournament with the full structure reconstructed.
 - **Light/dark mode** — Full light and dark mode support via CSS custom properties (`vars.css`), respecting `prefers-color-scheme` and Joomla Atum's `[data-bs-theme="dark"]`.
 - **Linked form redirect** — When a user visits a linked form URL that has already been submitted, they are automatically redirected to the linked form's submission summary page.

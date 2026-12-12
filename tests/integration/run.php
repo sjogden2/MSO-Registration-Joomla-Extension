@@ -4284,6 +4284,122 @@ $T('[#80] Write back in the admin: the three modes; a Display only question cann
     }
 });
 
+// ───────────────────────────── Phase 6: CSV export import metadata ─────────────────────────────
+
+/** Export a tournament's CSV as rows of cells; $forms = form definition ids, [] = every form. */
+function exportRows(int $t, array $forms, bool $metadata): array
+{
+    [$jar, $token] = adminSession();
+    $post = ['tournament_id' => $t, 'form_ids' => json_encode($forms), $token => 1] + ($metadata ? ['include_metadata' => 1] : []);
+    return csvRows(http('POST', '/administrator/index.php?option=com_regforms&task=submissions.exportCsv', $post, [], $jar)['body']);
+}
+
+/** Every form of the tournament, in export column order (parent, its linked forms, then its sub-forms). */
+function exportFormOrder(int $t, int $parent = 0): array
+{
+    $out = [];
+    $where = $parent ? "parent_form_id = $parent" : 'parent_form_id IS NULL';
+    foreach (['root', 'linked', 'sub_form'] as $rel) {
+        $r = q("SELECT id, code FROM jos_regforms_form_definitions WHERE tournament_id = $t AND $where AND relationship_type = '$rel' ORDER BY sort_order");
+        while ($fd = $r->fetch_assoc()) {
+            $out[] = $fd + ['root' => $parent === 0];
+            $out = array_merge($out, exportFormOrder($t, (int) $fd['id']));
+        }
+    }
+    return $out;
+}
+
+$T('[P6 export] without metadata the file is unchanged: no codes row and no UUID columns', function () use ($f) {
+    resetThrottle();
+    [, , $r] = submitTeam($f, '601');
+    ok($r);
+    $rows = exportRows($f['t'], [], false);
+    $flat = implode(',', array_merge(...array_slice($rows, 0, 2)));
+    check(!str_contains($flat, 'uuid:') && !str_contains($flat, 'field:'), 'codes row without metadata: ' . substr($flat, 0, 200));
+    check(!in_array('UUID', $rows[1], true) && in_array('Team Number', $rows[1], true), 'labels row: ' . json_encode($rows[1]));
+});
+
+$T('[P6 export] with metadata: a codes row, then per form UUID, Parent UUID, Created, Modified and its questions', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '602');
+    ok($r);
+    $rows = exportRows($f['t'], [], true);
+    [$tokens, $titles, $labels] = $rows;
+    check(count($tokens) === count($titles) && count($titles) === count($labels), 'header rows differ in length');
+
+    $expected = [];
+    foreach (exportFormOrder($f['t']) as $fd) {
+        $expected[] = 'uuid:' . $fd['code'];
+        if (!$fd['root']) {
+            $expected[] = 'parent_uuid:' . $fd['code'];
+        }
+        $expected[] = 'created:' . $fd['code'];
+        $expected[] = 'modified:' . $fd['code'];
+        $r = q("SELECT name FROM jos_regforms_form_fields WHERE form_definition_id = {$fd['id']}
+            AND field_type NOT IN ('SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO') ORDER BY sort_order");
+        while ($ff = $r->fetch_assoc()) {
+            $expected[] = 'field:' . $fd['code'] . ':' . $ff['name'];
+        }
+    }
+    check($tokens === $expected, "codes row:\n" . json_encode($tokens) . "\nexpected:\n" . json_encode($expected));
+    check($labels[array_search('uuid:team', $tokens, true)] === 'UUID' && $labels[array_search('parent_uuid:student', $tokens, true)] === 'Parent UUID',
+        'metadata labels: ' . json_encode($labels));
+
+    // Data rows: the entry's own UUID, its parent's UUID and its stored timestamps
+    $col = fn (string $token) => array_search($token, $tokens, true);
+    $mine = array_values(array_filter(array_slice($rows, 3), fn ($row) => $row[$col('uuid:team')] === $root));
+    check(count($mine) === 2, 'expected one row per student, got ' . count($mine));
+    $db = one("SELECT created, modified FROM jos_regforms_submissions WHERE uuid = '$root'");
+    foreach ($mine as $i => $row) {
+        check($row[$col('uuid:student')] === $students[$i] && $row[$col('parent_uuid:student')] === $root, 'student uuids: ' . json_encode($row));
+        check($row[$col('created:team')] === $db['created'] && $row[$col('modified:team')] === $db['modified'], 'timestamps: ' . json_encode($row));
+        check($row[$col('field:team:team-number')] === '602', 'answer column');
+    }
+});
+
+$T('[P6 export] entries of a sub-form under a linked form are exported (Travel -> Traveler)', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '603');
+    ok($r);
+    $travel = uuid();
+    $travelers = [uuid(), uuid()];
+    ok(api('form.submit', ['tournament_id' => $f['t'], 'sections' => [
+        ['form_definition_id' => $f['travel'], 'uuid' => $travel, 'parent_uuid' => $root, 'fields' => answers([$f['f_bus'] => 'Acme Bus'])],
+        ['form_definition_id' => $f['traveler'], 'uuid' => $travelers[0], 'parent_uuid' => $travel, 'fields' => answers([$f['f_traveler'] => 'T1'])],
+        ['form_definition_id' => $f['traveler'], 'uuid' => $travelers[1], 'parent_uuid' => $travel, 'fields' => answers([$f['f_traveler'] => 'T2'])],
+    ]]), 'travel + travelers');
+
+    foreach ([false, true] as $metadata) {
+        $rows = exportRows($f['t'], [], $metadata);
+        $head = $rows[$metadata ? 2 : 1];
+        $name = array_search('Traveler Name', $head, true);
+        $number = array_search('Team Number', $head, true);
+        $bus = array_search('Bus Company', $head, true);
+        $mine = array_values(array_filter($rows, fn ($row) => ($row[$number] ?? '') === '603'));
+        $names = array_column($mine, $name);
+        sort($names);
+        check($names === ['', '', 'T1', 'T2'], 'one row per student and per traveler expected: ' . json_encode($names));
+        check(array_unique(array_column($mine, $bus)) === ['Acme Bus'], 'linked answer not on every row of the team');
+    }
+    $rows = exportRows($f['t'], [], true);
+    $col = fn (string $token) => array_search($token, $rows[0], true);
+    $traveler = array_values(array_filter($rows, fn ($row) => $row[$col('uuid:traveler')] === $travelers[1]));
+    check(count($traveler) === 1 && $traveler[0][$col('parent_uuid:traveler')] === $travel && $traveler[0][$col('uuid:team')] === $root,
+        'traveler row: ' . json_encode($traveler));
+});
+
+$T('[P6 export] a sub-form exported without its parent form gives one row per entry with its parent UUID', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '604');
+    ok($r);
+    $rows = exportRows($f['t'], [$f['student']], true);
+    check(count($rows) > 3, 'no data rows (empty export): ' . json_encode($rows));
+    check(!in_array('uuid:team', $rows[0], true), 'team columns in a student-only export');
+    $col = fn (string $token) => array_search($token, $rows[0], true);
+    $mine = array_values(array_filter($rows, fn ($row) => $row[$col('parent_uuid:student')] === $root));
+    check(array_column($mine, $col('uuid:student')) === $students, 'student rows: ' . json_encode($mine));
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;

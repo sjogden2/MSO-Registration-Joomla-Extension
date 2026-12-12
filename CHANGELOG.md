@@ -2,6 +2,25 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.28.0] - Unreleased
+
+CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of `f35e0e2` from the
+`data-export` branch, reworked on 1.27.0; the import follows as 1.29.0.
+
+### Added
+- **Include import metadata** in the Export CSV dialog, **off by default**. When ticked the file gains a first
+  row of codes (`field:<form code>:<field code>`, `uuid:<form code>`, `parent_uuid:<form code>`,
+  `created:<form code>`, `modified:<form code>`, `test` for the Test entry column) and, at the start of each
+  form's block, *UUID*, *Parent UUID* (not on the main form), *Created* and *Modified* columns. Without the
+  checkbox the file is unchanged. The dialog warns that each UUID is that entry's private edit link
+  (`tech_docs/SECURITY.md` "CSV export").
+
+### Fixed
+- Entries of a sub-form under a linked form (e.g. Travel → Traveler) were never exported: their columns were
+  there but every row left them empty. They now get rows of their own, like any sub-form's entries.
+- Exporting a form without its parent form (e.g. only the Student form) gave a file with headers and no rows.
+  Each entry now starts a row of its own (port of the `c7d52b0` fix on the `data-import` branch).
+
 ## [1.27.0] - Unreleased
 
 *Fill from* modes **Display only** and **Write back** (plan Phase 5, PR B; notes #78, #80; design
