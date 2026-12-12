@@ -16,6 +16,10 @@ reworked on 1.28.0 to the decisions of 2026-12-12 (Stephen). Needs 1.28.0 (expor
   are not imported. History source *import*. No emails are sent. Details: `tech_docs/ADMIN.md` "CSV import",
   `tech_docs/SECURITY.md` "CSV import".
 
+### Fixed (found by the mutation proofs, before release)
+- A parent entry named in the file was accepted whatever its form (a student could be put under another student of the
+  same file); it must be an entry of the parent form.
+
 ### Changed
 - The branch's email opt-in, dry run, result page and "download skipped rows" are not ported (decisions 5, 14: the
   preview is the dry run; nothing is skipped, a refused entry stops the import).

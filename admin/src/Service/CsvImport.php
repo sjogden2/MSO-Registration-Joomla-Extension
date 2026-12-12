@@ -138,6 +138,7 @@ final class CsvImport
         $now = Factory::getDate()->toSql();
         $newUuid = [];          // file UUID => new UUID (Insert as new copies)
         $done = [];             // file UUID => submission id (written or unchanged in this pass)
+        $doneForm = [];         // file UUID => form id of that entry
         $failed = [];           // file UUID => true (an entry that refused)
         $linkedTaken = [];      // "parent id:form id" => true (linked entries created in this pass)
         $subFormCount = [];     // "parent id:form id" => sub-form entries created in this pass
@@ -179,6 +180,10 @@ final class CsvImport
                     continue;
                 }
                 $parentId = $done[$e['parent']] ?? null;
+                if ($parentId !== null && $doneForm[$e['parent']] !== $form['parent']) {
+                    $refuse('Its parent entry ' . $e['parent'] . ' is not a "' . $forms[$form['parent']]['title'] . '" entry of this tournament.');
+                    continue;
+                }
                 if ($parentId === null) {
                     $parent = $db->setQuery($db->getQuery(true)
                         ->select($db->quoteName(['id', 'form_definition_id', 'tournament_id']))
@@ -283,6 +288,7 @@ final class CsvImport
                 $id = (int) $db->insertid();
                 $writer->insertNew($id, $values);
                 $done[$e['uuid']] = $id;
+                $doneForm[$e['uuid']] = $form['id'];
                 $counts[$form['id']]['create'] = ($counts[$form['id']]['create'] ?? 0) + 1;
                 ksort($values);
                 $plan[] = ['create', $e['form'], $e['uuid'], $e['parent'], $e['created'] ?? null, $e['modified'] ?? null, $values];
@@ -291,6 +297,7 @@ final class CsvImport
 
             $id = (int) $existing->id;
             $done[$e['uuid']] = $id;
+                $doneForm[$e['uuid']] = $form['id'];
             $changed = [];
             foreach ($values as $fieldId => $value) {
                 $old = (string) ($stored[$fieldId] ?? '');

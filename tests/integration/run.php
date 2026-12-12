@@ -4775,6 +4775,73 @@ $T('[P6 import] a file without the codes row is matched by label (marked "check"
     }
 });
 
+$T('[P6 import] refusals: an entry is never moved to another parent; Max entries, a UUID of another form, a parent of the wrong form or none, and a second linked entry are refused - and then nothing is imported', function () {
+    $x = importFixture('imp7');
+    try {
+        [$jar, $token] = adminSession();
+        $message = function (string $csv) use ($jar, $token, $x): array {
+            importUpload($jar, $token, $x['t'], $csv);
+            $preview = importPage($jar, $x['t'], 'preview');
+            check(importFingerprint($preview) === '', 'Import offered for a file with refused entries');
+            return array_map(fn ($r) => $r[4], importTable($preview, 'importProblems'));
+        };
+        $build = function (array $forms, array $edits, array $inPlace = []) use ($x): string {
+            $rows = exportRows($x['t'], $forms, true);
+            $col = fn (string $code) => array_search($code, $rows[0], true);
+            $template = $rows[3];
+            foreach ($inPlace as [$uuidCode, $uuid, $set]) {
+                foreach ($rows as $i => $row) {
+                    if ($i >= 3 && $row[$col($uuidCode)] === $uuid) {
+                        foreach ($set as $code => $value) {
+                            $rows[$i][$col($code)] = $value;
+                        }
+                    }
+                }
+            }
+            foreach ($edits as $set) {
+                $row = $template;
+                foreach ($set as $code => $value) {
+                    $row[$col($code)] = $value;
+                }
+                $rows[] = $row;
+            }
+            return csvText($rows);
+        };
+        $new = uuid();
+        $new2 = uuid();
+        $kid = fn (string $uuid, string $parent) => ['uuid:student' => $uuid, 'parent_uuid:student' => $parent, 'field:student:student-name' => 'New kid'];
+
+        // Student-only file: Di (car's student) put under the bus team; two new kids under the bus team (it has 2, Max is 3);
+        // the team's own UUID in the student UUID column; a parent that is a student; a parent that does not exist
+        $csv = $build([$x['student']], [
+            $kid($new, $x['bus']), $kid($new2, $x['bus']),
+            $kid($x['car'], $x['car']),
+            $kid(uuid(), $x['bus_students'][0]),
+            $kid(uuid(), $x['perm_uuid']),
+            $kid(uuid(), uuid()),
+        ], [['uuid:student', $x['car_students'][0], ['parent_uuid:student' => $x['bus']]]]);
+        $got = $message($csv);
+        $expect = [
+            'The file puts this entry under another parent entry; the import does not move entries.',
+            'Its parent entry would have more than 3 "Rules Student" entries (the form\'s Max entries). To import them, raise it first.',
+            'This UUID belongs to an entry of another form of this tournament.',
+            'Its parent entry ' . $x['bus_students'][0] . ' is not a "Rules Team" entry of this tournament.',
+        ];
+        foreach ($expect as $m) {
+            check(in_array($m, $got, true), "missing refusal: $m\ngot: " . json_encode($got));
+        }
+        check(in_array('Its parent entry ' . $x['perm_uuid'] . ' is not a "Rules Team" entry of this tournament.', $got, true), 'a stored parent of another form: ' . json_encode($got));
+        check(count(array_filter($got, fn ($m) => str_contains($m, 'is not a "Rules Team" entry of this tournament.'))) === 3, 'a parent that does not exist: ' . json_encode($got));
+
+        // A permission slip for a student who has one already
+        $got = $message($build([$x['perm']], [['uuid:permission' => uuid(), 'parent_uuid:permission' => $x['bus_students'][0], 'field:permission:photo' => 'No photos']]));
+        check(in_array('Its parent entry already has a "Rules Permission" entry.', $got, true), 'second linked entry: ' . json_encode($got));
+        check(storedOf($x['car_students'][0])[$x['f_student']] === 'Di' && submissionCount("tournament_id = {$x['t']}") === 6, 'a refused file stored something');
+    } finally {
+        importCleanup($x);
+    }
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;
