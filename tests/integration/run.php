@@ -467,6 +467,11 @@ if ($filter === '--import-fixture') {
     $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
     q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-import-$tag'");
     q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-import-$tag'");
+    if (($argv[3] ?? '') === 'delete') {
+        // Removed after the test: an extra tournament pushes others off the first page of the tournaments list
+        echo "{}\n";
+        exit(0);
+    }
     $now = date('Y-m-d H:i:s');
     $t = ins('regforms_tournaments', ['title' => 'IT Import ' . $tag, 'slug' => 'it-import-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
