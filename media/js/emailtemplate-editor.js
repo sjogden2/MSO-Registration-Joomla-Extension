@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Data from the Emailtemplate HtmlView
     const options = Joomla.getOptions('com_regforms.emailtemplate') || {};
     const availableEmailFields = options.emailFields || [];
+    // Recipients families can change through a Write back question (#80): warned under the row, not refused
+    const writeBackWarnings = options.writeBack || {};
     const MISSING = 'missing';
 
     // Valid placeholders for validation
@@ -81,6 +83,25 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             tdField.appendChild(selectField);
         }
+        // Its own row under the recipient (only while there is a warning), so the select and the delete button stay on one line
+        const warnRow = document.createElement('tr');
+        warnRow.className = 'recipient-writeback-row';
+        const warnCell = document.createElement('td');
+        warnCell.colSpan = 2;
+        const warning = document.createElement('p');
+        warning.className = 'small rf-admin-warning-text mb-0 recipient-writeback';
+        warnCell.appendChild(warning);
+        warnRow.appendChild(warnCell);
+        const showWarning = function() {
+            const text = writeBackWarnings[selectField.value] || '';
+            warning.textContent = text;
+            if (text && !warnRow.isConnected) {
+                tr.after(warnRow);
+            } else if (!text && warnRow.isConnected) {
+                warnRow.remove();
+            }
+        };
+        selectField.addEventListener('change', showWarning);
 
         const tdActions = document.createElement('td');
         const removeBtn = document.createElement('button');
@@ -89,12 +110,13 @@ document.addEventListener('DOMContentLoaded', function() {
         removeBtn.title = 'Remove recipient';
         removeBtn.setAttribute('aria-label', 'Remove recipient');
         removeBtn.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
-        removeBtn.onclick = function() { tr.remove(); };
+        removeBtn.onclick = function() { tr.remove(); warnRow.remove(); };
         tdActions.appendChild(removeBtn);
 
         tr.appendChild(tdField);
         tr.appendChild(tdActions);
         recipientRows.appendChild(tr);
+        showWarning();
     }
 
     document.getElementById('addRecipientBtn').addEventListener('click', function() { addRecipientRow(); });
@@ -114,7 +136,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Serialize recipients before submit
     function serializeRecipients() {
-        const rows = recipientRows.querySelectorAll('tr');
+        const rows = recipientRows.querySelectorAll('tr:not(.recipient-writeback-row)');
         const recipients = [];
         rows.forEach(function(row) {
             const selectField = row.querySelector('.recipient-field');

@@ -44,15 +44,35 @@ Rules that keep a link from granting more than its subtree:
 
 **Intentional, limited exposure of ancestor/sibling data** (features depend on it):
 
-- *Fill from an earlier form* (#79, 1.26.0): a question set to fill from an ancestor question starts with that
-  ancestor's answer, so the holder of the child link sees the answers of the questions the admin picked (and only
-  those): never the ancestor's UUID, never an answer a show rule hides. The question must be on an earlier form
+- *Fill from an earlier form* (#79, 1.26.0; #78, #80, 1.27.0): a question set to fill from an ancestor question
+  (Starting value, Display only or Write back) shows that ancestor's answer, so the holder of the child link sees
+  the answers of the questions the admin picked (and only those): never the ancestor's UUID, never an answer a show
+  rule hides. *Write back* also lets them change those answers - see "Write back" below. The question must be on an earlier form
   (`DependencyCheck`, checked on every save). Before 1.26.0 every question whose **code** matched an ancestor
   question was filled; the update converted exactly those to explicit settings, and code matching is gone.
 - *Schedule data*: `form.getScheduleData` returns the team number and the names/event lists of the
   team's students to anyone holding the self-schedule link (needed to draw conflicts).
 - Student conflict blocking (block events, cross-event overlaps) is enforced in the browser only; the
   server enforces timeslot existence, allowed states and capacity.
+
+### Write back
+
+A question in *Fill from* mode **Write back** (#80, 1.27.0) is one copy of an answer on an earlier form: the
+holder of the child link (e.g. a family's *Student Information* link) can change **that one answer** of an entry
+above theirs (e.g. the student's name on the team registration). This is the only way a link reaches an entry
+above its own; it is opt-in per question, and only for the questions the admin sets.
+
+- The answer is checked as the question above (choices, format rules, option limits for that entry), in the same
+  lock and transaction as the family's save; any refusal fails the whole save. The entry above's history records
+  it as a write-back via the family's entry. The earlier form's edit emails are not sent.
+- **No ancestor is exposed:** the page gets the answer, never the entry's UUID; the server finds the entry above
+  from the family's own entry.
+- **Redirecting mail** (decision 5, Stephen 2026-12-10: allowed, the admin decides): if the question written back is
+  an email address that receives emails (a recipient of any template), the family can redirect those emails —
+  which carry the entry above's edit link. If it is the schedule's **Team number field**, the family can move its
+  team in the block schedule and the Schedule Solver. The admin is **warned** (field editor, email template editor,
+  and after saving either); nothing is refused and nothing is shown on the public site.
+- **Display only** shows the answer read-only; an answer sent for it is refused.
 
 ## Tournament status
 

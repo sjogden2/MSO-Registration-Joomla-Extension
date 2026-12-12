@@ -104,6 +104,71 @@ class SubmissionValidator
         return $this->fieldCache[$formDefId];
     }
 
+    /** One question by id (any form), options and config decoded; null when it does not exist. */
+    public function fieldById(int $fieldId): ?object
+    {
+        if (!array_key_exists($fieldId, $this->fieldById)) {
+            $db = $this->db;
+            $formId = (int) $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('form_definition_id'))
+                ->from($db->quoteName('#__regforms_form_fields'))
+                ->where($db->quoteName('id') . ' = ' . $fieldId))->loadResult();
+            $this->fieldById[$fieldId] = $formId ? ($this->getFields($formId)[$fieldId] ?? null) : null;
+        }
+
+        return $this->fieldById[$fieldId];
+    }
+
+    /** @var array<int, object|null> */
+    private array $fieldById = [];
+
+    /**
+     * How a question answers (#79-80): null (its own answer, Starting value included), 'display' (no answer) or
+     * 'writeback' (the answer of the question it fills from).
+     */
+    public function oneCopyMode(object $field): ?string
+    {
+        $fill = FillFrom::of($field->config);
+
+        return FillFrom::isOneCopy($fill) ? $fill['mode'] : null;
+    }
+
+    /**
+     * A Write back question as its answer is checked: the question it fills from (type, choices, format rules, option
+     * limits) under this question's label. Null when that question is gone (the admin editors flag it).
+     */
+    public function writeBackField(object $field): ?object
+    {
+        $source = $this->fieldById((int) (FillFrom::of($field->config)['fieldId'] ?? 0));
+        if (!$source) {
+            return null;
+        }
+        $checked = clone $source;
+        $checked->label = $field->label;
+
+        return $checked;
+    }
+
+    /**
+     * The Write back answers among an entry's normalised answers: [question id => answer]. The rest are the entry's own.
+     *
+     * @return array{0: array<int, string>, 1: array<int, string>} [own answers, write back answers]
+     */
+    public function splitWriteBack(object $formDef, array $values): array
+    {
+        $own = $writeBack = [];
+        $fields = $this->getFields((int) $formDef->id);
+        foreach ($values as $fieldId => $value) {
+            if (isset($fields[$fieldId]) && $this->oneCopyMode($fields[$fieldId]) === 'writeback') {
+                $writeBack[$fieldId] = $value;
+            } else {
+                $own[$fieldId] = $value;
+            }
+        }
+
+        return [$own, $writeBack];
+    }
+
     /**
      * The show rules of a form in field order: [[field id, rule|null], ...] (#6). A rule counts only when its
      * source is an earlier question of the form or a question of a form above it; any other rule (stale, or
@@ -173,6 +238,10 @@ class SubmissionValidator
             if (in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true)) {
                 throw new ValidationException('Malformed form data.');
             }
+            if ($this->oneCopyMode($field) === 'display') {
+                // Display only has no answer; a page from before the question became Display only still sends one
+                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+            }
             if (array_key_exists($fieldId, $values)) {
                 throw new ValidationException('Duplicate answer for "' . $field->label . '".');
             }
@@ -193,8 +262,16 @@ class SubmissionValidator
             $values[$fieldId] = $answer;
         }
 
+        // A Write back answer is the answer of the question it fills from, for the rules too (#80)
+        $writtenBack = [];
+        foreach ($values as $fieldId => $answer) {
+            if ($this->oneCopyMode($fields[$fieldId]) === 'writeback') {
+                $writtenBack[(int) (FillFrom::of($fields[$fieldId]->config)['fieldId'] ?? 0)] = $answer;
+            }
+        }
+
         // Questions a show rule hides: no answer, not required
-        $shown = ShowRules::visibility($this->formRules($formDef), $values + $parentAnswers);
+        $shown = ShowRules::visibility($this->formRules($formDef), $values + $writtenBack + $parentAnswers);
         $hidden = array_keys(array_filter($shown, fn ($s) => !$s));
         foreach ($hidden as $fieldId) {
             unset($values[$fieldId]);
@@ -202,12 +279,18 @@ class SubmissionValidator
 
         foreach ($values as $fieldId => $answer) {
             if (trim($answer) !== '') {
-                $this->validateValue($fields[$fieldId], $answer);
+                // A Write back answer is checked as the question it fills from (its choices and format rules)
+                $checked = $this->oneCopyMode($fields[$fieldId]) === 'writeback' ? $this->writeBackField($fields[$fieldId]) : $fields[$fieldId];
+                if ($checked === null) {
+                    throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+                }
+                $this->validateValue($checked, $answer);
             }
         }
 
         foreach ($fields as $fieldId => $field) {
-            if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true) || !($shown[$fieldId] ?? true)) {
+            if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true) || !($shown[$fieldId] ?? true)
+                || $this->oneCopyMode($field) === 'display') {
                 continue;
             }
             if (trim($values[$fieldId] ?? '') === '') {

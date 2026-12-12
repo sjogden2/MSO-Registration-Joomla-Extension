@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\ShownAnswers;
@@ -337,6 +338,7 @@ class FormModel extends BaseDatabaseModel
             $storedAbove = $aboveId() ? $this->chainAnswers($aboveId()) : [];
         }
         $chainAbove = null;
+        $hiddenAbove = null;
 
         // Pre-fill from existing submission if editing
         $existingData = null;
@@ -431,8 +433,39 @@ class FormModel extends BaseDatabaseModel
                 }
             }
 
-            // Type-specific config
+            // Display only and Write back (#78, #80): one copy - the answer of the question it fills from, in the entry
+            // above; Write back also takes that question's choices and settings. Hidden when a rule hides that answer.
             $config = $field->field_config ? json_decode($field->field_config, true) : [];
+            $limitsOf = (int) $field->id;
+            $limitsExclude = null;
+            if (FillFrom::isOneCopy($fill)) {
+                $source = $validator->fieldById($fill['fieldId']);
+                $chainAbove ??= $aboveId() ? $this->shownAnswers()->chainValues($aboveId()) : [];
+                $hiddenAbove ??= $aboveId() ? $this->shownAnswers()->chainHidden($aboveId()) : [];
+                unset($q['answer']);
+                if (!$source || isset($hiddenAbove[$fill['fieldId']])) {
+                    unset($q['showWhen']);
+                    $q['ruleHidden'] = true;
+                }
+                $value = (string) ($chainAbove[$fill['fieldId']] ?? '');
+                if ($fill['mode'] === 'display') {
+                    $q['displayOnly'] = true;
+                    $q['required'] = false;
+                    $q['displayValue'] = ShownAnswers::text((string) $field->field_type, $value);
+                } elseif ($source) {
+                    $q['answer'] = $value;
+                    $options = $source->optionsList ?: null;
+                    unset($q['options']);
+                    if (!empty($options)) {
+                        $q['options'] = $options;
+                    }
+                    $config = $source->config + array_diff_key($config, $source->config);
+                    $limitsOf = (int) $source->id;
+                    $limitsExclude = $aboveId() ? ((new Answers($this->getDatabase()))->entryAbove($aboveId(), (int) $source->form_definition_id) ?: null) : null;
+                }
+            }
+
+            // Type-specific config
             foreach (['columns', 'rows', 'min', 'max', 'scaleLabelLow', 'scaleLabelHigh', 'mediaUrl'] as $prop) {
                 if (isset($config[$prop])) {
                     $q[$prop] = $config[$prop];
@@ -449,7 +482,9 @@ class FormModel extends BaseDatabaseModel
             if (!empty($config['optionLimits']) && !empty($options)) {
                 $excludeSubmissionId ??= $submissionUuid ? ($this->getSubmissionIdByUuid($submissionUuid) ?: 0) : 0;
                 $q['optionLimits'] = $config['optionLimits'];
-                $q['optionCounts'] = $this->getOptionUsageCounts((int) $field->id, $field->field_type, $excludeSubmissionId ?: null);
+                // A Write back question counts the question it fills from, without the entry it writes to
+                $q['optionCounts'] = $this->getOptionUsageCounts($limitsOf, $field->field_type,
+                    $limitsOf === (int) $field->id ? ($excludeSubmissionId ?: null) : $limitsExclude);
             }
 
             $questions[] = $q;
@@ -605,11 +640,12 @@ class FormModel extends BaseDatabaseModel
                     $parentAnswers = $parentSubmissionId === null ? []
                         : ($chainAnswers[$parentUuid] ?? $this->chainAnswers((int) $parentSubmissionId));
                     $values = $validator->normaliseAnswers($formDef, $fields, $parentAnswers);
-                    $chainAnswers[$uuid] = $values + $parentAnswers;
+                    [$own, $writeBack] = $validator->splitWriteBack($formDef, $values);
+                    $chainAnswers[$uuid] = $values + $this->writtenBackBySource($formDef, $writeBack) + $parentAnswers;
                     $fieldDefs = $validator->getFields((int) $formDef->id);
 
-                    $this->validateOptionLimits($values, $fieldDefs);
-                    $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, null);
+                    $this->validateOptionLimits($own, $fieldDefs);
+                    $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null);
 
                     $now = Factory::getDate()->toSql();
                     $submission = (object) [
@@ -618,7 +654,7 @@ class FormModel extends BaseDatabaseModel
                         'form_definition_id' => (int) $formDef->id,
                         'parent_submission_id' => $parentSubmissionId,
                         'status' => 'submitted',
-                        'submitted_by_email' => $validator->findSubmitterEmail((int) $formDef->id, $values),
+                        'submitted_by_email' => $validator->findSubmitterEmail((int) $formDef->id, $own),
                         // Draft submissions are tests; anything added under a test entry is one too
                         'is_test' => (TournamentStatus::createsTestEntries($tournament->status)
                             || ($parentSubmissionId && $this->isTestSubmission((int) $parentSubmissionId))) ? 1 : 0,
@@ -631,7 +667,8 @@ class FormModel extends BaseDatabaseModel
                     $uuidToId[$uuid] = $submissionId;
                     $uuidToFormDef[$uuid] = (int) $formDef->id;
 
-                    (new ValueWriter($db))->insertNew($submissionId, $values);
+                    (new ValueWriter($db))->insertNew($submissionId, $own);
+                    $this->writeBack($submissionId, $writeBack, $tournamentId);
 
                     $created[] = [
                         'uuid' => $uuid,
@@ -728,6 +765,81 @@ class FormModel extends BaseDatabaseModel
         return $answers;
     }
 
+    /** [question it fills from => answer] of an entry's Write back answers (show rules below read them there). */
+    private function writtenBackBySource(object $formDef, array $writeBack): array
+    {
+        $fields = $this->getSubmissionValidator()->getFields((int) $formDef->id);
+        $out = [];
+        foreach ($writeBack as $fieldId => $value) {
+            $out[(int) (FillFrom::of($fields[$fieldId]->config ?? null)['fieldId'] ?? 0)] = $value;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Write back (#80): each answer goes to the question it fills from, in the entry above whose form holds that
+     * question - checked as that question (its option limits, for that entry), recorded in that entry's history as a
+     * write-back via this entry - and the rules of that entry and the entries below it are applied again. An answer a
+     * rule hides there (with the new answers) is dropped, like any hidden answer. The earlier form's edit emails are
+     * not sent (Stephen, 2026-12-10).
+     */
+    private function writeBack(int $submissionId, array $writeBack, int $tournamentId): void
+    {
+        if (!$writeBack) {
+            return;
+        }
+        $db = $this->getDatabase();
+        $validator = $this->getSubmissionValidator();
+        $answers = new Answers($db);
+        $copies = $answers->oneCopyOf($submissionId);
+        $byTarget = [];
+        foreach ($writeBack as $fieldId => $value) {
+            $copy = $copies[$fieldId] ?? null;
+            $target = $copy ? $answers->entryAbove($submissionId, $copy['form']) : 0;
+            if (!$target) {
+                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+            }
+            $byTarget[$target][$copy['source']] = $value;
+        }
+
+        foreach ($byTarget as $target => $values) {
+            $entry = $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName(['form_definition_id', 'parent_submission_id']))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->where($db->quoteName('id') . ' = ' . (int) $target))->loadObject();
+            $targetDef = $validator->getFormDefinition($tournamentId, (int) $entry->form_definition_id);
+            $current = $answers->forEntry($target);
+            $above = $entry->parent_submission_id ? $this->chainAnswers((int) $entry->parent_submission_id) : [];
+            $shown = ShowRules::visibility($validator->formRules($targetDef), $values + $current + $above);
+            $values = array_filter($values, fn ($fieldId) => $shown[$fieldId] ?? true, ARRAY_FILTER_USE_KEY);
+            if (!$values) {
+                continue;
+            }
+            $this->validateOptionLimits($values, $validator->getFields((int) $targetDef->id), $target, $current);
+            if ((new ValueWriter($db))->change($target, $values, ValueWriter::WRITE_BACK, null, $submissionId)) {
+                $this->applyRulesAt($target, $tournamentId);
+            }
+        }
+    }
+
+    /** After an entry's answers changed outside its own save (write back): its rules, then those of the entries below. */
+    private function applyRulesAt(int $submissionId, int $tournamentId): void
+    {
+        $db = $this->getDatabase();
+        $validator = $this->getSubmissionValidator();
+        $entry = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['form_definition_id', 'parent_submission_id']))
+            ->from($db->quoteName('#__regforms_submissions'))
+            ->where($db->quoteName('id') . ' = ' . $submissionId))->loadObject();
+        $formDef = $validator->getFormDefinition($tournamentId, (int) $entry->form_definition_id);
+        $own = $this->getStoredValues($submissionId);
+        $above = $entry->parent_submission_id ? $this->chainAnswers((int) $entry->parent_submission_id) : [];
+        $hidden = array_keys(array_filter(ShowRules::visibility($validator->formRules($formDef), $own + $above), fn ($s) => !$s));
+        (new ValueWriter($db))->clear($submissionId, $hidden, ValueWriter::RULE);
+        $this->applyRulesBelow($submissionId, array_diff_key($own, array_flip($hidden)) + $above, $tournamentId);
+    }
+
     /**
      * After an entry's answers changed: remove the answers of the entries below it whose questions a show
      * rule now hides (#6), top down, recorded as "rule" changes. $answers: the entry's answers and its chain's.
@@ -751,19 +863,10 @@ class FormModel extends BaseDatabaseModel
         }
     }
 
-    /**
-     * fieldId => value currently stored for a submission.
-     */
+    /** fieldId => answer of an entry (Answers: a Display only or Write back question has the answer above). */
     private function getStoredValues(int $submissionId): array
     {
-        $db = $this->getDatabase();
-
-        return $db->setQuery(
-            $db->getQuery(true)
-                ->select([$db->quoteName('field_id'), $db->quoteName('value')])
-                ->from($db->quoteName('#__regforms_submission_values'))
-                ->where($db->quoteName('submission_id') . ' = ' . (int) $submissionId)
-        )->loadAssocList('field_id', 'value') ?: [];
+        return (new Answers($this->getDatabase()))->forEntry($submissionId);
     }
 
     private function getSubmissionIdByUuid(string $uuid): int
@@ -857,17 +960,21 @@ class FormModel extends BaseDatabaseModel
             try {
                 $parentAnswers = $submission->parent_submission_id ? $this->chainAnswers((int) $submission->parent_submission_id) : [];
                 $values = $validator->normaliseAnswers($formDef, $fields, $parentAnswers, $hidden);
+                [$own, $writeBack] = $validator->splitWriteBack($formDef, $values);
                 $fieldDefs = $validator->getFields((int) $formDef->id);
 
                 $previous = $this->getStoredValues((int) $submission->id);
-                $this->validateOptionLimits($values, $fieldDefs, (int) $submission->id, $previous);
-                $this->getScheduleValidator()->validateScheduleSelection($values, $formDef, $fieldDefs, (int) $submission->id, $previous);
+                $this->validateOptionLimits($own, $fieldDefs, (int) $submission->id, $previous);
+                $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous);
 
                 // Stored, with a history row per changed answer (#81); answers of questions a show rule now
-                // hides are removed (#6), here and in the entries below this one
+                // hides are removed (#6), here and in the entries below this one; Write back answers go to the
+                // entries above (#80), whose rules are applied again there
                 $writer = new ValueWriter($db);
-                $writer->change((int) $submission->id, $values, ValueWriter::EDIT);
+                $writer->change((int) $submission->id, $own, ValueWriter::EDIT);
                 $writer->clear((int) $submission->id, $hidden, ValueWriter::RULE);
+                $this->writeBack((int) $submission->id, $writeBack, (int) $submission->tournament_id);
+                $parentAnswers = $submission->parent_submission_id ? $this->chainAnswers((int) $submission->parent_submission_id) : [];
                 $this->applyRulesBelow((int) $submission->id, $this->getStoredValues((int) $submission->id) + $parentAnswers, (int) $submission->tournament_id);
 
                 $query = $db->getQuery(true)
@@ -875,7 +982,7 @@ class FormModel extends BaseDatabaseModel
                     ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
                     ->set($db->quoteName('modified') . ' = ' . $db->quote(Factory::getDate()->toSql()))
                     ->where($db->quoteName('id') . ' = ' . (int) $submission->id);
-                $email = $validator->findSubmitterEmail((int) $formDef->id, $values);
+                $email = $validator->findSubmitterEmail((int) $formDef->id, $own);
                 if ($email !== null) {
                     $query->set($db->quoteName('submitted_by_email') . ' = ' . $db->quote($email));
                 }
@@ -899,19 +1006,16 @@ class FormModel extends BaseDatabaseModel
      */
     public function getSubmissionValuesMap(string $uuid): array
     {
-        $db = $this->getDatabase();
-
-        $query = $db->getQuery(true)
-            ->select('ff.name, sv.value')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_submission_values', 'sv') . ' ON ' . $db->quoteName('sv.submission_id') . ' = ' . $db->quoteName('s.id'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($uuid));
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
+        $submission = $this->getSubmissionByUuid($uuid);
+        if (!$submission) {
+            return [];
+        }
+        $fields = $this->getSubmissionValidator()->getFields((int) $submission->form_definition_id);
         $map = [];
-        foreach ($rows as $row) {
-            $map[$row->name] = $row->value;
+        foreach ((new Answers($this->getDatabase()))->forEntry((int) $submission->id) as $fieldId => $value) {
+            if (isset($fields[$fieldId])) {
+                $map[$fields[$fieldId]->name] = $value;
+            }
         }
 
         return $map;

@@ -264,13 +264,14 @@ class EmailService
                 ->from($db->quoteName('#__regforms_submissions'))
                 ->where($db->quoteName('id') . ' = ' . $id))->loadResult();
         }
-        $rows = $db->setQuery($db->getQuery(true)
-            ->select([$db->quoteName('field_id'), $db->quoteName('value')])
-            ->from($db->quoteName('#__regforms_submission_values'))
-            ->where($db->quoteName('submission_id') . ' IN (' . implode(',', $chain) . ')')
-            ->where($db->quoteName('field_id') . ' IN (' . implode(',', array_map('intval', $fieldIds)) . ')'))->loadObjectList() ?: [];
+        // Through Answers: a recipient that is a Display only or Write back question is the address above
+        $out = [];
+        $wanted = array_flip(array_map('intval', $fieldIds));
+        foreach ((new Answers($db))->of($chain) as $answers) {
+            $out += array_intersect_key($answers, $wanted);
+        }
 
-        return array_column($rows, 'value', 'field_id');
+        return $out;
     }
 
     /**

@@ -7,6 +7,8 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 
 class FormfieldModel extends AdminModel
 {
@@ -26,6 +28,22 @@ class FormfieldModel extends AdminModel
         }
 
         return $form;
+    }
+
+    /** Saved: a Write back to an email that receives emails, or to the Team number field, is warned about (#80). */
+    public function save($data)
+    {
+        if (!parent::save($data)) {
+            return false;
+        }
+        $id = (int) $this->getState($this->getName() . '.id');
+        $db = $this->getDatabase();
+        [, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
+        if ($tournamentId && ($warning = (new WriteBackWarnings($db, $tournamentId))->forQuestion($id)) !== '') {
+            Factory::getApplication()->enqueueMessage($warning, 'warning');
+        }
+
+        return true;
     }
 
     protected function loadFormData(): mixed

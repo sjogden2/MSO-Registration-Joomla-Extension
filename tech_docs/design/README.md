@@ -15,7 +15,7 @@ for it before the decisions.
 | [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | built (1.21.0) | S |
 | [value-history.md](value-history.md) | #81 change history | built (1.22.0) | M |
 | [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | built (1.23.0; solver part 1.24.0) | L (with parent-form sources and the solver) |
-| [parent-fields.md](parent-fields.md) | #78–80 *Fill from* an earlier form: Starting value, Display only, Write back | decided; revised 2026-12-11 | M + L |
+| [parent-fields.md](parent-fields.md) | #78–80 *Fill from* an earlier form: Starting value, Display only, Write back | decided; revised 2026-12-11; built (1.26.0, 1.27.0) | M + L |
 | [invitation-links.md](invitation-links.md) | — (found 2026-12-09; residue of audit S1) | decided: accepted, documented | — |
 
 ### Build order (decision 8)

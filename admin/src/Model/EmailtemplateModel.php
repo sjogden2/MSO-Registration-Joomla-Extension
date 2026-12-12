@@ -7,6 +7,9 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
+use Joomla\Component\Regforms\Site\Service\RecipientFields;
 
 class EmailtemplateModel extends AdminModel
 {
@@ -26,6 +29,30 @@ class EmailtemplateModel extends AdminModel
         }
 
         return $form;
+    }
+
+    /** Saved: a recipient that families can change through a Write back question is warned about (#80). */
+    public function save($data)
+    {
+        if (!parent::save($data)) {
+            return false;
+        }
+        $db = $this->getDatabase();
+        $tpl = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['form_definition_id', 'recipient_fields']))
+            ->from($db->quoteName('#__regforms_email_templates'))
+            ->where($db->quoteName('id') . ' = ' . (int) $this->getState($this->getName() . '.id')))->loadObject();
+        $tournamentId = $tpl ? DefinitionSnapshot::tournamentOfForm($db, (int) $tpl->form_definition_id) : 0;
+        if ($tournamentId) {
+            $warnings = (new WriteBackWarnings($db, $tournamentId))->recipients();
+            foreach (array_unique(RecipientFields::fieldIds(RecipientFields::decode($tpl->recipient_fields))) as $fieldId) {
+                if (isset($warnings[$fieldId])) {
+                    Factory::getApplication()->enqueueMessage($warnings[$fieldId], 'warning');
+                }
+            }
+        }
+
+        return true;
     }
 
     protected function loadFormData(): mixed

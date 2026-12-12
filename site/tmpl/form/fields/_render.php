@@ -30,7 +30,8 @@ function renderQuestion(array $question, string $prefix, bool $isTemplate = fals
         'SCHEDULE' => 'schedule',
     ];
 
-    $partial = $typeMap[$type] ?? null;
+    // Display only (#78): the earlier answer as read-only text, whatever the type
+    $partial = !empty($question['displayOnly']) ? 'display_only' : ($typeMap[$type] ?? null);
     if (!$partial) {
         return '';
     }
