@@ -31,5 +31,5 @@ com_regforms is a Joomla 5 component for building dynamic, hierarchical registra
 2. Tournament status set to `open`.
 3. Coach fills out the root form, adds N students inline as sub-form entries, and submits.
 4. `on_submit` email sent to coach, including linked form URLs (e.g., for each student's parent to access the "Permission Slip" form, or a self-schedule link for the coach).
-5. Parent clicks link, fills out permission form — a new submission linked to the student's submission. Fields matching parent field codes are auto-filled.
+5. Parent clicks link, fills out permission form — a new submission linked to the student's submission. Questions set to *Fill from* the student's or team's answers start with them.
 6. Admin views submissions in hierarchical accordion view, drills into sub-form and linked form entries, or exports CSV with selectable form columns.

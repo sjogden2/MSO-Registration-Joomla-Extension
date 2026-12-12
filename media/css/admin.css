@@ -97,6 +97,11 @@
     border-color: var(--rf-admin-control-border);
 }
 
+/* a warning sentence (not a refusal): the pending colour, strong enough for body text in both themes */
+.rf-admin-warning-text {
+    color: var(--rf-admin-pending-strong);
+}
+
 /* ---- item rows: one design for form fields, email templates and the form tree ----
    [drag handle if sortable] [kind chip] [title, grows] [state chips] [row actions] */
 .rf-item-row > .card-body {

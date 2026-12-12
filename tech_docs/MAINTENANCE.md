@@ -48,7 +48,7 @@ It remaps `parent_form_id` references to the newly created form definition IDs a
 
 ## References to fields, forms and options
 
-**Configuration that points at a field, form or option stores its id and gets a selector** — never a typed or stored code or label. A code is editable; an id is not, so a rename can never silently disconnect the configuration. Today's references: schedule `fieldRefs`, `parent_form_id`, answer rows (`field_id`), email recipients (`field_id`) and show rules (`field_config.showWhen.fieldId`; the choice is text, guarded like schedule event names but refused rather than listed — `ShowRuleCheck`).
+**Configuration that points at a field, form or option stores its id and gets a selector** — never a typed or stored code or label. A code is editable; an id is not, so a rename can never silently disconnect the configuration. Today's references: schedule `fieldRefs`, `parent_form_id`, answer rows (`field_id`), email recipients (`field_id`), show rules (`field_config.showWhen.fieldId`; the choice is text, guarded like schedule event names but refused rather than listed) and Fill from (`field_config.fillFrom.fieldId`). Show rules and Fill from are checked by `DependencyCheck` on every field save, reorder, delete and form save, and deleting their question is refused rather than listed.
 
 When adding a reference:
 1. Store the id; show the code/label for display only (picker from the existing records; a stored id that no longer resolves is shown flagged and blocks save).
@@ -56,11 +56,14 @@ When adding a reference:
 3. List it in `DefinitionReferences` so deleting its target says what breaks.
 4. Add it to the guard-rail test (`[N19] guard rail …` in `tests/integration/run.php`): rename the target's code and assert the reference still resolves in the original, a duplicate and an import.
 
-Exceptions that are still text, each documented where it lives: `[[placeholders]]` in email text (rewritten on a code rename, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes)), schedule event names (choices have no ids, so the choice's text is stored — picked from a dropdown, refused on save when it is not a choice, and listed in the save dialog when a choice is removed or renamed; [ADMIN.md](ADMIN.md)), team ids (data), and the implicit linked-form autofill by field code ([Linked form auto-fill](#linked-form-auto-fill); to be replaced by an explicit selector).
+Exceptions that are still text, each documented where it lives: `[[placeholders]]` in email text (rewritten on a code rename, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes)), schedule event names (choices have no ids, so the choice's text is stored — picked from a dropdown, refused on save when it is not a choice, and listed in the save dialog when a choice is removed or renamed; [ADMIN.md](ADMIN.md)) and team ids (data). The last code-matched reference, the linked-form autofill, became *Fill from* (`field_config.fillFrom.fieldId`) in 1.26.0.
 
-## Linked form auto-fill
+## Fill from an earlier form
 
-Linked forms auto-fill fields whose field codes (`name` column) match fields in the parent submission chain. The matching walks the full parent chain (parent, grandparent, etc.). Auto-filled fields remain fully editable. Only applies to new linked form submissions — edit mode uses saved values.
+A question with `field_config.fillFrom` (#79) starts with the answer of a question of the same type on an earlier
+form (a form above with a linked form on the way down): on a new entry, and on an edit where it has no answer. It
+stays editable and is stored as the entry's own answer. Rules and the migration from code matching:
+[DATABASE.md](DATABASE.md#fill-from-field_configfillfrom); design: `tech_docs/design/parent-fields.md`.
 
 ## CSV export
 

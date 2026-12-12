@@ -2,6 +2,55 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.26.0] - Unreleased
+
+*Fill from* an earlier form, Starting value (plan Phase 5 step 4, PR A; note #79; design
+`tech_docs/design/parent-fields.md`, revised 2026-12-11). Replaces the code-matching autofill of linked forms.
+
+### Added
+- **Fill from an earlier form** (field editor, `field_config.fillFrom = {fieldId, mode}`): any question can take the
+  answer of a question **of the same type** on an *earlier form* — a form above whose entry is always saved
+  before this form opens (a linked form on the way down; e.g. *Student Information* takes the coach's answers on
+  *Student* and *Team Registration*). Mode **Starting value**: a new entry starts with that answer, and so does an
+  edit where the question has none (blank, added later, or a self-schedule entry the Schedule Solver created —
+  Stephen's `1574748`); the family can change it, and it is stored as the entry's own answer. An answer a show
+  rule hides is not filled in, nor a choice answer with a choice the question lacks (the editor names those
+  choices). *Display only* and *Write back* follow in the next release.
+- Field editor: the *Question* picker (the earlier forms' questions of the question's type, grouped by form,
+  "Label (code / type)"); one that is no longer available is flagged **Not available** and blocks Save. The
+  form's question list shows **Fill from \<form\>** (or a red **Fill broken** with the reason).
+- Duplicate and export/import carry Fill from (remapped; one not in the file is kept flagged, with an import
+  warning). **Export format 5.**
+
+### Changed
+- **No more code matching.** Before, a new linked entry pre-filled every question whose *code* matched a question
+  above. The update converts exactly those pairs to Fill from (Starting value) — in Stephen's tournament *Student
+  Information*'s student name, parent name and parent email, from *Student* — and imports of files before
+  format 5 are converted the same way. A pair of different types (which code matching filled anyway) is kept as
+  a flagged Fill from and named in the installer or import messages. Renaming a code no longer affects filling,
+  and the rename dialog no longer lists autofill pairs.
+- `ShowRuleCheck` is now **`DependencyCheck`**: one check for show rules and Fill from, used by the field save and
+  its save preview, reorder, field and form delete, and form save.
+- **Deleting a question another question fills from is refused**, naming it (as for a show rule's source); so is
+  changing its type. Field delete message: "other questions depend on it".
+- **Saving a form with a new parent or relationship that breaks a dependant is refused** ("The form was not
+  saved. …"), for show rules too: before, moving a form, or turning a linked form into a sub-form, could silently
+  break the rules of its questions. The form editor's save preview shows the same refusal.
+- The admin Submissions model uses the shared display-only type list (`SubmissionValidator::DISPLAY_ONLY_TYPES`).
+- Upgrades leave the old `admin/src/Service/ShowRuleCheck.php` on the site (Joomla does not delete removed files);
+  nothing loads it.
+
+### Tests
+- Unit `DependencyCheckTest` (the earlier-forms rule on Stephen's form tree, Fill from problems, form-change and
+  delete refusals), `FillFromTest` (setting, which values fit, the conversion). Integration `[#79]` × 3: the page
+  (new, edit, unanswered only, hidden and unfitting not filled, no code matching, stored as its own, no ancestor
+  UUID), the admin (picker, refusals on field save, source type change, save preview, delete and form save, list
+  chips), copies and old-format imports; `[N19] guard rail` covers Fill from; `[N16-C]` no longer lists autofill.
+  Browser: picker by type, flagged question blocking Save, choice hint; admin UI gate on four screens (light and
+  dark). All shown failing on `main`; four mutations (hidden answers filled, choice check off, mismatch not
+  flagged, same-type check off) each fail them. Upgrade checked on the dev site: Stephen's two tournaments got
+  their three pairs each; a reinstall changes nothing.
+
 ## [1.25.0] - Unreleased
 
 Public views leave hidden questions out, and the summary page and the email placeholders read answers through

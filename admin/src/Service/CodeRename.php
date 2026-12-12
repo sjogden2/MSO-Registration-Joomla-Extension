@@ -18,7 +18,6 @@ use Joomla\Database\DatabaseInterface;
  *  - refused when an existing placeholder already uses the new code where it would then start to mean the
  *    renamed field or form.
  * Email recipients are not rewritten: they are stored as field ids (RecipientFields).
- * The implicit linked-form autofill (same field code in an ancestor) is reported, not changed.
  */
 class CodeRename
 {
@@ -29,7 +28,7 @@ class CodeRename
     /**
      * What renaming field $fieldId to $newCode does:
      * ['refusals' => [string], 'templates' => [id => ['subject', 'body', 'changes' => [[old, new]…]]],
-     *  'ambiguous' => [string], 'autofill' => [string], 'from' => old code, 'to' => new code]
+     *  'ambiguous' => [string], 'from' => old code, 'to' => new code]
      */
     public function fieldRename(int $fieldId, string $newCode): array
     {
@@ -41,13 +40,12 @@ class CodeRename
             }
         }
         $field = $def->fields[$formId][$fieldId] ?? null;
-        $plan = ['refusals' => [], 'templates' => [], 'ambiguous' => [], 'autofill' => [], 'from' => $field->name ?? '', 'to' => $newCode];
+        $plan = ['refusals' => [], 'templates' => [], 'ambiguous' => [], 'from' => $field->name ?? '', 'to' => $newCode];
         if (!$field || $field->name === $newCode) {
             return $plan;
         }
         $old = $field->name;
         $fc = $def->forms[$formId]->code;
-        $formTitle = $def->forms[$formId]->title;
 
         // How a bare code resolves on a path: 'here' (only F), 'ambiguous' (F and another form), null (not F)
         $bare = function (array $path, string $code) use ($def, $formId): ?string {
@@ -97,7 +95,6 @@ class CodeRename
             }
         }
 
-        $plan['autofill'] = $this->autofill($formId, $old, $newCode, $field->label, $formTitle);
 
         return $plan;
     }
@@ -107,7 +104,7 @@ class CodeRename
     {
         $def = $this->def;
         $old = $def->forms[$formId]->code ?? '';
-        $plan = ['refusals' => [], 'templates' => [], 'ambiguous' => [], 'autofill' => [], 'from' => $old, 'to' => $newCode];
+        $plan = ['refusals' => [], 'templates' => [], 'ambiguous' => [], 'from' => $old, 'to' => $newCode];
         if ($old === '' || $old === $newCode) {
             return $plan;
         }
@@ -172,9 +169,6 @@ class CodeRename
         if ($plan['ambiguous']) {
             $groups[] = ['title' => 'Not changed — check these by hand (they could mean more than one field):', 'lines' => $plan['ambiguous']];
         }
-        if ($plan['autofill']) {
-            $groups[] = ['title' => 'Linked forms fill fields from their parent forms by code; this changes:', 'lines' => $plan['autofill']];
-        }
 
         return $groups;
     }
@@ -190,52 +184,5 @@ class CodeRename
             'body'             => $body,
             'changes'          => array_merge($c1, $c2),
         ];
-    }
-
-    /**
-     * Linked-form autofill pairs (FormModel::getParentChainValuesByCode: a new linked entry gets the
-     * nearest ancestor's value of a field with the same code) that the rename breaks or creates.
-     */
-    private function autofill(int $formId, string $old, string $new, string $label, string $formTitle): array
-    {
-        $def = $this->def;
-        $lines = [];
-        $nearestAbove = function (int $linkedId, string $code, ?int $renamed = null, ?string $renamedTo = null) use ($def): int {
-            foreach (array_slice($def->chain($linkedId), 1) as $id) {
-                if ($id === $renamed) {
-                    if ($renamedTo === $code) {
-                        return $id;
-                    }
-                    continue;
-                }
-                if ($def->fieldByCode($id, $code)) {
-                    return $id;
-                }
-            }
-            return 0;
-        };
-        // The renamed field itself, in a linked form
-        if ($def->forms[$formId]->relationship_type === 'linked') {
-            if ($from = $nearestAbove($formId, $old)) {
-                $lines[] = '"' . $label . '" in "' . $formTitle . '" is filled from "' . $def->forms[$from]->title . '" (code "' . $old . '") when a new entry starts; after the rename it is not.';
-            }
-            if ($from = $nearestAbove($formId, $new)) {
-                $lines[] = '"' . $label . '" in "' . $formTitle . '" will be filled from "' . $def->forms[$from]->title . '" (code "' . $new . '") when a new entry starts.';
-            }
-        }
-        // Linked forms beneath that fill a field from the renamed one, or will
-        foreach (array_slice($def->subtree($formId), 1) as $id) {
-            if ($def->forms[$id]->relationship_type !== 'linked') {
-                continue;
-            }
-            if (($f = $def->fieldByCode($id, $old)) && $nearestAbove($id, $old) === $formId) {
-                $lines[] = '"' . $f->label . '" in "' . $def->forms[$id]->title . '" is filled from this field (code "' . $old . '") when a new entry starts; after the rename it is not.';
-            }
-            if (($f = $def->fieldByCode($id, $new)) && $nearestAbove($id, $new, $formId, $new) === $formId) {
-                $lines[] = '"' . $f->label . '" in "' . $def->forms[$id]->title . '" will be filled from this field (code "' . $new . '") when a new entry starts.';
-            }
-        }
-
-        return $lines;
     }
 }

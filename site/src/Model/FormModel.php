@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\ShownAnswers;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
@@ -323,26 +324,24 @@ class FormModel extends BaseDatabaseModel
         if ($parentOnPage && $formDef->parent_form_id) {
             $onPage += array_flip(array_keys($validator->getFields((int) $formDef->parent_form_id)));
         }
+        // The stored entry right above the page's sections: $aboveUuid (a sub-form template), the parent of a new entry,
+        // or the edited entry's parent. Show rules on its answers are decided here; Fill from starts questions with them.
+        $aboveUuid ??= $fkValue;
+        $aboveIdOnce = null;
+        $aboveId = function () use (&$aboveIdOnce, $aboveUuid, $submissionUuid): int {
+            return $aboveIdOnce ??= (int) ($aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
+                : ($submissionUuid ? ($this->getSubmissionByUuid($submissionUuid)->parent_submission_id ?? 0) : 0));
+        };
         $storedAbove = [];
         if ($rules) {
-            // The stored entry right above the page's sections: $aboveUuid (a sub-form template), the parent of a
-            // new entry, or the edited entry's parent
-            $aboveUuid ??= $fkValue;
-            $aboveId = $aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
-                : ($submissionUuid ? (int) ($this->getSubmissionByUuid($submissionUuid)->parent_submission_id ?? 0) : 0);
-            $storedAbove = $aboveId ? $this->chainAnswers($aboveId) : [];
+            $storedAbove = $aboveId() ? $this->chainAnswers($aboveId()) : [];
         }
+        $chainAbove = null;
 
         // Pre-fill from existing submission if editing
         $existingData = null;
         if ($submissionUuid) {
             $existingData = $this->getSubmissionValuesMap($submissionUuid);
-        }
-
-        // For linked forms (new submissions only), fetch parent chain values for code-based auto-fill
-        $parentCodeValues = [];
-        if ($formDef->relationship_type === 'linked' && $fkValue && !$submissionUuid) {
-            $parentCodeValues = $this->getParentChainValuesByCode($fkValue);
         }
 
         $db = $this->getDatabase();
@@ -415,15 +414,21 @@ class FormModel extends BaseDatabaseModel
                 $q['answer'] = $existingData[$field->name];
             }
 
-            // Auto-fill from parent chain for linked forms (code matching)
-            if (!isset($q['answer']) && !empty($parentCodeValues) && isset($parentCodeValues[$field->name])) {
-                $q['answer'] = $parentCodeValues[$field->name];
-            }
-
             // Options
             $options = $field->options ? json_decode($field->options, true) : null;
             if (!empty($options)) {
                 $q['options'] = $options;
+            }
+
+            // Fill from (#79, Starting value): an unanswered question (new entry, or nothing or '' stored) starts with the
+            // answer above — hidden answers left out, a choice the question lacks not filled. No code matching.
+            $fill = FillFrom::of($field->field_config);
+            if ($fill && $fill['mode'] === 'start' && (string) ($q['answer'] ?? '') === '') {
+                $chainAbove ??= $aboveId() ? $this->shownAnswers()->chainValues($aboveId()) : [];
+                $value = (string) ($chainAbove[$fill['fieldId']] ?? '');
+                if ($value !== '' && FillFrom::fits((string) $field->field_type, $value, is_array($options) ? $options : [])) {
+                    $q['answer'] = $value;
+                }
             }
 
             // Type-specific config
@@ -912,20 +917,9 @@ class FormModel extends BaseDatabaseModel
         return $map;
     }
 
-    /**
-     * The answers of a submission and its ancestors by field code (linked-form auto-fill): the nearest entry wins a
-     * shared code; questions a show rule hides are left out (ShownAnswers).
-     */
-    public function getParentChainValuesByCode(string $uuid): array
-    {
-        $id = $this->getSubmissionIdByUuid($uuid);
-
-        return $id ? $this->shownAnswers()->chainByCode($id) : [];
-    }
-
     private ?ShownAnswers $shownAnswers = null;
 
-    /** What a family sees of the entries (summary page, auto-fill); one per model, so it caches across a page */
+    /** What a family sees of the entries (summary page, Fill from); one per model, so it caches across a page */
     private function shownAnswers(): ShownAnswers
     {
         return $this->shownAnswers ??= new ShownAnswers($this->getDatabase(), $this->getSubmissionValidator());

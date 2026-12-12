@@ -24,7 +24,7 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 - `/registration/{slug}` — New submission for root form.
 - `/registration/{slug}?edit={uuid}` — Submission summary page (field values, sub-form tables, linked form status, View/Edit and resend actions).
 - `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (root or sub-form entry). Optional `&return_to={root-uuid}` redirects back to summary after saving. Without `return_to`, a successful save opens the saved entry's own summary (`?edit={its uuid}`; for a linked form that is the linked form's summary, not its parent's).
-- `/registration/{slug}?linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission. Fields matching parent field codes are auto-filled. If the linked form has already been submitted, automatically redirects to the linked form's submission summary page.
+- `/registration/{slug}?linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission. Questions set to *Fill from* an earlier form start with that answer. If the linked form has already been submitted, automatically redirects to the linked form's submission summary page.
 
 **Non-SEF URL patterns:**
 - `index.php?option=com_regforms&slug={tournament-slug}` — New submission for root form.
@@ -74,11 +74,11 @@ Sections are ordered parent-first so that parent UUIDs resolve correctly during 
 
 ### Shown answers (what a family sees of an entry)
 
-The summary page, the email placeholders and linked-form auto-fill read answers through one service,
+The summary page, the email placeholders and *Fill from* read answers through one service,
 `site/src/Service/ShownAnswers.php`:
 
 - **A question a show rule hides is left out** — of the summary page's list and table, the `[[#list]]` and
-  `[[#table]]` email blocks and auto-fill; `[[code]]` and `[[#each]]` give `''` for it (never the placeholder
+  `[[#table]]` email blocks and Fill from; `[[code]]` and `[[#each]]` give `''` for it (never the placeholder
   text). Hidden is decided from the stored answers when read, so a rule added after answers were stored hides them.
 - **Tables** (summary page, `[[#table]]`): a column for every question shown in at least one entry, in form order;
   blank where an entry does not show it (`ShownAnswers::table()`).
@@ -86,6 +86,10 @@ The summary page, the email placeholders and linked-form auto-fill read answers 
   other answers as stored (`ShownAnswers::text()`).
 - **Which questions**: those marked *Show in results*, on the summary page and in the email blocks alike.
 - Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
+- **Fill from** (#79, *Starting value*): an unanswered question set to fill from an earlier form starts with the
+  stored answer above (`ShownAnswers::chainValues()`, from the parent link's entry on a new page, from the entry's
+  own parent on an edit page; `FormModel::getFormStructure()`). Hidden answers and choices the question lacks are
+  not filled in. The server resolves the entry above itself, so no ancestor UUID reaches the page.
 
 ## Form Rendering
 

@@ -210,6 +210,103 @@ document.addEventListener('DOMContentLoaded', function() {
         configTextarea.value = JSON.stringify(config, null, 2);
     }
 
+    // --- Fill from (#79): field_config.fillFrom = {fieldId, mode} ---
+    // The questions of the earlier forms of this question's type; a stored one that is not among them (deleted, moved,
+    // another type) stays selected, flagged, and blocks Save.
+    const fillData = (Joomla.getOptions('com_regforms.formfield') || {}).fillFrom || { fill: null, sources: [], modes: {} };
+    const fillSource = document.getElementById('fillFromSource');
+    const fillMode = document.getElementById('fillFromMode');
+    const fillHint = document.getElementById('fillFromHint');
+    const fillSourceById = (id) => fillData.sources.find((s) => String(s.id) === String(id)) || null;
+
+    function fillSources() {
+        const type = fieldTypeSelect.value;
+        const current = fillSource.options.length ? fillSource.value : (fillData.fill ? String(fillData.fill.fieldId) : '');
+        const offered = fillData.sources.filter((s) => s.type === type);
+        fillSource.textContent = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = offered.length ? '— No Fill from —' : '— No Fill from (no question of this type on an earlier form) —';
+        fillSource.appendChild(none);
+        const groups = {};
+        offered.forEach((s) => {
+            if (!groups[s.form]) {
+                groups[s.form] = document.createElement('optgroup');
+                groups[s.form].label = s.form;
+                fillSource.appendChild(groups[s.form]);
+            }
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = s.text;
+            groups[s.form].appendChild(opt);
+        });
+        if (current && !offered.some((s) => String(s.id) === current)) {
+            const opt = flagged('A question that is not available (deleted, not on an earlier form, or another type)');
+            opt.value = current;
+            fillSource.insertBefore(opt, none.nextSibling);
+        }
+        fillSource.value = current;
+        flagSelect(fillSource, 'Not available', 'Fill from takes a question of the same type on a form above this one with a linked form on the way down.');
+        fillChoiceHint();
+    }
+
+    /** Choices of the chosen question that this one lacks: an answer with one of them is not filled in. */
+    function fillChoiceHint() {
+        const source = fillSourceById(fillSource.value);
+        const own = Array.from(document.querySelectorAll('#optionsList .option-input')).map((i) => i.value.trim()).filter(Boolean);
+        const choice = ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'RANK'].includes(fieldTypeSelect.value);
+        const missing = source && choice ? source.options.filter((o) => !own.includes(o)) : [];
+        fillHint.textContent = missing.length
+            ? '"' + source.text.replace(/ \(.*\)$/, '') + '" has choices this question lacks (' + missing.map((m) => '"' + m + '"').join(', ')
+                + '): an answer with one of them is not filled in.'
+            : '';
+        fillHint.classList.toggle('regforms-hidden', !missing.length);
+    }
+
+    if (fillSource) {
+        Object.entries(fillData.modes).forEach(([value, label]) => {
+            const opt = document.createElement('option');
+            opt.value = value;
+            opt.textContent = label;
+            fillMode.appendChild(opt);
+        });
+        fillMode.value = (fillData.fill && fillData.fill.mode in fillData.modes) ? fillData.fill.mode : 'start';
+        fillSources();
+        // The options list is built further down: check the choices once it is, and whenever it changes
+        setTimeout(fillChoiceHint, 0);
+        fillSource.addEventListener('change', () => { flagSelect(fillSource, 'Not available', ''); fillChoiceHint(); });
+        fieldTypeSelect.addEventListener('change', fillSources);
+        const optionsListEl = document.getElementById('optionsList');
+        optionsListEl?.addEventListener('input', fillChoiceHint);
+        if (optionsListEl) new MutationObserver(fillChoiceHint).observe(optionsListEl, { childList: true });
+        RegForms.DirtyForm.addCheck(function() {
+            const opt = fillSource.options[fillSource.selectedIndex];
+            if (fillSource.value && opt && opt.dataset.missing) {
+                return ['Fill from: that question is not available. Choose a question of the same type on an earlier form, or "No Fill from".'];
+            }
+            return [];
+        });
+    }
+
+    /** Write the setting into the config JSON (or take it out). */
+    function serializeFillFrom() {
+        if (!fillSource) return;
+        let config = {};
+        try {
+            const existing = configTextarea.value.trim();
+            if (existing) config = JSON.parse(existing);
+        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        const id = parseInt(fillSource.value, 10);
+        if (id) {
+            config.fillFrom = { fieldId: id, mode: fillMode.value || 'start' };
+        } else if ('fillFrom' in config) {
+            delete config.fillFrom;
+        } else {
+            return;
+        }
+        configTextarea.value = JSON.stringify(config, null, 2);
+    }
+
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
     const nameField = document.getElementById('jform_name');
@@ -486,6 +583,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function serializeEditors() {
         serializeTypeEditors();
+        serializeFillFrom();
         serializeShowRule();
     }
 

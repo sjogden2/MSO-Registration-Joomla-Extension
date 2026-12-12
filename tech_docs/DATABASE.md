@@ -65,12 +65,12 @@ Individual fields on a form. Uses JSON columns for flexible per-type configurati
 | `form_definition_id` | INT UNSIGNED, FK | CASCADE delete |
 | `field_type` | VARCHAR(30) | See field types below |
 | `label` | VARCHAR(255) | Display label |
-| `name` | VARCHAR(100) | Field code — URL-safe identifier (auto-generated from label via `OutputFilter::stringURLSafe`). Unique within a form. Used in email placeholders and linked-form auto-fill |
+| `name` | VARCHAR(100) | Field code — URL-safe identifier (auto-generated from label via `OutputFilter::stringURLSafe`). Unique within a form. Used in email placeholders |
 | `help_text` | TEXT | Shown below the field |
 | `required` | TINYINT(1) | |
 | `options` | JSON | Array of string options (for choice fields) |
 | `validation_rules` | JSON | Custom validation config |
-| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below). Any type: `showWhen` (see below) |
+| `field_config` | JSON | Type-specific: `columns`, `rows`, `min`, `max`, `scaleLabelLow`, `scaleLabelHigh`, `mediaUrl`, `optionLimits`, or schedule event config (see below). Any type: `showWhen`, `fillFrom` (see below) |
 | `sort_order` | INT | Display order within form |
 | `show_in_results` | TINYINT(1) | Include on the public summary page and in the `[[#table]]` and `[[#list]]` email blocks (`[[code]]` placeholders, admin views and the CSV export show every question) |
 | `created` / `modified` | DATETIME | |
@@ -213,7 +213,27 @@ An unanswered (or hidden) source hides the question, for every condition. A hidd
 answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is
 incomplete or points at a question it may not use shows its question; the editors flag it ("Rule broken") and
 refuse to save it. Evaluated by `site/src/Service/ShowRules.php` and its browser twin `media/js/show-rules.js`
-(one case file, `tests/Unit/show-rule-cases.json`); definition checks in `admin/src/Service/ShowRuleCheck.php`.
+(one case file, `tests/Unit/show-rule-cases.json`); definition checks in `admin/src/Service/DependencyCheck.php`.
+
+## Fill from (`field_config.fillFrom`)
+
+A question that takes the answer of a question on an earlier form (#79, 1.26.0):
+
+```json
+"fillFrom": { "fieldId": 42, "mode": "start" }
+```
+
+- `fieldId` — a question **of the same type** on an **earlier form**: a form above this one with a linked form on
+  the way down, so its entry is always saved before this form opens. Stored as an id (duplicate and import remap
+  it; one that cannot be mapped is stored as 0, flagged in the editors, and fills nothing).
+- `mode` — `start` (*Starting value*): a new entry, or an edit where the question has no answer (none or empty
+  stored), starts with the answer above; it is stored as the entry's own answer. *Display only* (`display`) and
+  *Write back* (`writeback`) are designed, not built (`tech_docs/design/parent-fields.md`).
+
+The answer above is read as the public views read it (`ShownAnswers::chainValues()`): one a show rule hides is not
+filled in, nor a choice answer with a choice the question lacks (`FillFrom::fits()`). Replaces the code-matching
+autofill of linked forms (before 1.26.0), converted on update (`script.php`) and on import of files before format 5
+(`FillFrom::migrateDatabase()`). Checks in `admin/src/Service/DependencyCheck.php`.
 
 ## `schedule_config` JSON Structure
 

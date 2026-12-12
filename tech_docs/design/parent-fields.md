@@ -1,7 +1,8 @@
 # Fields that use a parent form's answer (#78, #79–80)
 
 **Status:** decided 2026-12-10 (decisions 4, 5, 6 and the one-copy write-back in [README.md](README.md));
-build steps 4–5.
+**revised 2026-12-11** (Stephen): #78 is not a question type but a mode of *Fill from* — see "Revision
+2026-12-11" below; build order PR A (*Fill from* + Starting value + migration), PR B (Display only + Write back).
 Decided earlier: explicit "fill from parent field" selector with **no code-matching fallback** (plan
 N19 / R2); write-back is **opt-in per field**; it is a change to the capability-link model and is
 documented in `SECURITY.md`.
@@ -45,15 +46,50 @@ option "Label (code / type)". The stored value is the **field id**. A stored id 
 at a question of an earlier form shows flagged and blocks save. Both references (`sourceFieldId`,
 `fillFrom`) follow the four steps of `MAINTENANCE.md` "References to fields, forms and options" (1.16.0):
 picker + flagged, remap on duplicate/import, listed by `DefinitionReferences::fieldDeletion()` in the
-delete preview, and added to the `[N19] guard rail` test.
+delete preview, and added to the `[N19] guard rail` test. *As built (1.26.0):* deleting a question another fills
+from is **refused** with the question named (like a show rule's source, Stephen's "refuse deleting
+dependencies"), not listed; so is a form save whose new parent or relationship breaks it, and a type change of
+the source (same-type rule).
 
 **Resolver:** the answers of the saved parent chain **by field id** (not by code).
 `EmailService::getChainValuesByFieldId()` (1.16.0, used for recipients) already does this; it moves to
-a shared site service and the form renderer uses it too. New entries resolve from the parent link's
+a shared site service and the form renderer uses it too. *As built (1.26.0):* `ShownAnswers::chainValues()` —
+the stored answers above with hidden ones left out, as the public views decide it (1.25.0); recipients keep
+their own lookup until PR B's `Answers`. New entries resolve from the parent link's
 entry; edit pages from the entry's own parent, on the server — the parent's link is still never put
 in the page (`SECURITY.md`, "No ancestor is ever exposed").
 
-## #78 Show a parent's answer (new field type)
+## Revision 2026-12-11: one setting, three modes
+
+Stephen: *"Instead of being a new field type, it should be an option on an existing field with 'fill from
+parent' enabled, alongside the write-back option (though they should be mutually-exclusive)."* PR #22 (a
+`DISPLAY` type) was replaced. Any question can set **Fill from** = a question of an earlier form, with one
+**mode**:
+
+| Mode | On the family's form | Stored on the family's entry |
+|---|---|---|
+| **Starting value** (default) | starts with the earlier answer; editable | its own answer |
+| **Display only** | the earlier form's current answer, read-only | nothing; read from the earlier entry |
+| **Write back** | the earlier form's current answer; editable; saving changes the earlier answer | nothing (one copy) |
+
+Stored as `field_config.fillFrom = {"fieldId": 42, "mode": "start" | "display" | "writeback"}`.
+
+Answers (Stephen, 2026-12-11, "1-5 OK"; terminology "Display only"):
+1. The source question has the **same type** in every mode (one rule; switching modes cannot break it).
+2. On the family's own summary, emails and CSV, *Display only* and *Write back* questions show the earlier
+   form's current answer, like any other question (one read path for both modes).
+3. A *Display only* question follows its own *Show in results*, like every question. The earlier question's
+   *Show in results* does not matter: the answer is displayed either way.
+4. *Required* is ignored for *Display only* (nothing to answer; the editor greys it out); for *Write back* it
+   is checked on the value saved.
+5. Two PRs: **A** — *Fill from* with *Starting value*, the code-matching migration, and from PR #22 the
+   `DependencyCheck`, the form-save guard and refusing to delete a question another depends on; **B** —
+   *Display only* and *Write back* (shared read path, history, warnings).
+
+The sections below are the 2026-12-10 design; where they differ, this revision wins (the `DISPLAY` type and
+its `sourceFieldId` are gone; write-back is a mode, not a checkbox).
+
+## #78 Show a parent's answer (superseded: now the *Display only* mode)
 
 - New type **Answer from an earlier form** (`DISPLAY`), `field_config.sourceFieldId`.
 - Renders the label and the parent's **current** answer as read-only text (checkboxes and rankings as
@@ -65,7 +101,7 @@ in the page (`SECURITY.md`, "No ancestor is ever exposed").
 ## #79 Fill from an earlier form
 
 - Any question can set **Fill from** = a question of an earlier form **of the same type** (so the
-  value passes this question's checks). For choice questions the editor warns when the source has
+  value passes this question's checks). *Starting value* mode (PR A). For choice questions the editor warns when the source has
   options this question lacks; such a value is not filled in.
 - On a **new** entry the question starts with the parent's current answer and stays editable. It is
   stored as this entry's own answer, so the summary, CSV, emails and resend work unchanged.
@@ -82,9 +118,9 @@ like `RecipientFields::migrateDatabase()` (1.16.0), and repeatable: it sets *Fil
 question that code matching fills today — questions of linked forms, matched to the nearest parent
 question with the same code, exactly today's behaviour. Pairs whose types differ are not converted;
 they are listed in the installer messages and the Joomla log. The same conversion runs when a
-definition file without `fillFrom` (format v1–v3; v3 is the 1.16.0 format) is imported, so Stephen's
-tournament file keeps its three autofills. Export format **v4** carries `fillFrom` and `sourceFieldId`
-as field references and remaps them on import and duplicate.
+definition file without `fillFrom` is imported, so Stephen's tournament file keeps its three autofills.
+*As built (PR A):* export format **v5** carries `fillFrom` (remapped on import and duplicate); files of
+v1–v4 are converted on import (v4, the 1.21.0 sender format, has no `fillFrom` either).
 
 After this, renaming a code cannot break autofill: the rename dialog drops its autofill list
 (`CodeRename`, `ADMIN.md` save-impact table), `MAINTENANCE.md` drops autofill from its list of
@@ -93,7 +129,7 @@ matches" to "questions set to fill from an earlier form".
 
 ## #80 Write-back: "Changes here update the earlier form"
 
-Opt-in checkbox on a question with *Fill from*; off by default. **One copy** (Stephen, 2026-12-10:
+*Revised: the* Write back *mode of* Fill from *(PR B), instead of a checkbox.* **One copy** (Stephen, 2026-12-10:
 "the whole point is to keep data synced"): a write-back question is the parent's answer, edited from the
 family's form. Nothing is stored on the child entry for it.
 
@@ -159,13 +195,13 @@ Schedule Solver").
   parent's answer for a write-back question; the `Answers` read gate fails on a new direct read.
 - Integration: write-back on a recipient email and on the Team Number Field saves with the warning in
   the save response; the template editor warns when adding such a recipient.
-- Integration: `DISPLAY` shows the current parent answer on new and edit pages, posts nothing, and the
-  page source holds no parent UUID.
+- Integration: *Display only* shows the current parent answer on new and edit pages, posts nothing, and the
+  page source holds no parent UUID (PR B).
 - Browser: the picker groups, flagged stale reference, opt-in checkbox and its warning; admin UI gate
   on the field editor with each setting, both themes.
 
 ## Docs when built
 
-`SECURITY.md` (exposure note, Write-back), `DATABASE.md` (`DISPLAY`, `fillFrom`), `ADMIN.md` (field
+`SECURITY.md` (exposure note, Write-back), `DATABASE.md` (`fillFrom`), `ADMIN.md` (field
 editor), `EMAIL_SYSTEM.md` (renaming codes: autofill no longer affected), `DATA_FLOW.md` (submit/edit
 with write-back), `MAINTENANCE.md` (rule from N19 now has no exception).

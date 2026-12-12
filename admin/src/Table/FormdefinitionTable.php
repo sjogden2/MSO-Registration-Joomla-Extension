@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Service\TeamList;
@@ -80,6 +81,16 @@ class FormdefinitionTable extends Table
 
         if (!$this->checkScheduleConfig()) {
             return false;
+        }
+
+        // A new parent or relationship may not break a question that depends on another (DependencyCheck)
+        if ((int) $this->id) {
+            $refusals = DependencyCheck::load($db, (int) $this->tournament_id)
+                ->formChangeRefusals((int) $this->id, (int) $this->parent_form_id, (string) $this->relationship_type);
+            if ($refusals) {
+                $this->setError('The form was not saved. ' . implode(' ', $refusals));
+                return false;
+            }
         }
 
         // A changed code rewrites the email placeholders that use it (CodeRename)
