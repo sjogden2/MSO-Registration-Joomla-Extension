@@ -534,6 +534,33 @@ if ($filter === '--solver-rules-fixture') {
     exit(0);
 }
 
+if ($filter === '--one-copy-fixture') {
+    // Browser tests: the show-rules tournament with Display only and Write back questions on its permission form, and a
+    // team with a student (uuids in 'root' and 'student')
+    // (stored directly: the browser suite turns the captcha on, which a public submit of a team needs)
+    $x = oneCopyFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'));
+    $now = date('Y-m-d H:i:s');
+    $entry = function (int $form, ?int $parent, array $answers) use ($x, $now): array {
+        $uuid = uuid();
+        $id = ins('regforms_submissions', ['uuid' => $uuid, 'tournament_id' => $x['t'], 'form_definition_id' => $form, 'parent_submission_id' => $parent,
+            'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        foreach ($answers as $fieldId => $value) {
+            ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $fieldId, 'value' => $value]);
+        }
+        return [$id, $uuid];
+    };
+    [$rootId, $x['root']] = $entry($x['team'], null, [$x['f_name'] => 'Team B', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches', $x['f_coach'] => 'coach-b@example.org']);
+    [, $x['student']] = $entry($x['student'], $rootId, [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben']);
+    echo json_encode($x), "\n";
+    exit(0);
+}
+
+if ($filter === '--answers') {
+    // Browser tests: the stored answers of an entry (by uuid), field id => value
+    echo json_encode((object) storedOf(preg_replace('/[^a-f0-9-]/', '', $argv[2] ?? ''))), "\n";
+    exit(0);
+}
+
 if ($filter === '--fill-fixture') {
     // Browser tests: the show-rules tournament (it-rules-<tag>) with Fill from questions on its permission form
     echo json_encode(fillFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -555,6 +582,7 @@ if ($filter === '--seed') {
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $f['rules']['f_bus'], 'op' => 'is', 'value' => 'Gone choice']]) . "' WHERE id = {$f['rules']['f_seat']}");
     // Fill from (#79); one points at a question of its own form: flagged in the editor, "Fill broken" in the list
     $f['fill'] = fillFixture('fill-gate');
+    $f['oneCopy'] = oneCopyFixture('one-copy-gate');
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['fill']['f_photo_name'], 'mode' => 'start']]) . "' WHERE id = {$f['fill']['p_team']}");
     echo json_encode($f), "\n";
     exit(0);
@@ -3870,8 +3898,8 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         check(str_contains($out, 'Fill from of "Student (from the coach)" (Rules Permission): "Name for photos" ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_bus'])]);
         check(str_contains($out, '"Coming by bus?" is a Multiple Choice question and this one is Text; Fill from needs the same type.'), 'other type saved');
-        $out = $save($x['p_student'], ['field_config' => $cfg($x['f_student'], 'display')]);
-        check(str_contains($out, 'choose how it fills ("Starting value").'), 'Display only saved');
+        $out = $save($x['p_student'], ['field_config' => $cfg($x['f_student'], 'copy')]);
+        check(str_contains($out, 'choose how it fills ("Starting value", "Display only", "Write back").'), 'an unknown mode saved');
         check($fill($x['p_student']) === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'a refused setting was stored');
         $out = $save($x['f_seat'], ['field_config' => $cfg($x['f_name'])]);
         check(str_contains($out, '"Team Name" ' . $msg), 'sub-form Fill from saved');
@@ -3985,6 +4013,272 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");
             q("DELETE FROM jos_regforms_tournaments WHERE id = $id");
         }
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+/**
+ * The rules fixture plus, on its permission form (linked under Student), questions that are one copy of an answer above
+ * (#78 Display only, #80 Write back), one Starting value, the team's Coach email, and email templates.
+ */
+function oneCopyFixture(string $tag): array
+{
+    $x = rulesFixture($tag);
+    $now = date('Y-m-d H:i:s');
+    $x['f_coach'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'EMAIL', 'label' => 'Coach email', 'name' => 'coach-email',
+        'help_text' => '', 'required' => 0, 'sort_order' => 10, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $q = fn (string $type, string $label, string $name, int $sort, int $source, string $mode, bool $req = false) => ins('regforms_form_fields', [
+        'form_definition_id' => $x['perm'], 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => 'From the coach', 'required' => $req ? 1 : 0,
+        'field_config' => ['fillFrom' => ['fieldId' => $source, 'mode' => $mode]], 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x['w_student'] = $q('TEXT', 'Student name (check)', 'student-check', 10, $x['f_student'], 'writeback', true);
+    $x['w_bus'] = $q('MULTIPLE_CHOICE', 'Bus? (check)', 'bus-check', 11, $x['f_bus'], 'writeback');
+    $x['w_coach'] = $q('EMAIL', 'Coach email (check)', 'coach-check', 12, $x['f_coach'], 'writeback');
+    $x['d_team'] = $q('TEXT', 'Team (shown)', 'team-shown', 13, $x['f_name'], 'display');
+    $x['d_company'] = $q('TEXT', 'Bus company (shown)', 'company-shown', 14, $x['f_company'], 'display');
+    $x['d_events'] = $q('CHECKBOX', 'Events (shown)', 'events-shown', 15, $x['f_events'], 'display');
+    $x['s_student'] = $q('TEXT', 'Student name (copy)', 'student-copy', 16, $x['f_student'], 'start');
+    $tpl = fn (int $form, string $event, string $subject, string $body, array $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => $event,
+        'subject' => $subject, 'body' => $body, 'recipient_fields' => json_encode(recipients($form, $to)), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $x['tpl_team'] = $tpl($x['team'], 'on_submit', 'Team registered', '<p>[[editURL]]</p>', ['coach-email']);
+    $tpl($x['team'], 'on_edit', 'Team edited', '<p>edited</p>', ['coach-email']);
+    $tpl($x['student'], 'on_edit', 'Student edited', '<p>edited</p>', ['team:coach-email']);
+    $tpl($x['perm'], 'on_submit', 'Perm [[student-check]]',
+        '<p id="s">S=[[student-check]];T=[[team-shown]];C=[[company-shown]];</p><div id="l">[[#list:permission]]</div>', ['team:coach-email']);
+    return $x;
+}
+
+/** The read-only answer of a Display only question on a page ('(not on the page)' when it is missing). */
+function displayed(string $html, int $fieldId): string
+{
+    return preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>.*?<p class="displayAnswer"[^>]*>(.*?)<\/p>/s', $html, $m) === 1
+        ? html_entity_decode(trim($m[1]), ENT_QUOTES) : '(not on the page)';
+}
+
+/** The opening tag of a question on a page. */
+function questionTag(string $html, int $fieldId): string
+{
+    return preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>/', $html, $m) === 1 ? $m[0] : '(not on the page)';
+}
+
+/** The whole block of a question on a page. */
+function questionBlock(string $html, int $fieldId): string
+{
+    return preg_match('/<div[^>]*class="question[^"]*"[^>]*data-field-id="' . $fieldId . '"[^>]*>.*?<p class="questionError"[^>]*>/s', $html, $m) === 1 ? $m[0] : '';
+}
+
+$T('[#80] Write back: the family\'s form shows the earlier answer and saving changes the earlier entry - checked as the earlier question, in one save, history "via", rules applied there; nothing stored on the family\'s entry; the earlier forms\' edit emails are not sent', function () {
+    $x = oneCopyFixture('wb');
+    $page = fn (string $q) => http('GET', "/registration/{$x['slug']}?$q")['body'];
+    $id = fn (string $uuid) => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$uuid'")['id'];
+    try {
+        // Another team holding "Yes, by bus" (for the option limit below)
+        [, , $r] = rulesSubmit($x, [$x['f_name'] => 'Other', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'X', $x['f_coach'] => 'other@example.org'], [[$x['f_student'] => 'Zoe']]);
+        ok($r, 'other team');
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team W', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches', $x['f_coach'] => 'coach-w@example.org'], [
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'],
+            [$x['f_student'] => 'Cid'],
+        ]);
+        ok($r, 'team');
+        [$rid, $sid] = [$id($root), $id($st[0])];
+
+        // The new permission page: the answers above, the bus question with the team question's choices (it has none of its own)
+        $new = $page("linked_to={$st[0]}&form={$x['perm']}");
+        check(inputValue($new, $x['w_student']) === 'Ann', 'write back: ' . inputValue($new, $x['w_student']));
+        $bus = questionBlock($new, $x['w_bus']);
+        check(preg_match('/value="Yes, by bus"[^>]*checked/', $bus) === 1 && str_contains($bus, 'value="No bus"'), 'bus question: ' . substr(strip_tags($bus), 0, 200));
+        check(!str_contains($new, $root), 'the team entry\'s UUID is in the permission page');
+
+        // Submit: the name corrected, the bus unchanged
+        $before = mailFiles();
+        resetThrottle();
+        $perm = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0],
+            'fields' => answers([$x['f_photo'] => 'No photos', $x['f_bus_ok'] => 'signed', $x['w_student'] => 'Annie', $x['w_bus'] => 'Yes, by bus',
+                $x['w_coach'] => 'coach-w@example.org'])]]]), 'permission');
+        $pid = $id($perm);
+        check((storedOf($st[0])[$x['f_student']] ?? null) === 'Annie', 'not written back: ' . json_encode(storedOf($st[0])));
+        check(array_intersect_key(storedOf($perm), array_flip([$x['w_student'], $x['w_bus'], $x['w_coach']])) === [], 'stored on the family\'s entry: ' . json_encode(storedOf($perm)));
+        $h = historyOf($sid);
+        check(count($h) === 1 && $h[0]['source'] === 'write_back' && (int) $h[0]['via_submission_id'] === $pid && $h[0]['old_value'] === 'Ann' && $h[0]['new_value'] === 'Annie',
+            'student history: ' . json_encode($h));
+        check(historyOf($rid) === [], 'an unchanged answer written back was recorded: ' . json_encode(historyOf($rid)));
+        $mail = implode("\n", newMail($before));
+        check(str_contains($mail, 'Subject: Perm Annie'), 'the family form\'s email not sent (or not with the new name)');
+        check(!str_contains($mail, 'Team edited') && !str_contains($mail, 'Student edited'), 'an earlier form\'s edit email was sent');
+
+        // The coach edits the name: the family's form shows it
+        ok(api('form.update', ['submission_uuid' => $st[0], 'fields' => answers([$x['f_student'] => 'Ann B', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Ben'])]), 'coach edit');
+        check(inputValue($page("edit_form=$perm"), $x['w_student']) === 'Ann B', 'coach\'s edit not on the family\'s form');
+
+        // Write back "No bus": the team's answer changes, and the questions its rules now hide are cleared there and below
+        ok(api('form.update', ['submission_uuid' => $perm, 'fields' => answers([$x['f_photo'] => 'No photos', $x['w_student'] => 'Ann B', $x['w_bus'] => 'No bus',
+            $x['w_coach'] => 'coach-w@example.org'])]), 'perm edit to No bus');
+        check((storedOf($root)[$x['f_bus']] ?? null) === 'No bus', 'bus not written back');
+        check(!isset(storedOf($root)[$x['f_company']]), 'team Bus company not cleared: ' . json_encode(storedOf($root)));
+        check(!isset(storedOf($perm)[$x['f_bus_ok']]), 'family\'s Bus permission not cleared');
+        check(array_column(array_filter(historyOf($rid), fn ($r) => (int) $r['field_id'] === $x['f_company']), 'source') === ['rule'], 'company clear not recorded as rule');
+        check(str_contains(questionTag($page("edit_form=$perm"), $x['d_company']), 'data-rule-hidden="1"'), 'Display only of a hidden answer not hidden');
+
+        // Refused, nothing changed: a choice the earlier question lacks; required; the earlier question's option limit
+        $upd = fn (array $a) => api('form.update', ['submission_uuid' => $perm, 'fields' => answers($a + [$x['f_photo'] => 'No photos', $x['w_coach'] => 'coach-w@example.org'])]);
+        rejected($upd([$x['w_student'] => 'Zed', $x['w_bus'] => 'Maybe']), '"Bus? (check)": "Maybe" is not one of the choices.', 'a choice the earlier question lacks');
+        rejected($upd([$x['w_student'] => '', $x['w_bus'] => 'No bus']), '"Student name (check)" is required.', 'required write back');
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['optionLimits' => ['Yes, by bus' => 1]]) . "' WHERE id = {$x['f_bus']}");
+        rejected($upd([$x['w_student'] => 'Zed', $x['w_bus'] => 'Yes, by bus', $x['f_bus_ok'] => 'signed']), 'The option "Yes, by bus" has reached its capacity limit', 'the earlier question\'s limit');
+        check((storedOf($st[0])[$x['f_student']] ?? null) === 'Ann B' && (storedOf($root)[$x['f_bus']] ?? null) === 'No bus', 'a refused save changed the entries above');
+
+        // Starting value is not write back: its answer is the family's own
+        ok($upd([$x['w_student'] => 'Ann B', $x['w_bus'] => 'No bus', $x['s_student'] => 'Mine']), 'starting value');
+        check((storedOf($perm)[$x['s_student']] ?? null) === 'Mine' && (storedOf($st[0])[$x['f_student']] ?? null) === 'Ann B', 'starting value wrote back');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#78] Display only: the family\'s form shows the earlier answer read-only (new and edit, current), hidden where the earlier question is; nothing posted or stored, a value sent for it is refused; Required is ignored', function () {
+    $x = oneCopyFixture('display');
+    $page = fn (string $q) => http('GET', "/registration/{$x['slug']}?$q")['body'];
+    try {
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team D', $x['f_bus'] => 'No bus', $x['f_coach'] => 'coach-d@example.org'], [
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event | Solo Event', $x['f_partner'] => 'Ben'],
+        ]);
+        ok($r, 'team');
+        $new = $page("linked_to={$st[0]}&form={$x['perm']}");
+        check(displayed($new, $x['d_team']) === 'Team D', 'team: ' . displayed($new, $x['d_team']));
+        check(displayed($new, $x['d_events']) === 'Pair Event | Solo Event', 'events: ' . displayed($new, $x['d_events']));
+        check(str_contains(questionTag($new, $x['d_company']), 'data-rule-hidden="1"'), 'a hidden answer is displayed: ' . questionTag($new, $x['d_company']));
+        check(!str_contains(questionBlock($new, $x['d_team']), '<input'), 'Display only has an input');
+        check(str_contains(questionBlock($new, $x['d_team']), 'From the coach'), 'help text missing');
+
+        // Required is ignored; nothing is stored for it
+        q("UPDATE jos_regforms_form_fields SET required = 1 WHERE id = {$x['d_team']}");
+        resetThrottle();
+        $perm = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0],
+            'fields' => answers([$x['f_photo'] => 'No photos', $x['w_student'] => 'Ann'])]]]), 'permission without the Display only answer');
+        check(array_intersect_key(storedOf($perm), array_flip([$x['d_team'], $x['d_company'], $x['d_events']])) === [], 'stored: ' . json_encode(storedOf($perm)));
+        rejected(api('form.update', ['submission_uuid' => $perm, 'fields' => answers([$x['f_photo'] => 'No photos', $x['w_student'] => 'Ann', $x['d_team'] => 'Mallory'])]),
+            'The form has changed since this page was loaded', 'a value sent for a Display only question');
+        check((storedOf($root)[$x['f_name']] ?? null) === 'Team D', 'a Display only value changed the team');
+
+        // The coach changes the team name: the edit page shows the current one
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team D2', $x['f_bus'] => 'No bus', $x['f_coach'] => 'coach-d@example.org'])]), 'team edit');
+        check(displayed($page("edit_form=$perm"), $x['d_team']) === 'Team D2', 'edit page not current');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#78][#80] the family\'s entry everywhere shows the earlier answers of its Display only and Write back questions: summary page, emails, CSV export, values dialog, admin submission view', function () {
+    [$jar, $token] = adminSession();
+    $x = oneCopyFixture('one-copy-readers');
+    $A = '/administrator/index.php?option=com_regforms';
+    $part = fn (string $mail, string $id) => preg_match('#<(div|p) id="' . $id . '">(.*?)</\1>#s', $mail, $m) ? $m[2] : "(no #$id)";
+    try {
+        [$root, $st, $r] = rulesSubmit($x, [$x['f_name'] => 'Team R', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches', $x['f_coach'] => 'coach-r@example.org'], [
+            [$x['f_student'] => 'Ann', $x['f_events'] => 'Solo Event'],
+        ]);
+        ok($r, 'team');
+        $before = mailFiles();
+        resetThrottle();
+        $perm = uuid();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $perm, 'parent_uuid' => $st[0],
+            'fields' => answers([$x['f_photo'] => 'No photos', $x['f_bus_ok'] => 'signed', $x['w_student'] => 'Annie', $x['w_bus'] => 'Yes, by bus'])]]]), 'permission');
+        $pid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$perm'")['id'];
+
+        // The email (the answers as they are after the write-back)
+        $mail = html_entity_decode(implode("\n", newMail($before)), ENT_QUOTES);
+        check($part($mail, 's') === 'S=Annie;T=Team R;C=Big Coaches;', 'placeholders: ' . $part($mail, 's'));
+        $list = $part($mail, 'l');
+        check(str_contains($list, 'Team (shown):</strong> Team R') && str_contains($list, 'Student name (check):</strong> Annie'), '#list: ' . $list);
+
+        // Later changes above show everywhere; Show in results off on Events (shown): not on the summary or in the email blocks
+        q("UPDATE jos_regforms_form_fields SET show_in_results = 0 WHERE id = {$x['d_events']}");
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team R2', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches',
+            $x['f_coach'] => 'coach-r@example.org'])]), 'team edit');
+        $summary = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$perm")['body'], ENT_QUOTES);
+        check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $summary, $dl) === 1, 'no summary list');
+        $flat = preg_replace('/\s+/', ' ', strip_tags($dl[1]));
+        check(str_contains($flat, 'Team (shown) Team R2') && str_contains($flat, 'Student name (check) Annie') && str_contains($flat, 'Bus company (shown) Big Coaches'), 'summary: ' . $flat);
+        check(!str_contains($flat, 'Events (shown)'), 'a question not shown in results is on the summary');
+
+        // Admin: CSV export of the permission form, values dialog, submission view
+        // (the export walks down from the team: the forms on the way are selected too)
+        $rows = csvRows(http('POST', "$A&task=submissions.exportCsv", ['tournament_id' => $x['t'], 'form_ids' => json_encode([$x['team'], $x['student'], $x['perm']]), $token => 1], [], $jar)['body']);
+        $head = $rows[1] ?? [];   // row 0: form titles, row 1: question labels
+        $data = array_values(array_filter(array_slice($rows, 2), fn ($r) => in_array('Annie', $r, true)))[0] ?? [];
+        $row = array_combine($head, array_pad($data, count($head), ''));
+        check(($row['Team (shown)'] ?? null) === 'Team R2' && ($row['Student name (check)'] ?? null) === 'Annie' && ($row['Events (shown)'] ?? null) === 'Solo Event',
+            'CSV: ' . json_encode($row));
+        $vals = adminJson($jar, $token, 'submissions.getFieldValues', ['submission_id' => $pid], 'GET')['data'] ?? [];
+        $byLabel = array_column($vals, 'value', 'label');
+        check(($byLabel['Team (shown)'] ?? null) === 'Team R2' && ($byLabel['Student name (check)'] ?? null) === 'Annie', 'values dialog: ' . json_encode($byLabel));
+        $view = html_entity_decode(http('GET', "$A&view=submission&id=$pid", null, [], $jar)['body'], ENT_QUOTES);
+        check(str_contains($view, 'Team R2') && str_contains($view, 'Annie'), 'admin submission view');
+
+        // The coach says "No bus": the team's Bus company is hidden, so the family's Bus company (shown) is left out of its summary too
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team R2', $x['f_bus'] => 'No bus', $x['f_coach'] => 'coach-r@example.org'])]), 'team: no bus');
+        $summary = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$perm")['body'], ENT_QUOTES);
+        check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $summary, $dl) === 1 && !str_contains($dl[1], 'Bus company (shown)') && str_contains($dl[1], 'Team (shown)'),
+            'a Display only question of a hidden answer on the summary');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[#80] Write back in the admin: the three modes; a Display only question cannot decide a show rule; a write back to an email that receives emails or to the Team Number Field saves with a warning (field editor and email template editor)', function () {
+    [$jar, $token] = adminSession();
+    $x = oneCopyFixture('wb-admin');
+    $A = '/administrator/index.php?option=com_regforms';
+    $field = fn (int $id) => one("SELECT * FROM jos_regforms_form_fields WHERE id = $id");
+    $save = function (int $id, array $changes) use ($jar, $token, $field) {
+        $f = $field($id);
+        $jform = ['form_definition_id' => $f['form_definition_id'], 'field_type' => $f['field_type'], 'label' => $f['label'], 'name' => $f['name'],
+            'required' => $f['required'], 'options' => (string) $f['options'], 'field_config' => (string) $f['field_config']];
+        return html_entity_decode(editorApply($jar, $token, 'formfield', $id, $changes + $jform, '&form_definition_id=' . $f['form_definition_id']), ENT_QUOTES);
+    };
+    $options = function (string $view, int $id, string $extra, string $key) use ($jar, $token, $A) {
+        http('GET', "$A&task=$view.edit&id=$id$extra", null, [], $jar);
+        $page = http('GET', "$A&view=$view&layout=edit&id=$id$extra", null, [], $jar)['body'];
+        http('POST', $A, ['task' => "$view.cancel", 'jform' => ['id' => $id], $token => 1], [], $jar);
+        check(preg_match('#<script type="application/json" class="joomla-script-options new">(.*?)</script>#s', $page, $m) === 1, 'no script options');
+        return json_decode($m[1], true)[$key] ?? null;
+    };
+    // Every template that sends to it is named
+    $redirect = 'Families using "Rules Permission" can change "Coach email" (Rules Team), which receives "Team registered", "Team edited", "Student edited", '
+        . '"Perm [[student-check]]": they could redirect those emails.';
+    try {
+        $fill = $options('formfield', $x['w_coach'], "&form_definition_id={$x['perm']}", 'com_regforms.formfield')['fillFrom'] ?? [];
+        check(($fill['modes'] ?? null) === ['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'], 'modes: ' . json_encode($fill['modes'] ?? null));
+        check(($fill['warnings'][(string) $x['f_coach']] ?? null) === $redirect, 'editor warning: ' . json_encode($fill['warnings'] ?? null));
+        // Saving it: goes through, with the warning
+        $out = $save($x['w_coach'], ['help_text' => 'Please check']);
+        check($field($x['w_coach'])['help_text'] === 'Please check' && str_contains($out, $redirect), 'save without the warning: ' . substr(strip_tags($out), 0, 400));
+        // The Team Number Field
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['fieldRefs' => ['teamNumberFieldId' => $x['f_name']]]) . "' WHERE id = {$x['team']}");
+        $out = $save($x['d_team'], ['field_config' => json_encode(['fillFrom' => ['fieldId' => $x['f_name'], 'mode' => 'writeback']])]);
+        check(str_contains($out, 'Families using "Rules Permission" can change "Team Name" (Rules Team), the schedule\'s Team number field: they could move their team in the block schedule and the Schedule Solver.'),
+            'team number warning: ' . substr(strip_tags($out), 0, 400));
+        check((json_decode($field($x['d_team'])['field_config'], true)['fillFrom']['mode'] ?? '') === 'writeback', 'write back not saved');
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = NULL WHERE id = {$x['team']}");
+        // The email template editor: a recipient that a family can change
+        $tplWarnings = $options('emailtemplate', $x['tpl_team'], "&form_definition_id={$x['team']}", 'com_regforms.emailtemplate')['writeBack'] ?? null;
+        check(($tplWarnings[(string) $x['f_coach']] ?? null) === 'Families using "Rules Permission" can change "Coach email" ("Coach email (check)" writes back to it): they could redirect these emails.',
+            'template editor warning: ' . json_encode($tplWarnings));
+
+        // A show rule on a Display only question is refused; on a Write back question it is allowed
+        // (on Student name (copy), the last question of the form, so both sources are earlier)
+        $fill = json_decode($field($x['s_student'])['field_config'], true);
+        $out = $save($x['s_student'], ['field_config' => json_encode($fill + ['showWhen' => ['fieldId' => $x['d_events'], 'op' => 'includes', 'value' => 'Pair Event']])]);
+        check(str_contains($out, 'The show rule of "Student name (copy)" (Rules Permission): "Events (shown)" is Display only; make the rule depend on the question it shows ("Events", Rules Student).'),
+            'display-only rule source saved');
+        $out = $save($x['s_student'], ['field_config' => json_encode($fill + ['showWhen' => ['fieldId' => $x['w_bus'], 'op' => 'is', 'value' => 'Yes, by bus']])]);
+        check((json_decode($field($x['s_student'])['field_config'], true)['showWhen']['fieldId'] ?? 0) === $x['w_bus'], 'write-back rule source refused');
+    } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }

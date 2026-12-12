@@ -1201,6 +1201,57 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('Display only and Write back (#78, #80): the family\'s page shows the earlier answers; a changed Write back answer reaches the team and student entries; Display only answers are not sent', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run(['--one-copy-fixture', 'page']));
+        const p = await browser.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        const q = (id) => p.locator(`.question[data-field-id="${id}"]`);
+        await p.goto(`${SITE}/registration/${x.slug}?linked_to=${x.student}&form=${x.perm}`);
+        await p.waitForSelector('#regForm');
+        assert(await q(x.d_team).locator('.displayAnswer').innerText() === 'Team B', 'Display only answer');
+        assert(await q(x.d_team).locator('input, textarea, select').count() === 0, 'Display only has a control');
+        assert(await q(x.w_student).locator('input').inputValue() === 'Ann', 'Write back answer');
+        assert(await q(x.w_bus).locator('input[value="Yes, by bus"]').isChecked(), 'Write back choice');
+        await q(x.f_photo).locator('input[value="No photos"]').check();
+        await q(x.f_bus_ok).locator('input').fill('signed');
+        await q(x.w_student).locator('input').fill('Annabel');
+        await q(x.w_bus).locator('input[value="No bus"]').check();
+        await p.click('#submitBtn');
+        await confirmDialog(p);
+        await waitForSummary(p);
+        const student = JSON.parse(run(['--answers', x.student]));
+        const team = JSON.parse(run(['--answers', x.root]));
+        assert(student[x.f_student] === 'Annabel', 'student name not written back: ' + JSON.stringify(student));
+        assert(team[x.f_bus] === 'No bus' && !(x.f_company in team), 'bus not written back (or company kept): ' + JSON.stringify(team));
+        const text = await p.locator('dl.summary-fields').innerText();
+        assert(text.includes('Annabel') && text.includes('Team B'), 'summary: ' + text);
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        await p.close();
+    });
+
+    await test('admin: Fill from modes (#80) - Display only turns off Required; a Write back to an address that receives emails shows the warning, in the field editor and the email template editor', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--one-copy-fixture', 'editor']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        await admin.goto(`${A}&task=formfield.edit&id=${x.w_coach}&form_definition_id=${x.perm}`);
+        const modes = await admin.locator('#fillFromMode option').allInnerTexts();
+        assert(JSON.stringify(modes) === JSON.stringify(['Starting value', 'Display only', 'Write back']), 'modes: ' + modes.join(' | '));
+        assert(await admin.inputValue('#fillFromMode') === 'writeback', 'stored mode');
+        const warning = admin.locator('#fillFromWarning');
+        assert(await warning.isVisible() && (await warning.innerText()).includes('they could redirect those emails'), 'no Write back warning');
+        await admin.selectOption('#fillFromMode', 'display');
+        assert(!(await warning.isVisible()), 'warning shown for Display only');
+        assert(await admin.locator('input[name="jform[required]"]').first().isDisabled() && await admin.locator('#fillFromRequiredNote').isVisible(), 'Required not turned off');
+        await admin.selectOption('#fillFromMode', 'start');
+        assert(!(await admin.locator('input[name="jform[required]"]').first().isDisabled()), 'Required stays off');
+        await toolbar('formfield.cancel');
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${x.tpl_team}&form_definition_id=${x.team}`);
+        const rw = admin.locator('.recipient-writeback:visible');
+        assert(await rw.count() === 1 && (await rw.innerText()).includes('"Coach email (check)" writes back to it'), 'no recipient warning');
+        await toolbar('emailtemplate.cancel');
+    });
+
     await test('admin: the editor parses team lists exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/team-list-cases.json'), 'utf8'));

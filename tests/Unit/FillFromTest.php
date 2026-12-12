@@ -19,6 +19,15 @@ class FillFromTest extends TestCase
         $this->assertNull(FillFrom::of(['fillFrom' => 'x']));
     }
 
+    public function testDisplayOnlyAndWriteBackAreOneCopy(): void
+    {
+        $this->assertSame(['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'], FillFrom::MODES);
+        $this->assertFalse(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'start']));
+        $this->assertTrue(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'display']));
+        $this->assertTrue(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'writeback']));
+        $this->assertFalse(FillFrom::isOneCopy(null));
+    }
+
     public function testAChoiceValueFillsOnlyWhenEveryChoiceIsOneOfTheQuestionsChoices(): void
     {
         $this->assertTrue(FillFrom::fits('TEXT', 'anything', []));
