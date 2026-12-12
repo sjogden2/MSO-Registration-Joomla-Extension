@@ -403,4 +403,13 @@ something else is refused, naming the other change.
 - **Change history** (#81, 1.22.0) — a clock button (*Change history (n)*) on every root row, sub-form entry and submitted linked form whose answers were changed after the first submit. It opens a list, newest first: When · Field · Before · After · By (how — *Public edit link*, *Schedule Solver Apply* — and the Joomla user if one was logged in). In the linked-form values dialog, changed answers carry a **changed** chip and the list follows as **History (n)**. Read-only; recorded only while the tournament's **Record Answer History** is Yes.
 - **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
+  - **Include import metadata** (off by default) adds what the CSV import (1.29.0) matches on: a first row of
+    codes, one per column — `field:<form code>:<field code>` for answers, and for each form's block
+    `uuid:<form code>`, `parent_uuid:<form code>` (not on the main form), `created:<form code>` and
+    `modified:<form code>` columns at its start (labels *UUID*, *Parent UUID*, *Created*, *Modified*; times as
+    stored, UTC `Y-m-d H:i:s`); the Test entry column's code is `test`. The two header rows below it are the usual
+    form titles and question labels. Each UUID is that entry's private edit link: see `SECURITY.md` "CSV export".
+  - Rows: one per leaf entry. Linked entries (1:1 with their parent, also a linked form's own linked forms) share
+    their parent's row; the entries of every sub-form, including a sub-form under a linked form, get rows of
+    their own carrying their ancestors' answers. A form exported without its parent form starts its own rows.
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

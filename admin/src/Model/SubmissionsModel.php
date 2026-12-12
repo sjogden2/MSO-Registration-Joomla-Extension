@@ -362,15 +362,20 @@ class SubmissionsModel extends ListModel
      * Column order: current form fields → linked form fields → sub-form fields (recursive).
      * One row per leaf submission; ancestor values repeated on every row.
      *
-     * @return array{columns: array, rows: array}  columns = [{formTitle, fieldLabel, ...}], rows = [index => value]
+     * With $includeMetadata each form's block starts with uuid, parent_uuid (not on root forms), created
+     * and modified columns, and the controller writes every column's token as an extra first row
+     * (import format: tech_docs/ADMIN.md "CSV export").
+     *
+     * @return array{columns: array, rows: array}
+     *   columns = [{kind, token, formDefId, fieldId, formTitle, fieldLabel}], rows = [index => value]
      */
-    public function getExportData(int $tournamentId, array $selectedFormIds = []): array
+    public function getExportData(int $tournamentId, array $selectedFormIds = [], bool $includeMetadata = false): array
     {
         $db = $this->getDatabase();
 
         // Load all form definitions for this tournament
         $query = $db->getQuery(true)
-            ->select('fd.id, fd.title, fd.relationship_type, fd.parent_form_id, fd.sort_order')
+            ->select('fd.id, fd.title, fd.code, fd.relationship_type, fd.parent_form_id, fd.sort_order')
             ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
             ->where($db->quoteName('fd.tournament_id') . ' = ' . (int) $tournamentId)
             ->order($db->quoteName('fd.sort_order') . ' ASC');
@@ -396,7 +401,7 @@ class SubmissionsModel extends ListModel
         $columns = [];
         $rootDefs = $childrenByParent[0] ?? [];
         foreach ($rootDefs as $rootDef) {
-            $this->buildExportColumns($rootDef, $childrenByParent, $columns, $selectedSet);
+            $this->buildExportColumns($rootDef, $childrenByParent, $columns, $selectedSet, $includeMetadata);
         }
 
         if (empty($columns)) {
@@ -430,21 +435,32 @@ class SubmissionsModel extends ListModel
             $childrenOf[$parentId][] = $s;
         }
 
+        // Column index per (kind, form, field), built once for the row walk
+        $colIndex = [];
+        foreach ($columns as $i => $col) {
+            $colIndex[$col['kind'] . ':' . $col['formDefId'] . ':' . $col['fieldId']] = $i;
+        }
+
         // Walk from root submissions, building rows
         $rows = [];
         $rowIsTest = [];
         $rootSubs = array_filter($submissions, fn($s) => empty($s->parent_submission_id));
+        $walk = [
+            'childrenOf' => $childrenOf, 'subById' => $subById, 'valueMap' => $valueMap, 'allFields' => $allFields,
+            'formDefById' => $formDefById, 'colIndex' => $colIndex, 'columnCount' => count($columns),
+            'selectedSet' => $selectedSet,
+        ];
 
         foreach ($rootSubs as $rootSub) {
-            $this->buildExportRowsHierarchical(
-                $rootSub, [], $rows, $childrenOf, $valueMap,
-                $allFields, $formDefById, $childrenByParent, $columns, $selectedSet, false, $rowIsTest
-            );
+            $this->buildExportRowsHierarchical($rootSub, [], $rows, $walk, false, $rowIsTest);
         }
 
         // Test entries (made in draft): a first "Test entry" column, only when the export has any
         if (in_array(true, $rowIsTest, true)) {
-            array_unshift($columns, ['formDefId' => 0, 'fieldId' => 0, 'formTitle' => '', 'fieldLabel' => 'Test entry']);
+            array_unshift($columns, [
+                'kind' => 'test', 'token' => 'test', 'formDefId' => 0, 'fieldId' => 0,
+                'formTitle' => '', 'fieldLabel' => 'Test entry',
+            ]);
             foreach ($rows as $i => $row) {
                 array_unshift($rows[$i], $rowIsTest[$i] ? 'Yes' : '');
             }
@@ -722,32 +738,48 @@ class SubmissionsModel extends ListModel
      * Build export column headers in hierarchical order.
      * Order: current form fields → linked form fields → sub-form fields (recursive).
      *
-     * Each column entry stores formDefId, fieldId, formTitle, and fieldLabel
-     * so the controller can produce a form-name header row above the field-name row.
+     * Each column carries its kind (field, or the metadata kinds uuid / parent_uuid / created / modified),
+     * the token import matches on (`field:<form code>:<field code>`, `<kind>:<form code>`), and formTitle /
+     * fieldLabel for the two header rows. An unselected form adds no columns, but its children still can.
      */
     private function buildExportColumns(
         object $formDef,
         array $childrenByParent,
         array &$columns,
-        ?array $selectedSet
+        ?array $selectedSet,
+        bool $includeMetadata
     ): void {
         $formDefId = (int) $formDef->id;
 
-        // Skip if not selected
-        if ($selectedSet !== null && !isset($selectedSet[$formDefId])) {
-            return;
-        }
+        if ($selectedSet === null || isset($selectedSet[$formDefId])) {
+            $code = (string) $formDef->code;
+            $meta = function (string $kind, string $label) use ($formDef, $formDefId, $code): array {
+                return [
+                    'kind' => $kind, 'token' => $kind . ':' . $code, 'formDefId' => $formDefId, 'fieldId' => 0,
+                    'formTitle' => $formDef->title, 'fieldLabel' => $label,
+                ];
+            };
 
-        // Add this form's field columns — use sequential integer keys to
-        // avoid label collisions across forms with identically-named fields.
-        $fields = $this->getFormFieldDefs($formDefId);
-        foreach ($fields as $field) {
-            $columns[] = [
-                'formDefId' => $formDefId,
-                'fieldId' => (int) $field->id,
-                'formTitle' => $formDef->title,
-                'fieldLabel' => $field->label,
-            ];
+            if ($includeMetadata) {
+                $columns[] = $meta('uuid', 'UUID');
+                if (!empty($formDef->parent_form_id)) {
+                    $columns[] = $meta('parent_uuid', 'Parent UUID');
+                }
+                $columns[] = $meta('created', 'Created');
+                $columns[] = $meta('modified', 'Modified');
+            }
+
+            // Sequential integer keys avoid label collisions across forms with identically-named fields
+            foreach ($this->getFormFieldDefs($formDefId) as $field) {
+                $columns[] = [
+                    'kind' => 'field',
+                    'token' => 'field:' . $code . ':' . $field->name,
+                    'formDefId' => $formDefId,
+                    'fieldId' => (int) $field->id,
+                    'formTitle' => $formDef->title,
+                    'fieldLabel' => $field->label,
+                ];
+            }
         }
 
         // Process children: linked forms first, then sub-forms
@@ -756,16 +788,80 @@ class SubmissionsModel extends ListModel
         $subForms = array_filter($children, fn($c) => $c->relationship_type === 'sub_form');
 
         foreach ($linked as $child) {
-            $this->buildExportColumns($child, $childrenByParent, $columns, $selectedSet);
+            $this->buildExportColumns($child, $childrenByParent, $columns, $selectedSet, $includeMetadata);
         }
         foreach ($subForms as $child) {
-            $this->buildExportColumns($child, $childrenByParent, $columns, $selectedSet);
+            $this->buildExportColumns($child, $childrenByParent, $columns, $selectedSet, $includeMetadata);
+        }
+    }
+
+    /**
+     * Put one submission's cells (metadata columns when present, then its answers) into a row.
+     */
+    private function putExportCells(object $submission, array &$cells, array $walk): void
+    {
+        $formDefId = (int) $submission->form_definition_id;
+        $at = function (string $kind, int $fieldId) use ($walk, $formDefId): ?int {
+            return $walk['colIndex'][$kind . ':' . $formDefId . ':' . $fieldId] ?? null;
+        };
+
+        $parent = $walk['subById'][(int) $submission->parent_submission_id] ?? null;
+        foreach ([
+            'uuid' => $submission->uuid,
+            'parent_uuid' => $parent ? $parent->uuid : '',
+            'created' => $submission->created,
+            'modified' => $submission->modified,
+        ] as $kind => $value) {
+            if (($i = $at($kind, 0)) !== null) {
+                $cells[$i] = (string) $value;
+            }
+        }
+
+        $vals = $walk['valueMap'][(int) $submission->id] ?? [];
+        foreach ($walk['allFields'][$formDefId] ?? [] as $field) {
+            if (($i = $at('field', (int) $field->id)) !== null) {
+                $cells[$i] = $vals[(int) $field->id] ?? '';
+            }
+        }
+    }
+
+    /**
+     * Put an entry's cells into the row, then those of its linked entries (1:1 with their parent, so
+     * they share the row; recursive, a linked form can have linked forms of its own). Collects the
+     * sub-form entries of all of them (those produce the leaf rows) and the entries of unselected
+     * forms (their selected descendants start rows of their own).
+     */
+    private function mergeExportEntry(
+        object $entry,
+        array &$cells,
+        array $walk,
+        bool &$isTest,
+        array &$subFormChildren,
+        array &$detached
+    ): void {
+        $this->putExportCells($entry, $cells, $walk);
+        $isTest = $isTest || !empty($entry->is_test);
+        $selectedSet = $walk['selectedSet'];
+
+        foreach ($walk['childrenOf'][(int) $entry->id] ?? [] as $child) {
+            $childFd = $walk['formDefById'][(int) $child->form_definition_id] ?? null;
+            if (!$childFd) {
+                continue;
+            }
+            if ($selectedSet !== null && !isset($selectedSet[(int) $child->form_definition_id])) {
+                $detached[] = $child;
+            } elseif ($childFd->relationship_type === 'linked') {
+                $this->mergeExportEntry($child, $cells, $walk, $isTest, $subFormChildren, $detached);
+            } elseif ($childFd->relationship_type === 'sub_form') {
+                $subFormChildren[] = $child;
+            }
         }
     }
 
     /**
      * Recursively build export rows following the hierarchical column layout.
-     * Ancestor values are copied onto each row.
+     * Ancestor values are copied onto each row. An unselected form contributes no cells: its children
+     * start rows of their own (e.g. a sub-form exported without its parent form).
      *
      * Values are keyed by column index (matching $columns array indices).
      */
@@ -773,96 +869,49 @@ class SubmissionsModel extends ListModel
         object $submission,
         array $ancestorValues,
         array &$rows,
-        array $childrenOf,
-        array $valueMap,
-        array $allFields,
-        array $formDefById,
-        array $childrenByParent,
-        array $columns,
-        ?array $selectedSet,
+        array $walk,
         bool $ancestorIsTest,
         array &$rowIsTest
     ): void {
         $formDefId = (int) $submission->form_definition_id;
-        $fd = $formDefById[$formDefId] ?? null;
-
-        if (!$fd) {
+        if (!isset($walk['formDefById'][$formDefId])) {
             return;
-        }
-
-        // Skip if this form is not selected
-        if ($selectedSet !== null && !isset($selectedSet[$formDefId])) {
-            return;
-        }
-
-        // Build a lookup: formDefId:fieldId → column index
-        $colIndex = [];
-        foreach ($columns as $i => $col) {
-            $colIndex[$col['formDefId'] . ':' . $col['fieldId']] = $i;
         }
 
         // A row is a test row when any submission it is built from is a test entry
         $isTest = $ancestorIsTest || !empty($submission->is_test);
+        $children = $walk['childrenOf'][(int) $submission->id] ?? [];
+        $selectedSet = $walk['selectedSet'];
 
-        // Populate this submission's values
+        if ($selectedSet !== null && !isset($selectedSet[$formDefId])) {
+            foreach ($children as $child) {
+                $this->buildExportRowsHierarchical($child, [], $rows, $walk, $isTest, $rowIsTest);
+            }
+            return;
+        }
+
         $currentValues = $ancestorValues;
-        $vals = $valueMap[(int) $submission->id] ?? [];
-        $fields = $allFields[$formDefId] ?? [];
-        foreach ($fields as $field) {
-            $key = $formDefId . ':' . (int) $field->id;
-            if (isset($colIndex[$key])) {
-                $currentValues[$colIndex[$key]] = $vals[(int) $field->id] ?? '';
-            }
-        }
-
-        // Find children of this submission
-        $children = $childrenOf[(int) $submission->id] ?? [];
-
-        // Separate into linked and sub-form children
-        $linkedChildren = [];
         $subFormChildren = [];
-        foreach ($children as $child) {
-            $childFd = $formDefById[(int) $child->form_definition_id] ?? null;
-            if (!$childFd) continue;
-            if ($selectedSet !== null && !isset($selectedSet[(int) $child->form_definition_id])) continue;
-
-            if ($childFd->relationship_type === 'linked') {
-                $linkedChildren[] = $child;
-            } elseif ($childFd->relationship_type === 'sub_form') {
-                $subFormChildren[] = $child;
-            }
-        }
-
-        // Merge linked form values into current row (linked forms are 1:1 with parent)
-        foreach ($linkedChildren as $linkedChild) {
-            $isTest = $isTest || !empty($linkedChild->is_test);
-            $linkedDefId = (int) $linkedChild->form_definition_id;
-            $linkedFields = $allFields[$linkedDefId] ?? [];
-            $linkedVals = $valueMap[(int) $linkedChild->id] ?? [];
-            foreach ($linkedFields as $lf) {
-                $key = $linkedDefId . ':' . (int) $lf->id;
-                if (isset($colIndex[$key])) {
-                    $currentValues[$colIndex[$key]] = $linkedVals[(int) $lf->id] ?? '';
-                }
-            }
-        }
+        $detached = [];
+        $this->mergeExportEntry($submission, $currentValues, $walk, $isTest, $subFormChildren, $detached);
 
         // If there are sub-form children, recurse into them (they produce the leaf rows)
         if (!empty($subFormChildren)) {
             foreach ($subFormChildren as $subChild) {
-                $this->buildExportRowsHierarchical(
-                    $subChild, $currentValues, $rows, $childrenOf, $valueMap,
-                    $allFields, $formDefById, $childrenByParent, $columns, $selectedSet, $isTest, $rowIsTest
-                );
+                $this->buildExportRowsHierarchical($subChild, $currentValues, $rows, $walk, $isTest, $rowIsTest);
             }
         } else {
             // This is a leaf — emit a row indexed by column position
             $row = [];
-            for ($i = 0, $n = count($columns); $i < $n; $i++) {
+            for ($i = 0, $n = $walk['columnCount']; $i < $n; $i++) {
                 $row[$i] = $currentValues[$i] ?? '';
             }
             $rows[] = $row;
             $rowIsTest[] = $isTest;
+        }
+
+        foreach ($detached as $child) {
+            $this->buildExportRowsHierarchical($child, [], $rows, $walk, $isTest, $rowIsTest);
         }
     }
 

@@ -1498,6 +1498,29 @@ function collectErrors(page, sink) {
         assert(title.includes('IT Open'), 'page title does not name the tournament: ' + title);
     });
 
+    await test('admin: Export CSV adds the import metadata only when its checkbox is ticked (off by default)', async () => {
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`);
+        const openDialog = async () => {
+            await admin.click('#btnExportCsv');
+            await admin.locator('#exportDialog[open] .form-tree-checkbox').first().waitFor({ timeout: 10000 });
+            return admin.locator('#includeMetadataCheckbox');
+        };
+        const firstLine = async () => {
+            const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#btnDownloadCsv')]);
+            return require('fs').readFileSync(await dl.path(), 'utf8').split('\n')[0];
+        };
+        const box = await openDialog();
+        assert(!(await box.isChecked()), 'metadata checkbox is ticked by default');
+        assert(/private edit link/.test(await admin.locator('#exportDialog .form-check').innerText()), 'no privacy warning beside the checkbox');
+        const plain = await firstLine();
+        assert(!/uuid:/.test(plain), 'metadata in a default export: ' + plain.slice(0, 120));
+        await admin.evaluate(() => document.getElementById('exportDialog').close());
+        await (await openDialog()).check();
+        const meta = await firstLine();
+        assert(/^uuid:team,created:team,modified:team,field:team:/.test(meta), 'codes row: ' + meta.slice(0, 120));
+        await admin.evaluate(() => document.getElementById('exportDialog').close());
+    });
+
     await test('admin: tournaments list public URL is a link (new tab) and keeps its copy button', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
         const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });

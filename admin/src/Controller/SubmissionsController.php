@@ -203,11 +203,7 @@ class SubmissionsController extends AdminController
         if (!empty($columns)) {
             // Row 0 (metadata mode only): machine-readable tokens for import auto-map
             if ($includeMetadata) {
-                $tokenRow = [];
-                foreach ($columns as $col) {
-                    $tokenRow[] = $col['token'] ?? '';
-                }
-                fputcsv($output, $tokenRow);
+                fputcsv($output, array_map([self::class, 'csvSafe'], array_column($columns, 'token')));
             }
 
             // Row 1: form names — only in the first column for each form

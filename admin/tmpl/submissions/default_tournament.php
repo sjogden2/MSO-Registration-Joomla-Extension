@@ -174,12 +174,13 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
         <div id="formTreeContainer"></div>
         <hr>
         <div class="form-check">
-            <input type="checkbox" id="includeMetadataCheckbox" class="form-check-input" checked>
+            <input type="checkbox" id="includeMetadataCheckbox" class="form-check-input">
             <label for="includeMetadataCheckbox" class="form-check-label">
                 Include import metadata
             </label>
-            <div class="form-text text-muted small">
-                Adds a machine-readable header row plus UUID columns so the CSV can be re-imported later.
+            <div class="form-text small">
+                Adds a codes row plus UUID, Created and Modified columns so the file can be imported again.
+                <strong>Each UUID is that entry’s private edit link: keep the file private.</strong>
             </div>
         </div>
     </div>
