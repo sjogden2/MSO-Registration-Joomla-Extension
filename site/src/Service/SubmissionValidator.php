@@ -213,9 +213,12 @@ class SubmissionValidator
      * @param  array  $payloadFields  [{fieldId, answer, ...}, ...] as sent by the browser
      * @param  array  $parentAnswers  field id => answer of the entries above this one (show rule sources)
      * @param  array|null $hidden     out: ids of the questions a rule hides
+     * @param  array|null $soft       pass an array to collect answer-check and Required problems (fieldId => message)
+     *                                instead of refusing; the answers are kept as given (CSV import: listed, and the
+     *                                admin may import anyway). Every other problem still refuses.
      * @return array  fieldId => normalised string value (only shown fields of this form)
      */
-    public function normaliseAnswers(object $formDef, array $payloadFields, array $parentAnswers = [], ?array &$hidden = null): array
+    public function normaliseAnswers(object $formDef, array $payloadFields, array $parentAnswers = [], ?array &$hidden = null, ?array &$soft = null): array
     {
         $fields = $this->getFields((int) $formDef->id);
         $values = [];
@@ -284,7 +287,14 @@ class SubmissionValidator
                 if ($checked === null) {
                     throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
                 }
-                $this->validateValue($checked, $answer);
+                try {
+                    $this->validateValue($checked, $answer);
+                } catch (ValidationException $e) {
+                    if ($soft === null) {
+                        throw $e;
+                    }
+                    $soft[$fieldId] = $e->getMessage();
+                }
             }
         }
 
@@ -294,7 +304,10 @@ class SubmissionValidator
                 continue;
             }
             if (trim($values[$fieldId] ?? '') === '') {
-                throw new ValidationException('"' . $field->label . '" is required.');
+                if ($soft === null) {
+                    throw new ValidationException('"' . $field->label . '" is required.');
+                }
+                $soft[$fieldId] = '"' . $field->label . '" is required.';
             }
         }
 

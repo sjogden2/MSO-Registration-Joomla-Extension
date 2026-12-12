@@ -20,13 +20,10 @@ class AnswersReadGateTest extends TestCase
         'admin/src/Model/SchedulesolverModel.php' => 'schedule field references',
         'admin/src/Service/TeamRegistrations.php' => 'schedule field references',
         // Counts across entries of one question (option limits, answers a change would affect)
-        'site/src/Model/FormModel.php' => 'getOptionUsageCounts(): option counts across entries',
+        'site/src/Service/OptionLimits.php' => 'option counts across entries',
         'admin/src/Service/SaveImpact.php' => 'answers of the edited question',
         'admin/src/Controller/FormfieldsController.php' => 'answers of the question being deleted',
     ];
-
-    /** Lines of a FormModel read that are counts (getOptionUsageCounts), not an entry's answers. */
-    private const FORM_MODEL_COUNTS = 'getOptionUsageCounts';
 
     /** Statements (split on ';') that read the answers table. */
     public static function reads(string $php): array
@@ -61,10 +58,7 @@ class AnswersReadGateTest extends TestCase
                     continue;
                 }
                 $php = file_get_contents($file->getPathname());
-                if ($rel === 'site/src/Model/FormModel.php') {
-                    // Only the option counts may read directly: every other read in FormModel is an offender
-                    $php = preg_replace('/public function ' . self::FORM_MODEL_COUNTS . '\b.*?\n    }\n/s', '', $php);
-                } elseif (isset(self::ALLOWED[$rel])) {
+                if (isset(self::ALLOWED[$rel])) {
                     continue;
                 }
                 foreach (self::reads($php) as $statement) {

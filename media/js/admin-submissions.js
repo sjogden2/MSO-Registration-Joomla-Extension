@@ -485,6 +485,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // ── CSV Import Dialog ───────────────────────────────────────
+
+    const importDialog = document.getElementById('importDialog');
+    const btnImportCsv = document.getElementById('btnImportCsv');
+    if (btnImportCsv && importDialog) {
+        btnImportCsv.addEventListener('click', () => importDialog.showModal());
+        document.getElementById('importDialogClose')?.addEventListener('click', () => importDialog.close());
+        document.getElementById('importDialogCloseBtn')?.addEventListener('click', () => importDialog.close());
+    }
+
     if (btnDownloadCsv) {
         btnDownloadCsv.addEventListener('click', () => {
             const checked = formTreeContainer.querySelectorAll('.form-tree-checkbox:checked');

@@ -53,13 +53,19 @@ com_regforms/
 │   │   │   ├── ScheduleEvents.php       # Schedule event names must be choices of the Student Events Field; where a choice is used
 │   │   │   ├── ScheduleSolver.php       # Schedule Solver: proposes a timeslot per team and self-schedule event (Joomla-free)
 │   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (cutoffs, pairings, pairing events)
-│   │   │   └── DefinitionReferences.php # What deleting a form/field removes and which references break
+│   │   │   ├── DefinitionReferences.php # What deleting a form/field removes and which references break
+│   │   │   ├── CsvCells.php             # CSV export formula guard and its exact inverse
+│   │   │   ├── CsvImportFile.php        # CSV import: read the file (codes, titles, labels, rows) (Joomla-free)
+│   │   │   ├── CsvImportMapping.php     # CSV import: which column goes where; mapping problems (Joomla-free)
+│   │   │   ├── CsvImportEntries.php     # CSV import: rows → entries once per UUID, parents first (Joomla-free)
+│   │   │   └── CsvImport.php            # CSV import: the checked pass under the tournament lock; preview or import
 │   │   ├── Model/
 │   │   │   ├── TournamentModel.php / TournamentsModel.php
 │   │   │   ├── FormdefinitionModel.php
 │   │   │   ├── FormfieldModel.php
 │   │   │   ├── EmailtemplateModel.php
 │   │   │   ├── SubmissionModel.php / SubmissionsModel.php
+│   │   │   ├── SubmissionimportModel.php # CSV import: the staged file (session), mapping, preview / import
 │   │   │   ├── SchedulesolverModel.php   # Solver input from the entries; the apply plan; Apply (under the tournament lock)
 │   │   ├── Table/
 │   │   │   ├── TournamentTable.php
@@ -112,6 +118,8 @@ com_regforms/
 │   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
 │   │   │   ├── TournamentSender.php     # A tournament's From / sender name / Reply-To: allowed domains, save checks, mailer setup
 │   │   │   ├── ValueWriter.php          # The only writer of stored answers; records answer history (#81)
+│   │   │   ├── OptionLimits.php         # Choice option limits: counts and the check (submit, edit, write back, CSV import)
+│   │   │   ├── RuleCleanup.php          # Show rules after answers changed: removes hidden answers here and below
 │   │   │   └── ErrorLog.php             # Logging to administrator/logs/com_regforms.php
 │   │   └── View/
 │   │       └── Form/HtmlView.php

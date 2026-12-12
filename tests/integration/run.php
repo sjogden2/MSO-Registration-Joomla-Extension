@@ -91,7 +91,7 @@ function http(string $method, string $url, mixed $body = null, array $headers = 
     }
     if (is_array($body) && ($headers['Content-Type'] ?? '') === 'application/json') {
         $body = json_encode($body);
-    } elseif (is_array($body)) {
+    } elseif (is_array($body) && !array_filter($body, fn ($v) => $v instanceof CURLFile)) {
         $body = http_build_query($body);
     }
     if ($body !== null) {
@@ -459,6 +459,37 @@ if ($filter === '--uuids') {
 
 if ($filter === '--n9-fixture') {
     echo json_encode(staleEventsFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
+    exit(0);
+}
+
+if ($filter === '--import-fixture') {
+    // Browser tests: a small tournament of their own for the CSV import (it-import-<tag>), entries inserted directly
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-import-$tag'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-import-$tag'");
+    if (($argv[3] ?? '') === 'delete') {
+        // Removed after the test: an extra tournament pushes others off the first page of the tournaments list
+        echo "{}\n";
+        exit(0);
+    }
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Import ' . $tag, 'slug' => 'it-import-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $label, string $name) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => 'TEXT', 'label' => $label, 'name' => $name,
+        'help_text' => '', 'required' => 1, 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $team = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Import Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $number = $ff($team, 'Team Number', 'team-number');
+    $student = $fd(['parent_form_id' => $team, 'relationship_type' => 'sub_form', 'title' => 'Import Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $name = $ff($student, 'Student Name', 'student-name');
+    foreach (['9' => [], '10' => ['Kid A', 'Kid B']] as $n => $kids) {
+        $rid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $team, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $rid, 'field_id' => $number, 'value' => (string) $n]);
+        foreach ($kids as $kid) {
+            $sid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $student, 'parent_submission_id' => $rid, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $sid, 'field_id' => $name, 'value' => $kid]);
+        }
+    }
+    echo json_encode(['t' => $t, 'slug' => 'it-import-' . $tag]), "\n";
     exit(0);
 }
 
@@ -4398,6 +4429,417 @@ $T('[P6 export] a sub-form exported without its parent form gives one row per en
     $col = fn (string $token) => array_search($token, $rows[0], true);
     $mine = array_values(array_filter($rows, fn ($row) => $row[$col('parent_uuid:student')] === $root));
     check(array_column($mine, $col('uuid:student')) === $students, 'student rows: ' . json_encode($mine));
+});
+
+// ───────────────────────────── Phase 6: CSV import ─────────────────────────────
+
+/** Upload a CSV for import; returns the response (303 to the map screen, or back with a message). */
+function importUpload(string $jar, string $token, int $t, string $csv, bool $copies = false): array
+{
+    $file = tempnam(sys_get_temp_dir(), 'itcsv');
+    file_put_contents($file, $csv);
+    $post = ['option' => 'com_regforms', 'task' => 'submissions.importUpload', 'tournament_id' => $t, $token => 1,
+        'import_file' => new CURLFile($file, 'text/csv', 'entries.csv')] + ($copies ? ['copies' => 1] : []);
+    try {
+        return http('POST', '/administrator/index.php?option=com_regforms', $post, [], $jar);
+    } finally {
+        unlink($file);
+    }
+}
+
+function importPage(string $jar, int $t, string $layout): string
+{
+    return http('GET', "/administrator/index.php?option=com_regforms&view=submissionimport&layout=$layout&tournament_id=$t", null, [], $jar)['body'];
+}
+
+/** The preview's counts: form title => [new, changed, unchanged]. */
+function importCounts(string $html, array $titles): array
+{
+    preg_match_all('#<tr data-form="(\d+)">\s*<td>([^<]*)</td>\s*<td>(\d+)</td>\s*<td>(\d+)</td>\s*<td>(\d+)</td>#', $html, $m, PREG_SET_ORDER);
+    $out = [];
+    foreach ($m as $r) {
+        $out[html_entity_decode($r[2], ENT_QUOTES)] = [(int) $r[3], (int) $r[4], (int) $r[5]];
+    }
+    return $out;
+}
+
+/** Rows of one preview table (id): list of cell texts. */
+function importTable(string $html, string $id): array
+{
+    if (!preg_match('#<table[^>]*id="' . $id . '".*?<tbody>(.*?)</tbody>#s', $html, $m)) {
+        return [];
+    }
+    preg_match_all('#<tr[^>]*>(.*?)</tr>#s', $m[1], $rows);
+    return array_map(fn ($row) => array_map(fn ($c) => trim(html_entity_decode(strip_tags($c), ENT_QUOTES)),
+        preg_match_all('#<td[^>]*>(.*?)</td>#s', $row, $c) ? $c[1] : []), $rows[1]);
+}
+
+function importFingerprint(string $html): string
+{
+    return preg_match('/name="fingerprint" value="([0-9a-f]{64})"/', $html, $m) ? $m[1] : '';
+}
+
+function importCommit(string $jar, string $token, int $t, string $fingerprint, bool $bypass = false): array
+{
+    return http('POST', '/administrator/index.php?option=com_regforms', ['option' => 'com_regforms', 'task' => 'submissions.importCommit',
+        'tournament_id' => $t, 'fingerprint' => $fingerprint, $token => 1] + ($bypass ? ['bypass' => 1] : []), [], $jar);
+}
+
+/** CSV text from rows of cells. */
+function csvText(array $rows): string
+{
+    $h = fopen('php://temp', 'r+');
+    foreach ($rows as $r) {
+        fputcsv($h, $r, ',', '"', '');
+    }
+    rewind($h);
+    return stream_get_contents($h);
+}
+
+/** Every stored answer and history row of a tournament (to prove an import changed nothing). */
+function tournamentState(int $t): array
+{
+    return [
+        q("SELECT s.uuid, s.status, s.modified, v.field_id, v.value FROM jos_regforms_submissions s LEFT JOIN jos_regforms_submission_values v ON v.submission_id = s.id
+            WHERE s.tournament_id = $t ORDER BY s.uuid, v.field_id")->fetch_all(MYSQLI_ASSOC),
+        (int) one("SELECT COUNT(*) c FROM jos_regforms_value_history h JOIN jos_regforms_submissions s ON s.id = h.submission_id WHERE s.tournament_id = $t")['c'],
+    ];
+}
+
+/**
+ * Import fixture: oneCopyFixture (show rules, Display only and Write back questions, email templates) plus a grid
+ * question, two teams with students and one permission slip.
+ */
+function importFixture(string $tag): array
+{
+    $x = oneCopyFixture($tag);
+    $now = date('Y-m-d H:i:s');
+    $x['f_grid'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'GRID', 'label' => 'Times', 'name' => 'times', 'help_text' => '',
+        'required' => 0, 'field_config' => json_encode(['rows' => ['Morning', 'Afternoon'], 'columns' => ['Yes', 'No']]), 'sort_order' => 11, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    [$x['bus'], $x['bus_students']] = rulesSubmit($x, [$x['f_name'] => '=SUM(1)', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => "'Acme",
+        $x['f_coach'] => 'bus@example.org', $x['f_grid'] => 'Morning: Yes | Afternoon: No'],
+        [[$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Bo', $x['f_seat'] => '12'], [$x['f_student'] => 'Cy', $x['f_events'] => 'Solo Event']]);
+    [$x['car'], $x['car_students']] = rulesSubmit($x, [$x['f_name'] => 'Car Team', $x['f_bus'] => 'No bus', $x['f_coach'] => 'car@example.org'],
+        [[$x['f_student'] => 'Di', $x['f_events'] => 'Solo Event']]);
+    $x['perm_uuid'] = uuid();
+    ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['perm'], 'uuid' => $x['perm_uuid'], 'parent_uuid' => $x['bus_students'][0],
+        'fields' => answers([$x['f_photo'] => 'Photos OK', $x['f_photo_name'] => 'Ann P', $x['f_bus_ok'] => 'yes', $x['w_student'] => 'Ann', $x['s_student'] => 'Ann'])]]]), 'permission slip');
+    return $x;
+}
+
+function importCleanup(array ...$xs): void
+{
+    foreach ($xs as $x) {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . (int) $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . (int) $x['t']);
+    }
+}
+
+$T('[P6 import] round trip: an unchanged export imported into the same tournament changes nothing (formula guard, grid, copies ignored)', function () {
+    $x = importFixture('imp1');
+    try {
+        [$jar, $token] = adminSession();
+        $csv = csvText(exportRows($x['t'], [], true));
+        $before = tournamentState($x['t']);
+        $r = importUpload($jar, $token, $x['t'], $csv);
+        check($r['status'] === 303 && str_contains($r['headers'], 'layout=map'), 'upload: HTTP ' . $r['status'] . ' ' . $r['headers']);
+
+        $map = importPage($jar, $x['t'], 'map');
+        $rows = importTable($map, 'importMapTable');
+        check(count($rows) > 20, 'map rows: ' . count($rows));
+        foreach ($rows as $row) {
+            $copy = str_contains($row[1], '(check)') || str_contains($row[1], '(shown)');
+            $expect = $copy ? 'Not imported' : 'By code';
+            check(str_starts_with($row[4], $expect), "column {$row[0]} ({$row[1]}): {$row[4]}");
+        }
+        check(str_contains($map, 'Write back question: its answer belongs to the earlier question'), 'Write back note missing');
+
+        $preview = importPage($jar, $x['t'], 'preview');
+        check(importCounts($preview, []) === ['Rules Team' => [0, 0, 2], 'Rules Student' => [0, 0, 3], 'Rules Permission' => [0, 0, 1]],
+            'counts: ' . json_encode(importCounts($preview, [])));
+        check(str_contains($preview, 'id="importNothing"') && importTable($preview, 'importProblems') === [], 'round trip not a no-op');
+        check(tournamentState($x['t']) === $before, 'the preview changed stored data');
+        check(storedOf($x['bus'])[$x['f_name']] === '=SUM(1)' && storedOf($x['bus'])[$x['f_company']] === "'Acme", 'stored values');
+    } finally {
+        importCleanup($x);
+    }
+});
+
+$T('[P6 import] changed cells update the entries: history source import by the admin, status edited, no emails; rows that disagree stop it', function () {
+    $x = importFixture('imp2');
+    try {
+        [$jar, $token] = adminSession();
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        $edited = $rows;
+        foreach ($edited as $i => $row) {
+            if ($i < 3) continue;
+            if ($row[$col('uuid:team')] === $x['bus']) {
+                $edited[$i][$col('field:team:coach-email')] = 'new-coach@example.org';
+            }
+            if ($row[$col('uuid:student')] === $x['bus_students'][1]) {
+                $edited[$i][$col('field:student:student-name')] = 'Cyrus';
+            }
+        }
+        $mails = mailFiles();
+        importUpload($jar, $token, $x['t'], csvText($edited));
+        $preview = importPage($jar, $x['t'], 'preview');
+        check(importCounts($preview, []) === ['Rules Team' => [0, 1, 1], 'Rules Student' => [0, 1, 2], 'Rules Permission' => [0, 0, 1]],
+            'counts: ' . json_encode(importCounts($preview, [])));
+        $changes = array_map(fn ($r) => [$r[3], $r[4], $r[5]], importTable($preview, 'importChanges'));
+        check($changes === [['Coach email', 'bus@example.org', 'new-coach@example.org'], ['Student Name', 'Cy', 'Cyrus']], 'changes: ' . json_encode($changes));
+
+        $r = importCommit($jar, $token, $x['t'], importFingerprint($preview));
+        check($r['status'] === 303 && str_contains($r['headers'], 'view=submissions'), 'commit: ' . $r['headers']);
+        check(storedOf($x['bus'])[$x['f_coach']] === 'new-coach@example.org' && storedOf($x['bus_students'][1])[$x['f_student']] === 'Cyrus', 'not stored');
+        $h = one("SELECT h.source, h.user_id, h.old_value, h.new_value FROM jos_regforms_value_history h JOIN jos_regforms_submissions s ON s.id = h.submission_id
+            WHERE s.uuid = '{$x['bus']}' AND h.field_id = {$x['f_coach']}");
+        $admin = (int) one("SELECT id FROM jos_users WHERE username = '" . getenv('ADMIN_USER') . "'")['id'];
+        check($h !== null && $h['source'] === 'import' && (int) $h['user_id'] === $admin && $h['new_value'] === 'new-coach@example.org', 'history: ' . json_encode($h));
+        check(one("SELECT status FROM jos_regforms_submissions WHERE uuid = '{$x['bus']}'")['status'] === 'edited', 'status not edited');
+        check(one("SELECT status FROM jos_regforms_submissions WHERE uuid = '{$x['car']}'")['status'] === 'submitted', 'unchanged entry touched');
+        check(newMail($mails) === [], 'emails were sent');
+        check(importPage($jar, $x['t'], 'preview') === '' || !str_contains(importPage($jar, $x['t'], 'preview'), 'importCounts'), 'staged file kept after import');
+
+        // An entry repeats on every row below it: one row changed alone stops the import
+        $one = $rows;
+        foreach ($one as $i => $row) {
+            if ($i >= 3 && $row[$col('uuid:team')] === $x['bus']) {
+                $one[$i][$col('field:team:team-name')] = 'Only here';
+                break;
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($one));
+        $preview = importPage($jar, $x['t'], 'preview');
+        check(preg_match('/Rows \d+ and \d+ differ for the &quot;Rules Team&quot; entry ' . $x['bus'] . ': &quot;Team Name&quot;/', $preview) === 1, 'conflict not reported');
+        check(importFingerprint($preview) === '', 'Import offered for a file with problems');
+    } finally {
+        importCleanup($x);
+    }
+});
+
+$T('[P6 import] into a copy: without "Insert as new copies" the UUIDs are refused; with it the same tree is created', function () {
+    $x = importFixture('imp3');
+    $copy = null;
+    try {
+        [$jar, $token] = adminSession();
+        http('POST', "/administrator/index.php?option=com_regforms&task=tournament.duplicate&id={$x['t']}", [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $copy = one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE '{$x['slug']}-copy-%' ORDER BY id DESC LIMIT 1");
+        check($copy !== null, 'duplicate failed');
+        $copy = ['t' => (int) $copy['id']];
+        $rows = exportRows($x['t'], [], true);
+
+        importUpload($jar, $token, $copy['t'], csvText($rows));
+        $preview = importPage($jar, $copy['t'], 'preview');
+        check(str_contains($preview, 'This UUID belongs to an entry of another tournament') && importFingerprint($preview) === '', 'other tournament UUIDs not refused');
+
+        importUpload($jar, $token, $copy['t'], csvText($rows), true);
+        $preview = importPage($jar, $copy['t'], 'preview');
+        check(importCounts($preview, []) === ['Rules Team' => [2, 0, 0], 'Rules Student' => [3, 0, 0], 'Rules Permission' => [1, 0, 0]], 'counts: ' . json_encode(importCounts($preview, [])));
+        $r = importCommit($jar, $token, $copy['t'], importFingerprint($preview));
+        check(str_contains($r['headers'], 'view=submissions'), 'commit: ' . $r['headers']);
+
+        // Same rows apart from the UUIDs (and the copy's Test entry column: the copy is a draft)
+        $strip = function (array $rows): array {
+            $keep = array_keys(array_filter($rows[0], fn ($c) => !preg_match('/^(uuid|parent_uuid|test)(:|$)/', $c)));
+            $out = array_map(fn ($r) => implode("\x1f", array_map(fn ($i) => $r[$i] ?? '', $keep)), $rows);
+            sort($out);
+            return $out;
+        };
+        $copied = exportRows($copy['t'], [], true);
+        check($strip($copied) === $strip($rows), "copy differs:\n" . json_encode(array_slice($copied, 3)) . "\n" . json_encode(array_slice($rows, 3)));
+        check((int) one("SELECT COUNT(*) c FROM jos_regforms_submissions WHERE tournament_id = {$copy['t']} AND is_test = 1")['c'] === 6, 'draft copy: entries are not test entries');
+        $uuids = array_column(q("SELECT uuid FROM jos_regforms_submissions WHERE tournament_id = {$copy['t']}")->fetch_all(MYSQLI_ASSOC), 'uuid');
+        check(!array_intersect($uuids, [$x['bus'], $x['car'], $x['perm_uuid']]), 'copies kept the file UUIDs');
+    } finally {
+        importCleanup($x, ...($copy ? [$copy] : []));
+    }
+});
+
+$T('[P6 import] problems: answer checks are listed and imported only with "Import anyway"; a refused entry (option limit, bad UUID) imports nothing; answers to hidden questions are dropped', function () {
+    $x = importFixture('imp4');
+    try {
+        [$jar, $token] = adminSession();
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        $set = function (array $rows, string $uuidCol, string $uuid, string $code, string $value) use ($col): array {
+            foreach ($rows as $i => $row) {
+                if ($i >= 3 && $row[$col($uuidCol)] === $uuid) {
+                    $rows[$i][$col($code)] = $value;
+                }
+            }
+            return $rows;
+        };
+
+        // Required left empty and a bad email: listed as Check; Import waits for "Import anyway"
+        $soft = $set($set($rows, 'uuid:student', $x['bus_students'][1], 'field:student:student-name', ''), 'uuid:team', $x['car'], 'field:team:coach-email', 'nope');
+        importUpload($jar, $token, $x['t'], csvText($soft));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $problems = array_map(fn ($r) => [$r[3], $r[4]], importTable($preview, 'importProblems'));
+        check($problems === [['Check', '"Coach email" must be a valid email address.'], ['Check', '"Student Name" is required.']], 'problems: ' . json_encode($problems));
+        check(str_contains($preview, 'data-needs="importBypass"'), 'Import not tied to Import anyway');
+        $fp = importFingerprint($preview);
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($x['car'])[$x['f_coach']] === 'car@example.org', 'imported without Import anyway');
+        check(str_contains(importPage($jar, $x['t'], 'preview'), 'tick'), 'no reason given');
+        importCommit($jar, $token, $x['t'], $fp, true);
+        check(storedOf($x['car'])[$x['f_coach']] === 'nope' && storedOf($x['bus_students'][1])[$x['f_student']] === '', 'Import anyway did not store the answers as they are');
+
+        // Option limit: refused, and nothing else in the file is imported either
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(COALESCE(field_config, '{}'), '$.optionLimits', JSON_OBJECT('Yes, by bus', 1)) WHERE id = {$x['f_bus']}");
+        $rows = exportRows($x['t'], [], true);
+        $hard = $set($set($set($rows, 'uuid:team', $x['car'], 'field:team:bus', 'Yes, by bus'), 'uuid:team', $x['car'], 'field:team:bus-company', 'Zed Bus'),
+            'uuid:student', $x['bus_students'][0], 'field:student:student-name', 'Annie');
+        importUpload($jar, $token, $x['t'], csvText($hard));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $problems = array_map(fn ($r) => [$r[3], $r[4]], importTable($preview, 'importProblems'));
+        check(in_array(['Refused', 'The option "Yes, by bus" has reached its capacity limit and can no longer be selected.'], $problems, true), 'limit: ' . json_encode($problems));
+        check(str_contains($preview, 'id="importBlocked"') && importFingerprint($preview) === '', 'Import offered with a refused entry');
+        $r = importCommit($jar, $token, $x['t'], hash('sha256', 'forged'), true);
+        check(storedOf($x['bus_students'][0])[$x['f_student']] === 'Ann' && storedOf($x['car'])[$x['f_bus']] === 'No bus', 'a refused file imported something');
+
+        // Not a UUID: the file cannot be imported at all
+        importUpload($jar, $token, $x['t'], csvText($set($rows, 'uuid:team', $x['car'], 'uuid:team', 'not-a-uuid')));
+        check(str_contains(importPage($jar, $x['t'], 'preview'), 'in the UUID column of &quot;Rules Team&quot; is not a UUID'), 'bad UUID not reported');
+
+        // A hidden question's answer in the file is dropped and listed; the stored one goes (show rule)
+        $hidden = $set($rows, 'uuid:team', $x['bus'], 'field:team:bus', 'No bus');
+        importUpload($jar, $token, $x['t'], csvText($hidden));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $dropped = array_map(fn ($r) => [$r[3], $r[4]], importTable($preview, 'importDropped'));
+        check(in_array(['Bus company', "'Acme"], $dropped, true), 'dropped: ' . json_encode($dropped));
+        importCommit($jar, $token, $x['t'], importFingerprint($preview));
+        $team = storedOf($x['bus']);
+        check(!isset($team[$x['f_company']]) && !isset(storedOf($x['bus_students'][0])[$x['f_seat']]), 'hidden answers kept: ' . json_encode($team));
+        $rule = one("SELECT source FROM jos_regforms_value_history h JOIN jos_regforms_submissions s ON s.id = h.submission_id WHERE s.uuid = '{$x['bus_students'][0]}' AND h.field_id = {$x['f_seat']}");
+        check(($rule['source'] ?? '') === 'rule', 'student seat not removed as a rule change: ' . json_encode($rule));
+    } finally {
+        importCleanup($x);
+    }
+});
+
+$T('[P6 import] entries changed after the preview are not imported (fingerprint); a hidden tournament and missing permissions refuse', function () {
+    $x = importFixture('imp5');
+    try {
+        [$jar, $token] = adminSession();
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        foreach ($rows as $i => $row) {
+            if ($i >= 3 && $row[$col('uuid:team')] === $x['car']) {
+                $rows[$i][$col('field:team:team-name')] = 'Renamed';
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($rows));
+        $fp = importFingerprint(importPage($jar, $x['t'], 'preview'));
+        check($fp !== '', 'no Import');
+        // A family edits the same entry meanwhile
+        ok(api('form.update', ['submission_uuid' => $x['car'], 'fields' => answers([$x['f_name'] => 'Family Edit', $x['f_bus'] => 'No bus', $x['f_coach'] => 'car@example.org'])]), 'family edit');
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($x['car'])[$x['f_name']] === 'Family Edit', 'imported over a change made after the preview');
+        check(str_contains(importPage($jar, $x['t'], 'preview'), 'changed since the preview'), 'no reason given');
+
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        $r = importUpload($jar, $token, $x['t'], csvText($rows));
+        check(str_contains($r['headers'], 'view=submissions&tournament_id=' . $x['t']) && !str_contains($r['headers'], 'submissionimport'), 'hidden: upload accepted');
+        $r = importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($x['car'])[$x['f_name']] === 'Family Edit', 'hidden: imported');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+
+        withRestrictedManager(['core.create'], function ($rjar, $rtoken) use ($x, $rows) {
+            $r = importUpload($rjar, $rtoken, $x['t'], csvText($rows));
+            check(!str_contains($r['headers'], 'submissionimport'), 'no Create: upload accepted');
+            $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $rjar)['body'];
+            check(!str_contains($page, 'id="btnImportCsv"'), 'no Create: Import CSV button shown');
+        });
+    } finally {
+        importCleanup($x);
+    }
+});
+
+$T('[P6 import] a file without the codes row is matched by label (marked "check"); one without UUID columns is refused with a pointer to the metadata option', function () {
+    $x = importFixture('imp6');
+    try {
+        [$jar, $token] = adminSession();
+        $rows = exportRows($x['t'], [], true);
+        importUpload($jar, $token, $x['t'], csvText(array_slice($rows, 1)));
+        $map = importTable(importPage($jar, $x['t'], 'map'), 'importMapTable');
+        $how = array_unique(array_map(fn ($r) => explode(' ', $r[4])[0] . ' ' . (explode(' ', $r[4])[1] ?? ''), $map));
+        check(in_array('By label:', $how, true) && !in_array('By code', $how, true), 'label matching: ' . json_encode($how));
+        $preview = importPage($jar, $x['t'], 'preview');
+        check(importCounts($preview, []) === ['Rules Team' => [0, 0, 2], 'Rules Student' => [0, 0, 3], 'Rules Permission' => [0, 0, 1]], 'label round trip: ' . json_encode(importCounts($preview, [])));
+
+        importUpload($jar, $token, $x['t'], csvText(exportRows($x['t'], [], false)));
+        check(str_contains(importPage($jar, $x['t'], 'preview'), 'has columns but no UUID column, so its entries cannot be identified'), 'no-UUID file not refused');
+    } finally {
+        importCleanup($x);
+    }
+});
+
+$T('[P6 import] refusals: an entry is never moved to another parent; Max entries, a UUID of another form, a parent of the wrong form or none, and a second linked entry are refused - and then nothing is imported', function () {
+    $x = importFixture('imp7');
+    try {
+        [$jar, $token] = adminSession();
+        $message = function (string $csv) use ($jar, $token, $x): array {
+            importUpload($jar, $token, $x['t'], $csv);
+            $preview = importPage($jar, $x['t'], 'preview');
+            check(importFingerprint($preview) === '', 'Import offered for a file with refused entries');
+            return array_map(fn ($r) => $r[4], importTable($preview, 'importProblems'));
+        };
+        $build = function (array $forms, array $edits, array $inPlace = []) use ($x): string {
+            $rows = exportRows($x['t'], $forms, true);
+            $col = fn (string $code) => array_search($code, $rows[0], true);
+            $template = $rows[3];
+            foreach ($inPlace as [$uuidCode, $uuid, $set]) {
+                foreach ($rows as $i => $row) {
+                    if ($i >= 3 && $row[$col($uuidCode)] === $uuid) {
+                        foreach ($set as $code => $value) {
+                            $rows[$i][$col($code)] = $value;
+                        }
+                    }
+                }
+            }
+            foreach ($edits as $set) {
+                $row = $template;
+                foreach ($set as $code => $value) {
+                    $row[$col($code)] = $value;
+                }
+                $rows[] = $row;
+            }
+            return csvText($rows);
+        };
+        $new = uuid();
+        $new2 = uuid();
+        $kid = fn (string $uuid, string $parent) => ['uuid:student' => $uuid, 'parent_uuid:student' => $parent, 'field:student:student-name' => 'New kid'];
+
+        // Student-only file: Di (car's student) put under the bus team; two new kids under the bus team (it has 2, Max is 3);
+        // the team's own UUID in the student UUID column; a parent that is a student; a parent that does not exist
+        $csv = $build([$x['student']], [
+            $kid($new, $x['bus']), $kid($new2, $x['bus']),
+            $kid($x['car'], $x['car']),
+            $kid(uuid(), $x['bus_students'][0]),
+            $kid(uuid(), $x['perm_uuid']),
+            $kid(uuid(), uuid()),
+        ], [['uuid:student', $x['car_students'][0], ['parent_uuid:student' => $x['bus']]]]);
+        $got = $message($csv);
+        $expect = [
+            'The file puts this entry under another parent entry; the import does not move entries.',
+            'Its parent entry would have more than 3 "Rules Student" entries (the form\'s Max entries). To import them, raise it first.',
+            'This UUID belongs to an entry of another form of this tournament.',
+            'Its parent entry ' . $x['bus_students'][0] . ' is not a "Rules Team" entry of this tournament.',
+        ];
+        foreach ($expect as $m) {
+            check(in_array($m, $got, true), "missing refusal: $m\ngot: " . json_encode($got));
+        }
+        check(in_array('Its parent entry ' . $x['perm_uuid'] . ' is not a "Rules Team" entry of this tournament.', $got, true), 'a stored parent of another form: ' . json_encode($got));
+        check(count(array_filter($got, fn ($m) => str_contains($m, 'is not a "Rules Team" entry of this tournament.'))) === 3, 'a parent that does not exist: ' . json_encode($got));
+
+        // A permission slip for a student who has one already
+        $got = $message($build([$x['perm']], [['uuid:permission' => uuid(), 'parent_uuid:permission' => $x['bus_students'][0], 'field:permission:photo' => 'No photos']]));
+        check(in_array('Its parent entry already has a "Rules Permission" entry.', $got, true), 'second linked entry: ' . json_encode($got));
+        check(storedOf($x['car_students'][0])[$x['f_student']] === 'Di' && submissionCount("tournament_id = {$x['t']}") === 6, 'a refused file stored something');
+    } finally {
+        importCleanup($x);
+    }
 });
 
 // ───────────────────────────── runner ─────────────────────────────

@@ -18,6 +18,7 @@ class TournamentLockGateTest extends TestCase
         'duplicate',   // copies into a new draft tournament; the source is untouched
         'import',      // creates a new tournament
         'teamRegistrations', // reads answers for the block-event counts
+        'importCancel', // forgets the admin's staged CSV import (session only)
     ];
 
     /**

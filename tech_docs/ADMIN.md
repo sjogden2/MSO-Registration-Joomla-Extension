@@ -81,10 +81,10 @@ Apply proposal is its primary; cells that could not be placed on `--rf-admin-err
 `--rf-admin-pending-ring` and `--rf-admin-pending-strong` "was" text (the ring and text have light-mode
 values of their own, because Atum's `--warning` is 1.7:1 on white).
 
-Ported branches still to come adopt the map rather than their own colours: the CSV import (mapping Auto (token) / Mapped / Manual
-`rf-done`, Auto (label) and Needs attention `rf-pending`, Ignored `rf-neutral`; row actions
-create/update/skip/unchanged `rf-tag`; Commit is the primary, Dry run secondary). New colours are added
-as `--rf-admin-*` tokens with light and dark values.
+The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
+*Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
+primaries of their screens, Import CSV on the Submissions page is secondary (Export CSV is that area's primary).
+New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
 
@@ -412,4 +412,28 @@ something else is refused, naming the other change.
   - Rows: one per leaf entry. Linked entries (1:1 with their parent, also a linked form's own linked forms) share
     their parent's row; the entries of every sub-form, including a sub-form under a linked form, get rows of
     their own carrying their ancestors' answers. A form exported without its parent form starts its own rows.
+- **CSV import** (1.29.0; Create and Edit; not in a hidden tournament) — **Import CSV** opens a dialog: the file
+  (a CSV export of this component, ideally with *Include import metadata*; 4 MB at most, UTF-8) and **Insert as new
+  copies**. Then two screens, both with **Cancel import** in the toolbar:
+  1. **Columns** — each column of the file, its code, where it goes (a dropdown per column, grouped by form: UUID,
+     Parent UUID, Created, Modified and every question; *Not imported*) and how it was matched: **By code** (form
+     code + question code from the codes row), **By label: check** (form title + question label, unique match only;
+     files without the codes row), **Chosen** (changed by the admin). Display only and Write back questions are
+     never targets: their answer is the earlier question's, imported from that question's column. Problems that stop
+     the import whatever the rows hold are listed on top (two columns to one target, a form without a UUID column, a
+     form whose parent cannot be found). *Questions not in the file* lists what stays as it is.
+  2. **Preview** — the whole import run and rolled back: new / changed / unchanged entries per form, the stored
+     answers a show rule removes, **Problems** (*Refused*: the entry cannot be imported and nothing is; *Check*:
+     a Required question left empty, an answer that fails its question's check, a Created/Modified that is not a
+     time — imported as it is only with **Import anyway**), answers to hidden questions that are dropped, and every
+     changed answer (was / now). **Import** runs the same pass and commits; it is refused if anything differs from
+     the preview (e.g. a family edited an entry meanwhile).
+  - Entries: an entry repeats on every row below it (a team on each student's row); it is read once per form + UUID,
+    and rows that disagree about it stop the import. A UUID already in this tournament updates that entry (only the
+    columns in the file; an empty cell in an imported column clears the answer); others are added (parents first,
+    under the parent of the Parent UUID column or the parent form's UUID on the row). **Insert as new copies** gives
+    every entry a new UUID (needed for a file from another tournament: UUIDs are unique site-wide). Entries are
+    never deleted or moved. New entries keep the file's Created/Modified; updated ones get Modified = now and status
+    *edited*. In a Draft tournament new entries are test entries. History source *import*; **no emails are sent**.
+  - Security and the full list of checks: `SECURITY.md` "CSV import".
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.

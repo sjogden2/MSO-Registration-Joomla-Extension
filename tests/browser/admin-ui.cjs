@@ -12,6 +12,31 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 /** Screens to check; `prep` opens the hidden UI (panels, collapsed sections, dialogs). */
+/**
+ * CSV import screens: upload a small file into IT Sort through the Submissions page (codes, a label-matched column, a
+ * column that matches nothing; as new copies, with a Created time that is not one and a student whose parent is not
+ * in the tournament, so the preview shows a Check and a Refused problem), then stop on the map or go on to the preview.
+ */
+const importFile = () => {
+    const team = '11111111-1111-4111-8111-' + String(Date.now()).slice(-12).padStart(12, '0');
+    const orphan = '22222222-2222-4222-8222-222222222222';
+    return [
+        'uuid:team,created:team,field:team:team-number,,uuid:student,parent_uuid:student,,',
+        'Sort Team,,,,Sort Student,,Sort Student,Old Form',
+        'UUID,Created,Team Number,Team Number,UUID,Parent UUID,Student Name,Shoe size',
+        `${team},yesterday,42,42,,,,7`,
+        `,,,,33333333-3333-4333-8333-333333333333,${orphan},Kid,`,
+    ].join('\n');
+};
+const importUpload = async (p, toPreview) => {
+    await p.locator('#btnImportCsv').click();
+    await p.locator('#importDialog[open] #importFileInput').setInputFiles({ name: 'gate.csv', mimeType: 'text/csv', buffer: Buffer.from(importFile()) });
+    await p.check('#importCopies');
+    await Promise.all([p.waitForNavigation(), p.click('#importUploadBtn')]);
+    if (toPreview) await Promise.all([p.waitForNavigation(), p.click('#importPreviewBtn')]);
+    await p.locator(toPreview ? '#importProblems' : '#importMapTable').waitFor({ timeout: 10000 });
+};
+
 const SCREENS = (site, f) => {
     const A = `${site}/administrator/index.php?option=com_regforms`;
     return [
@@ -96,6 +121,12 @@ const SCREENS = (site, f) => {
             await p.locator('#btnExportCsv').click();
             await p.locator('#exportDialog[open] #includeMetadataCheckbox').waitFor({ timeout: 10000 });
         }],
+        ['submissions (import dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
+            await p.locator('#btnImportCsv').click();
+            await p.locator('#importDialog[open] #importFileInput').waitFor({ timeout: 10000 });
+        }],
+        ['CSV import: columns (by code, by label, not imported)', `${A}&view=submissions&tournament_id=${f.t_sort}`, (p) => importUpload(p, false)],
+        ['CSV import: preview (Check and Refused problems)', `${A}&view=submissions&tournament_id=${f.t_sort}`, (p) => importUpload(p, true)],
         ['submissions (change history dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             await p.locator('#rootSubmissionsTable .history-btn').first().click();
             await p.locator('#historyDialog[open] .rf-history-table').waitFor({ timeout: 10000 });

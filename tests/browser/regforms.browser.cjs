@@ -1490,7 +1490,9 @@ function collectErrors(page, sink) {
     });
 
     await test('admin: tournaments list Submissions link opens that tournament\'s submissions', async () => {
-        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        // Every tournament on one page (list[limit]=0, kept in the session): fixtures share a creation time, so a
+        // 20-per-page list puts the seeded ones on page 1 or 2 by tie order
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&list[limit]=0`);
         const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
         await Promise.all([admin.waitForNavigation(), row.locator('a[href*="view=submissions"]').click()]);
         await admin.waitForSelector('#btnExportCsv', { timeout: 10000 });
@@ -1522,8 +1524,67 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => document.getElementById('exportDialog').close());
     });
 
+    await test('admin: Import CSV: upload, map, preview, Import; Import waits for "Import anyway" when answers have problems', async () => {
+        // A tournament of its own: the import writes answer history, which the change-history test counts on IT Sort
+        const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--import-fixture', 'browser', ...args]).toString());
+        const x = cli();
+        try {
+            const subs = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`;
+            // The tournament's metadata export (plain values, no commas or quotes), as rows of cells
+            await admin.goto(subs);
+            await admin.click('#btnExportCsv');
+            await admin.locator('#exportDialog[open] .form-tree-checkbox').first().waitFor({ timeout: 10000 });
+            await admin.check('#includeMetadataCheckbox');
+            const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#btnDownloadCsv')]);
+            const original = require('fs').readFileSync(await dl.path(), 'utf8');
+            const cells = original.trimEnd().split('\n').map((l) => l.split(','));
+            const codes = cells[0];
+            const col = (code) => codes.indexOf(code);
+            assert(col('field:team:team-number') >= 0 && col('created:team') >= 0, 'codes row: ' + codes.join(','));
+            // Team "9": one row (no students)
+            const at = cells.findIndex((r, i) => i >= 3 && r[col('field:team:team-number')] === '9');
+            assert(at >= 3, 'no team 9 row');
+            const withCell = (code, value) => cells.map((r, i) => (i === at ? r.map((c, j) => (j === col(code) ? value : c)) : r)).map((r) => r.join(',')).join('\n');
+            const upload = async (text, copies = false) => {
+                await admin.goto(subs);
+                await admin.click('#btnImportCsv');
+                await admin.locator('#importDialog[open] #importFileInput').setInputFiles({ name: 'entries.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+                if (copies) await admin.check('#importCopies');
+                await Promise.all([admin.waitForNavigation(), admin.click('#importUploadBtn')]);
+                assert(/layout=map/.test(admin.url()), 'upload landed on ' + admin.url());
+                await Promise.all([admin.waitForNavigation(), admin.click('#importPreviewBtn')]);
+                assert(/layout=preview/.test(admin.url()), 'Preview landed on ' + admin.url());
+            };
+            const message = async () => admin.locator('#system-message-container').innerText();
+
+            await upload(withCell('field:team:team-number', '9b'));
+            const changes = await admin.locator('#importChanges tbody tr').allInnerTexts();
+            assert(changes.length === 1 && /Team Number\s+9\s+9b/.test(changes[0]), 'changes: ' + JSON.stringify(changes));
+            await Promise.all([admin.waitForNavigation(), admin.click('#importCommitBtn')]);
+            assert(/view=submissions/.test(admin.url()), 'Import landed on ' + admin.url());
+            assert(/0 new entries, 1 changed/.test(await message()), 'import message: ' + await message());
+
+            // A Created time that is not one (new copies): listed, and Import waits for "Import anyway"
+            await upload(withCell('created:team', 'yesterday'), true);
+            assert(/Created "yesterday" is not a date and time/.test(await admin.locator('#importProblems').innerText()), 'problem not listed');
+            const btn = admin.locator('#importCommitBtn');
+            assert(await btn.isDisabled(), 'Import enabled before "Import anyway"');
+            await admin.check('#importBypass');
+            assert(!(await btn.isDisabled()), 'Import still disabled after "Import anyway"');
+            await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-cancel button, button.button-cancel').first().click()]);
+            assert(/view=submissions/.test(admin.url()), 'Cancel landed on ' + admin.url());
+
+            // The original file puts the number back
+            await upload(original);
+            await Promise.all([admin.waitForNavigation(), admin.click('#importCommitBtn')]);
+            assert(/0 new entries, 1 changed/.test(await message()), 'restore: ' + await message());
+        } finally {
+            cli('delete');
+        }
+    });
+
     await test('admin: tournaments list public URL is a link (new tab) and keeps its copy button', async () => {
-        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&list[limit]=0`);
         const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t}"]`) });
         const link = row.locator('a[href$="/registration/it-open"]');
         assert((await link.count()) === 1, 'public URL is not a link');

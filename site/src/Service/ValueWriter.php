@@ -25,13 +25,20 @@ final class ValueWriter
     {
     }
 
-    /** The first answers of a new entry: stored, not history. */
+    /** The first answers of a new entry: stored (one statement), not history. */
     public function insertNew(int $submissionId, array $values): void
     {
-        foreach ($values as $fieldId => $value) {
-            $row = (object) ['submission_id' => $submissionId, 'field_id' => (int) $fieldId, 'value' => (string) $value];
-            $this->db->insertObject('#__regforms_submission_values', $row);
+        if (!$values) {
+            return;
         }
+        $db = $this->db;
+        $query = $db->getQuery(true)
+            ->insert($db->quoteName('#__regforms_submission_values'))
+            ->columns($db->quoteName(['submission_id', 'field_id', 'value']));
+        foreach ($values as $fieldId => $value) {
+            $query->values($submissionId . ', ' . (int) $fieldId . ', ' . $db->quote((string) $value));
+        }
+        $db->setQuery($query)->execute();
     }
 
     /**
