@@ -2,9 +2,12 @@
 /**
  * com_regforms install/update script (Joomla runs it from the package root; scripts/package.php packs it).
  *
- * After every install or update it converts email recipients stored as field codes (before 1.16.0) to field
- * ids: RecipientFields::migrateDatabase(). Safe to repeat. A recipient that matches no field stays in the
- * template as a flagged row and is listed in the installer messages and the Joomla log.
+ * After every install or update it converts, safe to repeat:
+ * - email recipients stored as field codes (before 1.16.0) to field ids: RecipientFields::migrateDatabase(). A recipient
+ *   that matches no field stays in the template as a flagged row;
+ * - the code-matching autofill of linked forms (before 1.26.0) to Fill from (Starting value): FillFrom::migrateDatabase().
+ *   A pair of different types gets a flagged Fill from.
+ * What did not convert is listed in the installer messages and the Joomla log.
  */
 
 defined('_JEXEC') or die;
@@ -21,12 +24,17 @@ class Com_regformsInstallerScript
             return true;
         }
 
-        // The class is read from the files the installer has just copied (the namespace map may not know them yet)
-        $file = JPATH_ROOT . '/components/com_regforms/src/Service/RecipientFields.php';
-        if (!is_file($file)) {
-            return true;
+        // The classes are read from the files the installer has just copied (the namespace map may not know them yet)
+        $dir = JPATH_ROOT . '/components/com_regforms/src/Service/';
+        foreach (['SubmissionValidator', 'RecipientFields', 'FillFrom'] as $class) {
+            if (class_exists('Joomla\\Component\\Regforms\\Site\\Service\\' . $class, false)) {
+                continue;
+            }
+            if (!is_file($dir . $class . '.php')) {
+                return true;
+            }
+            require_once $dir . $class . '.php';
         }
-        require_once $file;
 
         $app = Factory::getApplication();
         try {
@@ -44,6 +52,21 @@ class Com_regformsInstallerScript
             $lines = array_map(fn ($m) => 'template #' . $m['template'] . ': "' . $m['code'] . '"', $result['missing']);
             $app->enqueueMessage('com_regforms: these email recipients match no field and are kept flagged; open the template and choose a field - ' . implode('; ', $lines), 'warning');
             Log::add('Recipients matching no field after the 1.16.0 conversion: ' . implode('; ', $lines), Log::WARNING, 'com_regforms');
+        }
+
+        try {
+            $fill = \Joomla\Component\Regforms\Site\Service\FillFrom::migrateDatabase(Factory::getContainer()->get(DatabaseInterface::class));
+        } catch (\Throwable $e) {
+            $app->enqueueMessage('com_regforms: converting linked-form autofill to Fill from failed: ' . $e->getMessage(), 'error');
+
+            return false;
+        }
+        if ($fill['set'] > 0) {
+            $app->enqueueMessage('com_regforms: ' . $fill['set'] . ' question(s) of linked forms now fill from the question they matched by code (Fill from, Starting value).', 'message');
+        }
+        if ($fill['mismatch']) {
+            $app->enqueueMessage('com_regforms: ' . implode(' ', $fill['mismatch']), 'warning');
+            Log::add('Fill from conversion (1.26.0): ' . implode(' ', $fill['mismatch']), Log::WARNING, 'com_regforms');
         }
 
         return true;

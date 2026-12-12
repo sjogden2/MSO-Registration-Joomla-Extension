@@ -59,8 +59,8 @@ Changing a **field code** or a **form code** in the admin rewrites the placehold
 - **Refused:** a rename onto a code that an existing placeholder already uses, where that
   placeholder would then start to mean the renamed field or form. The save is refused with the template
   named; change that placeholder first.
-- **Linked-form autofill** (a field with the same code as an ancestor's field is filled from it) is not
-  rewritten; the save dialog lists the pairs a field rename breaks or creates.
+- **Fill from** points at the question itself (by id), so a code rename does not affect it (1.26.0; before, linked
+  forms were filled by matching codes and the save dialog listed the pairs a rename broke).
 
 ---
 

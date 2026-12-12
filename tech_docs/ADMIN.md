@@ -276,7 +276,7 @@ The four editors (tournament, form definition, field, email template) share one 
 
   | Edit | Dialog shows |
   |---|---|
-  | Field or form **code renamed** | Every email template whose placeholders are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). Linked-form autofill pairs the rename breaks or creates. Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
+  | Field or form **code renamed** | Every email template whose placeholders are rewritten, with each before → after (and how often). Bare placeholders left alone because the code is shared along the path ("check these by hand"). (Fill from points at the question itself, so a rename does not affect it.) Rules: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#renaming-codes) |
   | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
   | **Choices removed or renamed** that a schedule uses as an event name | Per choice, the SCHEDULE fields and block events that use it. They are not changed; afterwards they show "not a choice" and cannot be saved until a choice is picked |
   | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
@@ -351,11 +351,25 @@ something else is refused, naming the other change.
   Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
-- **Guards** (all refused with the questions named; the save dialog shows the refusal before saving): saving a
-  rule that does not fit; removing or renaming a choice a rule uses, or changing its question's type so the
-  condition no longer fits; moving a question above the one its rule depends on (drag-and-drop says why and puts
-  the order back); deleting a question another question's rule depends on (confirmed or not); deleting a form
-  when questions outside it depend on its questions (the delete dialog lists them and offers no Delete).
+- **Fill From an Earlier Form** (#79, collapsed when the question has none): *Question* — a question **of the same
+  type** on an *earlier form*: a form above this one whose entry is always saved before this form opens, i.e. with a
+  linked form on the way down (Student Information under Student under Team Registration takes Student and Team
+  Registration; a sub-form such as Student has none). Grouped by form, as "Label (code / type)"; stored by field id,
+  so renaming a code changes nothing. *How*: **Starting value** — a new entry starts with that answer, and so does an
+  edit where the question has none (blank, added later, or an entry the Schedule Solver created); the family can
+  change it, and it is stored as the entry's own answer. An answer a show rule hides above is not filled in, nor a
+  choice the question lacks (the editor names those choices). *Display only* and *Write back* follow (design
+  `tech_docs/design/parent-fields.md`). A stored question that is not available (deleted, not on an earlier form,
+  another type) stays selected with a red **Not available** chip and blocks Save.
+- In the form's question list such a question carries a **Fill from \<form\>** chip (tooltip: the mode and the
+  question); one that no longer fits shows a red **Fill broken** chip with the reason.
+- **Guards** (all refused with the questions named; the save dialog shows the refusal before saving), for show
+  rules and Fill from alike (`DependencyCheck`): saving a rule or Fill from that does not fit; changing the type of a question another fills from;
+  removing or renaming a choice a rule uses, or changing its question's type so the condition no longer fits;
+  moving a question above the one its rule depends on (drag-and-drop says why and puts the order back); deleting a
+  question another question depends on (confirmed or not); deleting a form when questions outside it depend on its
+  questions (the delete dialog lists them and offers no Delete); saving a form with a new parent or relationship
+  that breaks a question that depends on another ("The form was not saved. …", 1.26.0).
 
 ### Email Template Editor (`view=emailtemplate&layout=edit`)
 

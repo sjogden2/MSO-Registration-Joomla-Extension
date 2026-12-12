@@ -8,7 +8,7 @@ use Joomla\Database\DatabaseInterface;
 
 /**
  * What a family sees of an entry: its shown questions and their answers. The one source for the public summary
- * page, the email placeholders and linked-form auto-fill (tech_docs/FRONTEND.md, "Shown answers").
+ * page, the email placeholders and Fill from (tech_docs/FRONTEND.md, "Shown answers").
  *
  * A question a show rule hides is left out, decided from the stored answers when read, so a rule added after the
  * answers were stored hides them too.
@@ -92,26 +92,17 @@ final class ShownAnswers
     }
 
     /**
-     * Stored answers of an entry and the entries above it by field code, nearest entry first, hidden questions left
-     * out (linked-form auto-fill).
+     * The stored answers of an entry and the entries above it by field id, hidden questions left out: what
+     * Fill from (#79) starts a question with.
      *
-     * @return array<string, string>
+     * @return array<int, string>
      */
-    public function chainByCode(int $submissionId): array
+    public function chainValues(int $submissionId): array
     {
         $out = [];
-        for ($id = $submissionId, $seen = []; $id && !isset($seen[$id]); $id = (int) ($this->submission($id)->parent_submission_id ?? 0)) {
+        for ($id = $submissionId, $seen = []; $id && !isset($seen[$id]) && $this->submission($id); $id = (int) $this->submission($id)->parent_submission_id) {
             $seen[$id] = true;
-            $sub = $this->submission($id);
-            if (!$sub) {
-                break;
-            }
-            $fields = $this->validator->getFields((int) $sub->form_definition_id);
-            foreach ($this->ownShown($id) as $fid => $value) {
-                if (isset($fields[$fid])) {
-                    $out[(string) $fields[$fid]->name] ??= $value;
-                }
-            }
+            $out += $this->ownShown($id);
         }
 
         return $out;

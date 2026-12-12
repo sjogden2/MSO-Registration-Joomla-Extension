@@ -15,7 +15,7 @@ for it before the decisions.
 | [tournament-sender.md](tournament-sender.md) | #30 sender per tournament | built (1.21.0) | S |
 | [value-history.md](value-history.md) | #81 change history | built (1.22.0) | M |
 | [dependent-fields.md](dependent-fields.md) | #6 show a question only for some answers | built (1.23.0; solver part 1.24.0) | L (with parent-form sources and the solver) |
-| [parent-fields.md](parent-fields.md) | #78 display-only parent values, #79–80 fill from parent + write-back | decided | M + L |
+| [parent-fields.md](parent-fields.md) | #78–80 *Fill from* an earlier form: Starting value, Display only, Write back | decided; revised 2026-12-11 | M + L |
 | [invitation-links.md](invitation-links.md) | — (found 2026-12-09; residue of audit S1) | decided: accepted, documented | — |
 
 ### Build order (decision 8)
@@ -27,10 +27,9 @@ One branch and PR per row, each a minor version.
    items record their changes from the start: dependent fields clear answers, write-back changes a
    parent's answer.
 3. **#6 dependent fields.**
-4. **#78 display fields** — builds the "earlier form" field picker and the value resolver that #79–80
-   reuse.
-5. **#79–80 fill from parent + write-back** — replaces the code-matching autofill (plan N19 / R2) and
-   migrates existing tournaments to explicit settings.
+4. **#79 Fill from (Starting value)** (revised 2026-12-11) — the "earlier form" picker, the by-id resolver,
+   `DependencyCheck`, and the migration that replaces the code-matching autofill (plan N19 / R2).
+5. **#78 Display only + #80 Write back** — the other two modes of *Fill from*; one read path for answers.
 
 Every new admin screen or section joins the `tests/browser/admin-ui.cjs` gate and uses the colour map
 in `ADMIN.md` ("Colours and actions"). Every new admin write goes through `TournamentLock`.

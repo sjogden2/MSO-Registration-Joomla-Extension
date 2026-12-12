@@ -257,6 +257,33 @@ if (!empty($this->item->field_config)) {
                 </div>
             </fieldset>
 
+            <!-- Fill from (#79): media/js/formfield-editor.js fills it from the page options -->
+            <fieldset class="options-form mt-3" id="fillFromSection">
+                <legend>Fill From an Earlier Form</legend>
+                <details id="fillFromDetails" class="regforms-collapsible"<?php echo !empty(($configArr ?? [])['fillFrom']) ? ' open' : ''; ?>>
+                    <summary>Fill this question from an earlier form's answer</summary>
+                    <p class="small text-muted mt-2 mb-2">
+                        Earlier forms are the forms above this one whose entry is always saved before this form opens: those
+                        with a linked form on the way down. The question must be of the same type.
+                    </p>
+                    <div class="row g-2">
+                        <div class="col-md-7">
+                            <label for="fillFromSource" class="form-label">Question</label>
+                            <div class="rf-event-select"><select id="fillFromSource" class="form-select"></select></div>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="fillFromMode" class="form-label">How</label>
+                            <select id="fillFromMode" class="form-select"></select>
+                        </div>
+                    </div>
+                    <p class="small text-muted mt-2 mb-0" id="fillFromModeHelp">
+                        Starting value: a new entry starts with that answer, and so does an edit where this question has none.
+                        The family can change it; it is stored as this entry's own answer.
+                    </p>
+                    <p class="small rf-admin-warning-text mt-2 mb-0 regforms-hidden" id="fillFromHint"></p>
+                </details>
+            </fieldset>
+
             <!-- Show only when (#6): media/js/formfield-editor.js fills it from the page options -->
             <fieldset class="options-form mt-3" id="showRuleSection">
                 <legend>Show Only When</legend>

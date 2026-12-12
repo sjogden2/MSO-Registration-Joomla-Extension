@@ -11,7 +11,8 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
-use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
+use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Database\DatabaseInterface;
 
@@ -31,28 +32,44 @@ class HtmlView extends BaseHtmlView
     /** Show rules (#6): field id => ['text' => 'Shown when …', 'problem' => message|null] */
     public array $showRules = [];
 
-    /** The "Conditional" chip of each question with a rule: its wording, and what is wrong with it. */
-    private static function showRuleChips(int $tournamentId, int $formId): array
+    /** Fill from (#79): field id => ['chip' => 'Fill from <form>', 'text' => 'Starting value from …', 'problem' => message|null] */
+    public array $fills = [];
+
+    /**
+     * The chips of the questions that depend on another: "Conditional" with the rule's wording, "Fill from <form>" with
+     * the question it fills from, each with what is wrong with it. Returns [showRules, fills].
+     */
+    private static function dependencyChips(int $tournamentId, int $formId): array
     {
-        $check = ShowRuleCheck::load(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId);
+        $check = DependencyCheck::load(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId);
         $problems = [];
         foreach ($check->problems() as $p) {
-            $problems[$p['field']] ??= $p['message'];
+            $problems[$p['kind']][$p['field']] ??= $p['message'];
         }
-        $out = [];
+        $rules = $sources = [];
         foreach ($check->fields as $id => $f) {
-            if ($f['form'] !== $formId || empty($f['showWhen'])) {
+            if ($f['form'] !== $formId) {
                 continue;
             }
-            $rule = ShowRules::rule(['showWhen' => $f['showWhen']]);
-            $source = $rule ? ($check->fields[$rule['fieldId']]['label'] ?? null) : null;
-            $out[$id] = [
-                'text' => $rule && $source !== null ? ShowRules::describe($rule, $source) : 'Shown only for some answers',
-                'problem' => $problems[$id] ?? null,
-            ];
+            if (!empty($f['showWhen'])) {
+                $rule = ShowRules::rule(['showWhen' => $f['showWhen']]);
+                $source = $rule ? ($check->fields[$rule['fieldId']]['label'] ?? null) : null;
+                $rules[$id] = [
+                    'text' => $rule && $source !== null ? ShowRules::describe($rule, $source) : 'Shown only for some answers',
+                    'problem' => $problems['rule'][$id] ?? null,
+                ];
+            }
+            if ($f['fill'] !== null) {
+                $source = $check->fields[$f['fill']['fieldId']] ?? null;
+                $sources[$id] = [
+                    'chip' => $source ? 'Fill from ' . $check->formTitle($source['form']) : '',
+                    'text' => $source ? (FillFrom::MODES[$f['fill']['mode']] ?? $f['fill']['mode']) . ' from "' . $source['label'] . '" (' . $check->formTitle($source['form']) . ')' : '',
+                    'problem' => $problems['fill'][$id] ?? null,
+                ];
+            }
         }
 
-        return $out;
+        return [$rules, $sources];
     }
 
     public function display($tpl = null): void
@@ -70,7 +87,7 @@ class HtmlView extends BaseHtmlView
 
         if (!empty($this->item->id)) {
             $this->fields = $model->getFields($this->item->id);
-            $this->showRules = self::showRuleChips((int) $tournamentId, (int) $this->item->id);
+            [$this->showRules, $this->fills] = self::dependencyChips((int) $tournamentId, (int) $this->item->id);
             $this->emailTemplates = $model->getEmailTemplates($this->item->id);
             $this->otherFormDefs = $model->getOtherFormDefinitions($tournamentId, $this->item->id);
         } else {

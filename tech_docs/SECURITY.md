@@ -44,9 +44,11 @@ Rules that keep a link from granting more than its subtree:
 
 **Intentional, limited exposure of ancestor/sibling data** (features depend on it):
 
-- *Linked-form auto-fill*: a new linked form pre-fills fields whose code matches a field anywhere in
-  its parent chain, so the holder of a child link sees those matching ancestor values (and only those).
-  Give fields distinct codes if a value must not flow down.
+- *Fill from an earlier form* (#79, 1.26.0): a question set to fill from an ancestor question starts with that
+  ancestor's answer, so the holder of the child link sees the answers of the questions the admin picked (and only
+  those): never the ancestor's UUID, never an answer a show rule hides. The question must be on an earlier form
+  (`DependencyCheck`, checked on every save). Before 1.26.0 every question whose **code** matched an ancestor
+  question was filled; the update converted exactly those to explicit settings, and code matching is gone.
 - *Schedule data*: `form.getScheduleData` returns the team number and the names/event lists of the
   team's students to anyone holding the self-schedule link (needed to draw conflicts).
 - Student conflict blocking (block events, cross-event overlaps) is enforced in the browser only; the

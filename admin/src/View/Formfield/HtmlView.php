@@ -12,7 +12,8 @@ use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
-use Joomla\Component\Regforms\Administrator\Service\ShowRuleCheck;
+use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -54,6 +55,8 @@ class HtmlView extends BaseHtmlView
             'scheduleEvents' => ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->formDefinitionId)),
             // Show only when (#6): the stored rule and the questions it may depend on
             'showRule' => self::showRuleData($db, (int) $this->formDefinitionId, (int) ($this->item->id ?? 0), $config['showWhen'] ?? null),
+            // Fill from (#79): the stored setting and the questions of the earlier forms
+            'fillFrom' => self::fillFromData($db, (int) $this->formDefinitionId, is_array($config) ? $config : []),
         ]);
 
         parent::display($tpl);
@@ -66,7 +69,7 @@ class HtmlView extends BaseHtmlView
      */
     private static function showRuleData(DatabaseInterface $db, int $formId, int $fieldId, mixed $rule): array
     {
-        $check = ShowRuleCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
         $own = $check->fields[$fieldId] ?? null;
         $sources = [];
         foreach (array_merge([$formId], $check->ancestors($formId)) as $fid) {
@@ -83,6 +86,35 @@ class HtmlView extends BaseHtmlView
             : null;
 
         return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::OPS, 'blocked' => $blocked];
+    }
+
+    /**
+     * The "Fill from" picker: the questions with answers on the earlier forms (DependencyCheck::earlierForms), grouped by
+     * form, nearest first, as "Label (code / type)" with their type and choices (the editor offers those of the question's
+     * own type and warns about choices it lacks); the stored setting (kept even when it no longer fits, so the editor can
+     * flag it); the modes.
+     */
+    private static function fillFromData(DatabaseInterface $db, int $formId, array $config): array
+    {
+        $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $types = FormfieldModel::getFieldTypes();
+        $earlier = $check->earlierForms($formId);
+        $codes = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['id', 'name']))
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->whereIn($db->quoteName('form_definition_id'), $earlier ?: [0]))->loadAssocList('id', 'name') ?: [];
+        $sources = [];
+        foreach ($earlier as $fid) {
+            foreach ($check->fields as $id => $f) {
+                if ($f['form'] === $fid && DependencyCheck::hasAnswers($f['type'])) {
+                    $sources[] = ['id' => $id, 'form' => $check->formTitle($fid), 'type' => $f['type'], 'options' => $f['options'],
+                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
+                }
+            }
+        }
+        $fill = FillFrom::of($config) ?? (array_key_exists('fillFrom', $config) ? ['fieldId' => 0, 'mode' => 'start'] : null);
+
+        return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::MODES];
     }
 
     protected function addToolbar(): void

@@ -5,15 +5,11 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Model\ListModel;
+use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
 
 class SubmissionsModel extends ListModel
 {
-    /**
-     * Display-only field types excluded from data display.
-     */
-    private const DISPLAY_ONLY_TYPES = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
-
     public function __construct($config = [])
     {
         if (empty($config['filter_fields'])) {
@@ -244,7 +240,7 @@ class SubmissionsModel extends ListModel
     {
         $db = $this->getDatabase();
 
-        $excludeTypes = array_map([$db, 'quote'], self::DISPLAY_ONLY_TYPES);
+        $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
         $query = $db->getQuery(true)
             ->select('ff.id, ff.label, ff.field_type, sv.value')
             ->from($db->quoteName('#__regforms_submission_values', 'sv'))
@@ -470,7 +466,7 @@ class SubmissionsModel extends ListModel
     private function getFormFieldDefs(int $formDefId): array
     {
         $db = $this->getDatabase();
-        $excludeTypes = array_map([$db, 'quote'], self::DISPLAY_ONLY_TYPES);
+        $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
 
         $query = $db->getQuery(true)
             ->select('ff.id, ff.label, ff.name, ff.field_type')

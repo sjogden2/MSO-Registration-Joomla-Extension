@@ -16,6 +16,7 @@ class SubmissionValidator
     /** Lower-case RFC 4122 UUID (any version), as produced by crypto.randomUUID() and the server. */
     public const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/';
 
+    /** Question types that store no answer */
     public const DISPLAY_ONLY_TYPES = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
 
     public const MAX_VALUE_LENGTH = 10000;
