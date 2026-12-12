@@ -22,7 +22,9 @@ Browser                          FormController              FormModel          
   │                                   │                          │    validate answers        │
   │                                   │                          │    option + slot capacity  │
   │                                   │                          │    INSERT submission ──────┤
-  │                                   │                          │    INSERT values ──────────┤
+  │                                   │                          │    INSERT values ──────────┤ (own answers only)
+  │                                   │                          │    write back (#80) ───────┤ answers of the entries
+  │                                   │                          │      (see Write back)      │ above; rules there
   │                                   │                          ├─ COMMIT, RELEASE_LOCK ───→┤
   │                                   │                          ├─ sendSubmissionEmails() ──┤
   │                                   │                          │    on_submit templates     │
@@ -49,11 +51,27 @@ Browser                          FormController              FormModel          
   │                                   │                          │    INSERT value_history ───┤ (if track_history)
   │                                   │                          │  ValueWriter::clear(): ────┤ hidden answers, here
   │                                   │                          │    and in entries below    │ and below (source rule)
+  │                                   │                          │  write back (#80) ─────────┤ (see Write back)
   │                                   │                          │  UPDATE status=edited ─────┤
   │                                   │                          ├─ COMMIT ─────────────────→┤
   │                                   │                          ├─ sendEditEmails() ────────┤
   │← JSON { status, uuid, warnings[] } ┤                         │                           │
 ```
+
+## Write back
+
+A question with *Fill from* in mode **Write back** (#80, 1.27.0) has no answer of its own: its answer is the one of
+the question it fills from, in the entry above (one copy). In the same lock and transaction as the save above:
+
+1. `SubmissionValidator::normaliseAnswers()` checks the answer as that question (its choices, format rules); the
+   rules of this form see the new answer there. `splitWriteBack()` takes it out of the entry's own answers.
+2. `FormModel::writeBack()` finds the entry above whose form holds the question (`Answers::entryAbove()`), drops an
+   answer a rule hides there (with the new answers), checks that question's option limits for that entry, and
+   writes through `ValueWriter::change()` with source `write_back` and the family's entry in `via_submission_id`.
+3. `applyRulesAt()` applies the rules of that entry and the entries below it (an answer they now hide is removed,
+   source `rule`).
+
+The earlier form's edit emails are not sent; this form's emails are. Any refusal fails the whole save.
 
 ## Delete Sub-form Entry
 

@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
@@ -77,7 +78,7 @@ class HtmlView extends BaseHtmlView
                 $earlier = $fid !== $formId || $own === null || [$f['sort'], $id] < [$own['sort'], $fieldId];
                 if ($f['form'] === $fid && $id !== $fieldId && $earlier && ShowRules::opsFor($f['type'])) {
                     $sources[] = ['id' => $id, 'label' => $f['label'], 'form' => $check->forms[$fid]['title'] ?? '',
-                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $f['options']];
+                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)];
                 }
             }
         }
@@ -107,14 +108,19 @@ class HtmlView extends BaseHtmlView
         foreach ($earlier as $fid) {
             foreach ($check->fields as $id => $f) {
                 if ($f['form'] === $fid && DependencyCheck::hasAnswers($f['type'])) {
-                    $sources[] = ['id' => $id, 'form' => $check->formTitle($fid), 'type' => $f['type'], 'options' => $f['options'],
+                    // oneCopy: itself Display only or Write back (offered for Starting value only)
+                    $sources[] = ['id' => $id, 'form' => $check->formTitle($fid), 'type' => $f['type'], 'options' => $check->choicesOf($id),
+                        'oneCopy' => FillFrom::isOneCopy($f['fill']),
                         'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
                 }
             }
         }
         $fill = FillFrom::of($config) ?? (array_key_exists('fillFrom', $config) ? ['fieldId' => 0, 'mode' => 'start'] : null);
 
-        return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::MODES];
+        // Write back to an email that receives emails, or to the Team number field (#80, decision 5): warned, not refused
+        $warnings = (new WriteBackWarnings($db, DefinitionSnapshot::tournamentOfForm($db, $formId)))->sources($formId);
+
+        return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::MODES, 'warnings' => (object) $warnings];
     }
 
     protected function addToolbar(): void

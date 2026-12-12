@@ -124,6 +124,11 @@ final class DependencyCheck
         if (!$sameFormEarlier && !in_array($source['form'], $this->ancestors($field['form']), true)) {
             return '"' . $source['label'] . '" must be earlier in the same form or on a form above it.';
         }
+        if (($source['fill']['mode'] ?? '') === 'display') {
+            $shown = $this->fields[$source['fill']['fieldId']] ?? null;
+            return '"' . $source['label'] . '" is Display only; make the rule depend on the question it shows'
+                . ($shown ? ' ("' . $shown['label'] . '", ' . $this->formTitle($shown['form']) . ')' : '') . '.';
+        }
         $ops = ShowRules::opsFor($source['type']);
         if (!$ops) {
             return '"' . $source['label'] . '" is not a multiple choice, dropdown or checkbox question.';
@@ -133,12 +138,23 @@ final class DependencyCheck
                 . implode(' or ', array_map(fn ($o) => '"' . ShowRules::OPS[$o] . '"', $ops)) . '.';
         }
         foreach ((array) $rule['value'] as $value) {
-            if (!in_array($value, $source['options'], true)) {
+            if (!in_array($value, $this->choicesOf($sourceId), true)) {
                 return '"' . $value . '" is not a choice of "' . $source['label'] . '".';
             }
         }
 
         return null;
+    }
+
+    /** The choices of a question: a Write back or Display only question has those of the question it comes from. */
+    public function choicesOf(int $fieldId): array
+    {
+        $field = $this->fields[$fieldId] ?? null;
+        if ($field && FillFrom::isOneCopy($field['fill'])) {
+            return $this->fields[$field['fill']['fieldId']]['options'] ?? [];
+        }
+
+        return $field['options'] ?? [];
     }
 
     /** Fill from: a question with answers, of the same type, on a form whose entry is saved before this one opens. */
@@ -166,6 +182,17 @@ final class DependencyCheck
         }
         if (!isset(FillFrom::MODES[$mode])) {
             return 'choose how it fills (' . implode(', ', array_map(fn ($m) => '"' . $m . '"', FillFrom::MODES)) . ').';
+        }
+        if (FillFrom::isOneCopy(['fieldId' => $sourceId, 'mode' => $mode])) {
+            // One copy: the answer lives on the question it comes from, never on another copy
+            if (FillFrom::isOneCopy($source['fill'])) {
+                $origin = $this->fields[$source['fill']['fieldId']] ?? null;
+                return '"' . $source['label'] . '" is itself filled from another form; choose the question it comes from'
+                    . ($origin ? ' ("' . $origin['label'] . '", ' . $this->formTitle($origin['form']) . ')' : '') . '.';
+            }
+            if ($mode === 'writeback' && $field['type'] === 'SCHEDULE') {
+                return 'a Schedule question cannot write back (its timeslots are checked on its own form); use Starting value or Display only.';
+            }
         }
 
         return null;

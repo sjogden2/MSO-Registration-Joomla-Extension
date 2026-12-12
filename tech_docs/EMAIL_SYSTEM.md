@@ -35,11 +35,14 @@ Inside `[[#each:form-code]] … [[/each]]` a bare `[[field-code]]` is looked up 
 
 ## Recipients
 
-A template's recipients are **EMAIL fields**, chosen in the editor from the fields of the template's form and its ancestors, and stored by **field id** (`email_templates.recipient_fields`, `[{"field_id": 12}]`; `site/src/Service/RecipientFields.php`). The code and label in the editor are display only, so renaming a field, or giving another field its old code, never changes who is emailed. At send time each id is looked up in the answers of the submission and its parent submissions (`EmailService::getChainValuesByFieldId`); an empty or invalid address is skipped, and a template with no usable recipient sends nothing (logged; a resend reports "no valid recipient").
+A template's recipients are **EMAIL fields**, chosen in the editor from the fields of the template's form and its ancestors, and stored by **field id** (`email_templates.recipient_fields`, `[{"field_id": 12}]`; `site/src/Service/RecipientFields.php`). The code and label in the editor are display only, so renaming a field, or giving another field its old code, never changes who is emailed. At send time each id is looked up in the answers of the submission and its parent submissions (`EmailService::getChainValuesByFieldId`, through `Answers`: a *Display only* or *Write back* question has the address above); an empty or invalid address is skipped, and a template with no usable recipient sends nothing (logged; a resend reports "no valid recipient").
 
 - **Flagged recipient:** when the field a row points at is deleted (or the row came from an old file/database and matched no field), the row is kept as `{"field_id": 0, "field_name": "<what it was>"}`. The editor shows it with a **Field not found** chip and blocks Save until it is replaced or removed; the server refuses it too (`EmailtemplateTable::check`). It sends nothing meanwhile.
 - **Duplicate and import:** copies point at the copied fields (ids remapped like `schedule_config.fieldRefs`). Export format **v3** and later carry ids; v1/v2 files carry codes (`{"field_name": "…"}`, optionally prefixed `form-code:`), which the import resolves within each template's form and its ancestors — a code that matches nothing becomes a flagged row and an import warning.
 - **Upgrade from before 1.16.0:** `script.php` converts stored codes to ids after every install/update (`RecipientFields::migrateDatabase`, repeatable): a bare code takes the nearest form's field (what the old sender did), `form-code:field` that form's field. Rows that match nothing stay flagged and are listed in the installer messages and the Joomla log.
+- **Write back** (#80): when a *Write back* question lets families change an address a template sends to, the
+  template editor shows a warning under that recipient, and saving shows it again; the save goes through
+  ([SECURITY.md](SECURITY.md#write-back)).
 - **Not recipients:** email-body placeholders (`[[…]]`) stay text and are rewritten on a code rename (below).
 
 ---

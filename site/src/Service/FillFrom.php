@@ -13,8 +13,8 @@ use Joomla\Database\DatabaseInterface;
  */
 final class FillFrom
 {
-    /** mode => what the admin sees. Display only and Write back come with PR B (design, "Revision 2026-12-11"). */
-    public const MODES = ['start' => 'Starting value'];
+    /** mode => what the admin sees (design, "Revision 2026-12-11") */
+    public const MODES = ['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'];
 
     /** Choice types: a value fills only when each of its choices is one of the question's (the validator's rule). */
     private const SINGLE_CHOICE = ['MULTIPLE_CHOICE', 'LIST', 'DROPDOWN'];
@@ -30,6 +30,15 @@ final class FillFrom
         }
 
         return ['fieldId' => (int) ($fill['fieldId'] ?? 0), 'mode' => (string) ($fill['mode'] ?? 'start')];
+    }
+
+    /**
+     * Display only and Write back keep one copy: the question has no answer of its own, it reads (and Write back
+     * writes) the answer of the earlier entry (Answers).
+     */
+    public static function isOneCopy(?array $fill): bool
+    {
+        return $fill !== null && in_array($fill['mode'], ['display', 'writeback'], true);
     }
 
     /** Whether $value can be this question's answer: for choice questions, every choice is one of $options. */

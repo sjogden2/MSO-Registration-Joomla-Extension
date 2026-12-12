@@ -358,13 +358,23 @@ something else is refused, naming the other change.
   so renaming a code changes nothing. *How*: **Starting value** — a new entry starts with that answer, and so does an
   edit where the question has none (blank, added later, or an entry the Schedule Solver created); the family can
   change it, and it is stored as the entry's own answer. An answer a show rule hides above is not filled in, nor a
-  choice the question lacks (the editor names those choices). *Display only* and *Write back* follow (design
-  `tech_docs/design/parent-fields.md`). A stored question that is not available (deleted, not on an earlier form,
-  another type) stays selected with a red **Not available** chip and blocks Save.
+  choice the question lacks (the editor names those choices). **Display only** (1.27.0): the family sees the
+  earlier form's current answer, read-only; nothing is stored, *Required* does not apply (the editor turns it off).
+  **Write back** (1.27.0): the family sees the earlier answer and can change it; saving changes the answer on the
+  earlier form (one copy). It uses the earlier question's choices, settings and option limits. Both show the
+  earlier answer on the family's own summary, emails and CSV, follow this question's *Show in results*, and are
+  hidden where a rule hides the earlier answer. Their question must have its own answer (not another Display only
+  or Write back question); a Schedule question cannot write back. A stored question that is not available
+  (deleted, not on an earlier form, another type) stays selected with a red **Not available** chip and blocks Save.
+- **Write back warning** (decision 5): when the earlier question is an email address that receives emails, or the
+  schedule's Team number field, the editor shows what families could do (redirect those emails; move their team),
+  and so does the message after saving. The save goes through ([SECURITY.md](SECURITY.md#write-back)). The email
+  template editor shows the same warning under such a recipient.
 - In the form's question list such a question carries a **Fill from \<form\>** chip (tooltip: the mode and the
   question); one that no longer fits shows a red **Fill broken** chip with the reason.
 - **Guards** (all refused with the questions named; the save dialog shows the refusal before saving), for show
-  rules and Fill from alike (`DependencyCheck`): saving a rule or Fill from that does not fit; changing the type of a question another fills from;
+  rules and Fill from alike (`DependencyCheck`): saving a rule or Fill from that does not fit; a show rule that depends on a Display only question (it depends on
+  the question shown instead); changing the type of a question another fills from;
   removing or renaming a choice a rule uses, or changing its question's type so the condition no longer fits;
   moving a question above the one its rule depends on (drag-and-drop says why and puts the order back); deleting a
   question another question depends on (confirmed or not); deleting a form when questions outside it depend on its

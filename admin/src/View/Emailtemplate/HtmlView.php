@@ -9,6 +9,8 @@ use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
+use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 use Joomla\Component\Regforms\Site\Service\Placeholders;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -97,7 +99,18 @@ class HtmlView extends BaseHtmlView
             'validBlock'     => array_values(array_unique($validBlock)),
             'eachChildCodes' => (object) $eachChildCodes,
             'patterns'       => Placeholders::forScript(),
+            // Recipients families can change through a Write back question (#80): warned, not refused
+            'writeBack'      => (object) $this->writeBackWarnings(),
         ];
+    }
+
+    /** [email question id => warning] of the tournament (WriteBackWarnings::recipients()). */
+    private function writeBackWarnings(): array
+    {
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $tournamentId = $this->formDefinitionId ? DefinitionSnapshot::tournamentOfForm($db, (int) $this->formDefinitionId) : 0;
+
+        return $tournamentId ? (new WriteBackWarnings($db, $tournamentId))->recipients() : [];
     }
 
     protected function addToolbar(): void

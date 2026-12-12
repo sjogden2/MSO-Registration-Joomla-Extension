@@ -178,6 +178,13 @@ caller's transaction, with a `source` saying how). New write paths (write-back, 
 it; `tests/Unit/ValueWriterGateTest.php` fails on any other insert/update/delete of
 `#__regforms_submission_values`.
 
+**`Answers`** (`site/src/Service/Answers.php`) is the one read path for an entry's answers: `of(ids)` gives
+submission id => field id => answer, with *Display only* and *Write back* questions (#78, #80) read from the entry
+above. Every reader that shows an entry's answers (summary, emails and recipients, CSV, values dialog, admin
+submission view, show-rule chains) uses it; `tests/Unit/AnswersReadGateTest.php` fails on any other read of
+`#__regforms_submission_values` outside its allow-list (the writer, the schedule's field-reference readers, and
+counts across entries).
+
 `FormModel` creates these services on first use and passes them the database connection and any needed context. To add a new service, follow this pattern: create a class in `site/src/Service/`, instantiate it lazily in `FormModel`, and delegate the relevant method calls.
 
 ## Errors

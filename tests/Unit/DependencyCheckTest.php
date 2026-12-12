@@ -71,9 +71,45 @@ class DependencyCheckTest extends TestCase
         $this->assertSame('Fill from of "Filled" (Self-Scheduling): "Student Name" ' . $msg, $problem(4, self::fill(20)), 'not above it');
         $this->assertSame($pre . '"Coach Email" is an Email question and this one is Text; Fill from needs the same type.', $problem(3, self::fill(12)));
         $this->assertSame($pre . 'a Section Header has no answer to fill.', $problem(3, self::fill(20), 'SECTION_HEADER'));
-        $this->assertSame($pre . 'choose how it fills ("Starting value").', $problem(3, self::fill(20, 'display')), 'Display only is not built yet');
+        $this->assertNull($problem(3, self::fill(20, 'display')));
+        $this->assertNull($problem(3, self::fill(20, 'writeback')));
+        $this->assertSame($pre . 'choose how it fills ("Starting value", "Display only", "Write back").', $problem(3, self::fill(20, 'copy')));
         $this->assertSame($pre . 'choose the question it fills from.', $problem(3, ['fillFrom' => 'x']));
         $this->assertSame([], self::tree()->problems());
+    }
+
+    public function testDisplayOnlyAndWriteBackTakeTheQuestionTheAnswerComesFromAndNoScheduleWritesBack(): void
+    {
+        $c = self::tree();
+        $c->fields[40] = DependencyCheck::fieldRow(2, 3, 'Name shown', 'TEXT', null, self::fill(10, 'display'));
+        $c->fields[41] = DependencyCheck::fieldRow(2, 4, 'Name copy', 'TEXT', null, self::fill(10, 'start'));
+        $c->fields[13] = DependencyCheck::fieldRow(1, 3, 'Slot', 'SCHEDULE', null, null);
+        $c->forms[2]['relationship'] = 'linked';   // Student as a linked form, so Team is an earlier form of it
+        $msg = function (array $config, string $type = 'TEXT') use ($c): ?string {
+            $d = clone $c;
+            $d->fields[99] = DependencyCheck::fieldRow(3, 5, 'Filled', $type, null, $config);
+            $p = array_values(array_filter($d->problems(), fn ($p) => $p['field'] === 99));
+            return $p[0]['message'] ?? null;
+        };
+        $pre = 'Fill from of "Filled" (Student Information): ';
+        $this->assertSame([], $c->problems(), 'a Display only on a form below a linked form');
+        // A Display only or Write back question shows the answer it comes from, not another copy
+        $this->assertSame($pre . '"Name shown" is itself filled from another form; choose the question it comes from ("Team Name", Team).', $msg(self::fill(40, 'display')));
+        $this->assertSame($pre . '"Name shown" is itself filled from another form; choose the question it comes from ("Team Name", Team).', $msg(self::fill(40, 'writeback')));
+        $this->assertNull($msg(self::fill(40, 'start')), 'a starting value may come from a Display only question');
+        $this->assertNull($msg(self::fill(41, 'writeback')), 'a Starting value question has its own answer');
+        // A schedule question's timeslots are checked on its own form
+        $this->assertSame($pre . 'a Schedule question cannot write back (its timeslots are checked on its own form); use Starting value or Display only.', $msg(self::fill(13, 'writeback'), 'SCHEDULE'));
+        $this->assertNull($msg(self::fill(13, 'display'), 'SCHEDULE'));
+        // A show rule cannot depend on a Display only question: it depends on the question it shows
+        $c->fields[42] = DependencyCheck::fieldRow(1, 4, 'Kind', 'MULTIPLE_CHOICE', ['A', 'B'], null);
+        $c->fields[43] = DependencyCheck::fieldRow(2, 5, 'Kind shown', 'MULTIPLE_CHOICE', null, self::fill(42, 'display'));
+        $c->fields[44] = DependencyCheck::fieldRow(2, 6, 'Only some', 'TEXT', null, ['showWhen' => ['fieldId' => 43, 'op' => 'is', 'value' => 'A']]);
+        $p = array_values(array_filter($c->problems(), fn ($p) => $p['field'] === 44));
+        $this->assertSame('The show rule of "Only some" (Student): "Kind shown" is Display only; make the rule depend on the question it shows ("Kind", Team).', $p[0]['message'] ?? null);
+        // ... a Write back question can decide one (its answer changes on the page); its choices are the earlier question's
+        $c->fields[43] = DependencyCheck::fieldRow(2, 5, 'Kind shown', 'MULTIPLE_CHOICE', null, self::fill(42, 'writeback'));
+        $this->assertSame([], array_values(array_filter($c->problems(), fn ($p) => $p['field'] === 44)));
     }
 
     public function testFormSaveRefusalsCatchARelationshipOrParentChangeThatBreaksADependant(): void

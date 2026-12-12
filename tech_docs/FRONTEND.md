@@ -86,6 +86,10 @@ The summary page, the email placeholders and *Fill from* read answers through on
   other answers as stored (`ShownAnswers::text()`).
 - **Which questions**: those marked *Show in results*, on the summary page and in the email blocks alike.
 - Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
+- **Display only** (#78, partial `display_only.php`): the earlier answer as read-only text ("—" when empty), with
+  `data-display-only` (no input; `submit-responses.js` skips it). **Write back** (#80): the question renders with
+  the earlier question's choices and settings and its current answer; the server writes it back. Either is hidden
+  (`data-rule-hidden`) where a rule hides the earlier answer.
 - **Fill from** (#79, *Starting value*): an unanswered question set to fill from an earlier form starts with the
   stored answer above (`ShownAnswers::chainValues()`, from the parent link's entry on a new page, from the entry's
   own parent on an edit page; `FormModel::getFormStructure()`). Hidden answers and choices the question lacks are

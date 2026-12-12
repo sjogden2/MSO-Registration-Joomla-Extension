@@ -5,6 +5,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Model\ListModel;
+use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
 
@@ -240,16 +241,22 @@ class SubmissionsModel extends ListModel
     {
         $db = $this->getDatabase();
 
+        // The entry's answers (Answers: a Display only or Write back question has the answer above), in form order
+        $answers = (new Answers($db))->forEntry($submissionId);
         $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
-        $query = $db->getQuery(true)
-            ->select('ff.id, ff.label, ff.field_type, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId)
-            ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
-            ->order($db->quoteName('ff.sort_order') . ' ASC');
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
+        $rows = [];
+        if ($answers) {
+            $query = $db->getQuery(true)
+                ->select('ff.id, ff.label, ff.field_type')
+                ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+                ->whereIn($db->quoteName('ff.id'), array_keys($answers))
+                ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
+                ->order($db->quoteName('ff.sort_order') . ' ASC');
+            $rows = $db->setQuery($query)->loadObjectList() ?: [];
+            foreach ($rows as $row) {
+                $row->value = $answers[(int) $row->id];
+            }
+        }
         // Answers changed at least once (#81)
         $changed = $db->setQuery($db->getQuery(true)
             ->select('DISTINCT ' . $db->quoteName('field_id'))
@@ -412,17 +419,7 @@ class SubmissionsModel extends ListModel
 
         // Load all submission values
         $submissionIds = array_column($submissions, 'id');
-        $valueMap = [];
-        if (!empty($submissionIds)) {
-            $query = $db->getQuery(true)
-                ->select('sv.submission_id, sv.field_id, sv.value')
-                ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-                ->where($db->quoteName('sv.submission_id') . ' IN (' . implode(',', array_map('intval', $submissionIds)) . ')');
-            $values = $db->setQuery($query)->loadObjectList() ?: [];
-            foreach ($values as $v) {
-                $valueMap[(int) $v->submission_id][(int) $v->field_id] = $v->value;
-            }
-        }
+        $valueMap = $this->bulkLoadFieldValues($submissionIds);
 
         // Index submissions
         $subById = [];
@@ -504,18 +501,8 @@ class SubmissionsModel extends ListModel
             return [];
         }
 
-        $db = $this->getDatabase();
-        $query = $db->getQuery(true)
-            ->select('sv.submission_id, sv.field_id, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->where($db->quoteName('sv.submission_id') . ' IN (' . implode(',', array_map('intval', $submissionIds)) . ')');
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
-
-        $map = [];
-        foreach ($rows as $row) {
-            $map[(int) $row->submission_id][(int) $row->field_id] = $row->value;
-        }
-        return $map;
+        // Answers: a Display only or Write back question has the answer above
+        return (new Answers($this->getDatabase()))->of($submissionIds);
     }
 
     /**

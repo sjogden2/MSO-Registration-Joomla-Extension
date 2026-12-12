@@ -8,7 +8,8 @@ use Joomla\Database\DatabaseInterface;
 
 /**
  * What a family sees of an entry: its shown questions and their answers. The one source for the public summary
- * page, the email placeholders and Fill from (tech_docs/FRONTEND.md, "Shown answers").
+ * page, the email placeholders and Fill from (tech_docs/FRONTEND.md, "Shown answers"). Answers are read through
+ * Answers, so a Display only or Write back question shows the answer above.
  *
  * A question a show rule hides is left out, decided from the stored answers when read, so a rule added after the
  * answers were stored hides them too.
@@ -25,9 +26,12 @@ final class ShownAnswers
     /** @var array<int, array> submission id => entry() */
     private array $entries = [];
 
+    private Answers $answers;
+
     public function __construct(private DatabaseInterface $db, ?SubmissionValidator $validator = null)
     {
         $this->validator = $validator ?? new SubmissionValidator($db);
+        $this->answers = new Answers($db);
     }
 
     /**
@@ -103,6 +107,23 @@ final class ShownAnswers
         for ($id = $submissionId, $seen = []; $id && !isset($seen[$id]) && $this->submission($id); $id = (int) $this->submission($id)->parent_submission_id) {
             $seen[$id] = true;
             $out += $this->ownShown($id);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The questions of an entry and the entries above it that a rule hides (field id => true): a Display only or Write
+     * back question showing one of them is hidden too.
+     *
+     * @return array<int, true>
+     */
+    public function chainHidden(int $submissionId): array
+    {
+        $out = [];
+        for ($id = $submissionId, $seen = []; $id && !isset($seen[$id]) && $this->submission($id); $id = (int) $this->submission($id)->parent_submission_id) {
+            $seen[$id] = true;
+            $out += $this->hiddenIds($id);
         }
 
         return $out;
@@ -188,27 +209,18 @@ final class ShownAnswers
             $seen[$id] = true;
         }
         $formDef = $this->validator->getFormDefinition((int) $sub->tournament_id, (int) $sub->form_definition_id);
-        $own = $this->stored($submissionId);
+        $own = $this->answers->forEntry($submissionId);
         $hidden = array_filter(ShowRules::visibility($this->validator->formRules($formDef), $own + $above), fn ($s) => !$s);
+        // A Display only or Write back question is hidden where the answer it shows is (#78, #80)
+        foreach ($this->answers->oneCopyOf($submissionId) as $fieldId => $copy) {
+            $target = $this->answers->entryAbove($submissionId, $copy['form']);
+            if (!$target || isset($this->hidden[$target][$copy['source']])) {
+                $hidden[$fieldId] = false;
+            }
+        }
         $this->hidden[$submissionId] = array_fill_keys(array_keys($hidden), true);
 
         return $this->ownShown[$submissionId] = array_diff_key($own, $hidden);
-    }
-
-    /** @return array<int, string> field id => stored answer */
-    private function stored(int $submissionId): array
-    {
-        $db = $this->db;
-        $rows = $db->setQuery($db->getQuery(true)
-            ->select($db->quoteName(['field_id', 'value']))
-            ->from($db->quoteName('#__regforms_submission_values'))
-            ->where($db->quoteName('submission_id') . ' = ' . $submissionId))->loadAssocList('field_id', 'value') ?: [];
-        $out = [];
-        foreach ($rows as $fid => $value) {
-            $out[(int) $fid] = (string) $value;
-        }
-
-        return $out;
     }
 
     private function submission(int $submissionId): ?object

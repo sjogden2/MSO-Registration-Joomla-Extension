@@ -2,7 +2,8 @@
 
 **Status:** decided 2026-12-10 (decisions 4, 5, 6 and the one-copy write-back in [README.md](README.md));
 **revised 2026-12-11** (Stephen): #78 is not a question type but a mode of *Fill from* — see "Revision
-2026-12-11" below; build order PR A (*Fill from* + Starting value + migration), PR B (Display only + Write back).
+2026-12-11" below. **Built:** PR A, 1.26.0 (*Fill from* + Starting value + migration); PR B, 1.27.0 (Display only +
+Write back; "As built (1.27.0)" below).
 Decided earlier: explicit "fill from parent field" selector with **no code-matching fallback** (plan
 N19 / R2); write-back is **opt-in per field**; it is a change to the capability-link model and is
 documented in `SECURITY.md`.
@@ -85,6 +86,19 @@ Answers (Stephen, 2026-12-11, "1-5 OK"; terminology "Display only"):
 5. Two PRs: **A** — *Fill from* with *Starting value*, the code-matching migration, and from PR #22 the
    `DependencyCheck`, the form-save guard and refusing to delete a question another depends on; **B** —
    *Display only* and *Write back* (shared read path, history, warnings).
+
+**As built (1.27.0), where it adds to or differs from the sections below:**
+- A Display only or Write back question takes **the question the answer lives on**: its source may not itself be
+  Display only or Write back (refused, naming that question), so a write always lands on a stored answer.
+- **A Schedule question cannot write back** (refused): its timeslots, capacity and conflicts are checked on its own
+  form, which a write from another form would skip. Display only of a schedule question is allowed.
+- **A show rule cannot depend on a Display only question** (refused, naming the question it shows): rules can
+  already depend on forms above. A Write back question can decide a rule (its answer changes on the page).
+- **Where a rule hides the earlier answer**, the Display only / Write back question is hidden too (page, summary,
+  emails); a Write back answer a rule would hide there is dropped, like any hidden answer.
+- Readers go through `Answers` (a gate test, as designed); the CSV export still needs the forms on the way down
+  selected, as before.
+- The Write back warning names **every** template that sends to the address.
 
 The sections below are the 2026-12-10 design; where they differ, this revision wins (the `DISPLAY` type and
 its `sourceFieldId` are gone; write-back is a mode, not a checkbox).

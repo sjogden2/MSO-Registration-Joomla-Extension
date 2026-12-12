@@ -60,6 +60,21 @@
     margin: 8px 0;
 }
 
+/* Display only (#78): the earlier form's answer as read-only text in a field-like box */
+.com-regforms .displayQuestion .questionTitle {
+    margin: 0;
+}
+
+.com-regforms .displayAnswer {
+    margin: 8px 0 4px;
+    padding: 6px 10px;
+    border: 1px solid var(--rf-border-light);
+    border-radius: 4px;
+    background: var(--rf-surface);
+    color: var(--rf-text);
+    white-space: pre-wrap;
+}
+
 .com-regforms .questionError {
     color: var(--rf-error-dark);
     font-size: 0.85rem;

@@ -219,10 +219,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const fillHint = document.getElementById('fillFromHint');
     const fillSourceById = (id) => fillData.sources.find((s) => String(s.id) === String(id)) || null;
 
+    // Display only and Write back keep one copy: they take the question the answer comes from, not another copy
+    const oneCopy = () => ['display', 'writeback'].includes(fillMode.value);
+
     function fillSources() {
         const type = fieldTypeSelect.value;
         const current = fillSource.options.length ? fillSource.value : (fillData.fill ? String(fillData.fill.fieldId) : '');
-        const offered = fillData.sources.filter((s) => s.type === type);
+        const offered = fillData.sources.filter((s) => s.type === type && !(oneCopy() && s.oneCopy));
         fillSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
@@ -241,12 +244,36 @@ document.addEventListener('DOMContentLoaded', function() {
             groups[s.form].appendChild(opt);
         });
         if (current && !offered.some((s) => String(s.id) === current)) {
-            const opt = flagged('A question that is not available (deleted, not on an earlier form, or another type)');
+            const opt = flagged('A question that is not available (deleted, not on an earlier form, another type, or itself filled from another form)');
             opt.value = current;
             fillSource.insertBefore(opt, none.nextSibling);
         }
         fillSource.value = current;
         flagSelect(fillSource, 'Not available', 'Fill from takes a question of the same type on a form above this one with a linked form on the way down.');
+        fillModeChanged();
+    }
+
+    const MODE_HELP = {
+        start: 'Starting value: a new entry starts with that answer, and so does an edit where this question has none. The family can change it; it is stored as this entry\'s own answer.',
+        display: 'Display only: the family sees the earlier form\'s current answer and cannot change it. Nothing is stored for this question; Required does not apply.',
+        writeback: 'Write back: the family sees the earlier form\'s current answer and can change it; saving changes the answer on the earlier form (one copy). It is checked as that question: its choices, settings and option limits apply, not this question\'s.',
+    };
+    const requiredInputs = () => Array.from(document.querySelectorAll('input[name="jform[required]"]'));
+
+    /** Help, the choices hint, Required (not for Display only) and the Write back warning follow the mode and question. */
+    function fillModeChanged() {
+        const active = !!fillSource.value;
+        document.getElementById('fillFromModeHelp').textContent = MODE_HELP[fillMode.value] || '';
+        const display = active && fillMode.value === 'display';
+        requiredInputs().forEach((i) => {
+            if (display && !i.dataset.fillDisabled) { i.dataset.fillDisabled = '1'; i.disabled = true; }
+            if (!display && i.dataset.fillDisabled) { delete i.dataset.fillDisabled; i.disabled = false; }
+        });
+        document.getElementById('fillFromRequiredNote')?.classList.toggle('regforms-hidden', !display);
+        const warning = active && fillMode.value === 'writeback' ? (fillData.warnings || {})[fillSource.value] || '' : '';
+        const warn = document.getElementById('fillFromWarning');
+        warn.textContent = warning;
+        warn.classList.toggle('regforms-hidden', !warning);
         fillChoiceHint();
     }
 
@@ -255,7 +282,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const source = fillSourceById(fillSource.value);
         const own = Array.from(document.querySelectorAll('#optionsList .option-input')).map((i) => i.value.trim()).filter(Boolean);
         const choice = ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'RANK'].includes(fieldTypeSelect.value);
-        const missing = source && choice ? source.options.filter((o) => !own.includes(o)) : [];
+        // Display only and Write back use the earlier question's choices: nothing goes missing
+        const missing = source && choice && !oneCopy() ? source.options.filter((o) => !own.includes(o)) : [];
         fillHint.textContent = missing.length
             ? '"' + source.text.replace(/ \(.*\)$/, '') + '" has choices this question lacks (' + missing.map((m) => '"' + m + '"').join(', ')
                 + '): an answer with one of them is not filled in.'
@@ -274,7 +302,8 @@ document.addEventListener('DOMContentLoaded', function() {
         fillSources();
         // The options list is built further down: check the choices once it is, and whenever it changes
         setTimeout(fillChoiceHint, 0);
-        fillSource.addEventListener('change', () => { flagSelect(fillSource, 'Not available', ''); fillChoiceHint(); });
+        fillSource.addEventListener('change', () => { flagSelect(fillSource, 'Not available', ''); fillModeChanged(); });
+        fillMode.addEventListener('change', fillSources);
         fieldTypeSelect.addEventListener('change', fillSources);
         const optionsListEl = document.getElementById('optionsList');
         optionsListEl?.addEventListener('input', fillChoiceHint);

@@ -2,6 +2,45 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.27.0] - Unreleased
+
+*Fill from* modes **Display only** and **Write back** (plan Phase 5, PR B; notes #78, #80; design
+`tech_docs/design/parent-fields.md`, revised 2026-12-11). Needs 1.26.0 (PR #23).
+
+### Added
+- **Display only** (#78): the family sees the earlier form's current answer, read-only. Nothing is stored; an
+  answer sent for it is refused; *Required* does not apply (the field editor turns it off).
+- **Write back** (#80): the family sees the earlier answer and can change it; saving changes the answer on the
+  earlier form — **one copy** (Stephen, 2026-12-10: "the whole point is to keep data synced"). It is checked as
+  the earlier question (its choices, format rules, option limits for that entry) in the same save; any refusal
+  fails the whole save. The earlier entry's history records it as *Write-back from ‹form›*; the rules of that
+  entry and the entries below it are applied again; the earlier form's edit emails are not sent.
+- Both: shown on the family's own summary, emails (placeholders, `#list`, `#table`, recipients), CSV export, values
+  dialog and admin submission view as the earlier form's current answer; follow their own *Show in results*;
+  hidden where a rule hides the earlier answer.
+- **Write back warnings** (decision 5): writing back to an email address that receives emails (naming the
+  templates) or to the schedule's Team number field is warned about in the field editor, the email template
+  editor (under the recipient) and after saving either. The save goes through.
+- `Answers` (`site/src/Service/Answers.php`): the one read path for entries' answers; a gate test fails on any
+  other read outside an allow-list.
+
+### Changed
+- Refused in the field editor and on save (`DependencyCheck`): a Display only or Write back question whose source
+  is itself Display only or Write back; a Write back Schedule question; a show rule that depends on a Display only
+  question (it names the question shown instead).
+- A show rule on a Write back choice question checks its choices against the earlier question's.
+- Removed the unused `SubmissionModel::getValuesMap()`.
+
+### Tests
+- Unit: `DependencyCheckTest` (modes, the new refusals), `FillFromTest` (one copy), `AnswersReadGateTest`.
+  Integration: `[#80] Write back` (page, write, history via, no stored copy, emails, coach edits shown, rules
+  applied above, refusals leave everything unchanged, Starting value stays own), `[#78] Display only`,
+  `[#78][#80]` readers (summary, email, CSV, values dialog, admin view, hidden earlier answer), `[#80]` admin
+  (modes, warnings in both editors and after save, rule refusals). Browser: the family's page end to end, the
+  editor modes and warnings; admin UI gate on three new screens. All shown failing on 1.26.0; six mutations
+  (history source, earlier option limit, rules above, readers, Display only refusal, hidden earlier answer) each
+  fail them.
+
 ## [1.26.0] - Unreleased
 
 *Fill from* an earlier form, Starting value (plan Phase 5 step 4, PR A; note #79; design

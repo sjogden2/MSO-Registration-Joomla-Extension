@@ -227,8 +227,11 @@ A question that takes the answer of a question on an earlier form (#79, 1.26.0):
   the way down, so its entry is always saved before this form opens. Stored as an id (duplicate and import remap
   it; one that cannot be mapped is stored as 0, flagged in the editors, and fills nothing).
 - `mode` — `start` (*Starting value*): a new entry, or an edit where the question has no answer (none or empty
-  stored), starts with the answer above; it is stored as the entry's own answer. *Display only* (`display`) and
-  *Write back* (`writeback`) are designed, not built (`tech_docs/design/parent-fields.md`).
+  stored), starts with the answer above; it is stored as the entry's own answer. `display` (*Display only*) and
+  `writeback` (*Write back*, 1.27.0) keep **one copy**: nothing is stored for the question on the entry; its answer
+  is the stored answer above (`Answers`), and Write back changes that answer (history source `write_back`,
+  `via_submission_id` = the entry that changed it). An answer stored for it earlier, as a Starting value, stays in
+  the table unused.
 
 The answer above is read as the public views read it (`ShownAnswers::chainValues()`): one a show rule hides is not
 filled in, nor a choice answer with a choice the question lacks (`FillFrom::fits()`). Replaces the code-matching

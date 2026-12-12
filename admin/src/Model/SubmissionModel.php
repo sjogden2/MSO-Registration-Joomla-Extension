@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\Answers;
 
 class SubmissionModel extends AdminModel
 {
@@ -39,15 +40,20 @@ class SubmissionModel extends AdminModel
             return null;
         }
 
-        // Load values with field metadata
-        $query = $db->getQuery(true)
-            ->select('sv.value, ff.id AS field_id, ff.label, ff.name, ff.field_type')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId)
-            ->order($db->quoteName('ff.sort_order') . ' ASC');
-
-        $submission->values = $db->setQuery($query)->loadObjectList() ?: [];
+        // Values with field metadata (Answers: a Display only or Write back question has the answer above)
+        $answers = (new Answers($db))->forEntry((int) $submissionId);
+        $submission->values = [];
+        if ($answers) {
+            $query = $db->getQuery(true)
+                ->select('ff.id AS field_id, ff.label, ff.name, ff.field_type')
+                ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+                ->whereIn($db->quoteName('ff.id'), array_keys($answers))
+                ->order($db->quoteName('ff.sort_order') . ' ASC');
+            foreach ($db->setQuery($query)->loadObjectList() ?: [] as $row) {
+                $row->value = $answers[(int) $row->field_id];
+                $submission->values[] = $row;
+            }
+        }
 
         // Load child submissions
         $query = $db->getQuery(true)
@@ -72,26 +78,5 @@ class SubmissionModel extends AdminModel
             ->where($db->quoteName('uuid') . ' = ' . $db->quote($uuid));
 
         return $db->setQuery($query)->loadObject();
-    }
-
-    /**
-     * Get values for a submission as a key=>value map (field_name => value).
-     */
-    public function getValuesMap(int $submissionId): array
-    {
-        $db = $this->getDatabase();
-        $query = $db->getQuery(true)
-            ->select('ff.name, sv.value')
-            ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('sv.field_id'))
-            ->where($db->quoteName('sv.submission_id') . ' = ' . (int) $submissionId);
-
-        $rows = $db->setQuery($query)->loadObjectList() ?: [];
-        $map = [];
-        foreach ($rows as $row) {
-            $map[$row->name] = $row->value;
-        }
-
-        return $map;
     }
 }

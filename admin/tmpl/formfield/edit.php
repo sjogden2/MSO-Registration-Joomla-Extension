@@ -50,6 +50,7 @@ if (!empty($this->item->field_config)) {
                 <?php echo $this->form->renderField('name'); ?>
                 <?php echo $this->form->renderField('help_text'); ?>
                 <?php echo $this->form->renderField('required'); ?>
+                <p class="small text-muted regforms-hidden" id="fillFromRequiredNote">Required does not apply: this question is Display only (Fill From an Earlier Form).</p>
             </fieldset>
 
             <!-- Options editor (for choice fields) -->
@@ -264,7 +265,8 @@ if (!empty($this->item->field_config)) {
                     <summary>Fill this question from an earlier form's answer</summary>
                     <p class="small text-muted mt-2 mb-2">
                         Earlier forms are the forms above this one whose entry is always saved before this form opens: those
-                        with a linked form on the way down. The question must be of the same type.
+                        with a linked form on the way down. The question must be of the same type. How: Starting value (an
+                        editable copy), Display only (read-only), or Write back (edits the earlier answer).
                     </p>
                     <div class="row g-2">
                         <div class="col-md-7">
@@ -276,11 +278,9 @@ if (!empty($this->item->field_config)) {
                             <select id="fillFromMode" class="form-select"></select>
                         </div>
                     </div>
-                    <p class="small text-muted mt-2 mb-0" id="fillFromModeHelp">
-                        Starting value: a new entry starts with that answer, and so does an edit where this question has none.
-                        The family can change it; it is stored as this entry's own answer.
-                    </p>
+                    <p class="small text-muted mt-2 mb-0" id="fillFromModeHelp"></p>
                     <p class="small rf-admin-warning-text mt-2 mb-0 regforms-hidden" id="fillFromHint"></p>
+                    <p class="small rf-admin-warning-text mt-2 mb-0 regforms-hidden" id="fillFromWarning"></p>
                 </details>
             </fieldset>
 

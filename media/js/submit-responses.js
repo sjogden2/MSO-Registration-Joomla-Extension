@@ -124,6 +124,8 @@ RegForms.Responses = (function () {
             section.querySelectorAll('.question[data-field-id]').forEach(qEl => {
                 // A question a show rule hides is not sent (#6); the server would drop its answer anyway
                 if (qEl.hasAttribute('data-rule-hidden')) return;
+                // Display only (#78) has no answer; the server refuses one
+                if (qEl.hasAttribute('data-display-only')) return;
                 const fieldId = parseInt(qEl.dataset.fieldId) || null;
                 const fieldType = qEl.dataset.fieldType;
                 if (!fieldType) return;
