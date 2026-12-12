@@ -1517,7 +1517,8 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => document.getElementById('exportDialog').close());
         await (await openDialog()).check();
         const meta = await firstLine();
-        assert(/^uuid:team,created:team,modified:team,field:team:/.test(meta), 'codes row: ' + meta.slice(0, 120));
+        // a leading Test entry column (code "test") is there when the tournament holds test entries
+        assert(/^(test,)?uuid:team,created:team,modified:team,field:team:/.test(meta), 'codes row: ' + meta.slice(0, 120));
         await admin.evaluate(() => document.getElementById('exportDialog').close());
     });
 
