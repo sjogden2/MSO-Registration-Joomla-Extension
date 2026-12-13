@@ -32,7 +32,7 @@ class DefinitionSnapshot
     public function __construct(DatabaseInterface $db, public readonly int $tournamentId)
     {
         foreach ($db->setQuery($db->getQuery(true)
-            ->select(['id', 'parent_form_id', 'title', 'code', 'relationship_type', 'schedule_config'])
+            ->select(['id', 'parent_form_id', 'title', 'code', 'relationship_type', 'schedule_config', 'team_field_id'])
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
             ->order(['sort_order', 'id']))->loadObjectList() ?: [] as $form) {

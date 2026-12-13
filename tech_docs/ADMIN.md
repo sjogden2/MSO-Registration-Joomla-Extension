@@ -84,6 +84,10 @@ values of their own, because Atum's `--warning` is 1.7:1 on white).
 The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
 *Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
 primaries of their screens, Import CSV on the Submissions page is secondary (Export CSV is that area's primary).
+The Submissions page (1.30.0) uses: Status *Registered* `rf-done`, *Duplicate* `rf-error`, *Not registered* and *Not on
+the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or a complete count) `rf-done`, *Missing*
+(or an incomplete count) `rf-pending`; stats cards are `rf-panel`; stat buttons and Clear filters are secondary
+(`rf-btn`), Export CSV stays the area's primary.
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
@@ -142,6 +146,13 @@ List of all tournaments with status badges (hover a badge for what the status me
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
 - Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
+- **Team field** (root forms, 1.30.0; Settings): a Dropdown or Multiple Choice question of this form, each of its
+  choices one expected team (e.g. *Team Name*). The Submissions page then lists every team, registered or not, and
+  counts teams per linked form ([Submissions View](#submissions-view-viewsubmissions)). Checkboxes are not offered
+  (an entry is one team). The server refuses any other question; the field editor refuses changing the team field to
+  another type; deleting it lists *Team field* among the references that break and leaves the form without one.
+  Duplicate and the definition export/import (format 6, `team_field_ref`) keep it. Mistakes in the choices (a team
+  missing or listed twice) show as such on the Submissions page: the list is the admin's to keep right.
 - **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. The section is collapsed by default (expand "Variant, field references and block events"); ticking the enable toggle opens it, and a field in it that fails browser validation opens it too. Day field is at the end of timeslot rows; paste from spreadsheet expects tab-separated columns in order: Time, Teams, Day.
   - **Schedule event names** (N9): a block event's Full Name, and a SCHEDULE field's Full Event Name (field
     editor), are chosen from a dropdown of the choices of the **Student Events Field** selected in the schedule
@@ -393,10 +404,36 @@ something else is refused, naming the other change.
 ### Submissions View (`view=submissions`)
 
 - **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions.
-- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand toggle, **Linked** (completion badge, e.g. `1/2`), the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables.
-- **Sorting** — click a column header of the root table to sort ascending, again for descending, a third time for the original order (newest first). Numbers sort naturally (`9` before `10` before `100`), empty values always sort last, and Linked sorts by the exact ratio completed ÷ total (least complete first; rows with no linked forms go last in either direction). An expanded row stays under its parent. The sort is client-side (every root row is on the page) and kept in the URL hash (`#sort=<column>.<asc|desc>`), so a reload or a copied link keeps it.
+- **Root forms** (1.30.0) — a tournament with more than one root form shows one tab per root form (with its number of
+  entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`). (Before 1.30.0 the
+  page took one root form for the columns and listed every root entry under it, so a second root form's entries showed
+  with blank answers.)
+- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand toggle, **Status** (with a team field), **one column per linked form** beneath the form, the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables (their linked forms).
+  - **A linked form's column** (1.30.0, replaces the single *Linked* count): where an entry has at most one (a linked
+    form of the root form, or of such a linked form) it shows **Submitted** (green) or **Missing** (amber); deeper down
+    (e.g. a permission slip per student) it counts them, e.g. `12/14` (green when complete). A dash when there is
+    nothing to submit (no students, or the linked form's own parent entry is missing).
+- **Expected teams** (1.30.0; root form with a [team field](#form-definition-editor-viewformdefinitionlayoutedit)) —
+  the table lists every choice of the team field, in the field's order, each with a **Status**: **Registered** (one
+  entry chose it), **Duplicate** (more than one did; red, each entry is listed), **Not registered** (a row with the team
+  name and nothing else), and at the end **Not on the list** (the entry's answer is not a choice, or empty). A test
+  entry outside a draft is listed with status **Test entry** and does not register its team. Within a team, newest
+  first. Without a team field the table lists the entries, newest first, as before. CSV export is unchanged.
+- **Stats** (1.30.0; above the table, per root form) — **Teams registered** *n of m*, with buttons for the teams not
+  registered, duplicates and entries not on the list (or **Entries** without a team field, with a pointer to the
+  setting); per linked form, entries submitted *of* those that should have one (a permission slip per student: *940 of
+  1,050*), and for linked forms with several per team, **Teams with all submitted** *n of m* (teams with at least one
+  such entry expected). A button shows the rows behind a number (it sets the filters). Test entries are counted only
+  while the tournament is a draft (a note says so); the buttons then also hide test entries, so the rows match.
+- **Filters** (1.30.0) — above the table: **Search** (text anywhere in the row), **Status**, per linked form *Submitted*
+  / *Missing* (*All submitted* / *Some missing* for counts; rows with nothing to submit match neither), **Answer** (a
+  Dropdown, Multiple Choice or Checkboxes question of the form, then one of its choices; for Checkboxes any of the
+  ticked ones), **Test entries** (*Show*, *Hide*, *Only*; only when there are any), **Clear filters**, and *Showing n of
+  m*. Client-side, like sorting; kept in the URL hash with the sort, so a reload or a copied link keeps them. An opened
+  row's details hide with it.
+- **Sorting** — click a column header of the root table to sort ascending, again for descending, a third time for the original order (team order with a team field, else newest first). Numbers sort naturally (`9` before `10` before `100`), empty values always sort last, a linked form's column sorts by the exact ratio submitted ÷ expected (*Missing* before *Submitted*; rows with nothing to submit go last in either direction), and Status sorts problems first (Not registered, Duplicate, Not on the list, Test entry, Registered). An expanded row stays under its parent. The sort is client-side (every root row is on the page) and kept in the URL hash (`#sort=<column>.<asc|desc>`, with the filters), so a reload or a copied link keeps it.
 - **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
-- **Linked form status** — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Incomplete counts show an amber chip (e.g. "1/2"), complete ones a green chip ("2/2"). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
+- **Linked form status** (in an opened row) — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Incomplete counts show an amber chip (e.g. "1/2"), complete ones a green chip ("2/2"). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
 - **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
 - **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.

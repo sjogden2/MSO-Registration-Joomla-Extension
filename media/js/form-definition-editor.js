@@ -11,10 +11,12 @@ document.addEventListener('DOMContentLoaded', function() {
     const relType = document.getElementById('jform_relationship_type');
     const parentGroup = document.getElementById('parentFormGroup');
     const maxInstancesGroup = document.getElementById('maxInstancesGroup');
+    const teamFieldGroup = document.getElementById('teamFieldGroup');
     if (relType) {
         relType.addEventListener('change', function() {
             if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'root');
             if (maxInstancesGroup) maxInstancesGroup.classList.toggle('regforms-hidden', relType.value !== 'sub_form');
+            if (teamFieldGroup) teamFieldGroup.classList.toggle('regforms-hidden', relType.value !== 'root');
         });
     }
 

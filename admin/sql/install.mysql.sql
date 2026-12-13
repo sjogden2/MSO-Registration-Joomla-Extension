@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_form_definitions` (
     `sort_order` INT NOT NULL DEFAULT 0,
     `max_instances` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Max entries (e.g. 15 students per team)',
     `schedule_config` JSON DEFAULT NULL COMMENT 'Schedule configuration for self-schedule linked forms',
+    `team_field_id` INT UNSIGNED DEFAULT NULL COMMENT 'Root forms: the question whose options are the expected teams',
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),

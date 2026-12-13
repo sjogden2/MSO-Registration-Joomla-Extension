@@ -69,11 +69,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return d.toLocaleString();
     }
 
-    function linkedBadge(completed, expected) {
-        if (expected === 0) return '<span class="text-muted">&mdash;</span>';
-        const mismatch = completed < expected;
-        const cls = mismatch ? 'rf-pending' : 'rf-done';
-        return `<span class="badge rf-chip ${cls}">${completed}/${expected}</span>`;
+    // A linked form's cell (same as the root table's, default_tournament.php): Submitted / Missing when an
+    // entry has at most one, else submitted/expected; a dash when there is nothing to submit
+    function linkedCell(form, counts) {
+        const c = counts || { done: 0, expected: 0 };
+        if (c.expected === 0) return '<td class="text-center" data-linked-state="none"><span class="text-muted">&mdash;</span></td>';
+        const done = c.done === c.expected;
+        const text = form.single ? (done ? 'Submitted' : 'Missing') : `${c.done}/${c.expected}`;
+        return `<td class="text-center" data-linked-state="${done ? 'done' : 'missing'}"><span class="badge rf-chip ${done ? 'rf-done' : 'rf-pending'}">${text}</span></td>`;
     }
 
     // ── Render expanded children ────────────────────────────────
@@ -117,7 +120,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 parts.push('<table class="table table-sm table-bordered nested-table rf-rows-middle">');
                 parts.push('<thead><tr>');
                 parts.push('<th class="w-1"></th>');
-                parts.push('<th class="text-center">Linked</th>');
+                for (const lf of (group.linkedForms || [])) {
+                    parts.push(`<th class="text-center">${escapeHtml(lf.title)}</th>`);
+                }
                 for (const f of group.fields) {
                     parts.push(`<th>${escapeHtml(f.label)}</th>`);
                 }
@@ -135,7 +140,9 @@ document.addEventListener('DOMContentLoaded', function () {
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
                     </td>`);
-                    parts.push(`<td class="text-center">${linkedBadge(entry.linkedCompleted, entry.linkedExpected)}</td>`);
+                    for (const lf of (group.linkedForms || [])) {
+                        parts.push(linkedCell(lf, entry.linked[lf.id]));
+                    }
                     for (const f of group.fields) {
                         parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
                     }
@@ -239,9 +246,19 @@ document.addEventListener('DOMContentLoaded', function () {
         btn.addEventListener('click', () => handleToggle(btn));
     });
 
+    // ── URL hash: sort and filters (#sort=<column>.<asc|desc>&q=…&status=…) ──────────
+    // A reload or a copied link keeps both. The root form tab is a query parameter (root_form_id).
+
+    const hashState = new URLSearchParams(location.hash.replace(/^#/, ''));
+
+    function writeHash() {
+        const hash = hashState.toString();
+        history.replaceState(null, '', location.pathname + location.search + (hash ? '#' + hash : ''));
+    }
+
     // ── Sorting (root table, client-side) ───────────────────────
     // All root rows are on the page, so sorting is a reorder in the browser. An expanded
-    // row stays directly under its parent. State lives in the URL hash (#sort=<column>.<asc|desc>).
+    // row stays directly under its parent.
 
     function initSorting(table) {
         const headCells = Array.from(table.tHead.rows[0].cells);
@@ -285,8 +302,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 th.setAttribute('aria-sort', state && state.col === col
                     ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
             });
-            const hash = state ? '#sort=' + state.col + '.' + state.dir : '';
-            history.replaceState(null, '', location.pathname + location.search + hash);
+            if (state) hashState.set('sort', state.col + '.' + state.dir);
+            else hashState.delete('sort');
+            writeHash();
         }
 
         headCells.forEach((th, col) => {
@@ -305,13 +323,114 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        const m = /^#sort=(\d+)\.(asc|desc)$/.exec(location.hash);
+        const m = /^(\d+)\.(asc|desc)$/.exec(hashState.get('sort') || '');
         if (m && Number(m[1]) > 0 && Number(m[1]) < lastCol) state = { col: Number(m[1]), dir: m[2] };
         apply();
     }
 
+    // ── Filters (root table, client-side; plan Phase 7, U4/U6) ──
+    // Every row is on the page, so a filter hides rows. Keys (also in the hash): q (text anywhere in the row),
+    // status (team status), linked-<form id> (done | missing: rows without anything to submit match neither),
+    // field + answer (a choice question's answer; Checkboxes hold several), test (hide | only).
+
+    function initFilters(table) {
+        const bar = document.getElementById('submissionFilters');
+        if (!bar) return;
+        const controls = Array.from(bar.querySelectorAll('[data-filter-key]'));
+        const colOf = {};
+        Array.from(table.tHead.rows[0].cells).forEach((th, i) => { if (th.dataset.colKey) colOf[th.dataset.colKey] = i; });
+        const rows = Array.from(table.tBodies[0].querySelectorAll(':scope > tr.submission-row'));
+        const question = document.getElementById('filterQuestion');
+        const answer = document.getElementById('filterAnswer');
+        const count = document.getElementById('filterCount');
+
+        function fillAnswers() {
+            if (!question || !answer) return;
+            const field = (config.choiceFields || []).find((f) => String(f.id) === question.value);
+            const keep = answer.value;
+            answer.replaceChildren(new Option('Any answer', ''));
+            (field ? field.options : []).forEach((o) => answer.add(new Option(o, o)));
+            answer.disabled = !field;
+            answer.value = field && field.options.includes(keep) ? keep : '';
+        }
+
+        function values() {
+            const v = {};
+            controls.forEach((c) => { if (c.value) v[c.dataset.filterKey] = c.value.trim(); });
+            return v;
+        }
+
+        function matches(tr, v) {
+            if (v.q && !tr.textContent.toLowerCase().includes(v.q.toLowerCase())) return false;
+            if (v.status && tr.dataset.status !== v.status) return false;
+            if (v.test === 'hide' && tr.dataset.test) return false;
+            if (v.test === 'only' && !tr.dataset.test) return false;
+            for (const [key, want] of Object.entries(v)) {
+                if (key.startsWith('linked-')) {
+                    const td = tr.cells[colOf[key]];
+                    if (!td || td.dataset.linkedState !== want) return false;
+                }
+            }
+            if (v.field && v.answer) {
+                const td = tr.cells[colOf['field-' + v.field]];
+                const field = (config.choiceFields || []).find((f) => String(f.id) === v.field);
+                const text = td ? td.textContent.trim() : '';
+                const got = field && field.multi ? text.split('|').map((s) => s.trim()) : [text];
+                if (!got.includes(v.answer)) return false;
+            }
+            return true;
+        }
+
+        function apply() {
+            const v = values();
+            let shown = 0;
+            rows.forEach((tr) => {
+                const hide = !matches(tr, v);
+                tr.classList.toggle('regforms-hidden', hide);
+                shown += hide ? 0 : 1;
+                // An opened row's details follow it; a closed one's stay hidden
+                const next = tr.nextElementSibling;
+                if (next && next.classList.contains('expanded-row')) {
+                    const open = !!tr.querySelector('.toggle-icon.icon-chevron-down');
+                    next.classList.toggle('regforms-hidden', hide || !open);
+                }
+            });
+            if (count) count.textContent = `Showing ${shown} of ${rows.length}`;
+            controls.forEach((c) => {
+                if (c.value) hashState.set(c.dataset.filterKey, c.value);
+                else hashState.delete(c.dataset.filterKey);
+            });
+            writeHash();
+        }
+
+        function set(filters) {
+            controls.forEach((c) => {
+                const want = filters.get(c.dataset.filterKey) ?? '';
+                if (c === answer) return;
+                c.value = Array.from(c.options || []).some((o) => o.value === want) || c.tagName === 'INPUT' ? want : '';
+            });
+            fillAnswers();
+            if (answer) answer.value = Array.from(answer.options).some((o) => o.value === filters.get('answer')) ? filters.get('answer') : '';
+            apply();
+        }
+
+        controls.forEach((c) => c.addEventListener(c.tagName === 'INPUT' ? 'input' : 'change', () => {
+            if (c === question) fillAnswers();
+            apply();
+        }));
+        document.getElementById('filterClear')?.addEventListener('click', () => set(new URLSearchParams()));
+        document.querySelectorAll('.stat-filter-btn').forEach((btn) => btn.addEventListener('click', () => {
+            set(new URLSearchParams(btn.dataset.filter));
+            bar.scrollIntoView({ block: 'start' });
+        }));
+        set(hashState);
+    }
+
     const rootTable = document.getElementById('rootSubmissionsTable');
-    if (rootTable) initSorting(rootTable);
+    if (rootTable) {
+        initSorting(rootTable);
+        initFilters(rootTable);
+    }
 
     // ── Delete (entry + everything under it) ─────────────────────
 

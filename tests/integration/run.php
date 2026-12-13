@@ -598,6 +598,20 @@ if ($filter === '--fill-fixture') {
     exit(0);
 }
 
+if ($filter === '--overview-fixture') {
+    // Browser tests and the admin UI gate: the Submissions page fixture (it-overview-<tag>); "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        $t = one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-overview-$tag'");
+        if ($t) {
+            overviewCleanup(['t' => (int) $t['id']]);
+        }
+        exit(0);
+    }
+    echo json_encode(overviewFixture($tag)), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -859,7 +873,7 @@ $T('[B5] tournament export v5 / import / duplicate remap schedule field refs and
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '5', 'export not v5');
+    check(($data['version'] ?? '') === '6', 'export not v6');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -1914,7 +1928,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '5', 'export not v5');   // v3 and v4 store recipients alike
+        check(($data['version'] ?? '') === '6', 'export not v6');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -2996,7 +3010,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '5' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '6' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -4000,7 +4014,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '5', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '6', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -4839,6 +4853,264 @@ $T('[P6 import] refusals: an entry is never moved to another parent; Max entries
         check(storedOf($x['car_students'][0])[$x['f_student']] === 'Di' && submissionCount("tournament_id = {$x['t']}") === 6, 'a refused file stored something');
     } finally {
         importCleanup($x);
+    }
+});
+
+/**
+ * Submissions page fixture (plan Phase 7, U3/U4/U6): root form Team (team field Team Name: Alpha … Delta; Size, Tags,
+ * Notes) with Student (sub-form) → Permission (linked) and Schedule (linked); a second root form Volunteer.
+ * Entries, oldest first: Alpha (2 students, 1 permission, schedule), Alpha again (duplicate), Beta (a test entry),
+ * Zeta (not on the list, schedule), Gamma (no students), and one volunteer. Delta has no entry.
+ */
+function overviewFixture(string $tag, string $status = 'open'): array
+{
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-overview-$tag'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-overview-$tag'");
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Overview ' . $tag, 'slug' => 'it-overview-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'sort_order' => $sort,
+        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x = ['t' => $t];
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Overview Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['f_name'] = $ff($x['team'], 'LIST', 'Team Name', 'team-name', 0, ['Alpha', 'Beta', 'Gamma', 'Delta']);
+    $x['f_size'] = $ff($x['team'], 'MULTIPLE_CHOICE', 'Size', 'size', 1, ['Small', 'Big']);
+    $x['f_tags'] = $ff($x['team'], 'CHECKBOX', 'Tags', 'tags', 2, ['Red', 'Blue']);
+    $x['f_notes'] = $ff($x['team'], 'TEXT', 'Notes', 'notes', 3);
+    q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_name']} WHERE id = {$x['team']}");
+    $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Overview Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 5]);
+    $x['f_student'] = $ff($x['student'], 'TEXT', 'Student Name', 'student-name', 0);
+    $x['perm'] = $fd(['parent_form_id' => $x['student'], 'relationship_type' => 'linked', 'title' => 'Overview Permission', 'code' => 'permission', 'sort_order' => 2]);
+    $x['f_guardian'] = $ff($x['perm'], 'TEXT', 'Guardian', 'guardian', 0);
+    $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Overview Schedule', 'code' => 'schedule', 'sort_order' => 3]);
+    $x['f_slot'] = $ff($x['sched'], 'TEXT', 'Slot', 'slot', 0);
+    $x['vol'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Overview Volunteer', 'code' => 'volunteer', 'sort_order' => 4]);
+    $x['f_vol'] = $ff($x['vol'], 'TEXT', 'Volunteer Name', 'volunteer-name', 0);
+
+    $i = 0;
+    $entry = function (int $form, ?int $parent, array $values, bool $test = false) use (&$i, $t, $now): int {
+        $id = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $form, 'parent_submission_id' => $parent,
+            'status' => 'submitted', 'is_test' => $test ? 1 : 0, 'created' => date('Y-m-d H:i:s', time() - 100 + $i++), 'modified' => $now]);
+        foreach ($values as $field => $value) {
+            ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $field, 'value' => $value]);
+        }
+        return $id;
+    };
+    $x['alpha'] = $entry($x['team'], null, [$x['f_name'] => 'Alpha', $x['f_size'] => 'Small', $x['f_tags'] => 'Red | Blue', $x['f_notes'] => 'first alpha']);
+    $x['alpha_kid1'] = $entry($x['student'], $x['alpha'], [$x['f_student'] => 'Ann']);
+    $x['alpha_kid2'] = $entry($x['student'], $x['alpha'], [$x['f_student'] => 'Bob']);
+    $entry($x['perm'], $x['alpha_kid1'], [$x['f_guardian'] => 'Ann G']);
+    $entry($x['sched'], $x['alpha'], [$x['f_slot'] => '9:00']);
+    $x['alpha2'] = $entry($x['team'], null, [$x['f_name'] => 'Alpha', $x['f_size'] => 'Big', $x['f_notes'] => 'second alpha']);
+    $x['beta'] = $entry($x['team'], null, [$x['f_name'] => 'Beta', $x['f_tags'] => 'Blue'], true);
+    $x['zeta'] = $entry($x['team'], null, [$x['f_name'] => 'Zeta', $x['f_size'] => 'Big']);
+    $entry($x['sched'], $x['zeta'], [$x['f_slot'] => '10:00']);
+    $x['gamma'] = $entry($x['team'], null, [$x['f_name'] => 'Gamma', $x['f_size'] => 'Small']);
+    $x['volunteer'] = $entry($x['vol'], null, [$x['f_vol'] => 'Val Volunteer']);
+
+    return $x;
+}
+
+/** The root table of a Submissions page: per row its status and cells (text), keyed by the header's text */
+function overviewTable(string $page): array
+{
+    $doc = new DOMDocument();
+    @$doc->loadHTML('<?xml encoding="utf-8"?>' . $page);
+    $xp = new DOMXPath($doc);
+    $table = $xp->query('//table[@id="rootSubmissionsTable"]')->item(0);
+    if (!$table) {
+        return ['head' => [], 'rows' => []];
+    }
+    $clean = fn ($n) => trim(preg_replace('/\s+/', ' ', $n->textContent));
+    $head = array_map($clean, iterator_to_array($xp->query('.//thead/tr/th', $table)));
+    $rows = [];
+    foreach ($xp->query('./tbody/tr', $table) as $tr) {
+        $cells = array_map($clean, iterator_to_array($xp->query('./td', $tr)));
+        $rows[] = ['status' => $tr->getAttribute('data-status'), 'id' => $tr->getAttribute('data-submission-id'), 'test' => $tr->getAttribute('data-test'),
+            'cells' => array_combine(array_map(fn ($i, $h) => $h !== '' ? $h : "#$i", array_keys($head), $head), $cells)];
+    }
+
+    return ['head' => $head, 'rows' => $rows];
+}
+
+/** The stats panel's cards, as text */
+function overviewStats(string $page): array
+{
+    $doc = new DOMDocument();
+    @$doc->loadHTML('<?xml encoding="utf-8"?>' . $page);
+    $xp = new DOMXPath($doc);
+    $out = [];
+    foreach ($xp->query('//*[@id="submissionStats"]/div[contains(@class,"rf-stat ")]') as $card) {
+        $out[] = trim(preg_replace('/\s+/', ' ', $card->textContent));
+    }
+
+    return $out;
+}
+
+function overviewCleanup(array $x): void
+{
+    q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . (int) $x['t']);
+    q('DELETE FROM jos_regforms_tournaments WHERE id = ' . (int) $x['t']);
+}
+
+$T('[P7 dashboard] the team field: one-choice question of the root form itself; type change and delete', function () {
+    $x = overviewFixture('teamfield');
+    try {
+        [$jar, $token] = adminSession();
+        $jform = fn (int $teamField) => ['tournament_id' => $x['t'], 'relationship_type' => 'root', 'title' => 'Overview Team', 'code' => 'team', 'team_field_id' => $teamField];
+        $teamFieldOf = fn (int $form) => one("SELECT team_field_id v FROM jos_regforms_form_definitions WHERE id = $form")['v'];
+
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_notes']));
+        check(str_contains($page, 'must be a Dropdown or Multiple Choice question'), 'a Text question was not refused');
+        check((int) $teamFieldOf($x['team']) === $x['f_name'], 'a refused save changed the team field');
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_vol']));
+        check(str_contains($page, 'The team field must be a question of this form.'), 'a question of another form was not refused');
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_size']));
+        check((int) $teamFieldOf($x['team']) === $x['f_size'], 'a Multiple Choice team field was not saved');
+        check(str_contains($page, 'id="jform_team_field_id"') && preg_match('/<option value="' . $x['f_size'] . '" selected>/', $page), 'the picker does not show the saved team field');
+        editorApply($jar, $token, 'formdefinition', $x['team'], $jform(0));
+        check($teamFieldOf($x['team']) === null, 'None did not clear the team field');
+        // A form that is not a root form has none
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_guardian']} WHERE id = {$x['perm']}");
+        editorApply($jar, $token, 'formdefinition', $x['perm'], ['tournament_id' => $x['t'], 'relationship_type' => 'linked', 'parent_form_id' => $x['student'],
+            'title' => 'Overview Permission', 'code' => 'permission', 'team_field_id' => $x['f_guardian']]);
+        check($teamFieldOf($x['perm']) === null, 'a linked form kept a team field');
+
+        // The field editor refuses a type the team field cannot have
+        editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_name']));
+        $page = editorApply($jar, $token, 'formfield', $x['f_name'], ['form_definition_id' => $x['team'], 'field_type' => 'TEXT', 'label' => 'Team Name', 'name' => 'team-name'],
+            '&form_definition_id=' . $x['team']);
+        check(str_contains($page, 'This question is the team field of') && one("SELECT field_type v FROM jos_regforms_form_fields WHERE id = {$x['f_name']}")['v'] === 'LIST',
+            'the team field became a Text question');
+
+        // Deleting it names the reference, then leaves the form without a team field
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_name']]);
+        check(($r['data']['needsConfirmation'] ?? false) && str_contains(json_encode($r['data']['references']), 'Team field'), 'delete preview: ' . json_encode($r));
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_name'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? false) && $teamFieldOf($x['team']) === null, 'delete: ' . json_encode($r));
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 dashboard] Submissions page: expected teams in option order, statuses, a column per linked form, stats', function () {
+    $x = overviewFixture('page');
+    try {
+        [$jar] = adminSession();
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        $table = overviewTable($page);
+        check(array_slice($table['head'], 1, 3) === ['Status', 'Overview Permission', 'Overview Schedule'] && !in_array('Linked', $table['head'], true),
+            'header: ' . json_encode($table['head']));
+        $rows = array_map(fn ($r) => [$r['status'], $r['cells']['Team Name'], $r['cells']['Overview Permission'], $r['cells']['Overview Schedule']], $table['rows']);
+        // Within a team newest first, as the whole table was before
+        check($rows === [
+            ['duplicate', 'Alpha', '—', 'Missing'],
+            ['duplicate', 'Alpha', '1/2', 'Submitted'],
+            ['not_registered', 'Beta', '—', '—'],
+            ['test', 'Beta', '—', 'Missing'],
+            ['registered', 'Gamma', '—', 'Missing'],
+            ['not_registered', 'Delta', '—', '—'],
+            ['not_on_list', 'Zeta', '—', 'Submitted'],
+        ], 'rows: ' . json_encode($rows));
+        check($table['rows'][1]['id'] === (string) $x['alpha'] && $table['rows'][3]['test'] === '1', 'row ids / test marker');
+        check(!str_contains($page, 'Val Volunteer'), 'an entry of the other root form is in this table');
+        check(preg_match_all('/<a class="nav-link[^"]*"/', $page) === 2 && str_contains($page, 'aria-current="page"'), 'two root forms: no tabs');
+
+        // Stats leave the test entry out (open tournament): 2 of 4 teams (Alpha, Gamma), a duplicate, one not on the list
+        $stats = overviewStats($page);
+        check(str_starts_with($stats[0], 'Teams registered 2 of 4') && str_contains($stats[0], 'Not registered (2)')
+            && str_contains($stats[0], 'Duplicates (1)') && str_contains($stats[0], 'Not on the list (1)'), 'teams card: ' . $stats[0]);
+        check(str_starts_with($stats[1], 'Overview Permission 1 of 2 submitted') && str_contains($stats[1], 'Teams with all submitted: 0 of 1')
+            && str_contains($stats[1], 'Teams missing some (1)'), 'permission card: ' . $stats[1]);
+        check(str_starts_with($stats[2], 'Overview Schedule 2 of 4 submitted') && str_contains($stats[2], 'Missing (2)')
+            && !str_contains($stats[2], 'Teams with all'), 'schedule card: ' . $stats[2]);
+        check(str_contains($page, 'data-filter="linked-' . $x['sched'] . '=missing&amp;test=hide"'), 'a stat button does not hide test entries like the stats');
+
+        // In a draft the test entry registers Beta
+        q("UPDATE jos_regforms_tournaments SET status = 'draft' WHERE id = {$x['t']}");
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        check(array_column(overviewTable($page)['rows'], 'status')[2] === 'registered' && str_starts_with(overviewStats($page)[0], 'Teams registered 3 of 4'),
+            'draft: ' . json_encode(array_column(overviewTable($page)['rows'], 'status')));
+
+        // The other tab: the volunteer only, no team field (no Status column, no placeholders), a pointer to the setting
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}&root_form_id={$x['vol']}", null, [], $jar)['body'];
+        $table = overviewTable($page);
+        check(count($table['rows']) === 1 && $table['rows'][0]['cells']['Volunteer Name'] === 'Val Volunteer' && !in_array('Status', $table['head'], true),
+            'volunteer tab: ' . json_encode($table));
+        check(str_contains($page, 'Set a team field in the') && str_starts_with(overviewStats($page)[0], 'Entries 1'), 'volunteer stats: ' . json_encode(overviewStats($page)));
+        // A form id of another tournament falls back to the first tab
+        $other = one("SELECT id FROM jos_regforms_form_definitions WHERE tournament_id != {$x['t']} AND relationship_type = 'root' LIMIT 1")['id'];
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}&root_form_id=$other", null, [], $jar)['body'];
+        check(count(overviewTable($page)['rows']) === 6, 'another tournament\'s form id did not fall back to the first tab');   // draft: Beta has no placeholder
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 dashboard] one root form, no team field: today\'s table plus a column per linked form; a stale team field is reported', function () {
+    $x = overviewFixture('plain');
+    try {
+        [$jar] = adminSession();
+        q("DELETE FROM jos_regforms_form_definitions WHERE id = {$x['vol']}");
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = NULL WHERE id = {$x['team']}");
+        $url = "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}";
+        $page = http('GET', $url, null, [], $jar)['body'];
+        $table = overviewTable($page);
+        check(!str_contains($page, 'id="rootFormTabs"') && !in_array('Status', $table['head'], true) && count($table['rows']) === 5
+            && array_column($table['rows'], 'status') === array_fill(0, 5, ''), 'plain table: ' . json_encode($table['head']) . ' ' . count($table['rows']));
+        // Newest first, as before
+        check(array_column(array_column($table['rows'], 'cells'), 'Team Name') === ['Gamma', 'Zeta', 'Beta', 'Alpha', 'Alpha'], 'order');
+        check(str_starts_with(overviewStats($page)[0], 'Entries 4'), 'entries: ' . overviewStats($page)[0]);
+
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_notes']} WHERE id = {$x['team']}");
+        $page = http('GET', $url, null, [], $jar)['body'];
+        check(str_contains($page, 'id="teamFieldProblem"') && str_contains($page, 'must be a Dropdown or Multiple Choice question'), 'stale team field not reported');
+        // ... and not used: the entries as without a team field
+        check(array_column(overviewTable($page)['rows'], 'status') === array_fill(0, 5, ''), 'a stale team field was used: ' . json_encode(array_column(overviewTable($page)['rows'], 'status')));
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 dashboard] expanding a row: nested tables have a column per linked form with counts', function () {
+    $x = overviewFixture('children');
+    try {
+        [$jar, $token] = adminSession();
+        $r = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['alpha']], 'GET');
+        $group = $r['data']['subFormGroups'][0] ?? [];
+        check(array_column($group['linkedForms'] ?? [], 'title') === ['Overview Permission'] && ($group['linkedForms'][0]['single'] ?? null) === true, 'linkedForms: ' . json_encode($group));
+        $linked = array_column(array_map(fn ($e) => [$e['id'], $e['linked'][(string) $x['perm']] ?? null], $group['entries']), 1, 0);
+        check($linked === [$x['alpha_kid1'] => ['done' => 1, 'expected' => 1], $x['alpha_kid2'] => ['done' => 0, 'expected' => 1]], 'counts: ' . json_encode($linked));
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 dashboard] the team field survives duplicate and export/import (remapped to the copies)', function () {
+    $x = overviewFixture('copy');
+    try {
+        [$jar, $token] = adminSession();
+        $teamFieldName = fn (int $t) => one("SELECT ff.name v FROM jos_regforms_form_definitions fd JOIN jos_regforms_form_fields ff ON ff.id = fd.team_field_id
+            WHERE fd.tournament_id = $t AND fd.code = 'team' AND ff.form_definition_id = fd.id")['v'] ?? null;
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        check(($data['form_definitions'][0]['team_field_ref'] ?? null) === $x['f_name'], 'export: ' . json_encode($data['form_definitions'][0]['team_field_ref'] ?? null));
+        importDefinition($jar, $token, json_encode($data));
+        $imported = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-overview-copy-%' ORDER BY id DESC LIMIT 1")['id'];
+        check($imported && $teamFieldName($imported) === 'team-name', 'import: team field not remapped');
+        // A team field that is not a one-choice question of its form is left unset, with a warning
+        $data['form_definitions'][0]['team_field_ref'] = $x['f_notes'];
+        $list = importDefinition($jar, $token, json_encode($data));
+        $bad = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-overview-copy-%' ORDER BY id DESC LIMIT 1")['id'];
+        check($bad !== $imported && $teamFieldName($bad) === null && str_contains($list, 'its team field is not a Dropdown or Multiple Choice question'), 'bad import');
+        http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $x['t'], [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $dup = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-overview-copy-copy-%' ORDER BY id DESC LIMIT 1")['id'];
+        check($dup && $teamFieldName($dup) === 'team-name', 'duplicate: team field not remapped');
+        foreach ([$imported, $bad, $dup] as $id) {
+            q("DELETE FROM jos_regforms_tournaments WHERE id = $id");
+        }
+    } finally {
+        overviewCleanup($x);
     }
 });
 

@@ -56,6 +56,11 @@
             min="1"
         />
         <field
+            name="team_field_id"
+            type="hidden"
+            filter="integer"
+        />
+        <field
             name="schedule_config"
             type="textarea"
             label="COM_REGFORMS_FIELD_SCHEDULE_CONFIG"

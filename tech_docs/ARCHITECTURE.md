@@ -54,6 +54,8 @@ com_regforms/
 │   │   │   ├── ScheduleSolver.php       # Schedule Solver: proposes a timeslot per team and self-schedule event (Joomla-free)
 │   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (cutoffs, pairings, pairing events)
 │   │   │   ├── DefinitionReferences.php # What deleting a form/field removes and which references break
+│   │   │   ├── SubmissionOverview.php   # Submissions page: expected teams, a column per linked form, stats (Joomla-free)
+│   │   │   ├── TeamField.php            # A root form's team field: the one check (form save, field type change, page)
 │   │   │   ├── CsvCells.php             # CSV export formula guard and its exact inverse
 │   │   │   ├── CsvImportFile.php        # CSV import: read the file (codes, titles, labels, rows) (Joomla-free)
 │   │   │   ├── CsvImportMapping.php     # CSV import: which column goes where; mapping problems (Joomla-free)

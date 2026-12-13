@@ -5,6 +5,8 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Model\ListModel;
+use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
+use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
@@ -119,64 +121,90 @@ class SubmissionsModel extends ListModel
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * Get root submissions for a tournament, with field values and aggregate counts.
+     * The tournament's root forms in order, with their number of entries (the Submissions page's tabs).
      *
-     * @return array{fields: array, submissions: array}
+     * @return array<int, object{id: int, title: string, team_field_id: ?int, entries: int}>
      */
-    public function getRootSubmissions(int $tournamentId): array
+    public function getRootForms(int $tournamentId): array
     {
         $db = $this->getDatabase();
+        $count = $db->getQuery(true)
+            ->select('COUNT(*)')
+            ->from($db->quoteName('#__regforms_submissions', 's'))
+            ->where($db->quoteName('s.form_definition_id') . ' = ' . $db->quoteName('fd.id'));
 
-        // Find the root form definition for this tournament
-        $query = $db->getQuery(true)
-            ->select('id')
+        return $db->setQuery($db->getQuery(true)
+            ->select(['fd.id', 'fd.title', 'fd.team_field_id', '(' . $count . ') AS ' . $db->quoteName('entries')])
+            ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
+            ->where($db->quoteName('fd.tournament_id') . ' = ' . $tournamentId)
+            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('root'))
+            ->order($db->quoteName('fd.sort_order') . ' ASC, ' . $db->quoteName('fd.id') . ' ASC'))->loadObjectList() ?: [];
+    }
+
+    /** SubmissionOverview of each tournament, loaded once per request */
+    private array $overviews = [];
+
+    /** The tournament's forms and entries, for the linked-form columns and the stats (SubmissionOverview). */
+    private function overview(int $tournamentId): SubmissionOverview
+    {
+        if (isset($this->overviews[$tournamentId])) {
+            return $this->overviews[$tournamentId];
+        }
+        $db = $this->getDatabase();
+        $forms = [];
+        foreach ($db->setQuery($db->getQuery(true)
+            ->select(['id', 'parent_form_id', 'relationship_type', 'title'])
             ->from($db->quoteName('#__regforms_form_definitions'))
-            ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
-            ->where($db->quoteName('relationship_type') . ' = ' . $db->quote('root'));
-        $rootFormDefId = (int) $db->setQuery($query)->loadResult();
-
-        if (!$rootFormDefId) {
-            return ['fields' => [], 'submissions' => []];
+            ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
+            ->order($db->quoteName('sort_order') . ' ASC, ' . $db->quoteName('id') . ' ASC'))->loadObjectList() ?: [] as $f) {
+            $forms[(int) $f->id] = ['parent' => (int) $f->parent_form_id, 'type' => $f->relationship_type, 'title' => $f->title];
+        }
+        $entries = [];
+        foreach ($db->setQuery($db->getQuery(true)
+            ->select(['id', 'form_definition_id', 'parent_submission_id', 'is_test'])
+            ->from($db->quoteName('#__regforms_submissions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId))->loadObjectList() ?: [] as $e) {
+            $entries[(int) $e->id] = ['form' => (int) $e->form_definition_id, 'parent' => (int) $e->parent_submission_id, 'test' => (bool) $e->is_test];
         }
 
-        // Get field definitions for table columns
+        return $this->overviews[$tournamentId] = new SubmissionOverview($forms, $entries);
+    }
+
+    /**
+     * A root form's entries with their answers, one column per linked form beneath it, and — when the form has a
+     * team field — every expected team (rows in team order, placeholders for teams without an entry) and the stats.
+     * Test entries count in the stats and register a team only while the tournament is a draft.
+     *
+     * @return array{fields: array, submissions: array, linkedForms: array, rows: array, team: ?array, stats: array}
+     */
+    public function getRootSubmissions(int $tournamentId, int $rootFormDefId, bool $countTests): array
+    {
+        $db = $this->getDatabase();
+        $overview = $this->overview($tournamentId);
         $fields = $this->getFormFieldDefs($rootFormDefId);
+        $linkedForms = $overview->linkedForms($rootFormDefId);
 
-        // Get child form definitions (for counting linked/sub-form expectations)
-        $childDefs = $this->getChildFormDefs($rootFormDefId);
-
-        // Load root submissions
+        // This root form's entries, newest first
         $query = $db->getQuery(true)
             ->select('s.id, s.uuid, s.status, s.is_test, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.tournament_id') . ' = ' . (int) $tournamentId)
+            ->where($db->quoteName('s.form_definition_id') . ' = ' . (int) $rootFormDefId)
             ->where($db->quoteName('s.parent_submission_id') . ' IS NULL')
-            ->order($db->quoteName('s.created') . ' DESC');
+            ->order($db->quoteName('s.created') . ' DESC, ' . $db->quoteName('s.id') . ' DESC');
         $submissions = $db->setQuery($query)->loadObjectList() ?: [];
 
-        if (empty($submissions)) {
-            return ['fields' => $fields, 'submissions' => []];
-        }
-
-        // Bulk-load all field values for these submissions
-        $submissionIds = array_column($submissions, 'id');
+        $submissionIds = array_map('intval', array_column($submissions, 'id'));
         $valuesMap = $this->bulkLoadFieldValues($submissionIds);
-
-        // Bulk-load child counts and linked completion for each root submission
-        $childCounts = $this->bulkLoadChildCounts($submissionIds, $childDefs);
         $historyCounts = $this->historyCounts($submissionIds);
 
-        // Assemble result
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
             foreach ($fields as $field) {
                 $values[$field->label] = $valuesMap[$sub->id][$field->id] ?? '';
             }
-
-            $counts = $childCounts[$sub->id] ?? ['subFormCount' => 0, 'linkedCompleted' => 0, 'linkedExpected' => 0];
-
-            $result[] = [
+            $result[(int) $sub->id] = [
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
                 'status' => $sub->status,
@@ -185,14 +213,39 @@ class SubmissionsModel extends ListModel
                 'modified' => $sub->modified,
                 'email' => $sub->submitted_by_email,
                 'values' => $values,
-                'subFormCount' => $counts['subFormCount'],
-                'linkedCompleted' => $counts['linkedCompleted'],
-                'linkedExpected' => $counts['linkedExpected'],
+                'subFormCount' => $overview->subFormCount((int) $sub->id),
+                'linked' => $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
             ];
         }
 
-        return ['fields' => $fields, 'submissions' => $result];
+        // Team field: its options are the expected teams (TeamField; a stale setting is reported, not used)
+        $team = null;
+        $rows = array_map(fn ($id) => ['entry' => $id, 'team' => null, 'status' => null], array_keys($result));
+        $teamFieldId = (int) $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName('team_field_id'))->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('id') . ' = ' . (int) $rootFormDefId))->loadResult();
+        if ($teamFieldId) {
+            $field = TeamField::load($db, $teamFieldId);
+            $problem = TeamField::problem($field, $rootFormDefId);
+            $team = ['fieldId' => $teamFieldId, 'label' => $field->label ?? '', 'problem' => $problem];
+            if ($problem === null) {
+                $answers = [];
+                foreach ($result as $id => $sub) {
+                    $answers[$id] = [(string) ($valuesMap[$id][$teamFieldId] ?? ''), $countTests || !$sub['isTest']];
+                }
+                $rows = SubmissionOverview::teamRows(TeamField::options($field), $answers);
+            }
+        }
+
+        return [
+            'fields' => $fields,
+            'submissions' => $result,
+            'linkedForms' => $linkedForms,
+            'rows' => $rows,
+            'team' => $team,
+            'stats' => $overview->stats($rootFormDefId, $countTests, ($team && $team['problem'] === null) ? $rows : null),
+        ];
     }
 
     /**
@@ -206,14 +259,16 @@ class SubmissionsModel extends ListModel
 
         // Get the submission's form definition
         $query = $db->getQuery(true)
-            ->select('form_definition_id')
+            ->select(['form_definition_id', 'tournament_id'])
             ->from($db->quoteName('#__regforms_submissions'))
             ->where($db->quoteName('id') . ' = ' . (int) $submissionId);
-        $formDefId = (int) $db->setQuery($query)->loadResult();
+        $submission = $db->setQuery($query)->loadObject();
+        $formDefId = (int) ($submission->form_definition_id ?? 0);
 
         if (!$formDefId) {
             return ['subFormGroups' => [], 'linkedForms' => []];
         }
+        $overview = $this->overview((int) $submission->tournament_id);
 
         $childDefs = $this->getChildFormDefs($formDefId);
 
@@ -222,7 +277,7 @@ class SubmissionsModel extends ListModel
 
         foreach ($childDefs as $childDef) {
             if ($childDef->relationship_type === 'sub_form') {
-                $subFormGroups[] = $this->buildSubFormGroup($submissionId, $childDef);
+                $subFormGroups[] = $this->buildSubFormGroup($submissionId, $childDef, $overview);
             } elseif ($childDef->relationship_type === 'linked') {
                 $linkedForms[] = $this->buildLinkedFormStatus($submissionId, $childDef);
             }
@@ -482,7 +537,7 @@ class SubmissionsModel extends ListModel
         $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
 
         $query = $db->getQuery(true)
-            ->select('ff.id, ff.label, ff.name, ff.field_type')
+            ->select('ff.id, ff.label, ff.name, ff.field_type, ff.options')
             ->from($db->quoteName('#__regforms_form_fields', 'ff'))
             ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $formDefId)
             ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
@@ -522,127 +577,13 @@ class SubmissionsModel extends ListModel
     }
 
     /**
-     * Bulk-load child counts (sub-form count + linked completion) for multiple parent submissions.
-     *
-     * @param array $parentIds  Parent submission IDs
-     * @param array $childDefs  Child form definitions of the parent's form
-     * @return array<int, array{subFormCount: int, linkedCompleted: int, linkedExpected: int}>
-     */
-    private function bulkLoadChildCounts(array $parentIds, array $childDefs): array
-    {
-        if (empty($parentIds)) {
-            return [];
-        }
-
-        $db = $this->getDatabase();
-
-        // Separate child defs by relationship type
-        $linkedDefIds = [];
-        $subFormDefs = [];
-        $subFormDefIds = [];
-        foreach ($childDefs as $def) {
-            if ($def->relationship_type === 'linked') {
-                $linkedDefIds[] = (int) $def->id;
-            } elseif ($def->relationship_type === 'sub_form') {
-                $subFormDefs[] = $def;
-                $subFormDefIds[] = (int) $def->id;
-            }
-        }
-
-        $linkedExpected = count($linkedDefIds);
-        $parentIdList = implode(',', array_map('intval', $parentIds));
-
-        // Get sub-form counts per parent (direct children only, for display)
-        $subFormCounts = [];
-        if (!empty($subFormDefIds)) {
-            $query = $db->getQuery(true)
-                ->select('cs.parent_submission_id, COUNT(*) AS cnt')
-                ->from($db->quoteName('#__regforms_submissions', 'cs'))
-                ->where($db->quoteName('cs.parent_submission_id') . ' IN (' . $parentIdList . ')')
-                ->where($db->quoteName('cs.form_definition_id') . ' IN (' . implode(',', $subFormDefIds) . ')')
-                ->group($db->quoteName('cs.parent_submission_id'));
-            $rows = $db->setQuery($query)->loadObjectList() ?: [];
-            foreach ($rows as $row) {
-                $subFormCounts[(int) $row->parent_submission_id] = (int) $row->cnt;
-            }
-        }
-
-        // Get direct linked completion counts per parent
-        $linkedCounts = [];
-        if (!empty($linkedDefIds)) {
-            $query = $db->getQuery(true)
-                ->select('cs.parent_submission_id, COUNT(DISTINCT cs.form_definition_id) AS cnt')
-                ->from($db->quoteName('#__regforms_submissions', 'cs'))
-                ->where($db->quoteName('cs.parent_submission_id') . ' IN (' . $parentIdList . ')')
-                ->where($db->quoteName('cs.form_definition_id') . ' IN (' . implode(',', $linkedDefIds) . ')')
-                ->group($db->quoteName('cs.parent_submission_id'));
-            $rows = $db->setQuery($query)->loadObjectList() ?: [];
-            foreach ($rows as $row) {
-                $linkedCounts[(int) $row->parent_submission_id] = (int) $row->cnt;
-            }
-        }
-
-        // Initialize result with direct counts
-        $result = [];
-        foreach ($parentIds as $pid) {
-            $pid = (int) $pid;
-            $result[$pid] = [
-                'subFormCount' => $subFormCounts[$pid] ?? 0,
-                'linkedCompleted' => $linkedCounts[$pid] ?? 0,
-                'linkedExpected' => $linkedExpected,
-            ];
-        }
-
-        // Recurse into sub-form submissions to accumulate linked counts from deeper levels
-        foreach ($subFormDefs as $subFormDef) {
-            $grandchildDefs = $this->getChildFormDefs((int) $subFormDef->id);
-            if (empty($grandchildDefs)) {
-                continue;
-            }
-
-            // Load sub-form submissions for this def, grouped by parent
-            $query = $db->getQuery(true)
-                ->select('s.id, s.parent_submission_id')
-                ->from($db->quoteName('#__regforms_submissions', 's'))
-                ->where($db->quoteName('s.parent_submission_id') . ' IN (' . $parentIdList . ')')
-                ->where($db->quoteName('s.form_definition_id') . ' = ' . (int) $subFormDef->id);
-            $subFormSubs = $db->setQuery($query)->loadObjectList() ?: [];
-
-            if (empty($subFormSubs)) {
-                continue;
-            }
-
-            // Map sub-form submission ID back to its parent
-            $subToParent = [];
-            $subFormSubIds = [];
-            foreach ($subFormSubs as $row) {
-                $subToParent[(int) $row->id] = (int) $row->parent_submission_id;
-                $subFormSubIds[] = (int) $row->id;
-            }
-
-            // Recurse: get linked counts for sub-form submissions' children
-            $nestedCounts = $this->bulkLoadChildCounts($subFormSubIds, $grandchildDefs);
-
-            // Aggregate nested linked counts back to the original parent
-            foreach ($nestedCounts as $subId => $counts) {
-                $rootParent = $subToParent[$subId];
-                $result[$rootParent]['linkedCompleted'] += $counts['linkedCompleted'];
-                $result[$rootParent]['linkedExpected'] += $counts['linkedExpected'];
-            }
-        }
-
-        return $result;
-    }
-
-    /**
      * Build a sub-form group with all entries, field values, and nested counts.
      */
-    private function buildSubFormGroup(int $parentSubmissionId, object $childDef): array
+    private function buildSubFormGroup(int $parentSubmissionId, object $childDef, SubmissionOverview $overview): array
     {
         $db = $this->getDatabase();
 
         $fields = $this->getFormFieldDefs((int) $childDef->id);
-        $grandchildDefs = $this->getChildFormDefs((int) $childDef->id);
 
         // Load child submissions for this sub-form definition
         $query = $db->getQuery(true)
@@ -655,7 +596,6 @@ class SubmissionsModel extends ListModel
 
         $childIds = array_column($childSubs, 'id');
         $valuesMap = $this->bulkLoadFieldValues($childIds);
-        $childCounts = $this->bulkLoadChildCounts($childIds, $grandchildDefs);
         $historyCounts = $this->historyCounts($childIds);
 
         $entries = [];
@@ -664,7 +604,6 @@ class SubmissionsModel extends ListModel
             foreach ($fields as $field) {
                 $values[$field->label] = $valuesMap[(int) $sub->id][(int) $field->id] ?? '';
             }
-            $counts = $childCounts[(int) $sub->id] ?? ['subFormCount' => 0, 'linkedCompleted' => 0, 'linkedExpected' => 0];
             $entries[] = [
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
@@ -673,9 +612,9 @@ class SubmissionsModel extends ListModel
                 'created' => $sub->created,
                 'modified' => $sub->modified,
                 'values' => $values,
-                'subFormCount' => $counts['subFormCount'],
-                'linkedCompleted' => $counts['linkedCompleted'],
-                'linkedExpected' => $counts['linkedExpected'],
+                'subFormCount' => $overview->subFormCount((int) $sub->id),
+                // linked form id => [done, expected] (JSON object: keys are ids)
+                'linked' => (object) $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
             ];
         }
@@ -683,6 +622,7 @@ class SubmissionsModel extends ListModel
         return [
             'formTitle' => $childDef->title,
             'formDefinitionId' => (int) $childDef->id,
+            'linkedForms' => $overview->linkedForms((int) $childDef->id),
             'fields' => array_map(fn($f) => ['label' => $f->label, 'type' => $f->field_type], $fields),
             'entries' => $entries,
         ];

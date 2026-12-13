@@ -118,6 +118,10 @@ class DefinitionReferences
             foreach (self::scheduleRefs($form, [$fieldId]) as $label => $unused) {
                 $references[] = $this->scheduleReference($form, $label, $field);
             }
+            if ((int) ($form->team_field_id ?? 0) === $fieldId) {
+                $references[] = ['where' => 'settings of "' . $form->title . '"',
+                    'what' => 'Team field (the Submissions page stops listing teams that have not registered)'];
+            }
         }
         foreach ($def->templates as $tpl) {
             $found = [];

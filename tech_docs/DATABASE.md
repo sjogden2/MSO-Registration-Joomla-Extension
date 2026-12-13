@@ -48,6 +48,7 @@ Defines the structure of a form. Forms are organized in a tree via `parent_form_
 | `sort_order` | INT | Display order among siblings |
 | `max_instances` | INT UNSIGNED | Max entries per parent submission (`sub_form`; enforced server-side). A `linked` form can be submitted once per parent |
 | `schedule_config` | JSON, NULL | Schedule configuration for self-schedule linked forms. See [Schedule Config](#schedule_config-json-structure) |
+| `team_field_id` | INT UNSIGNED, NULL | Root forms only (1.30.0): the question whose options are the expected teams, a Dropdown or Multiple Choice question of the form itself (`TeamField`). Read by the Submissions page. NULL = none; cleared when the question is deleted. Not a foreign key (a cascade from the form's own fields would block deleting the form) |
 | `created` / `modified` | DATETIME | |
 
 **Relationship types:**

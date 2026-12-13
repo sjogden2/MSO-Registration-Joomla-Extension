@@ -12,6 +12,7 @@ use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
+use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -51,6 +52,14 @@ class FormdefinitionTable extends Table
         // Root forms must not have a parent
         if ($this->relationship_type === 'root') {
             $this->parent_form_id = null;
+        }
+
+        // Team field (root forms only): a one-choice question of this form (TeamField)
+        if ($this->relationship_type !== 'root' || !(int) $this->team_field_id) {
+            $this->team_field_id = null;
+        } elseif ($problem = TeamField::problem(TeamField::load($this->getDbo(), (int) $this->team_field_id), (int) $this->id)) {
+            $this->setError('The form was not saved. ' . $problem);
+            return false;
         }
 
         if (empty($this->title)) {
