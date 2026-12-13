@@ -1903,17 +1903,20 @@ function collectErrors(page, sink) {
         await toolbar('emailtemplate.cancel');
     });
 
-    await test('admin: submissions table has Linked right after the toggle, in root and nested tables', async () => {
+    await test('admin: submissions table has a column per linked form right after the toggle, in root and nested tables', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`);
         const heads = (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
-        assert(heads[1] === 'Linked' && heads[2] === 'Team Number' && heads[3] === 'Sub-forms', 'root header order: ' + heads.join(' | '));
+        assert(heads.slice(1, 5).join(' | ') === 'Sort Permission | Sort Travel | Team Number | Sub-forms', 'root header order: ' + heads.join(' | '));
+        // Team 10: one student without a permission slip (a count), its travel form (Submitted / Missing)
         const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
-        assert(/1\/2/.test(await row.locator('td').nth(1).innerText()), 'Linked badge (1/2) is not the first data cell');
+        const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
+        assert(cells[1] === '0/1' && cells[2] === 'Submitted', 'linked cells: ' + cells.slice(1, 3).join(' | '));
         await row.locator('.toggle-expand').click();
         const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
         await nested.waitFor({ timeout: 10000 });
         const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
-        assert(nHeads[1] === 'Linked' && nHeads[2] === 'Student Name' && nHeads[3] === 'Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+        assert(nHeads.slice(1, 4).join(' | ') === 'Sort Permission | Student Name | Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+        assert((await nested.locator('tbody tr td').nth(1).innerText()).trim() === 'Missing', 'nested permission cell');
     });
 
     await test('admin: change history (#81) - History buttons only on changed entries; the dialog and the values dialog list the changes', async () => {
@@ -1946,40 +1949,118 @@ function collectErrors(page, sink) {
         const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`;
         await admin.goto(url);
         const teamCol = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').evaluateAll(
-            (rows) => rows.map((r) => r.cells[2].textContent.trim())));
+            (rows) => rows.map((r) => r.cells[3].textContent.trim())));
         const original = await teamCol();
         assert(original.slice().sort().join() === ['', '10', '100', '9'].join(), 'unexpected rows: ' + original.join(','));
         const th = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' });
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === '9,10,100,', 'ascending (natural, blank last): ' + (await teamCol()).join());
         assert(await th.getAttribute('aria-sort') === 'ascending', 'aria-sort not ascending');
-        assert(new URL(admin.url()).hash === '#sort=2.asc', 'hash: ' + new URL(admin.url()).hash);
+        assert(new URL(admin.url()).hash === '#sort=3.asc', 'hash: ' + new URL(admin.url()).hash);
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === '100,10,9,', 'descending (blank still last): ' + (await teamCol()).join());
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === original.join() && new URL(admin.url()).hash === '', 'third click does not restore the original order');
-        // Linked sorts by the ratio completed / total: 9 and blank 0/1, team 10 1/2, team 100 1/1.
-        // (Sorting by completed count would tie 10 and 100 and keep their original order, 100 first.)
-        const linkedTh = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Linked' });
+        // A linked form's column sorts Missing before Submitted (ascending): 9 and blank have no travel form
+        const linkedTh = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Sort Travel' });
         await linkedTh.locator('.sort-btn').click();
-        const byRatio = (await teamCol());
-        assert(byRatio.slice(0, 2).sort().join() === ',9' && byRatio.slice(2).join() === '10,100', 'Linked ascending: ' + byRatio.join(','));
+        const byLinked = (await teamCol());
+        assert(byLinked.slice(0, 2).sort().join() === ',9' && byLinked.slice(2).sort().join() === '10,100', 'Sort Travel ascending: ' + byLinked.join(','));
         await linkedTh.locator('.sort-btn').click();
-        const byRatioDesc = (await teamCol());
-        assert(byRatioDesc.slice(0, 2).join() === '100,10' && byRatioDesc.slice(2).sort().join() === ',9', 'Linked descending: ' + byRatioDesc.join(','));
+        const byLinkedDesc = (await teamCol());
+        assert(byLinkedDesc.slice(0, 2).sort().join() === '10,100' && byLinkedDesc.slice(2).sort().join() === ',9', 'Sort Travel descending: ' + byLinkedDesc.join(','));
         // An expanded row moves with its parent
         await th.locator('.sort-btn').click();   // Team Number ascending: 9, 10, 100, blank
         await admin.locator('tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) }).locator('.toggle-expand').click();
         await admin.locator('tr.expanded-row .nested-table').first().waitFor({ timeout: 10000 });
         await th.locator('.sort-btn').click();   // descending: 100, 10, 9, blank
         const order = await admin.locator('#rootSubmissionsTable > tbody > tr').evaluateAll(
-            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[2].textContent.trim()));
+            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[3].textContent.trim()));
         assert(order.join() === '100,10,expanded,9,', 'expanded row detached from its parent: ' + order.join());
         // The hash survives a reload
-        await admin.goto(url + '#sort=2.desc');
+        await admin.goto(url + '#sort=3.desc');
         await admin.reload();
         assert((await teamCol()).join() === '100,10,9,', 'hash not applied on load: ' + (await teamCol()).join());
         assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
+    });
+
+    await test('admin: submissions with a team field - every team listed, filters (status, linked form, answer, test, search) in the URL, stat buttons, tabs', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--overview-fixture', 'browser', ...args]).toString();
+        const x = JSON.parse(cli());
+        try {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`;
+            await admin.goto(url);
+            const shown = () => admin.locator('#rootSubmissionsTable > tbody > tr.submission-row:not(.regforms-hidden)').evaluateAll(
+                (rows) => rows.map((r) => r.cells[4].textContent.trim() + ':' + (r.dataset.status || '')));
+            const count = async () => (await admin.locator('#filterCount').innerText()).trim();
+            assert(await count() === 'Showing 7 of 7', 'initial: ' + await count());
+            assert((await shown()).join() === 'Alpha:duplicate,Alpha:duplicate,Beta:not_registered,Beta:test,Gamma:registered,Delta:not_registered,Zeta:not_on_list',
+                'rows: ' + (await shown()).join());
+
+            await admin.selectOption('#filterStatus', 'not_registered');
+            assert((await shown()).join() === 'Beta:not_registered,Delta:not_registered', 'status filter: ' + (await shown()).join());
+            assert(new URL(admin.url()).hash === '#status=not_registered', 'hash: ' + new URL(admin.url()).hash);
+            await admin.click('#filterClear');
+            assert(await count() === 'Showing 7 of 7' && new URL(admin.url()).hash === '', 'Clear filters');
+
+            // Linked form: Missing (rows with nothing to submit match neither), then test entries hidden
+            await admin.selectOption(`#filterLinked${x.sched}`, 'missing');
+            assert((await shown()).join() === 'Alpha:duplicate,Beta:test,Gamma:registered', 'schedule missing: ' + (await shown()).join());
+            await admin.selectOption('#filterTest', 'hide');
+            assert((await shown()).join() === 'Alpha:duplicate,Gamma:registered', 'test entries hidden: ' + (await shown()).join());
+            await admin.click('#filterClear');
+
+            // Answer: a Checkboxes question matches one of its choices; the answer list follows the question
+            await admin.selectOption('#filterQuestion', String(x.f_tags));
+            assert((await admin.locator('#filterAnswer option').allInnerTexts()).join() === 'Any answer,Red,Blue', 'answer choices');
+            await admin.selectOption('#filterAnswer', 'Blue');
+            assert((await shown()).join() === 'Alpha:duplicate,Beta:test', 'Tags = Blue: ' + (await shown()).join());
+            await admin.selectOption('#filterQuestion', String(x.f_size));
+            await admin.selectOption('#filterAnswer', 'Small');
+            assert((await shown()).join() === 'Alpha:duplicate,Gamma:registered', 'Size = Small: ' + (await shown()).join());
+            await admin.click('#filterClear');
+            await admin.fill('#filterSearch', 'second alpha');
+            assert((await shown()).join() === 'Alpha:duplicate' && await count() === 'Showing 1 of 7', 'search: ' + (await shown()).join());
+            await admin.click('#filterClear');
+
+            // A stat button sets the filters it stands for (test entries hidden, as the stats leave them out)
+            await admin.locator(`#submissionStats [data-linked-form="${x.sched}"] .stat-filter-btn`).click();
+            assert(await admin.inputValue(`#filterLinked${x.sched}`) === 'missing' && await admin.inputValue('#filterTest') === 'hide', 'stat button filters');
+            assert((await shown()).length === 2, 'stat button rows: ' + (await shown()).join());
+            // The hash brings the filters back on load (with the sort)
+            await admin.goto(url + `#sort=4.desc&linked-${x.sched}=missing&test=hide`);
+            await admin.reload();
+            assert(await admin.inputValue(`#filterLinked${x.sched}`) === 'missing' && (await shown()).join() === 'Gamma:registered,Alpha:duplicate', 'from the hash: ' + (await shown()).join());
+            await admin.click('#filterClear');
+
+            // An opened row's details hide with it and come back
+            const alpha = admin.locator(`#rootSubmissionsTable tr[data-submission-id="${x.alpha}"]`);
+            await alpha.locator('.toggle-expand').click();
+            const details = admin.locator('#rootSubmissionsTable tr.expanded-row');
+            await details.locator('.nested-table').waitFor({ timeout: 10000 });
+            assert((await details.locator('.nested-table thead th').allInnerTexts()).map((t) => t.trim())[1] === 'Overview Permission', 'nested linked column');
+            await admin.selectOption('#filterStatus', 'registered');
+            assert(!(await details.isVisible()), 'details of a filtered-out row still shown');
+            await admin.click('#filterClear');
+            assert(await details.isVisible(), 'details did not come back');
+
+            // Tabs: one per root form
+            await Promise.all([admin.waitForNavigation(), admin.locator('#rootFormTabs a', { hasText: 'Overview Volunteer' }).click()]);
+            assert(new URL(admin.url()).searchParams.get('root_form_id') === String(x.vol), 'tab URL: ' + admin.url());
+            assert((await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').count()) === 1 && !(await admin.locator('#filterStatus').count()), 'volunteer tab');
+
+            // The form editor: the Team field picker belongs to root forms
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${x.team}`);
+            assert(await admin.inputValue('#jform_team_field_id') === String(x.f_name), 'picker value');
+            assert((await admin.locator('#jform_team_field_id option').allInnerTexts()).map((t) => t.trim()).join() === '— None —,Team Name,Size', 'picker offers one-choice questions only');
+            await admin.selectOption('#jform_relationship_type', 'linked');
+            assert(!(await admin.locator('#teamFieldGroup').isVisible()), 'picker shown for a linked form');
+            await admin.selectOption('#jform_relationship_type', 'root');
+            assert(await admin.locator('#teamFieldGroup').isVisible(), 'picker hidden for a root form');
+            await toolbar('formdefinition.cancel');
+        } finally {
+            cli('delete');
+        }
     });
 
     await test('vars.css leaves the host template\'s variables alone (Atum admin, Cassiopeia site; light and dark)', async () => {

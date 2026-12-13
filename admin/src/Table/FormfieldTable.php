@@ -11,6 +11,7 @@ use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -73,6 +74,13 @@ class FormfieldTable extends Table
                 $this->setError($error);
                 return false;
             }
+        }
+
+        // A form's team field stays a one-choice question (TeamField)
+        if ((int) $this->id && !in_array($this->field_type, TeamField::TYPES, true)
+            && ($forms = TeamField::formsUsing($db, (int) $this->id))) {
+            $this->setError('This question is the team field of "' . implode('", "', $forms) . '": it must stay a Dropdown or Multiple Choice question. Choose another team field in the form\'s settings first.');
+            return false;
         }
 
         // Show rules (#6): this question's own rule must be sound, and the save may not break another's
@@ -173,6 +181,16 @@ class FormfieldTable extends Table
             return false;
         }
 
-        return parent::delete($pk);
+        $id = (int) ($pk ?? $this->id);
+        if (!parent::delete($pk)) {
+            return false;
+        }
+        // A deleted team field leaves its form without one (the delete dialog says so: DefinitionReferences)
+        $db->setQuery($db->getQuery(true)
+            ->update($db->quoteName('#__regforms_form_definitions'))
+            ->set($db->quoteName('team_field_id') . ' = NULL')
+            ->where($db->quoteName('team_field_id') . ' = ' . $id))->execute();
+
+        return true;
     }
 }

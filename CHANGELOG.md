@@ -2,6 +2,36 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.30.0] - Unreleased
+
+Submissions page: expected teams, a column per linked form, stats and filters (plan Phase 7, U3/U4/U6; decided with
+Stephen 2026-12-12).
+
+### Added
+- **Team field** on root forms (form editor, Settings): a Dropdown or Multiple Choice question of the form whose choices
+  are the expected teams. Stored in the new column `team_field_id`; kept by duplicate and the definition export/import
+  (format 6). The server refuses another question, and changing the team field to another type; deleting it says so
+  and leaves the form without one.
+- On the Submissions page, with a team field: every team is listed in the field's order with a **Status**
+  (*Registered*, *Duplicate*, *Not registered*, *Not on the list*, *Test entry*); teams without an entry get a row.
+- **Stats** above the table: teams registered of expected (or the number of entries), and per linked form the entries
+  submitted of those expected plus, where a team has several, **teams with all submitted**. Buttons show the rows
+  behind a number. Test entries count only in a draft.
+- **Filters**: search, status, per linked form *Submitted* / *Missing*, an answer to a choice question, test entries;
+  kept in the URL with the sort.
+- **Tabs**, one per root form, when a tournament has more than one.
+
+### Changed
+- The **Linked** column (one count over all linked forms) is replaced by one column per linked form: *Submitted* /
+  *Missing* where an entry has at most one, else a count (`12/14`); the same in the nested tables. Sorting by such a
+  column sorts by its ratio.
+- The definition export is format 6 (`team_field_ref` on root forms); older files import as before (no team field).
+
+### Fixed
+- A tournament with more than one root form: the Submissions page took one root form at random for its columns and
+  listed every root entry under them, so the other forms' entries showed with blank answers. Each root form now has
+  its own tab.
+
 ## [1.29.0] - Unreleased
 
 CSV import (plan Phase 6, step 3; notes #37). Port of `4a430b1` and `c7d52b0` from the `data-import` branch,

@@ -7,6 +7,7 @@ use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
+use Joomla\Component\Regforms\Administrator\Service\TeamField;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\FormDefinition\HtmlView $this */
 
@@ -65,6 +66,34 @@ $viewOrEdit = fn (string $what) => $this->locked
                 <legend><?php echo Text::_('COM_REGFORMS_SETTINGS'); ?></legend>
                 <div id="maxInstancesGroup"<?php if (($this->item->relationship_type ?? 'root') !== 'sub_form') echo ' class="regforms-hidden"'; ?>>
                     <?php echo $this->form->renderField('max_instances'); ?>
+                </div>
+                <?php
+                // Team field (root forms): a one-choice question of this form; its options are the expected teams
+                $teamFieldId = (int) ($this->item->team_field_id ?? 0);
+                $teamChoices = array_filter($this->fields, fn ($f) => in_array($f->field_type, TeamField::TYPES, true));
+                $teamStale = $teamFieldId && !in_array($teamFieldId, array_map(fn ($f) => (int) $f->id, $teamChoices), true);
+                ?>
+                <div id="teamFieldGroup" class="control-group<?php if (($this->item->relationship_type ?? 'root') !== 'root') echo ' regforms-hidden'; ?>">
+                    <div class="control-label">
+                        <label for="jform_team_field_id">Team field</label>
+                    </div>
+                    <div class="controls">
+                        <select name="jform[team_field_id]" id="jform_team_field_id" class="form-select">
+                            <option value="0">— None —</option>
+                            <?php foreach ($teamChoices as $f) : ?>
+                                <option value="<?php echo (int) $f->id; ?>"<?php if ($teamFieldId === (int) $f->id) echo ' selected'; ?>>
+                                    <?php echo $this->escape($f->label); ?>
+                                </option>
+                            <?php endforeach; ?>
+                            <?php if ($teamStale) : ?>
+                                <option value="<?php echo $teamFieldId; ?>" selected>Question #<?php echo $teamFieldId; ?> (not a Dropdown or Multiple Choice question of this form)</option>
+                            <?php endif; ?>
+                        </select>
+                        <?php if ($teamStale) : ?>
+                            <span class="badge rf-chip rf-error mt-1">Choose another team field</span>
+                        <?php endif; ?>
+                        <div class="form-text">Each choice of this Dropdown or Multiple Choice question is one expected team. The Submissions page then lists every team, registered or not, and counts teams per linked form.<?php if (!$teamChoices && !$teamStale) : ?> This form has no such question yet.<?php endif; ?></div>
+                    </div>
                 </div>
                 <div class="control-group">
                     <div class="controls">

@@ -12,6 +12,44 @@ use Joomla\CMS\Session\Session;
 
 $fields = $this->rootData['fields'] ?? [];
 $submissions = $this->rootData['submissions'] ?? [];
+$linkedForms = $this->rootData['linkedForms'] ?? [];
+$rows = $this->rootData['rows'] ?? [];
+$team = $this->rootData['team'] ?? null;
+$stats = $this->rootData['stats'] ?? null;
+$hasTeams = $team !== null && $team['problem'] === null;
+$countTests = $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::DRAFT;
+$hasTestEntries = (bool) array_filter($submissions, fn ($s) => $s['isTest']);
+
+// Status of a row when the form has a team field: label, sort rank (problems first), chip class, title
+$statusInfo = [
+    'not_registered' => ['Not registered', 1, 'rf-pending', 'No entry chose this team yet'],
+    'duplicate'      => ['Duplicate', 2, 'rf-error', 'More than one entry chose this team'],
+    'not_on_list'    => ['Not on the list', 3, 'rf-pending', 'The answer to the team field is not one of its choices'],
+    'test'           => ['Test entry', 4, 'rf-neutral', 'Made while the tournament was a draft: it does not register the team'],
+    'registered'     => ['Registered', 5, 'rf-done', 'One entry chose this team'],
+];
+$statusChip = fn (string $status) => '<span class="badge rf-chip ' . $statusInfo[$status][2] . '" title="' . $statusInfo[$status][3] . '">' . $statusInfo[$status][0] . '</span>';
+
+// A linked form's cell: Submitted / Missing when an entry has at most one, else submitted/expected
+$linkedCell = function (array $form, array $c): string {
+    if ($c['expected'] === 0) {
+        return '<td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>';
+    }
+    $done = $c['done'] === $c['expected'];
+    $text = $form['single'] ? ($done ? 'Submitted' : 'Missing') : $c['done'] . '/' . $c['expected'];
+    return '<td class="text-center" data-sort="' . sprintf('%.6F', $c['done'] / $c['expected']) . '" data-linked-state="' . ($done ? 'done' : 'missing') . '">'
+        . '<span class="badge rf-chip ' . ($done ? 'rf-done' : 'rf-pending') . '">' . $text . '</span></td>';
+};
+
+// Choice questions for the Answer filter (their options; Checkboxes hold several, separated by |)
+$choiceFields = [];
+foreach ($fields as $field) {
+    if (in_array($field->field_type, ['LIST', 'MULTIPLE_CHOICE', 'CHECKBOX'], true)) {
+        $options = json_decode((string) $field->options, true);
+        $choiceFields[] = ['id' => (int) $field->id, 'label' => $field->label, 'multi' => $field->field_type === 'CHECKBOX',
+            'options' => array_map('strval', is_array($options) ? $options : [])];
+    }
+}
 $slug = $this->slug;
 $siteRoot = $this->siteRoot;
 $tournamentId = $this->tournamentId;
@@ -31,6 +69,7 @@ $jsConfig = [
     'tournamentId' => $tournamentId,
     'formTree' => $this->formTree,
     'canDelete' => $canDelete,
+    'choiceFields' => $choiceFields,
 ];
 $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
 ?>
@@ -50,19 +89,149 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                 </button>
             </div>
 
-            <?php if (empty($submissions)) : ?>
+            <?php if (count($this->rootForms) > 1) : ?>
+                <ul class="nav nav-tabs mb-3" id="rootFormTabs">
+                    <?php foreach ($this->rootForms as $rf) : ?>
+                        <?php $active = (int) $rf->id === (int) $this->rootFormId; ?>
+                        <li class="nav-item">
+                            <a class="nav-link<?php echo $active ? ' active' : ''; ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>
+                               href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $tournamentId . '&root_form_id=' . (int) $rf->id); ?>">
+                                <?php echo $this->escape($rf->title); ?> <span class="badge rf-chip rf-neutral"><?php echo (int) $rf->entries; ?></span>
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+
+            <?php if ($team && $team['problem'] !== null) : ?>
+                <div class="alert alert-danger" id="teamFieldProblem">
+                    The team field of this form cannot be used: <?php echo $this->escape($team['problem']); ?>
+                    Choose another in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->rootFormId); ?>">form’s settings</a>.
+                    Until then this table lists the entries only.
+                </div>
+            <?php endif; ?>
+
+            <?php if ($stats !== null) : ?>
+                <?php
+                $n = fn (int $v) => number_format($v);
+                // Stats leave test entries out outside a draft: so do the rows a stat button shows
+                $notTest = (!$countTests && $hasTestEntries) ? '&test=hide' : '';
+                $filterBtn = fn (string $filter, string $label) => '<button type="button" class="btn btn-sm rf-btn stat-filter-btn" data-filter="'
+                    . $this->escape($filter) . '">' . $this->escape($label) . '</button>';
+                ?>
+                <div class="rf-stats mb-3" id="submissionStats">
+                    <?php if ($hasTeams) : ?>
+                        <?php $t = $stats['teams']; ?>
+                        <div class="rf-stat rf-panel">
+                            <div class="rf-stat-label">Teams registered</div>
+                            <div class="rf-stat-value"><?php echo $n($t['registered']); ?> <span class="rf-stat-of">of <?php echo $n($t['expected']); ?></span></div>
+                            <div class="rf-stat-actions">
+                                <?php if ($t['expected'] > $t['registered']) echo $filterBtn('status=not_registered' . $notTest, 'Not registered (' . $n($t['expected'] - $t['registered']) . ')'); ?>
+                                <?php if ($t['duplicates']) echo $filterBtn('status=duplicate' . $notTest, 'Duplicates (' . $n($t['duplicates']) . ')'); ?>
+                                <?php if ($t['notOnList']) echo $filterBtn('status=not_on_list' . $notTest, 'Not on the list (' . $n($t['notOnList']) . ')'); ?>
+                            </div>
+                        </div>
+                    <?php else : ?>
+                        <div class="rf-stat rf-panel">
+                            <div class="rf-stat-label">Entries</div>
+                            <div class="rf-stat-value"><?php echo $n($stats['entries']); ?></div>
+                            <?php if (!$team) : ?>
+                                <div class="rf-stat-note">Set a team field in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->rootFormId); ?>">form’s settings</a> to see which teams have not registered.</div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php foreach ($stats['linked'] as $l) : ?>
+                        <div class="rf-stat rf-panel" data-linked-form="<?php echo (int) $l['id']; ?>">
+                            <div class="rf-stat-label"><?php echo $this->escape($l['title']); ?></div>
+                            <div class="rf-stat-value"><?php echo $n($l['done']); ?> <span class="rf-stat-of">of <?php echo $n($l['expected']); ?> submitted</span></div>
+                            <?php if ($hasTeams && !$l['single']) : ?>
+                                <div class="rf-stat-note">Teams with all submitted: <strong><?php echo $n($l['complete']); ?></strong> of <?php echo $n($l['withExpected']); ?></div>
+                            <?php endif; ?>
+                            <div class="rf-stat-actions">
+                                <?php if ($l['complete'] < $l['withExpected']) echo $filterBtn('linked-' . (int) $l['id'] . '=missing' . $notTest,
+                                    ($l['single'] ? 'Missing' : ($hasTeams ? 'Teams missing some' : 'Entries missing some')) . ' (' . $n($l['withExpected'] - $l['complete']) . ')'); ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php if (!$countTests && $hasTestEntries) : ?>
+                    <p class="small text-muted" id="testEntriesNote">Test entries (made while the tournament was a draft) are not counted.</p>
+                <?php endif; ?>
+            <?php endif; ?>
+
+            <?php if (empty($rows)) : ?>
                 <div class="alert alert-info">
                     <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
                 </div>
             <?php else : ?>
+              <div class="rf-filter-bar d-flex flex-wrap align-items-end gap-2 mb-2" id="submissionFilters">
+                <div>
+                    <label class="form-label small mb-0" for="filterSearch">Search</label>
+                    <input type="search" class="form-control form-control-sm" id="filterSearch" data-filter-key="q">
+                </div>
+                <?php if ($hasTeams) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterStatus">Status</label>
+                        <select class="form-select form-select-sm" id="filterStatus" data-filter-key="status">
+                            <option value="">Any</option>
+                            <?php foreach ($statusInfo as $key => [$label]) : ?>
+                                <option value="<?php echo $key; ?>"><?php echo $label; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <?php foreach ($linkedForms as $l) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterLinked<?php echo (int) $l['id']; ?>"><?php echo $this->escape($l['title']); ?></label>
+                        <select class="form-select form-select-sm" id="filterLinked<?php echo (int) $l['id']; ?>" data-filter-key="linked-<?php echo (int) $l['id']; ?>">
+                            <option value="">Any</option>
+                            <option value="done"><?php echo $l['single'] ? 'Submitted' : 'All submitted'; ?></option>
+                            <option value="missing"><?php echo $l['single'] ? 'Missing' : 'Some missing'; ?></option>
+                        </select>
+                    </div>
+                <?php endforeach; ?>
+                <?php if ($choiceFields) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterQuestion">Answer</label>
+                        <div class="d-flex gap-1">
+                            <select class="form-select form-select-sm" id="filterQuestion" data-filter-key="field">
+                                <option value="">Any question</option>
+                                <?php foreach ($choiceFields as $cf) : ?>
+                                    <option value="<?php echo (int) $cf['id']; ?>"><?php echo $this->escape($cf['label']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <select class="form-select form-select-sm" id="filterAnswer" data-filter-key="answer" aria-label="Answer" disabled>
+                                <option value="">Any answer</option>
+                            </select>
+                        </div>
+                    </div>
+                <?php endif; ?>
+                <?php if ($hasTestEntries) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterTest">Test entries</label>
+                        <select class="form-select form-select-sm" id="filterTest" data-filter-key="test">
+                            <option value="">Show</option>
+                            <option value="hide">Hide</option>
+                            <option value="only">Only</option>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <button type="button" class="btn btn-sm rf-btn" id="filterClear">Clear filters</button>
+                <span class="small text-muted ms-auto" id="filterCount" aria-live="polite"></span>
+              </div>
               <div class="table-responsive">
                 <table class="table table-striped rf-rows-middle" id="rootSubmissionsTable">
                     <thead>
                         <tr>
                             <th class="w-1"></th>
-                            <th scope="col" class="text-center">Linked</th>
+                            <?php if ($hasTeams) : ?>
+                                <th scope="col" data-col-key="status">Status</th>
+                            <?php endif; ?>
+                            <?php foreach ($linkedForms as $l) : ?>
+                                <th scope="col" class="text-center" data-col-key="linked-<?php echo (int) $l['id']; ?>"><?php echo $this->escape($l['title']); ?></th>
+                            <?php endforeach; ?>
                             <?php foreach ($fields as $field) : ?>
-                                <th scope="col"><?php echo $this->escape($field->label); ?></th>
+                                <th scope="col" data-col-key="field-<?php echo (int) $field->id; ?>"><?php echo $this->escape($field->label); ?></th>
                             <?php endforeach; ?>
                             <th scope="col" class="text-center">Sub-forms</th>
                             <th scope="col">Created</th>
@@ -71,29 +240,36 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($submissions as $sub) : ?>
-                            <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>">
+                        <?php foreach ($rows as $row) : ?>
+                            <?php $sub = $row['entry'] !== null ? $submissions[$row['entry']] : null; ?>
+                            <?php if ($sub === null) : ?>
+                                <tr class="submission-row rf-placeholder-row" data-status="<?php echo $row['status']; ?>">
+                                    <td></td>
+                                    <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
+                                    <?php foreach ($linkedForms as $l) : ?>
+                                        <td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>
+                                    <?php endforeach; ?>
+                                    <?php foreach ($fields as $field) : ?>
+                                        <td><?php echo (int) $field->id === (int) $team['fieldId'] ? $this->escape($row['team']) : ''; ?></td>
+                                    <?php endforeach; ?>
+                                    <td></td><td></td><td></td><td></td>
+                                </tr>
+                                <?php continue; ?>
+                            <?php endif; ?>
+                            <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
+                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?>>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
                                 </td>
-                                <?php
-                                $lc = $sub['linkedCompleted'];
-                                $le = $sub['linkedExpected'];
-                                // Sort key: completed / total, exact. No linked forms = empty key (always sorts last)
-                                $linkedSort = $le > 0 ? sprintf('%.6F', $lc / $le) : '';
-                                ?>
-                                <td class="text-center" data-sort="<?php echo $linkedSort; ?>">
-                                    <?php if ($le > 0) : ?>
-                                        <span class="badge rf-chip <?php echo $lc < $le ? 'rf-pending' : 'rf-done'; ?>">
-                                            <?php echo (int) $lc . '/' . (int) $le; ?>
-                                        </span>
-                                    <?php else : ?>
-                                        <span class="text-muted">&mdash;</span>
-                                    <?php endif; ?>
-                                </td>
+                                <?php if ($hasTeams) : ?>
+                                    <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
+                                <?php endif; ?>
+                                <?php foreach ($linkedForms as $l) : ?>
+                                    <?php echo $linkedCell($l, $sub['linked'][$l['id']] ?? ['done' => 0, 'expected' => 0]); ?>
+                                <?php endforeach; ?>
                                 <?php foreach ($fields as $field) : ?>
                                     <td><?php echo $this->escape($sub['values'][$field->label] ?? ''); ?></td>
                                 <?php endforeach; ?>

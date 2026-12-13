@@ -108,6 +108,16 @@ const SCREENS = (site, f) => {
         ['field editor (Display only)', `${A}&task=formfield.edit&id=${f.oneCopy.d_team}&form_definition_id=${f.oneCopy.perm}`],
         ['email template (a recipient families can change)', `${A}&task=emailtemplate.edit&id=${f.oneCopy.tpl_team}&form_definition_id=${f.oneCopy.team}`],
         ['submissions picker', `${A}&view=submissions`],
+        // Submissions page with a team field (plan Phase 7): tabs, stats, every status, filters, a column per linked form
+        ['submissions (team field: tabs, stats, statuses, filters)', `${A}&view=submissions&tournament_id=${f.overview.t}`],
+        ['submissions (filtered by a stat button, a row expanded)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
+            await p.locator(`#rootSubmissionsTable tr[data-submission-id="${f.overview.alpha}"] .toggle-expand`).click();
+            await p.locator('.nested-table').first().waitFor({ timeout: 10000 });
+            await p.locator(`#submissionStats [data-linked-form="${f.overview.perm}"] .stat-filter-btn`).click();
+            await p.selectOption('#filterQuestion', String(f.overview.f_tags));
+        }],
+        ['submissions (second root form, no team field)', `${A}&view=submissions&tournament_id=${f.overview.t}&root_form_id=${f.overview.vol}`],
+        ['form definition (team field)', `${A}&task=formdefinition.edit&id=${f.overview.team}`],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
             for (let i = 0; i < await toggles.count(); i++) {
@@ -241,7 +251,7 @@ async function adminPage(browser, site, scheme, watch) {
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
-    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules') };
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

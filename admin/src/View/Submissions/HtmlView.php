@@ -16,6 +16,9 @@ class HtmlView extends BaseHtmlView
     protected $tournamentId;
     protected $tournament;
     protected $rootData;
+    /** @var object[] the tournament's root forms (tabs when more than one) */
+    protected $rootForms = [];
+    protected $rootFormId = 0;
     protected $formTree;
     protected $slug;
     protected $siteRoot;
@@ -76,7 +79,15 @@ class HtmlView extends BaseHtmlView
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
         $model = $this->getModel();
-        $this->rootData = $model->getRootSubmissions($this->tournamentId);
+        // One tab per root form (?root_form_id=…; the first one when absent or not a root form of this tournament)
+        $this->rootForms = $model->getRootForms($this->tournamentId);
+        $ids = array_map(fn ($f) => (int) $f->id, $this->rootForms);
+        $asked = Factory::getApplication()->getInput()->getInt('root_form_id', 0);
+        $this->rootFormId = in_array($asked, $ids, true) ? $asked : ($ids[0] ?? 0);
+        $this->rootData = $this->rootFormId
+            ? $model->getRootSubmissions($this->tournamentId, $this->rootFormId,
+                $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::DRAFT)
+            : ['fields' => [], 'submissions' => [], 'linkedForms' => [], 'rows' => [], 'team' => null, 'stats' => null];
         $this->formTree = $model->getFormTree($this->tournamentId);
 
         // Register assets

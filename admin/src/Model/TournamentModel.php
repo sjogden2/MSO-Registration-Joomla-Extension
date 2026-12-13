@@ -11,6 +11,7 @@ use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentSender;
 use Joomla\Component\Regforms\Administrator\Table\TournamentTable;
@@ -181,6 +182,7 @@ class TournamentModel extends AdminModel
                 $newFormDef->id = null;
                 $newFormDef->tournament_id = $newTournamentId;
                 $newFormDef->parent_form_id = null; // remapped in second pass
+                $newFormDef->team_field_id = null;  // remapped in second pass
 
                 $db->insertObject('#__regforms_form_definitions', $newFormDef);
                 $newFormDefId = $db->insertid();
@@ -231,6 +233,11 @@ class TournamentModel extends AdminModel
                 if (!empty($formDef->schedule_config)) {
                     [$config] = self::remapScheduleFieldRefs(json_decode($formDef->schedule_config, true) ?: [], $fieldIdMap);
                     $query->set($db->quoteName('schedule_config') . ' = ' . $db->quote(json_encode($config)));
+                    $changed = true;
+                }
+
+                if (!empty($formDef->team_field_id) && isset($fieldIdMap[(int) $formDef->team_field_id])) {
+                    $query->set($db->quoteName('team_field_id') . ' = ' . (int) $fieldIdMap[(int) $formDef->team_field_id]);
                     $changed = true;
                 }
 
@@ -377,7 +384,8 @@ class TournamentModel extends AdminModel
             // v4: the tournament's sender (email_from, email_from_name, email_reply_to) and track_history (missing = 1);
             //     show rules (field_config.showWhen.fieldId, #6), remapped like fieldRefs
             // v5: Fill from (field_config.fillFrom.fieldId, #79), remapped; older files are converted from code matching
-            'version' => '5',
+            // v6: a root form's team field (team_field_ref: a field's ref; missing = none)
+            'version' => '6',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -411,6 +419,7 @@ class TournamentModel extends AdminModel
                 'sort_order' => (int) $fd->sort_order,
                 'max_instances' => (int) $fd->max_instances,
                 'schedule_config' => $fd->schedule_config ? json_decode($fd->schedule_config, true) : null,
+                'team_field_ref' => !empty($fd->team_field_id) ? (int) $fd->team_field_id : null,
                 'parent_index' => (!empty($fd->parent_form_id) && isset($idToIndex[$fd->parent_form_id]))
                     ? $idToIndex[$fd->parent_form_id]
                     : null,
@@ -548,6 +557,7 @@ class TournamentModel extends AdminModel
             $fieldIdMap = []; // exported field ref => new field ID
             $newFieldIds = [];
             $newTemplates = []; // new email template ID => recipient_fields as in the file
+            $newFieldForm = []; // new field ID => [index of its form in the file, field type]
 
             foreach ($data['form_definitions'] as $index => $fdData) {
                 $fdObj = (object) [
@@ -587,6 +597,7 @@ class TournamentModel extends AdminModel
 
                     $db->insertObject('#__regforms_form_fields', $fieldObj);
                     $newFieldIds[] = (int) $db->insertid();
+                    $newFieldForm[(int) $db->insertid()] = [$index, $fieldObj->field_type];
                     if (isset($fieldData['ref'])) {
                         $fieldIdMap[(int) $fieldData['ref']] = (int) $db->insertid();
                     }
@@ -619,6 +630,18 @@ class TournamentModel extends AdminModel
                 if (isset($fdData['parent_index']) && isset($indexToNewId[$fdData['parent_index']])) {
                     $query->set($db->quoteName('parent_form_id') . ' = ' . (int) $indexToNewId[$fdData['parent_index']]);
                     $changed = true;
+                }
+
+                // Team field (v6): a one-choice question of this root form (TeamField), else left unset with a warning
+                if (!empty($fdData['team_field_ref']) && ($fdData['relationship_type'] ?? 'root') === 'root') {
+                    $teamFieldId = $fieldIdMap[(int) $fdData['team_field_ref']] ?? 0;
+                    if ($teamFieldId && ($newFieldForm[$teamFieldId][0] ?? null) === $index
+                        && in_array($newFieldForm[$teamFieldId][1], TeamField::TYPES, true)) {
+                        $query->set($db->quoteName('team_field_id') . ' = ' . $teamFieldId);
+                        $changed = true;
+                    } else {
+                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": its team field is not a Dropdown or Multiple Choice question of the form in the file. Choose it in the form\'s settings.';
+                    }
                 }
 
                 if (!empty($fdData['schedule_config']) && is_array($fdData['schedule_config'])) {
