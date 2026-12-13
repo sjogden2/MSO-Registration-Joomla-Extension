@@ -9,6 +9,7 @@ use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
+use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
 
@@ -213,6 +214,15 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // Schedule conflicts (U10): a team row carries those of the entries below it
+        $conflictsBelow = [];
+        foreach ((new ScheduleValidator($db))->conflictsOfTournament($tournamentId) as $entryId => $list) {
+            [$rootId] = $overview->rootOf($entryId);
+            if (isset($isRow[$rootId])) {
+                $conflictsBelow[$rootId] = array_merge($conflictsBelow[$rootId] ?? [], $list);
+            }
+        }
+
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
@@ -233,6 +243,7 @@ class SubmissionsModel extends ListModel
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
                 'emailFailed' => isset($failedBelow[(int) $sub->id]),
+                'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
             ];
         }
 
@@ -616,6 +627,7 @@ class SubmissionsModel extends ListModel
         $valuesMap = $this->bulkLoadFieldValues($childIds);
         $historyCounts = $this->historyCounts($childIds);
         $emails = (new EmailLog($db))->summary($childIds);
+        $conflicts = (new ScheduleValidator($db))->conflictsOfEntries($childIds);
 
         $entries = [];
         foreach ($childSubs as $sub) {
@@ -637,6 +649,7 @@ class SubmissionsModel extends ListModel
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
                 'emailFailed' => ($emails[(int) $sub->id]['last'] ?? '') === 'failed',
+                'scheduleConflict' => self::conflictFlag($conflicts[(int) $sub->id] ?? []),
             ];
         }
 
@@ -664,6 +677,7 @@ class SubmissionsModel extends ListModel
             ->setLimit(1);
         $linked = $db->setQuery($query)->loadObject();
         $emails = $linked ? (new EmailLog($db))->summary([(int) $linked->id]) : [];
+        $conflicts = $linked ? (new ScheduleValidator($db))->conflictsOfEntries([(int) $linked->id]) : [];
 
         return [
             'formTitle' => $childDef->title,
@@ -678,6 +692,24 @@ class SubmissionsModel extends ListModel
             'historyCount' => $linked ? ($this->historyCounts([(int) $linked->id])[(int) $linked->id] ?? 0) : 0,
             'emailCount' => $linked ? ($emails[(int) $linked->id]['count'] ?? 0) : 0,
             'emailFailed' => $linked && ($emails[(int) $linked->id]['last'] ?? '') === 'failed',
+            'scheduleConflict' => $linked ? self::conflictFlag($conflicts[(int) $linked->id] ?? []) : null,
+        ];
+    }
+
+    /**
+     * The chip of an entry's schedule conflicts (U10), or null: "accepted" when its questions allow every one
+     * (confirmed by the family, or by the admin's import), else a conflict nothing allows (stored before the check,
+     * or made by a later change such as a student's events). Lines for the chip's title.
+     */
+    private static function conflictFlag(array $conflicts): ?array
+    {
+        if (!$conflicts) {
+            return null;
+        }
+
+        return [
+            'accepted' => !array_filter($conflicts, fn ($c) => !$c['allowed']),
+            'lines' => array_map(fn ($c) => $c['text'] . ($c['allowed'] ? ' (allowed)' : ' (not allowed)'), $conflicts),
         ];
     }
 

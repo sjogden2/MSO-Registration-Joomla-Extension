@@ -83,6 +83,9 @@
     --rf-schedule-cross-blocked:       #fde68a;
     --rf-schedule-cross-blocked-border:#f59e0b;
     --rf-schedule-cross-blocked-text:  #92400e;
+    --rf-schedule-conflict-allowed:        #fef3c7;   /* U10: a conflict the question allows (clickable) */
+    --rf-schedule-conflict-allowed-border: #d97706;
+    --rf-schedule-conflict-allowed-text:   #92400e;
     --rf-schedule-selection-bg:        #ffffff;
     /* Timeline widget (schedule-timeline.js reads these) */
     --rf-schedule-blocked-border:      #dc2626;
@@ -187,6 +190,9 @@
     --rf-schedule-cross-blocked:       #78350f;
     --rf-schedule-cross-blocked-border:#b45309;
     --rf-schedule-cross-blocked-text:  #fde68a;
+    --rf-schedule-conflict-allowed:        #451a03;
+    --rf-schedule-conflict-allowed-border: #f59e0b;
+    --rf-schedule-conflict-allowed-text:   #fde68a;
     --rf-schedule-selection-bg:        #1f2937;
     --rf-schedule-blocked-border:      #b91c1c;
     --rf-schedule-disabled-text:       #d1d5db;
@@ -265,6 +271,9 @@
         --rf-schedule-cross-blocked:       #78350f;
         --rf-schedule-cross-blocked-border:#b45309;
         --rf-schedule-cross-blocked-text:  #fde68a;
+        --rf-schedule-conflict-allowed:        #451a03;
+        --rf-schedule-conflict-allowed-border: #f59e0b;
+        --rf-schedule-conflict-allowed-text:   #fde68a;
         --rf-schedule-selection-bg:        #1f2937;
 
         --rf-drag-handle:              #6b7280;

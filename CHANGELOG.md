@@ -2,6 +2,35 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.32.0] - Unreleased
+
+Schedule conflicts, allowed with a warning (plan Phase 7, U10; decided with Stephen 2026-12-12).
+
+### Added
+- A SCHEDULE question's **Allow conflicts** option (field editor, off by default). A conflict is a picked time that
+  overlaps, for a student in both, a block event of the team or another schedule question's pick; between two
+  questions it is allowed when either allows it. Passing time stays a warning on the site.
+- Site: an allowed conflict stays clickable, amber (**Conflict — allowed**, students in the tooltip), with a line
+  under the widget per selected one; the submit dialog lists them (**Submit with schedule conflicts?**, *Go back* /
+  *Submit anyway*).
+- Submissions page: **Conflict accepted** (amber) / **Schedule conflict** (red, not allowed) chips on the entry and its
+  team row, the conflicts in the tooltip.
+- Schedule Solver: an event that allows conflicts is placed in one only when the search could not place it otherwise
+  (the time with the fewest conflicts; nothing else moves). Both cells of such a clash carry **Conflict accepted**
+  with the students; the summary counts them.
+
+### Changed
+- **The server now checks conflicts** (it checked only capacity before; the widget alone greyed conflicts out): a new
+  or changed pick that conflicts is refused unless its question allows it and the family confirmed it. Picks stored
+  before are not checked again, so no existing entry is locked. On the real 2026 entries: none of the 82 self-schedules
+  has a conflict. The CSV import refuses conflicts nothing allows and takes allowed ones without confirmation.
+- The Schedule Solver's cache key changes (version 5): open proposals are solved again.
+
+### Fixed
+- Admin scripts escape quotes in HTML they build: a Submissions chip tooltip, and a failed reminder's result tooltip
+  (1.31.0), ended their `title="…"` at the first quote of a value, and the rest of the value (a student's name, an
+  email subject) became markup on the admin page.
+
 ## [1.31.0] - Unreleased
 
 Reminders and the email log (plan Phase 7, U8; decided with Stephen 2026-12-12).

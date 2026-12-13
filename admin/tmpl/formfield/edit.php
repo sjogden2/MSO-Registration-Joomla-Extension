@@ -219,6 +219,17 @@ if (!empty($this->item->field_config)) {
                 </div>
 
                 <div class="mb-3">
+                    <label class="form-check-label">
+                        <input type="checkbox" id="schedAllowConflicts" class="form-check-input"
+                            <?php if (!empty($existingScheduleConfig['allowConflicts'])) echo 'checked'; ?>>
+                        Allow conflicts
+                    </label>
+                    <div><small class="text-muted">A family may pick a time that overlaps a student's block event or another
+                        schedule question's pick, after confirming it on submit. The Schedule Solver uses such a time only
+                        when the event cannot be placed otherwise.</small></div>
+                </div>
+
+                <div class="mb-3">
                     <label class="form-label">Timeslots</label>
                     <p class="small text-muted mb-1">
                         Capacity is only used for "Single Timeslot Selection" variant. Default capacity is 1; 0 means unlimited.

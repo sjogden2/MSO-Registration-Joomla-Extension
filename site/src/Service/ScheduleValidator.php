@@ -41,35 +41,7 @@ class ScheduleValidator
      */
     public function parseScheduleTime(string $startTime): int
     {
-        $dayOffsets = [
-            'mon' => 0, 'tue' => 1, 'tues' => 1, 'wed' => 2,
-            'thu' => 3, 'thurs' => 3, 'fri' => 4, 'sat' => 5, 'sun' => 6,
-        ];
-
-        $parts = preg_split('/\s+/', trim($startTime), 2);
-
-        if (count($parts) === 2) {
-            $dayKey = strtolower(rtrim($parts[0], '.'));
-            $dayOffset = $dayOffsets[$dayKey] ?? 0;
-            $timeParts = explode(':', $parts[1]);
-            $hours = (int) ($timeParts[0] ?? 0);
-            $minutes = (int) ($timeParts[1] ?? 0);
-            return ($dayOffset * 24 * 60) + ($hours * 60) + $minutes;
-        }
-
-        // Time-only string (no day prefix), e.g. "09:00"
-        $timeParts = explode(':', $parts[0]);
-        $hours = (int) ($timeParts[0] ?? 0);
-        $minutes = (int) ($timeParts[1] ?? 0);
-        return ($hours * 60) + $minutes;
-    }
-
-    /**
-     * Check if two time intervals overlap.
-     */
-    public function intervalsOverlap(int $startA, int $endA, int $startB, int $endB): bool
-    {
-        return $startA < $endB && $startB < $endA;
+        return ScheduleConflicts::minutes($startTime);
     }
 
     /**
@@ -176,12 +148,6 @@ class ScheduleValidator
         $schedConfig = self::scheduleConfigOf($formDef);
 
         $variant = $schedConfig['variant'] ?? 'single_select';
-        $fieldRefs = $schedConfig['fieldRefs'] ?? [];
-        $blockEvents = $schedConfig['blockEvents'] ?? [];
-
-        $teamNumberFieldId = (int) ($fieldRefs['teamNumberFieldId'] ?? 0);
-        $studentNameFieldId = (int) ($fieldRefs['studentNameFieldId'] ?? 0);
-        $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
 
         // 3. Resolve the parent submission and check it is a parent of this field's form
         $excludeSubId = null;
@@ -204,112 +170,55 @@ class ScheduleValidator
             throw new ValidationException('Parent submission not found.');
         }
 
-        // 4. Read team number from parent submission
-        $teamNumber = '';
-        if ($teamNumberFieldId) {
-            $query = $db->getQuery(true)
-                ->select($db->quoteName('value'))
-                ->from($db->quoteName('#__regforms_submission_values'))
-                ->where($db->quoteName('submission_id') . ' = ' . $parentSubmissionId)
-                ->where($db->quoteName('field_id') . ' = ' . $teamNumberFieldId);
-            $teamNumber = (string) $db->setQuery($query)->loadResult();
-        }
-
-        // 5. Load all student sub-form submissions (children of parent)
-        $query = $db->getQuery(true)
-            ->select('s.id')
-            ->from($db->quoteName('#__regforms_submissions', 's'))
-            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd')
-                . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
-            ->where($db->quoteName('s.parent_submission_id') . ' = ' . $parentSubmissionId)
-            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('sub_form'));
-        $studentSubmissionIds = $db->setQuery($query)->loadColumn() ?: [];
-
-        // 6. For each student, get their name and events
+        // 4. The team: its students in this event, and the block events they are in (at the team's times)
+        $team = $this->teamContext($parentSubmissionId, $schedConfig);
         $students = [];
         $eventFullName = $fieldConfig['fullName'] ?? '';
 
-        foreach ($studentSubmissionIds as $studentSubId) {
-            $studentSubId = (int) $studentSubId;
-
-            $studentName = '';
-            if ($studentNameFieldId) {
-                $query = $db->getQuery(true)
-                    ->select($db->quoteName('value'))
-                    ->from($db->quoteName('#__regforms_submission_values'))
-                    ->where($db->quoteName('submission_id') . ' = ' . $studentSubId)
-                    ->where($db->quoteName('field_id') . ' = ' . $studentNameFieldId);
-                $studentName = (string) $db->setQuery($query)->loadResult();
-            }
-
-            $studentEvents = '';
-            if ($studentEventsFieldId) {
-                $query = $db->getQuery(true)
-                    ->select($db->quoteName('value'))
-                    ->from($db->quoteName('#__regforms_submission_values'))
-                    ->where($db->quoteName('submission_id') . ' = ' . $studentSubId)
-                    ->where($db->quoteName('field_id') . ' = ' . $studentEventsFieldId);
-                $studentEvents = (string) $db->setQuery($query)->loadResult();
-            }
-
-            $eventList = $studentEvents ? array_map('trim', explode('|', $studentEvents)) : [];
-
-            if (!in_array($eventFullName, $eventList)) {
+        foreach ($team['students'] as $st) {
+            if (!in_array($eventFullName, $st['events'])) {
                 continue;
             }
 
-            // 7. Compute blocked intervals for this student
             $blockedIntervals = [];
             $passingTimeIntervals = [];
-
-            foreach ($blockEvents as $be) {
-                $beFullName = $be['fullName'] ?? '';
-                $beAbbr = $be['abbreviation'] ?? '';
-                $beLength = (int) ($be['length'] ?? 0);
-                $bePassing = (int) ($be['passingTime'] ?? 0);
-                $beTimeslots = $be['timeslots'] ?? [];
-
-                if (!in_array($beFullName, $eventList)) {
+            foreach ($team['blocks'] as $b) {
+                if (!in_array($b['fullName'], $st['events'])) {
                     continue;
                 }
+                $startMin = $this->parseScheduleTime($b['startTime']);
+                $endMin = $startMin + $b['length'];
+                $bePassing = $b['passingTime'];
 
-                foreach ($beTimeslots as $ts) {
-                    if (TeamList::contains((string) ($ts['teams'] ?? ''), $teamNumber)) {
-                        $fullTime = $this->fullStartTime($ts);
-                        $startMin = $this->parseScheduleTime($fullTime);
-                        $endMin = $startMin + $beLength;
+                $blockedIntervals[] = [
+                    'start' => $startMin,
+                    'end' => $endMin,
+                    'startTime' => $b['startTime'],
+                    'abbreviation' => $b['abbreviation'],
+                    'fullName' => $b['fullName'],
+                    'passingStart' => $startMin - $bePassing,
+                    'passingEnd' => $endMin + $bePassing,
+                    'passingLength' => $bePassing,
+                ];
 
-                        $blockedIntervals[] = [
-                            'start' => $startMin,
-                            'end' => $endMin,
-                            'startTime' => $fullTime,
-                            'abbreviation' => $beAbbr,
-                            'fullName' => $beFullName,
-                            'passingStart' => $startMin - $bePassing,
-                            'passingEnd' => $endMin + $bePassing,
-                            'passingLength' => $bePassing,
+                if ($bePassing > 0) {
+                    $passingTimeIntervals[] = [
+                        'start' => $endMin,
+                        'end' => $endMin + $bePassing,
+                        'abbreviation' => $b['abbreviation'],
+                    ];
+                    if ($startMin - $bePassing >= 0) {
+                        $passingTimeIntervals[] = [
+                            'start' => $startMin - $bePassing,
+                            'end' => $startMin,
+                            'abbreviation' => $b['abbreviation'],
                         ];
-
-                        if ($bePassing > 0) {
-                            $passingTimeIntervals[] = [
-                                'start' => $endMin,
-                                'end' => $endMin + $bePassing,
-                                'abbreviation' => $beAbbr,
-                            ];
-                            if ($startMin - $bePassing >= 0) {
-                                $passingTimeIntervals[] = [
-                                    'start' => $startMin - $bePassing,
-                                    'end' => $startMin,
-                                    'abbreviation' => $beAbbr,
-                                ];
-                            }
-                        }
                     }
                 }
             }
 
             $students[] = [
-                'name' => $studentName,
+                'name' => $st['name'],
                 'blockedIntervals' => $blockedIntervals,
                 'passingTimeIntervals' => $passingTimeIntervals,
             ];
@@ -336,9 +245,211 @@ class ScheduleValidator
             'eventAbbreviation' => $fieldConfig['abbreviation'] ?? '',
             'eventLength' => (int) ($fieldConfig['length'] ?? 0),
             'passingTime' => (int) ($fieldConfig['passingTime'] ?? 0),
+            // U10: a conflict with a block event or another question's pick may be confirmed instead of refused
+            'allowConflicts' => !empty($fieldConfig['allowConflicts']),
             'students' => $students,
             'timeslots' => $timeslots,
         ];
+    }
+
+    /**
+     * The team behind a self-schedule entry as the schedule sees it: its team number (the parent entry's answer to
+     * the configuration's team number question), its students (sub-form entries under the parent: name and events)
+     * and the block-event times its team number is listed in. The widget (getScheduleContext()), the conflict check
+     * and the admin's conflict flags read it.
+     *
+     * @return array{team: string, students: array[], blocks: array[]}
+     */
+    public function teamContext(int $parentSubmissionId, array $schedConfig): array
+    {
+        return $this->teamContexts([$parentSubmissionId], $schedConfig)[$parentSubmissionId];
+    }
+
+    /**
+     * teamContext() of many parent entries in four queries.
+     *
+     * @param int[] $parentIds
+     * @return array<int, array{team: string, students: array[], blocks: array[]}>
+     */
+    public function teamContexts(array $parentIds, array $schedConfig): array
+    {
+        $db = $this->db;
+        $refs = $schedConfig['fieldRefs'] ?? [];
+        $teamFieldId = (int) ($refs['teamNumberFieldId'] ?? 0);
+        $nameFieldId = (int) ($refs['studentNameFieldId'] ?? 0);
+        $eventsFieldId = (int) ($refs['studentEventsFieldId'] ?? 0);
+        $parentIds = array_values(array_unique(array_map('intval', $parentIds)));
+        $values = function (array $submissionIds, array $fieldIds) use ($db): array {
+            $fieldIds = array_values(array_filter($fieldIds));
+            $out = [];
+            if (!$submissionIds || !$fieldIds) {
+                return $out;
+            }
+            foreach (array_chunk($submissionIds, 1000) as $chunk) {
+                foreach ($db->setQuery($db->getQuery(true)
+                    ->select($db->quoteName(['submission_id', 'field_id', 'value']))
+                    ->from($db->quoteName('#__regforms_submission_values'))
+                    ->whereIn($db->quoteName('submission_id'), $chunk)
+                    ->whereIn($db->quoteName('field_id'), $fieldIds))->loadObjectList() ?: [] as $row) {
+                    $out[(int) $row->submission_id][(int) $row->field_id] = (string) $row->value;
+                }
+            }
+
+            return $out;
+        };
+
+        $teams = $values($parentIds, [$teamFieldId]);
+        $children = [];
+        foreach (array_chunk($parentIds, 1000) as $chunk) {
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select(['s.id', 's.parent_submission_id'])
+                ->from($db->quoteName('#__regforms_submissions', 's'))
+                ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd')
+                    . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
+                ->whereIn($db->quoteName('s.parent_submission_id'), $chunk)
+                ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('sub_form'))
+                ->order($db->quoteName('s.id')))->loadObjectList() ?: [] as $row) {
+                $children[(int) $row->parent_submission_id][] = (int) $row->id;
+            }
+        }
+        $answers = $values(array_merge([], ...array_values($children)), [$nameFieldId, $eventsFieldId]);
+
+        $out = [];
+        foreach ($parentIds as $parentId) {
+            $team = $teams[$parentId][$teamFieldId] ?? '';
+            $students = [];
+            foreach ($children[$parentId] ?? [] as $id) {
+                $events = $answers[$id][$eventsFieldId] ?? '';
+                $students[] = [
+                    'id' => $id,
+                    'name' => $answers[$id][$nameFieldId] ?? '',
+                    'events' => $events !== '' ? array_map('trim', explode('|', $events)) : [],
+                ];
+            }
+            $blocks = [];
+            foreach ($schedConfig['blockEvents'] ?? [] as $be) {
+                foreach ($be['timeslots'] ?? [] as $ts) {
+                    if (TeamList::contains((string) ($ts['teams'] ?? ''), $team)) {
+                        $blocks[] = [
+                            'fullName' => $be['fullName'] ?? '',
+                            'abbreviation' => $be['abbreviation'] ?? '',
+                            'startTime' => $this->fullStartTime($ts),
+                            'length' => (int) ($be['length'] ?? 0),
+                            'passingTime' => (int) ($be['passingTime'] ?? 0),
+                        ];
+                    }
+                }
+            }
+            $out[$parentId] = ['team' => $team, 'students' => $students, 'blocks' => $blocks];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Schedule conflicts of stored entries as they stand today (the admin's flags, U10): entry id => conflicts
+     * (ScheduleConflicts::find(), each with 'text'); entries without a conflict are left out. A few queries per form.
+     *
+     * @param int[] $entryIds
+     */
+    public function conflictsOfEntries(array $entryIds): array
+    {
+        $db = $this->db;
+        $entryIds = array_values(array_unique(array_filter(array_map('intval', $entryIds))));
+        $byForm = [];
+        foreach (array_chunk($entryIds, 1000) as $chunk) {
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select($db->quoteName(['id', 'form_definition_id', 'parent_submission_id']))
+                ->from($db->quoteName('#__regforms_submissions'))
+                ->whereIn($db->quoteName('id'), $chunk))->loadObjectList() ?: [] as $row) {
+                $byForm[(int) $row->form_definition_id][(int) $row->id] = (int) $row->parent_submission_id;
+            }
+        }
+
+        $out = [];
+        foreach ($byForm as $formId => $entries) {
+            $formDef = $db->setQuery($db->getQuery(true)
+                ->select($db->quoteName(['id', 'schedule_config']))
+                ->from($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('id') . ' = ' . $formId))->loadObject();
+            $config = self::scheduleConfigOf($formDef);
+            $fieldDefs = [];
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select($db->quoteName(['id', 'label', 'field_type', 'field_config']))
+                ->from($db->quoteName('#__regforms_form_fields'))
+                ->where($db->quoteName('form_definition_id') . ' = ' . $formId)
+                ->where($db->quoteName('field_type') . ' = ' . $db->quote('SCHEDULE'))
+                ->order([$db->quoteName('sort_order'), $db->quoteName('id')]))->loadObjectList() ?: [] as $f) {
+                $f->config = json_decode((string) $f->field_config, true) ?: [];
+                $fieldDefs[(int) $f->id] = $f;
+            }
+            $fields = self::conflictFields($fieldDefs);
+            if (!$config || !$fields) {
+                continue;
+            }
+
+            $picks = [];
+            foreach (array_chunk(array_keys($entries), 1000) as $chunk) {
+                foreach ($db->setQuery($db->getQuery(true)
+                    ->select($db->quoteName(['submission_id', 'field_id', 'value']))
+                    ->from($db->quoteName('#__regforms_submission_values'))
+                    ->whereIn($db->quoteName('submission_id'), $chunk)
+                    ->whereIn($db->quoteName('field_id'), array_keys($fields)))->loadObjectList() ?: [] as $row) {
+                    $picks[(int) $row->submission_id][(int) $row->field_id] = ScheduleConflicts::picks((string) $row->value);
+                }
+            }
+            $teams = $this->teamContexts(array_filter(array_values($entries)), $config);
+            $single = ($config['variant'] ?? 'single_select') === 'single_select';
+            foreach ($entries as $id => $parentId) {
+                if (!$parentId || !isset($picks[$id])) {
+                    continue;
+                }
+                $found = ScheduleConflicts::find($fields, $picks[$id], $teams[$parentId]['students'], $teams[$parentId]['blocks'], $single);
+                foreach ($found as $c) {
+                    $out[$id][] = $c + ['text' => ScheduleConflicts::describe($c, $fields)];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** conflictsOfEntries() of every entry of a tournament's forms that have schedule questions. */
+    public function conflictsOfTournament(int $tournamentId): array
+    {
+        $db = $this->db;
+        $ids = $db->setQuery($db->getQuery(true)
+            ->select('DISTINCT s.id')
+            ->from($db->quoteName('#__regforms_submissions', 's'))
+            ->join('INNER', $db->quoteName('#__regforms_form_fields', 'f')
+                . ' ON ' . $db->quoteName('f.form_definition_id') . ' = ' . $db->quoteName('s.form_definition_id'))
+            ->where($db->quoteName('s.tournament_id') . ' = ' . $tournamentId)
+            ->where($db->quoteName('f.field_type') . ' = ' . $db->quote('SCHEDULE')))->loadColumn() ?: [];
+
+        return $this->conflictsOfEntries($ids);
+    }
+
+    /**
+     * A form's SCHEDULE questions as ScheduleConflicts::find() reads them, in form order.
+     *
+     * @param object[] $fieldDefs id => field (config decoded, SubmissionValidator::getFields())
+     */
+    public static function conflictFields(array $fieldDefs): array
+    {
+        $out = [];
+        foreach ($fieldDefs as $id => $f) {
+            if ($f->field_type !== 'SCHEDULE') {
+                continue;
+            }
+            $out[(int) $id] = [
+                'label' => (string) $f->label,
+                'fullName' => (string) ($f->config['fullName'] ?? ''),
+                'length' => (int) ($f->config['length'] ?? 0),
+                'allow' => !empty($f->config['allowConflicts']),
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -351,9 +462,12 @@ class ScheduleValidator
      * @param object   $formDef              The section's form definition (carries schedule_config)
      * @param int|null $excludeSubmissionId  Submission being edited (its own selection is not counted)
      * @param array    $previousValues       fieldId => value stored for the edited submission; slots it
-     *                                       already holds are not re-checked against capacity
+     *                                       already holds are not re-checked against capacity or for conflicts
+     * @param int|null $parentSubmissionId   The team entry above (conflicts are checked when given)
+     * @param string[]|null $accepted        Conflicts the submitter confirmed ("fieldId|time" picks); null: every
+     *                                       allowed conflict counts as confirmed (an admin's import)
      */
-    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId, array $previousValues = []): void
+    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId, array $previousValues = [], ?int $parentSubmissionId = null, ?array $accepted = []): void
     {
         $variant = self::scheduleConfigOf($formDef)['variant'] ?? 'single_select';
         $allowedStates = self::VARIANT_STATES[$variant] ?? self::VARIANT_STATES['single_select'];
@@ -408,6 +522,59 @@ class ScheduleValidator
                 }
             }
         }
+
+        if ($parentSubmissionId) {
+            $this->checkConflicts($values, $formDef, $fieldDefs, $parentSubmissionId, $previousValues, $accepted);
+        }
+    }
+
+    /**
+     * Conflicts (U10): a new pick may not overlap a student's block event or another question's pick, unless its
+     * question allows conflicts and the submitter confirmed it. Picks stored before are not checked again (as for
+     * capacity): a later change elsewhere (a student's events) must not lock the family out of their edit.
+     */
+    private function checkConflicts(array $values, object $formDef, array $fieldDefs, int $parentSubmissionId, array $previousValues, ?array $accepted): void
+    {
+        $fields = self::conflictFields($fieldDefs);
+        $picks = [];
+        $changed = [];
+        foreach ($fields as $id => $_) {
+            $picks[$id] = ScheduleConflicts::picks((string) ($values[$id] ?? ''));
+            foreach (array_diff($picks[$id], ScheduleConflicts::picks((string) ($previousValues[$id] ?? ''))) as $slot) {
+                $changed[$id . '|' . $slot] = true;
+            }
+        }
+        if (!$changed) {
+            return;
+        }
+
+        $config = self::scheduleConfigOf($formDef);
+        $team = $this->teamContext($parentSubmissionId, $config);
+        $single = ($config['variant'] ?? 'single_select') === 'single_select';
+        foreach (ScheduleConflicts::find($fields, $picks, $team['students'], $team['blocks'], $single) as $c) {
+            $keys = ScheduleConflicts::keys($c);
+            if (!array_intersect_key($changed, array_flip($keys))) {
+                continue;
+            }
+            if (!$c['allowed']) {
+                throw new ValidationException(ScheduleConflicts::describe($c, $fields) . '. Choose another time.');
+            }
+            if ($accepted !== null && !array_intersect($keys, $accepted)) {
+                throw new ValidationException(ScheduleConflicts::describe($c, $fields)
+                    . '. This question allows it, but it was not confirmed: reload the page, check the times and submit again.');
+            }
+        }
+    }
+
+    /** The confirmed conflicts a public request posts: "fieldId|time" strings (at most 200). @return string[] */
+    public static function acceptedFrom(array $data): array
+    {
+        $list = $data['accepted_conflicts'] ?? [];
+        if (!is_array($list)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(fn ($k) => is_string($k) ? substr($k, 0, 100) : '', array_slice($list, 0, 200)), 'strlen'));
     }
 
     private function loadSubmission(string $uuid): ?object

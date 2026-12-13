@@ -16,7 +16,7 @@ class AnswersReadGateTest extends TestCase
         'admin/src/Table/SubmissionValueTable.php' => 'the table class',
         // The schedule reads team, student and self-schedule answers by the schedule's field references, which point
         // at team and student questions (checked since 1.19.0), and slot usage across entries
-        'site/src/Service/ScheduleValidator.php' => 'schedule field references and slot counts',
+        'site/src/Service/ScheduleValidator.php' => 'schedule field references, slot counts and stored picks (schedule questions are never copies)',
         'admin/src/Model/SchedulesolverModel.php' => 'schedule field references',
         'admin/src/Service/TeamRegistrations.php' => 'schedule field references',
         // Counts across entries of one question (option limits, answers a change would affect)

@@ -19,7 +19,8 @@ document.addEventListener('DOMContentLoaded', function () {
     let stopRequested = false;
 
     const num = (n) => n.toLocaleString('en-US');
-    const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+    // Text and attribute values: quotes too (a failure message quotes the subject, shown in a title="…")
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const ticked = () => templateBoxes.filter((b) => b.checked).map((b) => Number(b.value));
     const subjectOf = (id) => (cfg.invitations.find((i) => i.id === id) || {}).subject || '';
     const prefix = () => (prefixBox && prefixBox.checked ? cfg.prefix : '');

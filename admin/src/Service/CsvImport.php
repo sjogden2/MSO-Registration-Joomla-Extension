@@ -237,7 +237,8 @@ final class CsvImport
                 $values = $this->validator->splitWriteBack($formDef, $this->validator->normaliseAnswers($formDef, $payload, $parentAnswers, $hidden, $soft))[0];
                 $fieldDefs = $this->validator->getFields($form['id']);
                 $limits->check($values, $fieldDefs, $existing ? (int) $existing->id : null, $stored);
-                $schedule->validateScheduleSelection($values, $formDef, $fieldDefs, $existing ? (int) $existing->id : null, $stored);
+                // An admin's import: conflicts a question allows count as confirmed; others are refused like on the site
+                $schedule->validateScheduleSelection($values, $formDef, $fieldDefs, $existing ? (int) $existing->id : null, $stored, $parentId ?: null, null);
             } catch (ValidationException $ex) {
                 $refuse($ex->getMessage());
                 continue;

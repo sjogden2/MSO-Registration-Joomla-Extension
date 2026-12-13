@@ -1319,6 +1319,114 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('self-schedule conflicts (U10): refused where the question does not allow them; allowed ones are amber, clickable, noted, listed on submit ("Go back" keeps the page) and saved with "Submit anyway"', async () => {
+        const json = JSON.stringify;
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--conflict-fixture', 'browser'));
+        const url = `${SITE}/registration/${x.slug}?linked_to=${x.team_uuid}&form=${x.sched}`;
+        const slot = (field, time) => page.locator(`.schedule-question[data-field-id="${field}"] .dp-evt-slot`, { hasText: time });
+        const value = (field) => page.inputValue(`.schedule-question[data-field-id="${field}"] .schedule-value`);
+        try {
+            // Not allowed: Ann's block event greys out Oral Argument at 9:00, and a click does nothing
+            await page.goto(url);
+            await slot(x.f_oral, '9:00 AM').waitFor({ timeout: 15000 });
+            assert(/dp-evt-slot--conflicted/.test(await slot(x.f_oral, '9:00 AM').getAttribute('class')), 'not conflicted: ' + await slot(x.f_oral, '9:00 AM').getAttribute('class'));
+            await slot(x.f_oral, '9:00 AM').click();
+            assert(await value(x.f_oral) === '', 'a conflicted slot was picked');
+
+            // Allowed: amber and clickable, with a note per conflict; Mock Trial at 9:00 conflicts for Ben (allowed: Oral allows it)
+            const config = JSON.parse(run('--field-config', String(x.f_oral)));
+            run('--field-config', String(x.f_oral), json({ ...config, allowConflicts: true }));
+            await page.goto(url);
+            await slot(x.f_oral, '9:00 AM').waitFor({ timeout: 15000 });
+            const cls = await slot(x.f_oral, '9:00 AM').getAttribute('class');
+            assert(/dp-evt-slot--conflict_allowed/.test(cls) && /Conflict — allowed: the block event Written Advocacy \(WA\) at 9:00 AM \(Ann\)/.test(await slot(x.f_oral, '9:00 AM').getAttribute('title')),
+                'allowed slot: ' + cls + ' ' + await slot(x.f_oral, '9:00 AM').getAttribute('title'));
+            assert((await page.locator('.dp-schedule-legend').first().innerText()).includes('Conflict — allowed'), 'legend');
+            await slot(x.f_oral, '9:00 AM').click();
+            assert(await value(x.f_oral) === 'Mon 09:00:selected', 'allowed slot not picked: ' + await value(x.f_oral));
+            assert(/dp-evt-slot--conflict_allowed/.test(await slot(x.f_mock, '9:00 AM').getAttribute('class')), 'Mock Trial 9:00 not an allowed conflict: ' + await slot(x.f_mock, '9:00 AM').getAttribute('class'));
+            await slot(x.f_mock, '9:00 AM').click();
+            const note = (field) => page.locator(`.schedule-question[data-field-id="${field}"] .schedule-conflict-note`).innerText();
+            assert(await note(x.f_oral) === 'Selected time 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann. Allowed; you confirm it when you submit.\nSelected time 9:00 AM overlaps "Mock Trial" at 9:00 AM for Ben. Allowed; you confirm it when you submit.',
+                'Oral note: ' + json(await note(x.f_oral)));
+            assert(await note(x.f_mock) === 'Selected time 9:00 AM overlaps "Oral Argument" at 9:00 AM for Ben. Allowed; you confirm it when you submit.', 'Mock note: ' + json(await note(x.f_mock)));
+
+            // Submit: the dialog lists them once each, in question order; Go back keeps the page
+            await page.click('#submitBtn');
+            const dialog = page.locator('dialog[open]');
+            await dialog.waitFor({ timeout: 10000 });
+            assert(await dialog.locator('h2').innerText() === 'Submit with schedule conflicts?', 'title: ' + await dialog.locator('h2').innerText());
+            const items = await dialog.locator('ul.schedule-conflict-list li').allInnerTexts();
+            assert(json(items) === json(['"Oral Argument" at 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann', '"Oral Argument" at 9:00 AM overlaps "Mock Trial" at 9:00 AM for Ben']), 'items: ' + json(items));
+            await dialog.locator('button', { hasText: 'Go back' }).click();
+            assert(!(await page.locator('dialog[open]').count()) && page.url() === url, 'Go back left the page');
+            // Submit anyway: saved with both picks
+            await page.click('#submitBtn');
+            await confirmDialog(page, 'Submit anyway');
+            const uuid = await waitForSummary(page);
+            const stored = JSON.parse(run('--answers', uuid));
+            assert(stored[x.f_oral] === 'Mon 09:00:selected' && stored[x.f_mock] === 'Mon 09:00:selected', 'stored: ' + json(stored));
+
+            // Without conflicts the dialog is the usual one
+            await page.goto(`${SITE}/registration/${x.slug}?edit=${uuid}`);
+            await page.locator('a.btn-edit').first().click();
+            await slot(x.f_oral, '9:30 AM').waitFor({ timeout: 15000 });
+            await page.waitForFunction((id) => /:selected$/.test(document.querySelector(`.schedule-question[data-field-id="${id}"] .schedule-value`).value), x.f_oral, { timeout: 10000 });
+            await slot(x.f_oral, '10:00 AM').click();
+            await slot(x.f_mock, '9:30 AM').click();
+            await page.click('#submitBtn');
+            await page.locator('dialog[open]').waitFor({ timeout: 10000 });
+            assert(await page.locator('dialog[open] h2').innerText() === 'Are you sure you want to submit?' && !(await page.locator('dialog[open] ul.schedule-conflict-list').count()), 'dialog without conflicts');
+            await confirmDialog(page, 'Submit');
+            await page.waitForURL((u) => u.searchParams.has('edit'), { timeout: 15000 });
+            const after = JSON.parse(run('--answers', uuid));
+            assert(after[x.f_oral] === 'Mon 10:00:selected' && after[x.f_mock] === 'Mon 09:30:selected', 'edit: ' + json(after));
+        } finally {
+            run('--conflict-fixture', 'browser', 'delete');
+        }
+    });
+
+    await test('admin: Submissions conflict chips carry the conflicts as text in their titles (quotes and markup in a name)', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--conflict-fixture', 'titles', 'hostile'));
+        try {
+            let alerted = false;
+            admin.once('dialog', (d) => { alerted = true; d.dismiss(); });
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            await admin.locator(`#rootSubmissionsTable tr[data-submission-id="${x.team_id}"] .toggle-expand`).click();
+            await admin.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
+            const want = '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann "A" <img src=x onerror=alert(1)> (allowed)';
+            const titles = await admin.locator('.regforms-conflict').evaluateAll((els) => els.map((e) => e.title));
+            assert(JSON.stringify(titles) === JSON.stringify([want, want]), 'titles: ' + JSON.stringify(titles));
+            assert(!(await admin.locator('#rootSubmissionsTable img[src="x"]').count()) && !alerted, 'markup from a name was rendered');
+        } finally {
+            run('--conflict-fixture', 'titles', 'delete');
+        }
+    });
+
+    await test('admin: the schedule field editor stores "Allow conflicts" (Save follows the box)', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--conflict-fixture', 'editor'));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const saveAndWait = (task) => Promise.all([admin.waitForNavigation(), admin.evaluate((t) => { Joomla.submitbutton(t); }, task)]);
+        try {
+            await admin.goto(`${A}&task=formfield.edit&id=${x.f_oral}&form_definition_id=${x.sched}`);
+            await admin.locator('#schedAllowConflicts').waitFor({ timeout: 10000 });
+            assert(!(await admin.locator('#schedAllowConflicts').isChecked()), 'ticked at first');
+            await admin.check('#schedAllowConflicts');
+            await saveAndWait('formfield.apply');
+            assert(JSON.parse(run('--field-config', String(x.f_oral))).allowConflicts === true, 'not stored: ' + run('--field-config', String(x.f_oral)));
+            assert(await admin.locator('#schedAllowConflicts').isChecked(), 'not ticked after Save');
+            await admin.uncheck('#schedAllowConflicts');
+            await saveAndWait('formfield.apply');
+            assert(!('allowConflicts' in JSON.parse(run('--field-config', String(x.f_oral)))), 'not removed: ' + run('--field-config', String(x.f_oral)));
+            await toolbar('formfield.cancel');
+        } finally {
+            run('--conflict-fixture', 'editor', 'delete');
+        }
+    });
+
     await test('admin: a negative passing time blocks Save in the field editor and the form editor, with the server\'s wording', async () => {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n9-fixture', 'passing']).toString());

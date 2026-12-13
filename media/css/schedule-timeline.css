@@ -50,9 +50,10 @@
     border-style: dashed !important;
 }
 
-/* ── Passing-time warning under the widget ── */
+/* ── Passing-time warning, and allowed conflicts (U10), under the widget ── */
 
-.com-regforms .schedule-warning {
+.com-regforms .schedule-warning,
+.com-regforms .schedule-conflict-note {
     margin: 6px 0 0;
     font-size: 0.85rem;
     color: var(--rf-warning-text);
@@ -111,6 +112,7 @@
 .dp-schedule-legend-swatch--not_available { background: var(--rf-schedule-blocked); }
 .dp-schedule-legend-swatch--conflicted    { background: var(--rf-schedule-conflicted); }
 .dp-schedule-legend-swatch--cross_blocked { background: var(--rf-schedule-cross-blocked); }
+.dp-schedule-legend-swatch--conflict_allowed { background: var(--rf-schedule-conflict-allowed); }
 .dp-schedule-legend-swatch--passing       { background: var(--rf-schedule-passing-slot-bg); }
 .dp-schedule-legend-swatch--full          { background: var(--rf-schedule-full); }
 .dp-schedule-legend-swatch--open          { background: var(--rf-accent-light); }

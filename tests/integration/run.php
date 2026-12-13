@@ -635,6 +635,25 @@ if ($filter === '--overview-fixture') {
     exit(0);
 }
 
+if ($filter === '--conflict-fixture') {
+    // Browser tests and the admin UI gate: schedule conflicts (it-conflicts-<tag>); "allow": Oral Argument allows
+    // conflicts; "flags": also a stored conflict; "solver": also Oral Argument at one time only (placed only in a
+    // conflict); "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        conflictCleanup($tag);
+        exit(0);
+    }
+    // "hostile": Ann's name carries quotes and markup (the chips' titles must keep it as text)
+    $x = conflictFixture($tag, in_array($argv[3] ?? '', ['allow', 'flags', 'solver', 'hostile'], true), ($argv[3] ?? '') === 'solver' ? ['Mon 09:00'] : null,
+        ($argv[3] ?? '') === 'hostile' ? 'Ann "A" <img src=x onerror=alert(1)>' : 'Ann');
+    if (in_array($argv[3] ?? '', ['flags', 'hostile'], true)) {
+        $x['entry'] = conflictEntry($x, [$x['f_oral'] => 'Mon 09:00:selected', $x['f_mock'] => 'Mon 09:30:selected']);
+    }
+    echo json_encode($x), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -5376,6 +5395,175 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
         });
     } finally {
         overviewCleanup($x);
+    }
+});
+
+// ───────────────────────────── U10: schedule conflicts ─────────────────────────────
+
+/**
+ * Team 1: Ann (Oral Argument, Written Advocacy — a block event at Mon 09:00, 20 min) and Ben (Oral Argument, Mock
+ * Trial). Self-schedule questions Oral Argument (15 min; Mon 09:00, 09:30, 10:00) and Mock Trial (30 min; Mon 09:00,
+ * 09:30), no capacity limit. So Oral at 09:00 overlaps Ann's block event, and Oral and Mock at the same time overlap
+ * for Ben. $allowOral: Oral Argument allows conflicts.
+ */
+function conflictFixture(string $tag, bool $allowOral = false, ?array $oralTimes = null, string $ann = 'Ann'): array
+{
+    conflictCleanup($tag);
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Conflicts ' . $tag, 'slug' => 'it-conflicts-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort,
+        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x = ['t' => $t, 'slug' => 'it-conflicts-' . $tag];
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0);
+    $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $x['f_name'] = $ff($x['student'], 'TEXT', 'Student Name', 'student-name', 0);
+    $x['f_events'] = $ff($x['student'], 'CHECKBOX', 'Events', 'events', 1, ['Oral Argument', 'Written Advocacy', 'Mock Trial']);
+    $config = ['variant' => 'single_select',
+        'fieldRefs' => ['teamNumberFieldId' => $x['f_number'], 'studentNameFieldId' => $x['f_name'], 'studentEventsFieldId' => $x['f_events']],
+        'blockEvents' => [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 0, 'timeslots' => [['day' => 'Mon', 'startTime' => '09:00', 'teams' => '1']]]]];
+    $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'sort_order' => 2, 'schedule_config' => $config]);
+    $slots = fn (array $times) => array_map(fn ($tm) => ['day' => 'Mon', 'startTime' => substr($tm, 4), 'capacity' => 0], $times);
+    $x['f_oral'] = $ff($x['sched'], 'SCHEDULE', 'Oral Argument', 'oral', 0, null, ['fullName' => 'Oral Argument', 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 0,
+        'timeslots' => $slots($oralTimes ?? ['Mon 09:00', 'Mon 09:30', 'Mon 10:00'])] + ($allowOral ? ['allowConflicts' => true] : []));
+    $x['f_mock'] = $ff($x['sched'], 'SCHEDULE', 'Mock Trial', 'mock', 1, null, ['fullName' => 'Mock Trial', 'abbreviation' => 'MT', 'length' => 30, 'passingTime' => 0,
+        'timeslots' => $slots(['Mon 09:00', 'Mon 09:30'])]);
+
+    $x['team_uuid'] = uuid();
+    $x['team_id'] = ins('regforms_submissions', ['uuid' => $x['team_uuid'], 'tournament_id' => $t, 'form_definition_id' => $x['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $x['team_id'], 'field_id' => $x['f_number'], 'value' => '1']);
+    foreach ([$ann => 'Oral Argument | Written Advocacy', 'Ben' => 'Oral Argument | Mock Trial'] as $name => $events) {
+        $id = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $x['student'], 'parent_submission_id' => $x['team_id'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_name'], 'value' => $name]);
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_events'], 'value' => $events]);
+    }
+
+    return $x;
+}
+
+/** A self-schedule entry stored directly (as before the conflict check existed); returns its uuid. */
+function conflictEntry(array $x, array $values): string
+{
+    $now = date('Y-m-d H:i:s');
+    $uuid = uuid();
+    $id = ins('regforms_submissions', ['uuid' => $uuid, 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['team_id'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    foreach ($values as $field => $value) {
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $field, 'value' => $value]);
+    }
+    return $uuid;
+}
+
+function conflictCleanup(string $tag): void
+{
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-conflicts-$tag'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-conflicts-$tag'");
+}
+
+/** The public submit of a self-schedule entry for team 1; $accepted: the confirmed conflicts ("fieldId|time"), or none sent. */
+function conflictSubmit(array $x, array $values, ?array $accepted = null): array
+{
+    $body = ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['sched'], 'uuid' => uuid(), 'parent_uuid' => $x['team_uuid'], 'fields' => answers($values)]]];
+    return api('form.submit', $body + ($accepted !== null ? ['accepted_conflicts' => $accepted] : []));
+}
+
+function conflictUpdate(string $uuid, array $values, ?array $accepted = null): array
+{
+    return api('form.update', ['submission_uuid' => $uuid, 'fields' => answers($values)] + ($accepted !== null ? ['accepted_conflicts' => $accepted] : []));
+}
+
+$T('[P7 conflicts] the server refuses a pick overlapping a block event or another question for a shared student, unless its question allows it and it was confirmed', function () {
+    $x = conflictFixture('srv');
+    try {
+        [$oral, $mock] = [$x['f_oral'], $x['f_mock']];
+        rejected(conflictSubmit($x, [$oral => 'Mon 09:00:selected']),
+            '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann. Choose another time.', 'block event');
+        rejected(conflictSubmit($x, [$oral => 'Mon 09:30:selected', $mock => 'Mon 09:30:selected']),
+            '"Oral Argument" at Mon 09:30 overlaps "Mock Trial" at Mon 09:30 for Ben. Choose another time.', 'two questions');
+        rejected(conflictSubmit($x, [$oral => 'Mon 09:00:selected'], ["$oral|Mon 09:00"]), 'Choose another time', 'a confirmation does not open a question that does not allow it');
+        // Touching times, and a student who is not in the block event: no conflict
+        $clean = conflictSubmit($x, [$oral => 'Mon 09:30:selected', $mock => 'Mon 09:00:selected']);
+        ok($clean, 'clean picks');
+        q("DELETE FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']}");
+
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.allowConflicts', true) WHERE id = $oral");
+        $ctx = ok(api('form.getScheduleData', null, 'GET', "&field_id=$oral&parent_uuid={$x['team_uuid']}"), 'schedule data')['data'];
+        check($ctx['allowConflicts'] === true, 'allowConflicts not in the widget data: ' . json_encode($ctx['allowConflicts'] ?? null));
+        check(ok(api('form.getScheduleData', null, 'GET', "&field_id=$mock&parent_uuid={$x['team_uuid']}"))['data']['allowConflicts'] === false, 'Mock Trial allows conflicts');
+        rejected(conflictSubmit($x, [$oral => 'Mon 09:00:selected']), 'This question allows it, but it was not confirmed', 'allowed, not confirmed');
+        rejected(conflictSubmit($x, [$oral => 'Mon 09:00:selected'], ["$oral|Mon 09:30", "$mock|Mon 09:00"]), 'not confirmed', 'other picks confirmed');
+        ok(conflictSubmit($x, [$oral => 'Mon 09:00:selected'], ["$oral|Mon 09:00"]), 'allowed and confirmed');
+        $entry = one("SELECT uuid FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']}")['uuid'];
+        check(storedOf($entry)[$oral] === 'Mon 09:00:selected', 'not stored');
+
+        // Edit: an unchanged conflict needs no new confirmation; a new one between two questions (either allows) does
+        ok(conflictUpdate($entry, [$oral => 'Mon 09:00:selected', $mock => 'Mon 09:30:selected']), 'unchanged conflict kept');
+        rejected(conflictUpdate($entry, [$oral => 'Mon 09:30:selected', $mock => 'Mon 09:30:selected']), 'not confirmed', 'new pair conflict');
+        ok(conflictUpdate($entry, [$oral => 'Mon 09:30:selected', $mock => 'Mon 09:30:selected'], ["$mock|Mon 09:30"]), 'pair confirmed by either pick');
+        check(storedOf($entry)[$oral] === 'Mon 09:30:selected' && storedOf($entry)[$mock] === 'Mon 09:30:selected', 'pair not stored');
+    } finally {
+        conflictCleanup('srv');
+    }
+});
+
+$T('[P7 conflicts] a stored conflict stays editable; Submissions flags conflicts (accepted / not allowed); the CSV import accepts allowed ones and refuses others', function () {
+    $x = conflictFixture('flags');
+    try {
+        [$oral, $mock] = [$x['f_oral'], $x['f_mock']];
+        // Stored before the check existed: Oral at 09:00 overlaps Ann's block event, nothing allows it
+        $entry = conflictEntry($x, [$oral => 'Mon 09:00:selected']);
+        ok(conflictUpdate($entry, [$oral => 'Mon 09:00:selected', $mock => 'Mon 09:30:selected']), 'edit with the stored conflict unchanged');
+        rejected(conflictUpdate($entry, [$oral => 'Mon 09:00:selected', $mock => 'Mon 09:00:selected']),
+            '"Oral Argument" at Mon 09:00 overlaps "Mock Trial" at Mon 09:00 for Ben. Choose another time.', 'a new conflict beside it');
+
+        [$jar, $token] = adminSession();
+        $url = "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}";
+        $chip = function (string $page): array {
+            preg_match('#<tr class="submission-row"[^>]*>.*?<span class="badge rf-chip (rf-\w+) regforms-conflict" data-conflict="(\w+)" title="([^"]*)">([^<]*)</span>#s', $page, $m);
+            return $m ? [$m[1], $m[2], html_entity_decode($m[3], ENT_QUOTES), $m[4]] : [];
+        };
+        $c = $chip(http('GET', $url, null, [], $jar)['body']);
+        check(($c[0] ?? '') === 'rf-error' && $c[1] === 'refused' && $c[3] === 'Schedule conflict'
+            && $c[2] === '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann (not allowed)', 'refused chip: ' . json_encode($c));
+        $linked = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['team_id']], 'GET')['data']['linkedForms'][0];
+        check(($linked['scheduleConflict']['accepted'] ?? null) === false && count($linked['scheduleConflict']['lines']) === 1, 'linked entry flag: ' . json_encode($linked['scheduleConflict'] ?? null));
+
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.allowConflicts', true) WHERE id = $oral");
+        $c = $chip(http('GET', $url, null, [], $jar)['body']);
+        check(($c[0] ?? '') === 'rf-pending' && $c[1] === 'accepted' && $c[3] === 'Conflict accepted' && str_ends_with($c[2], 'for Ann (allowed)'), 'accepted chip: ' . json_encode($c));
+
+        // The import is the admin's: a conflict a question allows goes in without confirmation
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        check($col('field:schedule:mock') !== false, 'no Mock Trial column: ' . json_encode($rows[0]));
+        $edit = function (array $cells) use ($rows, $col, $entry) {
+            $out = $rows;
+            foreach ($out as $i => $row) {
+                if ($i >= 3 && ($row[$col('uuid:schedule')] ?? '') === $entry) {
+                    foreach ($cells as $code => $value) {
+                        $out[$i][$col($code)] = $value;
+                    }
+                }
+            }
+            return csvText($out);
+        };
+        importUpload($jar, $token, $x['t'], $edit(['field:schedule:mock' => 'Mon 09:00:selected']));
+        $preview = importPage($jar, $x['t'], 'preview');
+        check(importTable($preview, 'importProblems') === [] && importFingerprint($preview) !== '', 'allowed conflict refused by the import: ' . json_encode(importTable($preview, 'importProblems')));
+        importCommit($jar, $token, $x['t'], importFingerprint($preview));
+        check(storedOf($entry)[$mock] === 'Mon 09:00:selected', 'import not stored');
+
+        // ...and one nothing allows is refused, with the site's message
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_REMOVE(field_config, '$.allowConflicts') WHERE id = $oral");
+        $rows = exportRows($x['t'], [], true);
+        importUpload($jar, $token, $x['t'], $edit(['field:schedule:oral' => 'Mon 09:30:selected', 'field:schedule:mock' => 'Mon 09:30:selected']));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $problems = json_encode(importTable($preview, 'importProblems'));
+        check(str_contains($problems, '\"Oral Argument\" at Mon 09:30 overlaps \"Mock Trial\" at Mon 09:30 for Ben. Choose another time.') && importFingerprint($preview) === '',
+            'not refused: ' . $problems);
+    } finally {
+        conflictCleanup('flags');
     }
 });
 

@@ -694,6 +694,7 @@ document.addEventListener('DOMContentLoaded', function() {
             config.abbreviation = document.getElementById('schedEventAbbr').value.trim();
             config.length = parseInt(document.getElementById('schedEventLength').value) || 30;
             config.passingTime = parseInt(document.getElementById('schedEventPassing').value) || 0;
+            if (document.getElementById('schedAllowConflicts').checked) config.allowConflicts = true;
 
             const timeslots = [];
             document.querySelectorAll('#schedTimeslotList .timeslot-row').forEach(function(row) {

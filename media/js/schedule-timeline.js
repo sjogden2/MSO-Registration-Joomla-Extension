@@ -85,6 +85,8 @@ document.addEventListener('DOMContentLoaded', function () {
         not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--rf-schedule-blocked', '--rf-text-white', '--rf-schedule-blocked-border'] },
         conflicted:    { text: 'Conflicted', clickDisabled: true, tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
         cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
+        // U10: overlaps a block event or another question's pick, and this question allows it (confirmed on submit)
+        conflict_allowed: { text: 'Conflict \u2014 allowed', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
         passing:       { text: 'Overlapping Passing-time', tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
         full:          { text: 'Full', clickDisabled: true, tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
         open:          { text: 'Open', tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
@@ -119,13 +121,13 @@ document.addEventListener('DOMContentLoaded', function () {
         single_select: {
             BLOCKED: ['full', 'conflicted', 'cross_blocked'],
             SELECTED: ['selected'],
-            WARNING: ['passing'],
+            WARNING: ['conflict_allowed', 'passing'],
             DEFAULT: 'open',
         },
         availability: {
             BLOCKED: ['full', 'conflicted'],
             SELECTED: ['preferred', 'available', 'if_needed', 'not_available'],
-            WARNING: ['passing'],
+            WARNING: ['conflict_allowed', 'passing'],
             DEFAULT: 'open',
         },
     };
@@ -202,6 +204,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const CROSS_EVENT = 'schedule:selectionChanged';
     const widgetsByStudents = {};
+    const widgets = [];   // in page order
 
     function initScheduleField(el) {
         var fieldId = parseInt(el.dataset.fieldId);
@@ -220,6 +223,8 @@ document.addEventListener('DOMContentLoaded', function () {
             passingTime: fieldConfig.passingTime || 0,
             abbreviation: fieldConfig.abbreviation || '',
             hiddenInput: hiddenInput,
+            title: (el.querySelector('.questionTitle')?.textContent || fieldConfig.fullName || '').trim(),
+            allowConflicts: false,
             loadingEl: loadingEl,
             containerEl: containerEl,
             emptyEl: emptyEl,
@@ -231,6 +236,7 @@ document.addEventListener('DOMContentLoaded', function () {
             dp: null,           // DayPilot.Scheduler instance
             slotEvents: {},     // startTime -> event data object (by reference)
         };
+        widgets.push(widget);
 
         var url = ajaxBase + '&task=form.getScheduleData'
             + '&field_id=' + fieldId
@@ -247,6 +253,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 var data = resp.data;
                 widget.variant = data.variant;
+                widget.allowConflicts = !!data.allowConflicts;
                 widget.timeslots = data.timeslots;
                 widget.students = data.students;
 
@@ -379,16 +386,24 @@ document.addEventListener('DOMContentLoaded', function () {
             var slotStates = new Set([VARIANT_STATES[variant].DEFAULT]);
             var slotTooltip = ts.startTime;
             var conflictedStudents = [];
+            var blockConflicts = {};   // block event and time => { text, names } (allowed conflicts)
 
             students.forEach(function (s) {
                 s.blockedIntervals.forEach(function (bi) {
                     if (overlaps(tStart, tEnd, bi.start, bi.end)) {
                         conflictedStudents.push(s.name);
+                        var key = bi.fullName + '@' + bi.start;
+                        blockConflicts[key] = blockConflicts[key] || {
+                            text: 'the block event ' + bi.fullName + (bi.abbreviation ? ' (' + bi.abbreviation + ')' : '') + ' at ' + formatMinutes(bi.start),
+                            keys: [widget.fieldId + '|' + ts.startTime],
+                            names: [],
+                        };
+                        if (!blockConflicts[key].names.includes(s.name)) blockConflicts[key].names.push(s.name);
                     }
                 });
             });
 
-            if (conflictedStudents.length > 0) {
+            if (conflictedStudents.length > 0 && !widget.allowConflicts) {
                 slotStates.add('conflicted');
                 slotTooltip = 'Conflict: ' + conflictedStudents.join(', ');
             }
@@ -428,8 +443,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 _endMin: tEnd,
                 _capacity: ts.capacity,
                 _usedCount: ts.usedCount,
-                _passingWarnings: warnings
+                _passingWarnings: warnings,
+                _baseTooltip: slotTooltip,
+                _blockConflicts: widget.allowConflicts ? Object.values(blockConflicts) : [],
+                _crossConflicts: [],
             };
+            refreshAllowedConflict(widget, evtData);
 
             widget.slotEvents[ts.startTime] = evtData;
             events.push(evtData);
@@ -483,6 +502,13 @@ document.addEventListener('DOMContentLoaded', function () {
         widget.warningEl.setAttribute('role', 'status');
         widget.warningEl.hidden = true;
         container.appendChild(widget.warningEl);
+
+        // ── Allowed conflicts of the selected slot(s): one line each (U10) ──
+        widget.conflictEl = document.createElement('p');
+        widget.conflictEl.className = 'schedule-conflict-note';
+        widget.conflictEl.setAttribute('role', 'status');
+        widget.conflictEl.hidden = true;
+        container.appendChild(widget.conflictEl);
 
         var numDays = maxDay - minDay + 1;
 
@@ -621,7 +647,39 @@ document.addEventListener('DOMContentLoaded', function () {
 
         updateHiddenInput(widget);
         updatePassingWarning(widget);
+        updateConflictNote(widget);
         !!widget.dp && widget.dp.update();
+    }
+
+    /** A slot's allowed conflicts (block events, other questions' picks): the amber state and its tooltip. */
+    function refreshAllowedConflict(widget, evt) {
+        const all = evt._blockConflicts.concat(evt._crossConflicts);
+        if (all.length) evt._states.add('conflict_allowed');
+        else evt._states.delete('conflict_allowed');
+        const state = resolveState(widget.variant, evt._states);
+        evt.toolTip = all.length && !VARIANT_STATES[widget.variant].BLOCKED.includes(state)
+            ? 'Conflict \u2014 allowed: ' + all.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
+            : evt._baseTooltip;
+    }
+
+    /** The picks that count: selected, and not marked "not available". */
+    function takenEvents(widget) {
+        return getWidgetSelectedEvents(widget)
+            .filter((evt) => getCurrentSelectedState(widget.variant, evt._states) !== 'not_available');
+    }
+
+    /** One line per allowed conflict of the selected slot(s); the family confirms them on submit. */
+    function updateConflictNote(widget) {
+        if (!widget.conflictEl) return;
+        const lines = [];
+        takenEvents(widget).forEach((evt) => {
+            evt._blockConflicts.concat(evt._crossConflicts).forEach((c) => {
+                lines.push('Selected time ' + formatMinutes(evt._startMin) + ' overlaps ' + c.text + ' for ' + c.names.join(', ')
+                    + '. Allowed; you confirm it when you submit.');
+            });
+        });
+        widget.conflictEl.textContent = lines.join('\n');
+        widget.conflictEl.hidden = lines.length === 0;
     }
 
     /** Show which students' passing time the selected slot(s) overlap; the slot stays selectable. */
@@ -642,24 +700,40 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function updateCrossEventBlocking(widget, changedSlots) {
-        const otherEvents = new Set(widget.students
+        const names = widget.students.map((s) => s.name);
+        const others = new Set(widget.students
             .flatMap((s) => Array.from(widgetsByStudents[s.name]))
-            .filter((w) => w.fieldId != widget.fieldId && !ruleHidden(w))
-            .flatMap((w) => Object.values(w.slotEvents))
-            .filter((e) => !!getCurrentSelectedState(widget.variant, e._states))
-        );
+            .filter((w) => w.fieldId != widget.fieldId && !ruleHidden(w)));
 
         Object.values(widget.slotEvents).forEach((evt) => {
             evt._states.delete('cross_blocked');
+            evt._crossConflicts = [];
         });
-        
-        Object.values(widget.slotEvents).forEach((evt) => {
-            otherEvents.forEach((other) => {
-                if (overlaps(evt._startMin, evt._endMin, other._startMin, other._endMin)) {
-                    evt._states.add('cross_blocked');
-                }
-            });
+
+        others.forEach((w) => {
+            // A conflict between two questions is allowed when either question allows it (single selection only:
+            // availability answers are not placements)
+            const allowed = widget.variant === 'single_select' && (widget.allowConflicts || w.allowConflicts);
+            const shared = w.students.map((s) => s.name).filter((n) => names.includes(n));
+            Object.values(w.slotEvents)
+                .filter((e) => !!getCurrentSelectedState(widget.variant, e._states))
+                .forEach((other) => {
+                    Object.values(widget.slotEvents).forEach((evt) => {
+                        if (!overlaps(evt._startMin, evt._endMin, other._startMin, other._endMin)) return;
+                        if (!allowed) {
+                            evt._states.add('cross_blocked');
+                            return;
+                        }
+                        evt._crossConflicts.push({
+                            text: '"' + w.title + '" at ' + formatMinutes(other._startMin),
+                            keys: [widget.fieldId + '|' + evt._startTime, w.fieldId + '|' + other._startTime],
+                            names: shared,
+                        });
+                    });
+                });
         });
+        Object.values(widget.slotEvents).forEach((evt) => refreshAllowedConflict(widget, evt));
+        updateConflictNote(widget);
 
         // Object.values(widget.slotEvents).forEach((evt) => {
         //     changedSlots.forEach((changed) => {
@@ -697,6 +771,26 @@ document.addEventListener('DOMContentLoaded', function () {
             handleStateChange(widget, widget.slotEvents[slot], sel);
         });
     }
+
+    // The allowed conflicts of every shown question's picks, for the submit dialog (form-app.js): each with the
+    // "fieldId|time" picks it involves (posted as confirmed) and a line for the family
+    window.RegForms = window.RegForms || {};
+    RegForms.ScheduleConflicts = {
+        list: function () {
+            const out = [];
+            widgets.forEach((w) => {
+                if (ruleHidden(w) || !w.dp) return;
+                takenEvents(w).forEach((evt) => {
+                    evt._blockConflicts.concat(evt._crossConflicts).forEach((c) => {
+                        // A conflict between two questions shows in both: list it once
+                        if (c.keys.length > 1 && out.some((o) => o.keys.slice().sort().join(' ') === c.keys.slice().sort().join(' '))) return;
+                        out.push({ keys: c.keys, text: '"' + w.title + '" at ' + formatMinutes(evt._startMin) + ' overlaps ' + c.text + ' for ' + c.names.join(', ') });
+                    });
+                });
+            });
+            return out;
+        },
+    };
 
     // A schedule question shown or hidden by a show rule: the others recount what blocks them
     document.addEventListener('regforms:ruleVisibility', function (e) {
