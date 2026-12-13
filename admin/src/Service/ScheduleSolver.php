@@ -13,6 +13,11 @@ defined('_JEXEC') or die;
  * Rules: capacity; cutoffs; paired teams overlap; a student's events (self-scheduled and block) are at least the
  * larger of their two passing times apart (clashes()).
  *
+ * Allowed conflicts (plan U10; an event's `allowConflicts`, between two events when either allows it): the search
+ * keeps every rule above; afterwards, each cell it could not place and that an allowed conflict lets in is placed in
+ * the slot with the fewest conflicts (placeInConflict()). So a conflict is used only for an event that cannot be
+ * placed otherwise, and the rest of the proposal is the same as without the setting.
+ *
  * Objective: place as many (team, event) cells as possible, required events first (lexicographic: no number of
  * optional placements is worth one required placement). Preferences (sharing with a paired team, then more time
  * between a student's events up to GAP_PREFERENCE_CAP, then spreading teams over the slots) only order the
@@ -47,7 +52,7 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** need(): the team needs the event / none of its students has it / its entry's show rule hides the question */
     public const NEEDED = 'needed';
@@ -222,8 +227,21 @@ class ScheduleSolver
             $v = $variables[$this->vk[$i]];
             $proposals[$v['teamNumber']][$v['eventKey']] = $events[$v['eventKey']]['timeslots'][$k]['startTime'];
         }
+        $inConflict = $this->placeInConflict($input, $variables, $pairConstraints, $proposals);
+        foreach ($inConflict as $vkey => $_) {
+            unset($conflicts[$variables[$vkey]['teamNumber']][$variables[$vkey]['eventKey']]);
+        }
+        $conflicts = array_filter($conflicts);
         if ($violations = self::violations($input, $proposals)) {
             throw new \LogicException('Schedule solver produced an invalid proposal: ' . implode(' ', array_slice($violations, 0, 5)));
+        }
+        // Allowed conflicts, under each of the two cells involved (a block event: under its one cell)
+        $accepted = [];
+        foreach (self::allowedConflicts($input, $proposals) as $c) {
+            $accepted[$c['team']][$c['eventKey']][] = $c;
+            if ($c['otherKey'] !== null) {
+                $accepted[$c['team']][$c['otherKey']][] = ['eventKey' => $c['otherKey'], 'start' => $c['otherStart'], 'with' => $c['display']] + $c;
+            }
         }
         foreach ($variables as $vkey => $v) {
             if ($proposals[$v['teamNumber']][$v['eventKey']] !== null || isset($conflicts[$v['teamNumber']][$v['eventKey']])) continue;
@@ -235,7 +253,7 @@ class ScheduleSolver
                 . ($paired ? ', or is too far from its paired team' : '') . '.';
         }
 
-        $cellsAssigned = 0;
+        $cellsAssigned = count($inConflict);
         foreach ($assign as $k) {
             if ($k >= 0) $cellsAssigned++;
         }
@@ -248,13 +266,17 @@ class ScheduleSolver
             'status' => $cellsInfeasible === 0 ? 'solved' : 'partial',
             'proposals' => $proposals,
             'conflicts' => $conflicts,
+            'acceptedConflicts' => $accepted,
             'pairingWarnings' => $pairingWarnings,
             'stats' => [
                 'teamsTotal' => count($teams),
                 'cellsAssigned' => $cellsAssigned,
+                'placedInConflict' => count($inConflict),   // U10: placed only thanks to an allowed conflict
                 'cellsInfeasible' => $cellsInfeasible,
-                // No schedule places more (required first); when false, up to cellsInfeasible - unplacedLowerBound more may fit
+                // No schedule places more (required first); when false, up to cellsInfeasible - unplacedLowerBound more may fit.
+                // Proven for schedules without conflicts: with events that allow them, more might fit by moving others
                 'optimal' => $proven && $repaired === 0,
+                'allowsConflicts' => (bool) array_filter($events, fn ($ev) => self::allows($ev)),
                 'unplacedLowerBound' => $fixed['required'] + $fixed['optional'] + $this->rootLbCells,
                 'nodes' => $this->nodes,
                 'bestFoundAtNode' => $this->bestAtNode,
@@ -276,7 +298,32 @@ class ScheduleSolver
      */
     public static function violations(array $input, array $proposals): array
     {
+        return self::clashCheck($input, $proposals)['violations'];
+    }
+
+    /**
+     * The clashes of a proposal that its events allow (U10), one per student and clash: [team, student, eventKey,
+     * start, display (that cell, for messages), otherKey (the other event; null for a block event), otherStart, with
+     * (what it clashes with), gap (minutes; negative = overlap), needed (passing time)]. violations() leaves them out.
+     *
+     * @return array[]
+     */
+    public static function allowedConflicts(array $input, array $proposals): array
+    {
+        return self::clashCheck($input, $proposals)['allowed'];
+    }
+
+    /** An event allows conflicts (U10; the SCHEDULE question's "Allow conflicts"). */
+    public static function allows(array $ev): bool
+    {
+        return !empty($ev['allowConflicts']);
+    }
+
+    /** violations() and allowedConflicts() in one pass. @return array{violations: string[], allowed: array[]} */
+    private static function clashCheck(array $input, array $proposals): array
+    {
         $out = [];
+        $allowed = [];
         $events = $input['events'] ?? [];
         $slotOf = function (string $evKey, string $start) use ($events): ?array {
             foreach ($events[$evKey]['timeslots'] ?? [] as $ts) {
@@ -290,7 +337,8 @@ class ScheduleSolver
             $busy = [];   // student => [[start, end, what, passing time]]
             foreach ($input['blockedIntervalsByTeam'][$team] ?? [] as $b) {
                 foreach ($input['teams'][$team]['students'] ?? [] as $st) {
-                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], self::passingOf($b)];
+                    if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], self::passingOf($b),
+                        false, null, null, 'the block event ' . $b['eventFullName'] . (($b['startTime'] ?? '') !== '' ? ' at ' . $b['startTime'] : '')];
                 }
             }
             foreach ($byEvent as $evKey => $start) {
@@ -318,17 +366,26 @@ class ScheduleSolver
                     $out[] = "team $team: placed in $evKey, which its show rule hides.";
                 }
                 $pass = self::passingOf($events[$evKey]);
+                $allows = self::allows($events[$evKey]);
+                $display = '"' . ($events[$evKey]['label'] ?? $evKey) . '" at ' . $start;
                 foreach ($takers as $st) {
-                    foreach ($busy[$st['name']] ?? [] as [$s, $e, $what, $otherPass]) {
+                    foreach ($busy[$st['name']] ?? [] as [$s, $e, $what, $otherPass, $otherAllows, $otherKey, $otherStart, $otherDisplay]) {
                         $gap = max($s - (int) $ts['endMin'], (int) $ts['startMin'] - $e);
                         $needed = max($pass, $otherPass);
-                        if ($gap < 0) {
+                        if ($gap >= $needed) {
+                            continue;
+                        }
+                        if ($allows || $otherAllows) {
+                            $allowed[] = ['team' => $team, 'student' => (string) $st['name'], 'eventKey' => $evKey, 'start' => (string) $start,
+                                'display' => $display, 'otherKey' => $otherKey, 'otherStart' => $otherStart, 'with' => $otherDisplay,
+                                'gap' => $gap, 'needed' => $needed];
+                        } elseif ($gap < 0) {
                             $out[] = "team $team: {$st['name']} in $evKey at $start overlaps $what.";
-                        } elseif ($gap < $needed) {
+                        } else {
                             $out[] = "team $team: {$st['name']} in $evKey at $start is $gap min from $what; passing time needs $needed.";
                         }
                     }
-                    $busy[$st['name']][] = [(int) $ts['startMin'], (int) $ts['endMin'], $evKey, $pass];
+                    $busy[$st['name']][] = [(int) $ts['startMin'], (int) $ts['endMin'], $evKey, $pass, $allows, $evKey, (string) $start, $display];
                 }
             }
         }
@@ -347,7 +404,7 @@ class ScheduleSolver
             }
         }
 
-        return $out;
+        return ['violations' => $out, 'allowed' => $allowed];
     }
 
     /**
@@ -854,6 +911,73 @@ class ScheduleSolver
         if ($this->dsize[$i] === 0) $this->empty[$e]++;
         $this->unas[$e]++;
         $this->assign[$i] = -2;
+    }
+
+    // ── allowed conflicts (U10) ───────────────────────────────────────────
+
+    /**
+     * Cells the search left unplaced, placed where an allowed conflict lets them in: per cell (required first, then
+     * in input order), the slot with room, within the team's cutoff and its paired team's quarter, whose clashes are
+     * all allowed, with the fewest of them (then the least used slot, then the earliest). Nothing already placed
+     * moves.
+     *
+     * @return array<string, true> the cells placed (vkey)
+     */
+    private function placeInConflict(array $input, array $variables, array $pairConstraints, array &$proposals): array
+    {
+        $events = $input['events'] ?? [];
+        if (!array_filter($events, fn ($ev) => self::allows($ev))) {
+            return [];
+        }
+        $used = [];
+        foreach ($proposals as $byEvent) {
+            foreach ($byEvent as $evKey => $start) {
+                if ($start !== null) $used[$evKey][$start] = ($used[$evKey][$start] ?? 0) + 1;
+            }
+        }
+        $open = array_filter($variables, fn ($v) => $proposals[$v['teamNumber']][$v['eventKey']] === null);
+        uasort($open, fn ($a, $b) => (int) $b['required'] <=> (int) $a['required']);
+
+        $placed = [];
+        foreach ($open as $vkey => $v) {
+            [$team, $evKey] = [$v['teamNumber'], $v['eventKey']];
+            $ev = $events[$evKey];
+            $cutoff = $this->cutoffForTeam($team, $input['cutoffs'] ?? []);
+            $teamInput = ['events' => $events, 'teams' => [$team => $input['teams'][$team]],
+                'blockedIntervalsByTeam' => [$team => $input['blockedIntervalsByTeam'][$team] ?? []]];
+            $before = count(self::clashCheck($teamInput, [$team => $proposals[$team]])['allowed']);
+            $best = null;
+            foreach ($ev['timeslots'] as $ts) {
+                $start = (string) $ts['startTime'];
+                if ($cutoff !== null && (int) $ts['startMin'] % 1440 > $cutoff) continue;
+                if ((int) $ts['capacity'] > 0 && ($used[$evKey][$start] ?? 0) >= (int) $ts['capacity']) continue;
+                foreach ($pairConstraints as $pc) {
+                    $partner = $pc['a'] === $vkey ? $pc['b'] : ($pc['b'] === $vkey ? $pc['a'] : null);
+                    $other = $partner !== null ? $proposals[$variables[$partner]['teamNumber']][$evKey] : null;
+                    if ($other === null) continue;
+                    foreach ($ev['timeslots'] as $ots) {
+                        if ($ots['startTime'] !== $other) continue;
+                        $ov = min((int) $ts['endMin'], (int) $ots['endMin']) - max((int) $ts['startMin'], (int) $ots['startMin']);
+                        if ((int) $ev['length'] <= 0 || 4 * $ov < (int) $ev['length']) continue 3;
+                    }
+                }
+                $trial = $proposals[$team];
+                $trial[$evKey] = $start;
+                $check = self::clashCheck($teamInput, [$team => $trial]);
+                if ($check['violations']) continue;
+                $score = [count($check['allowed']) - $before, $used[$evKey][$start] ?? 0, (int) $ts['startMin']];
+                if ($best === null || $score < $best[0]) {
+                    $best = [$score, $start];
+                }
+            }
+            if ($best !== null) {
+                $proposals[$team][$evKey] = $best[1];
+                $used[$evKey][$best[1]] = ($used[$evKey][$best[1]] ?? 0) + 1;
+                $placed[$vkey] = true;
+            }
+        }
+
+        return $placed;
     }
 
     // ── repair ────────────────────────────────────────────────────────────

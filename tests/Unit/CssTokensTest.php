@@ -96,7 +96,7 @@ class CssTokensTest extends TestCase
         $fromCss = array_column($css, 2, 1);
         ksort($fromJs);
         ksort($fromCss);
-        $this->assertCount(10, $fromJs, 'SLOT_CONFIG states not found');
+        $this->assertCount(11, $fromJs, 'SLOT_CONFIG states not found');
         $this->assertSame($fromJs, $fromCss, 'legend swatch classes differ from SLOT_CONFIG background tokens');
     }
 }

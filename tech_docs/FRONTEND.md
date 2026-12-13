@@ -173,6 +173,13 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - **Cross-event blocking**: Broadcasts `schedule:selectionChanged` custom DOM events. Other SCHEDULE widgets listen and disable overlapping timeslots. `cross_blocked` only applies to events with the same students, and checks all events from all same-student widgets (not just changed events) when updating state.
 - **Non-business hours**: Uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours (modified DayPilot source in `daypilot-scheduler.src.js`).
 - **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events. A timeslot overlapping a student's passing time gets the `passing` (WARNING) state; it stays selectable, and while it is selected a `.schedule-warning` line under the widget names the students and block events (`Selected time 9:40 AM overlaps passing time for: <name> (<abbr>)`).
+- **Allowed conflicts** (1.32.0, U10; ADMIN.md "Schedule conflicts"): with `allowConflicts` in the schedule data,
+  a slot overlapping a student's block event gets `conflict_allowed` (a WARNING state, amber, clickable) instead of
+  `conflicted`; a slot overlapping another widget's pick for a shared student gets it instead of `cross_blocked` when
+  either widget allows conflicts (single select only). Each selected one adds a line to `.schedule-conflict-note`
+  under the widget. `RegForms.ScheduleConflicts.list()` returns the selected allowed conflicts of the shown widgets
+  in page order, each with its `fieldId|time` picks and a line; `form-app.js` lists them in the submit dialog
+  (**Submit with schedule conflicts?**, *Go back* / *Submit anyway*) and posts the picks as `accepted_conflicts`.
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
 - **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page and in emails (availability variant still shows raw text; "Shown answers" above).
 - Updates a hidden `<input>` with the selected value(s) for form submission.
@@ -207,6 +214,10 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - `showLoading(text)` — Modal loading spinner.
 - `showSuccess(message)` — Success confirmation.
 - `showError(message, details)` — Error with optional JSON details.
+- `constructSubmitDialog(fn).openDialog(body, altFn, opts)` — `body` text or a Node; `opts.title`, `opts.submitLabel`,
+  `opts.closeLabel` for one opening (the schedule conflicts dialog), defaults otherwise.
+- HTML built in scripts escapes `& < > " '` (`JsEscapeGateTest` bans the `textContent` → `innerHTML` shortcut, which
+  leaves quotes and broke `title="…"` values in the admin; fixed in 1.32.0).
 
 ---
 

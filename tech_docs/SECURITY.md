@@ -177,6 +177,11 @@ the page gets the question shown or hidden, never that entry's answer (no ancest
 Option capacity limits and schedule timeslot capacity are checked while holding a per-tournament
 lock (`GET_LOCK`, `site/src/Service/TournamentMutex.php`), so concurrent submissions cannot overfill a
 limit. The admin's Schedule Solver Apply writes under the same lock.
+**Schedule conflicts** (1.32.0; ADMIN.md "Schedule conflicts") are checked here too, from the stored team, students
+and block events — before 1.32.0 only the widget greyed them out. A new or changed pick that overlaps a student's block
+event or another pick is refused unless its question allows conflicts and the request lists it in
+`accepted_conflicts` (the picks the family confirmed in the submit dialog; at most 200 strings, 100 characters each).
+The confirmation is a statement of intent, not an authorisation: it can only accept a conflict the question allows.
 
 ## Errors
 
@@ -221,7 +226,8 @@ submit or edit enforces, and more:
 - One pass under the tournament's `GET_LOCK`, in one transaction, all or nothing. Never bypassed: UUID format, a UUID
   of another tournament or another form (refused; "Insert as new copies" gives new UUIDs), the parent entry (in
   the file or this tournament, of the parent form; entries are never moved), one linked entry per parent,
-  Max entries of a sub-form, option limits, schedule checks, show rules (a hidden question's answer is dropped and
+  Max entries of a sub-form, option limits, schedule checks (capacity; conflicts nothing allows — allowed ones need no
+  confirmation in an admin's import), show rules (a hidden question's answer is dropped and
   stored ones are removed, as on an edit). **Import anyway** covers only Required questions left empty, answers that
   fail their question's check and unreadable Created/Modified times; they are listed first.
 - Import commits only when the fingerprint of its writes equals the preview's, so nothing the admin did not see is

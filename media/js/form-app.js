@@ -212,7 +212,26 @@
             return;
         }
         setLoading(false);
-        openSubmitDialog(getDialogText());
+        // Schedule conflicts the events allow (U10): listed, and submitted only with "Submit anyway"
+        const conflicts = RegForms.ScheduleConflicts ? RegForms.ScheduleConflicts.list() : [];
+        if (!conflicts.length) {
+            openSubmitDialog(getDialogText());
+            return;
+        }
+        const content = document.createElement('div');
+        const intro = document.createElement('p');
+        intro.textContent = 'These times overlap another event for a student. The events allow it, but the student cannot be in two places at once:';
+        const list = document.createElement('ul');
+        list.className = 'schedule-conflict-list';
+        conflicts.forEach(c => {
+            const li = document.createElement('li');
+            li.textContent = c.text;
+            list.append(li);
+        });
+        const outro = document.createElement('p');
+        outro.textContent = getDialogText();
+        content.append(intro, list, outro);
+        openSubmitDialog(content, null, { title: 'Submit with schedule conflicts?', submitLabel: 'Submit anyway', closeLabel: 'Go back' });
     };
 
     async function submitFormData(form) {
@@ -242,6 +261,11 @@
                     })),
                 })),
             };
+
+            // The conflicts the dialog listed, confirmed with "Submit anyway" (the server refuses any it was not told about)
+            if (RegForms.ScheduleConflicts) {
+                payload.accepted_conflicts = RegForms.ScheduleConflicts.list().flatMap(c => c.keys);
+            }
 
             const task = isEdit ? 'form.update' : 'form.submit';
             if (isEdit) payload.submission_uuid = config.submissionUuid;

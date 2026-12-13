@@ -133,6 +133,13 @@ const SCREENS = (site, f) => {
             await p.click('#sendDialogConfirm');
             await p.locator('#sendSummary:not(.regforms-hidden)').waitFor({ timeout: 20000 });
         }],
+        // Schedule conflicts (plan Phase 7, U10): the chips, the solver's flag, the field option
+        ['submissions (schedule conflict chips: team row, linked entry)', `${A}&view=submissions&tournament_id=${f.conflicts.t}`, async (p) => {
+            await p.locator(`#rootSubmissionsTable tr[data-submission-id="${f.conflicts.team_id}"] .toggle-expand`).click();
+            await p.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
+        }],
+        ['schedule solver (Conflict accepted)', `${A}&view=schedulesolver&id=${f.conflictSolver.t}`],
+        ['form field (schedule: Allow conflicts)', `${A}&task=formfield.edit&id=${f.conflicts.f_oral}&form_definition_id=${f.conflicts.sched}`],
         ['submissions (email failed: flag, card, filter, Emails dialog)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
             await p.locator(`#rootSubmissionsTable tr[data-submission-id="${f.reminders.gamma}"] .emails-btn`).click();
             await p.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
@@ -270,7 +277,8 @@ async function adminPage(browser, site, scheme, watch) {
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
-    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags') };
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags'),
+        conflicts: cli('--conflict-fixture', 'gate', 'flags'), conflictSolver: cli('--conflict-fixture', 'gate-solver', 'solver') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

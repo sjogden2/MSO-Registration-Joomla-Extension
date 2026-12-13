@@ -144,6 +144,8 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'timeslots' => $slots,
                 'fieldId' => (int) $sf->id,
                 'required' => !empty($sf->required),
+                // U10: a clash with a block event or another event is a counted conflict, used only when needed
+                'allowConflicts' => !empty($config['allowConflicts']),
             ];
             $eventFieldIds[$eventKey] = (int) $sf->id;
         }

@@ -65,6 +65,10 @@ $canImport = $user->authorise('core.create', 'com_regforms') && $user->authorise
 $canRemind = $user->authorise('core.edit', 'com_regforms')
     && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
 $emailFailedChip = '<span class="badge rf-chip rf-error regforms-email-failed" title="The last email to this entry, or to an entry below it, could not be sent">Email failed</span>';
+// Schedule conflicts (U10) of the entry or one below it; the title lists them
+$conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
+    ? '<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Conflict accepted</span>'
+    : '<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Schedule conflict</span>');
 $emailsButton = fn (int $id, int $count) => $count > 0
     ? '<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="' . $id . '" title="Emails (' . $count . ')" aria-label="Emails (' . $count . ')"><span class="icon-envelope" aria-hidden="true"></span></button>'
     : '';
@@ -295,6 +299,7 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
                                     <?php if ($sub['emailFailed']) : ?><?php echo $emailFailedChip; ?><?php endif; ?>
+                                    <?php echo $conflictChip($sub['scheduleConflict']); ?>
                                 </td>
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>

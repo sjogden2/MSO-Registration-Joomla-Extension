@@ -54,10 +54,11 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
             <span class="text-muted small" id="solverSummary">
                 <?php echo $this->escape($form->title); ?>:
                 <?php echo $n((int) ($stats['cellsAssigned'] ?? 0), 'event placed', 'events placed'); ?>,
-                <?php echo (int) ($stats['cellsInfeasible'] ?? 0); ?> not placed.
+                <?php echo (int) ($stats['cellsInfeasible'] ?? 0); ?> not placed<?php
+                    if ((int) ($stats['placedInConflict'] ?? 0) > 0) : ?>; <?php echo Text::plural('COM_REGFORMS_SCHEDULESOLVER_N_CONFLICTS', (int) $stats['placedInConflict']); ?><?php endif; ?>.
                 <?php if (empty($stats['timedOut']) && (int) ($stats['cellsInfeasible'] ?? 0) > 0) :
                     $more = (int) $stats['cellsInfeasible'] - (int) ($stats['unplacedLowerBound'] ?? 0); ?>
-                    <?php echo !empty($stats['optimal']) ? Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIMAL')
+                    <?php echo !empty($stats['optimal']) ? Text::_(!empty($stats['allowsConflicts']) ? 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL_NO_CONFLICT' : 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL')
                         : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_NOT_PROVEN', $more); ?>
                 <?php endif; ?>
                 (<?php echo round(((int) ($stats['elapsedMs'] ?? 0)) / 1000, 1); ?> s)
@@ -122,6 +123,9 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         <span class="legend-swatch legend-infeasible"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_INFEASIBLE'); ?>
         <span class="legend-swatch legend-absent"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_ABSENT'); ?>
         <span class="badge rf-chip rf-pending"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_ASSUMED'); ?></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_ASSUMED'); ?>
+        <?php if (array_filter($events, fn ($ev) => !empty($ev['allowConflicts']))) : ?>
+            <span class="badge rf-chip rf-pending"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CONFLICT'); ?></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_CONFLICT'); ?>
+        <?php endif; ?>
     </p>
 
     <div class="schedulesolver-table-wrap">
@@ -157,6 +161,8 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                             $was = $existing[$key][$evKey] ?? null;
                             // Planned on an assumption: the team has not answered the question this one's show rule depends on
                             $assumed = $need === ScheduleSolver::NEEDED && isset($team['assumed'][(string) $evKey]) ? $team['assumed'][(string) $evKey] : null;
+                            // Placed in a conflict the event allows (U10): only when it could not be placed otherwise
+                            $accepted = $proposal !== null ? ($solver['acceptedConflicts'][$key][$evKey] ?? []) : [];
                             $mismatch = $proposal !== null && $was !== null && $was !== $proposal;
                             $cls = match (true) {
                                 $need === ScheduleSolver::NOT_SHOWN => 'ss-absent ss-notshown',
@@ -182,6 +188,18 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                                     <?php endif; ?>
                                 <?php else : ?>
                                     <span class="ss-dash">—</span>
+                                <?php endif; ?>
+                                <?php if ($accepted) : ?>
+                                    <span class="ss-conflict d-block">
+                                        <span class="badge rf-chip rf-pending" title="<?php echo $this->escape(Text::_('COM_REGFORMS_SCHEDULESOLVER_CONFLICT_TITLE')); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CONFLICT'); ?></span>
+                                        <?php foreach ($accepted as $c) :
+                                            // Student names carry " #<entry id>" to keep them unique within a team
+                                            $who = preg_replace('/ #\d+$/', '', $c['student']); ?>
+                                            <span class="ss-reason small d-block"><?php echo $this->escape($c['gap'] < 0
+                                                ? Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_CONFLICT_OVERLAP', $who, $c['with'])
+                                                : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_CONFLICT_PASSING', $who, $c['gap'], $c['with'], $c['needed'])); ?></span>
+                                        <?php endforeach; ?>
+                                    </span>
                                 <?php endif; ?>
                                 <?php if ($assumed !== null) : ?>
                                     <span class="ss-assumed d-block">

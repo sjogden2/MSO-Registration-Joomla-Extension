@@ -20,10 +20,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── Helpers ──────────────────────────────────────────────────
 
+    // Text and attribute values: quotes too (innerHTML of a text node leaves them, which ends a title="…" early)
     function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str ?? '';
-        return div.innerHTML;
+        return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     }
 
     function ajax(task, params) {
@@ -60,6 +59,15 @@ document.addEventListener('DOMContentLoaded', function () {
         return `<button type="button" class="btn btn-sm rf-btn rf-icon-btn history-btn" data-submission-id="${id}" title="${label}" aria-label="${label}">
                     <span class="icon-clock" aria-hidden="true"></span>
                 </button>`;
+    }
+
+    // Schedule conflicts (U10): amber when the questions allow every one, red otherwise; the title lists them
+    function conflictChip(flag) {
+        if (!flag) return '';
+        const title = escapeHtml(flag.lines.join('\n'));
+        return flag.accepted
+            ? `<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="${title}">Conflict accepted</span>`
+            : `<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="${title}">Schedule conflict</span>`;
     }
 
     // Email log (U8): shown when the entry has any; a chip when its last email failed
@@ -113,7 +121,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 const dateHtml = lf.submitted
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
-                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFailed ? ' ' + EMAIL_FAILED_CHIP : '');
+                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFailed ? ' ' + EMAIL_FAILED_CHIP : '')
+                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '');
                 const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
@@ -150,6 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
                         ${entry.emailFailed ? EMAIL_FAILED_CHIP : ''}
+                        ${conflictChip(entry.scheduleConflict)}
                     </td>`);
                     for (const lf of (group.linkedForms || [])) {
                         parts.push(linkedCell(lf, entry.linked[lf.id]));

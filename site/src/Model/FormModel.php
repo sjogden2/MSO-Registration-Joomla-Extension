@@ -524,7 +524,7 @@ class FormModel extends BaseDatabaseModel
             }
         }
 
-        $createdSubmissions = $this->withTournamentLock($tournamentId, function () use ($tournamentId, $tournament, $sections, $validator) {
+        $createdSubmissions = $this->withTournamentLock($tournamentId, function () use ($tournamentId, $tournament, $sections, $validator, $data) {
             $db = $this->getDatabase();
             $created = [];
             $uuidToId = [];          // uuid => submission id (this request)
@@ -585,7 +585,8 @@ class FormModel extends BaseDatabaseModel
                     $fieldDefs = $validator->getFields((int) $formDef->id);
 
                     $this->optionLimits()->check($own, $fieldDefs);
-                    $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null);
+                    $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null, [],
+                        $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data));
 
                     $now = Factory::getDate()->toSql();
                     $submission = (object) [
@@ -832,7 +833,7 @@ class FormModel extends BaseDatabaseModel
         $validator = $this->getSubmissionValidator();
         $formDef = $validator->getFormDefinition((int) $submission->tournament_id, (int) $submission->form_definition_id);
 
-        $this->withTournamentLock((int) $submission->tournament_id, function () use ($submission, $formDef, $fields, $validator) {
+        $this->withTournamentLock((int) $submission->tournament_id, function () use ($submission, $formDef, $fields, $validator, $data) {
             $db = $this->getDatabase();
             $db->transactionStart();
 
@@ -844,7 +845,8 @@ class FormModel extends BaseDatabaseModel
 
                 $previous = $this->getStoredValues((int) $submission->id);
                 $this->optionLimits()->check($own, $fieldDefs, (int) $submission->id, $previous);
-                $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous);
+                $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous,
+                    (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data));
 
                 // Stored, with a history row per changed answer (#81); answers of questions a show rule now
                 // hides are removed (#6), here and in the entries below this one; Write back answers go to the

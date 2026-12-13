@@ -107,10 +107,14 @@ RegForms.Dialogs = (function () {
 
         actions.append(closeButton, submitButton);
 
-        const openDialog = (bodyContent, altSubmitFn) => {
-            body.replaceChildren(document.createTextNode(
+        // opts (all optional): title, submitLabel, closeLabel; bodyContent: text or a Node
+        const openDialog = (bodyContent, altSubmitFn, opts = {}) => {
+            body.replaceChildren(bodyContent instanceof Node ? bodyContent : document.createTextNode(
                 typeof bodyContent === 'string' ? bodyContent : ''
             ));
+            title.textContent = opts.title || 'Are you sure you want to submit?';
+            submitButton.textContent = opts.submitLabel || 'Submit';
+            closeButton.textContent = opts.closeLabel || 'Close';
             if (altSubmitFn) {
                 submitButton.onclick = (e) => {
                     if (e?.preventDefault) e.preventDefault();

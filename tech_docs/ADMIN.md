@@ -90,7 +90,8 @@ the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (
 (`rf-btn`), Export CSV stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`,
 *No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
-as in a mail client).
+as in a mail client). Schedule conflicts (1.32.0): *Conflict accepted* `rf-pending` (Submissions and the solver grid),
+*Schedule conflict* `rf-error`.
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
@@ -197,6 +198,30 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
 
+### Schedule conflicts
+
+Plan Phase 7, U10 (1.32.0). A **conflict** is a picked time that overlaps, for a student who is in both, one of the
+team's block events or another schedule question's pick on the same entry. Passing time is not a conflict on the site
+(it stays a warning there). Availability answers are not placements: only block events count for them.
+
+- **Allow conflicts** — a SCHEDULE question's option in the field editor, off by default. Between two questions, a
+  conflict is allowed when either allows it.
+- **The site:** a conflict nothing allows is refused (the slot is greyed out, and the server refuses it:
+  *"Oral Argument" at Sat 09:00 overlaps the block event Written Advocacy (WA) at Sat 09:00 for Ann. Choose another
+  time.*). An allowed one stays clickable, amber (**Conflict — allowed**, the students named in the tooltip), with a
+  line under the widget per selected conflict. On submit, the dialog lists them (**Submit with schedule
+  conflicts?**, **Go back** / **Submit anyway**); the request carries them as confirmed, and the server refuses an
+  allowed conflict nobody confirmed (*… This question allows it, but it was not confirmed: reload the page, check
+  the times and submit again.*). Before 1.32.0 the server checked neither kind.
+- **Stored picks are not checked again**, as for capacity: a conflict that exists already (stored before 1.32.0, or
+  made by a later change such as a student's events) does not stop an edit; a new or changed pick is checked.
+- **The CSV import** is the admin's: allowed conflicts go in without confirmation; others are refused with the site's
+  message.
+- **The Submissions page** flags an entry with conflicts, and its team row: amber **Conflict accepted** when every
+  one is allowed, red **Schedule conflict** when one is not; the tooltip lists them.
+- **The Schedule Solver** keeps every rule first, then places an event that allows conflicts in one only when it
+  cannot be placed otherwise (below).
+
 ### Schedule Solver (`view=schedulesolver`)
 
 Opened from the tournament editor's toolbar (**Schedule Solver**); without a tournament, it lists the
@@ -212,7 +237,12 @@ them), from the entries as they are now. Opening it writes nothing.
 - **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
   events the student is registered for; block-event team lists take ranges) are at least the larger of their two
   passing times apart, so never at once; team-number cutoffs; paired teams overlap by at least a quarter of each
-  pairing-overlap event. The site only warns families about passing time; the solver keeps it. Non-required SCHEDULE
+  pairing-overlap event. The site only warns families about passing time; the solver keeps it. **Allowed
+  conflicts** (1.32.0, [above](#schedule-conflicts)): after the search, each cell it could not place whose event
+  allows conflicts (or that clashes only with events that do) is placed in the time with room, within its cutoff and
+  pairing, with the fewest conflicts; nothing already placed moves, so the rest of the proposal is the one without
+  the setting. Such a clash (overlap, or closer than the passing time) shows on both cells as an amber **Conflict
+  accepted** chip with the students, and the summary counts the cells (*1 placed in an allowed conflict*). Non-required SCHEDULE
   fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
   one more required event beats any number of optional ones. Apply writes both. Preferences order the choices:
   sharing with the paired team in other events, then more spare time between a student's events (beyond the
@@ -349,6 +379,7 @@ something else is refused, naming the other change.
 
 - Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
 - SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
+- SCHEDULE **Allow conflicts** (1.32.0): see [Schedule conflicts](#schedule-conflicts).
 - Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config; the Full Event Name is a dropdown — see "Schedule event names" above).
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
@@ -441,6 +472,9 @@ something else is refused, naming the other change.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
 - **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.
 - **Change history** (#81, 1.22.0) — a clock button (*Change history (n)*) on every root row, sub-form entry and submitted linked form whose answers were changed after the first submit. It opens a list, newest first: When · Field · Before · After · By (how — *Public edit link*, *Schedule Solver Apply* — and the Joomla user if one was logged in). In the linked-form values dialog, changed answers carry a **changed** chip and the list follows as **History (n)**. Read-only; recorded only while the tournament's **Record Answer History** is Yes.
+- **Schedule conflicts** (1.32.0) — an entry whose schedule picks conflict carries **Conflict accepted** (amber,
+  every one allowed) or **Schedule conflict** (red, one is not), and so does its team row; the tooltip lists them
+  ([Schedule conflicts](#schedule-conflicts)).
 - **Emails** (1.31.0) — an envelope button (*Emails (n)*) on every root row, sub-form entry and submitted linked form
   that has emails in the [email log](EMAIL_SYSTEM.md#email-log). It lists them, newest first: When · How (*Submitted*,
   *Edited*, *Resend (summary page)*, *Reminder*) · Subject · To · Result (*Sent*, *Failed* with the message and its

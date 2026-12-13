@@ -106,9 +106,13 @@ inputs. Decide which kind the rule is:
 2. **Which placements may go together** (capacity, cutoffs, a student's events with passing time, block
    events, paired teams). These are applied in the static domains (step 2 of `solve()`), the search's clash
    checks (`clashes()`, forward checking over students' shared events), `violations()`, and on the public side
-   in `ScheduleValidator` and `schedule-timeline.js`. A rule of this kind (e.g. plan U10, conflicts allowed with
-   a warning) changes that relation: make it an input on the event, and change every place above together;
-   `violations()` is the independent check that the search kept it.
+   in `ScheduleValidator` and `schedule-timeline.js`. A rule of this kind changes that relation: make it an input on
+   the event, and change every place above together; `violations()` is the independent check that the search kept it.
+   Allowed conflicts (U10, 1.32.0, `allowConflicts`) are the exception that relaxes it: the search keeps every clash a
+   rule, and `placeInConflict()` places afterwards only the cells it left unplaced; `clashCheck()` sorts each clash
+   into a violation or an allowed conflict. The site side is one finder, `ScheduleConflicts::find()`, read by
+   `ScheduleValidator` (submit, edit, import; `conflictsOfEntries()` for the admin's flags) and mirrored in the
+   widget.
 
 Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
 (`orderedValues()`), never which schedules are allowed.
