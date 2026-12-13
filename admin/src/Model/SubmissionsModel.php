@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\Model\ListModel;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\Answers;
+use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
 
@@ -144,8 +145,8 @@ class SubmissionsModel extends ListModel
     /** SubmissionOverview of each tournament, loaded once per request */
     private array $overviews = [];
 
-    /** The tournament's forms and entries, for the linked-form columns and the stats (SubmissionOverview). */
-    private function overview(int $tournamentId): SubmissionOverview
+    /** The tournament's forms and entries, for the linked-form columns, the stats and reminders (SubmissionOverview). */
+    public function overview(int $tournamentId): SubmissionOverview
     {
         if (isset($this->overviews[$tournamentId])) {
             return $this->overviews[$tournamentId];
@@ -198,6 +199,20 @@ class SubmissionsModel extends ListModel
         $valuesMap = $this->bulkLoadFieldValues($submissionIds);
         $historyCounts = $this->historyCounts($submissionIds);
 
+        // Email log (U8): attempts per entry; root rows flag a failed last email of the entry or one below it
+        $emailLog = new EmailLog($db);
+        $emails = $emailLog->summary($submissionIds);
+        $failedBelow = [];
+        $failedEntries = 0;
+        $isRow = array_flip($submissionIds);
+        foreach ($emailLog->lastFailed($tournamentId) as $failedId) {
+            [$rootId] = $overview->rootOf($failedId);
+            if (isset($isRow[$rootId])) {
+                $failedBelow[$rootId] = true;
+                $failedEntries++;
+            }
+        }
+
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
@@ -216,6 +231,8 @@ class SubmissionsModel extends ListModel
                 'subFormCount' => $overview->subFormCount((int) $sub->id),
                 'linked' => $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
+                'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
+                'emailFailed' => isset($failedBelow[(int) $sub->id]),
             ];
         }
 
@@ -244,7 +261,8 @@ class SubmissionsModel extends ListModel
             'linkedForms' => $linkedForms,
             'rows' => $rows,
             'team' => $team,
-            'stats' => $overview->stats($rootFormDefId, $countTests, ($team && $team['problem'] === null) ? $rows : null),
+            'stats' => $overview->stats($rootFormDefId, $countTests, ($team && $team['problem'] === null) ? $rows : null)
+                + ['emailsFailed' => $failedEntries, 'emailsFailedRows' => count($failedBelow)],
         ];
     }
 
@@ -597,6 +615,7 @@ class SubmissionsModel extends ListModel
         $childIds = array_column($childSubs, 'id');
         $valuesMap = $this->bulkLoadFieldValues($childIds);
         $historyCounts = $this->historyCounts($childIds);
+        $emails = (new EmailLog($db))->summary($childIds);
 
         $entries = [];
         foreach ($childSubs as $sub) {
@@ -616,6 +635,8 @@ class SubmissionsModel extends ListModel
                 // linked form id => [done, expected] (JSON object: keys are ids)
                 'linked' => (object) $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
+                'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
+                'emailFailed' => ($emails[(int) $sub->id]['last'] ?? '') === 'failed',
             ];
         }
 
@@ -642,6 +663,7 @@ class SubmissionsModel extends ListModel
             ->order($db->quoteName('created') . ' DESC')
             ->setLimit(1);
         $linked = $db->setQuery($query)->loadObject();
+        $emails = $linked ? (new EmailLog($db))->summary([(int) $linked->id]) : [];
 
         return [
             'formTitle' => $childDef->title,
@@ -654,6 +676,8 @@ class SubmissionsModel extends ListModel
             'created' => $linked ? $linked->created : null,
             'modified' => $linked ? $linked->modified : null,
             'historyCount' => $linked ? ($this->historyCounts([(int) $linked->id])[(int) $linked->id] ?? 0) : 0,
+            'emailCount' => $linked ? ($emails[(int) $linked->id]['count'] ?? 0) : 0,
+            'emailFailed' => $linked && ($emails[(int) $linked->id]['last'] ?? '') === 'failed',
         ];
     }
 

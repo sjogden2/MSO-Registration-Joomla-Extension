@@ -118,6 +118,25 @@ const SCREENS = (site, f) => {
         }],
         ['submissions (second root form, no team field)', `${A}&view=submissions&tournament_id=${f.overview.t}&root_form_id=${f.overview.vol}`],
         ['form definition (team field)', `${A}&task=formdefinition.edit&id=${f.overview.team}`],
+        // Reminders (plan Phase 7, U8): the page, its preview, and the Submissions page's email flags and dialog
+        ['reminders (ticks, recipients, no address)', `${A}&view=reminders&tournament_id=${f.reminders.t}&linked_form_id=${f.reminders.sched}`, async (p) => {
+            await p.check(`#tpl${f.reminders.tpl_changed}`);
+        }],
+        ['reminders (preview dialog)', `${A}&view=reminders&tournament_id=${f.reminders.t}&linked_form_id=${f.reminders.sched}`, async (p) => {
+            await p.click('#tickAll');   // the fixture reminded Gamma today: unticked
+            await p.click('#previewBtn');
+            await p.locator('#previewSubject').filter({ hasText: /\S/ }).waitFor({ timeout: 10000 });
+        }],
+        ['reminders (sent: results, summary)', `${A}&view=reminders&tournament_id=${f.reminders.t}&linked_form_id=${f.reminders.perm}`, async (p) => {
+            await p.click('#tickAll');   // the second theme's run: already reminded, so unticked
+            await p.click('#sendBtn');
+            await p.click('#sendDialogConfirm');
+            await p.locator('#sendSummary:not(.regforms-hidden)').waitFor({ timeout: 20000 });
+        }],
+        ['submissions (email failed: flag, card, filter, Emails dialog)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
+            await p.locator(`#rootSubmissionsTable tr[data-submission-id="${f.reminders.gamma}"] .emails-btn`).click();
+            await p.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
+        }],
         ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             const toggles = p.locator('#rootSubmissionsTable .toggle-expand');
             for (let i = 0; i < await toggles.count(); i++) {
@@ -251,7 +270,7 @@ async function adminPage(browser, site, scheme, watch) {
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
-    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate') };
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

@@ -13,6 +13,9 @@ class EmailService
 {
     private DatabaseInterface $db;
     private ?ShownAnswers $shownAnswers = null;
+    /** prime(): answers of the listed entries and those above them, and their uuid/form/slug (envelope() only) */
+    private ?Answers $primedAnswers = null;
+    private array $subInfos = [];
 
     public function __construct(DatabaseInterface $db)
     {
@@ -36,7 +39,7 @@ class EmailService
         foreach ($submissions as $sub) {
             $submissionId = (int) $sub['submission_id'];
             foreach ($this->getTemplates((int) $sub['form_definition_id'], 'on_submit') as $template) {
-                $result = $this->sendTemplatedEmail($template, $submissionId, $tournamentId);
+                $result = $this->sendTemplatedEmail($template, $submissionId, $tournamentId, 'submit');
                 if ($result['status'] === self::FAILED) {
                     $warnings[] = $result['message'];
                 }
@@ -56,7 +59,7 @@ class EmailService
         $warnings = [];
 
         foreach ($this->getTemplates((int) $submission->form_definition_id, 'on_edit') as $template) {
-            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id);
+            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id, 'edit');
             if ($result['status'] === self::FAILED) {
                 $warnings[] = $result['message'];
             }
@@ -95,7 +98,7 @@ class EmailService
         $failures = [];
         $noRecipient = 0;
         foreach ($templates as $template) {
-            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id);
+            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id, 'resend');
             match ($result['status']) {
                 self::SENT => $sent++,
                 self::NO_RECIPIENT => $noRecipient++,
@@ -113,6 +116,80 @@ class EmailService
         return $sent;
     }
 
+    /**
+     * Send one template to one entry as an admin reminder (plan Phase 7, U8), the subject optionally prefixed.
+     *
+     * @return array{status: string, message: string} status: sent | no_recipient | failed
+     */
+    public function sendReminder(object $template, int $submissionId, int $tournamentId, string $subjectPrefix = ''): array
+    {
+        return $this->sendTemplatedEmail($template, $submissionId, $tournamentId, 'reminder', $subjectPrefix);
+    }
+
+    /**
+     * Read-only lists (the reminders page): load what envelope() reads for these entries in a few queries.
+     * Sending and render() read afresh.
+     *
+     * @param int[] $submissionIds
+     */
+    public function prime(array $submissionIds): void
+    {
+        $db = $this->db;
+        $shown = $this->shownAnswers();
+        $shown->prime($submissionIds);
+        $chain = [];
+        foreach ($submissionIds as $id) {
+            for ($i = (int) $id, $guard = 0; $i && !isset($chain[$i]) && $guard < 50; $i = $shown->parentOf($i), $guard++) {
+                $chain[$i] = true;
+            }
+        }
+        $this->primedAnswers = new Answers($db);
+        foreach (array_chunk(array_keys($chain), 1000) as $chunk) {
+            $this->primedAnswers->prime($chunk);
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select('s.id, s.uuid, s.form_definition_id, t.slug')
+                ->from($db->quoteName('#__regforms_submissions', 's'))
+                ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('s.tournament_id'))
+                ->whereIn($db->quoteName('s.id'), $chunk))->loadObjectList() ?: [] as $row) {
+                $this->subInfos[(int) $row->id] = $row;
+            }
+        }
+    }
+
+    /**
+     * Who a template would go to for an entry, and its subject, without sending (the reminders list). Keeps its
+     * answer cache across calls: use one EmailService per list, not across writes.
+     *
+     * @return array{to: string[], subject: string}
+     */
+    public function envelope(object $template, int $submissionId): array
+    {
+        $subInfo = $this->subInfo($submissionId);
+
+        return [
+            'to' => $this->recipients($template, $submissionId, false),
+            'subject' => $this->replacePlaceholders((string) $template->subject, $this->replacements($submissionId, $subInfo)),
+        ];
+    }
+
+    /**
+     * The whole email a template makes for an entry, without sending (the reminders preview).
+     *
+     * @return array{to: string[], subject: string, body: string}
+     */
+    public function render(object $template, int $submissionId, string $subjectPrefix = ''): array
+    {
+        $this->fresh();
+        $subInfo = $this->subInfo($submissionId);
+        $replacements = $this->replacements($submissionId, $subInfo);
+
+        return [
+            'to' => $this->recipients($template, $submissionId, false),
+            'subject' => $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements),
+            'body' => $this->renderBody((string) $template->body, $submissionId, $subInfo, $replacements),
+        ];
+    }
+
     private function getTemplates(int $formDefId, string $event): array
     {
         $db = $this->db;
@@ -127,29 +204,37 @@ class EmailService
         )->loadObjectList() ?: [];
     }
 
-    /**
-     * Send a single email from a template, replacing [[placeholder]] tokens with submission data.
-     *
-     * @return array{status: string, message: string}
-     */
-    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId): array
+    /** Forget everything read before (and prime()) */
+    private function fresh(): void
     {
-        $db = $this->db;
-
-        // Build replacement map from this submission + parent chain
-        // [[code]] / [[form-code:code]] of this submission and its parent chain (nearest wins), as the family sees them:
-        // a hidden or unanswered question is '' (ShownAnswers)
         $this->shownAnswers = null;
-        $replacements = $this->shownAnswers()->placeholders($submissionId);
+        $this->primedAnswers = null;
+        $this->subInfos = [];
+    }
 
-        // Get submission UUID and form definition for system placeholders
+    /** The entry's uuid, form and tournament slug (system placeholders, linked-form URLs) */
+    private function subInfo(int $submissionId): ?object
+    {
+        if (isset($this->subInfos[$submissionId])) {
+            return $this->subInfos[$submissionId];
+        }
+        $db = $this->db;
         $query = $db->getQuery(true)
             ->select('s.uuid, s.form_definition_id, t.slug')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('s.tournament_id'))
             ->where($db->quoteName('s.id') . ' = ' . (int) $submissionId);
-        $subInfo = $db->setQuery($query)->loadObject();
 
+        return $db->setQuery($query)->loadObject() ?: null;
+    }
+
+    /**
+     * [[code]] / [[form-code:code]] of this submission and its parent chain (nearest wins), as the family sees them
+     * (a hidden or unanswered question is '', ShownAnswers), plus baseURL and editURL.
+     */
+    private function replacements(int $submissionId, ?object $subInfo): array
+    {
+        $replacements = $this->shownAnswers()->placeholders($submissionId);
         $frontendBase = rtrim(Uri::root(), '/') . '/registration/';
         if ($subInfo) {
             $replacements['baseURL'] = $frontendBase . $subInfo->slug;
@@ -158,13 +243,24 @@ class EmailService
             $replacements['baseURL'] = rtrim(Uri::root(), '/');
         }
 
-        // Resolve recipient addresses; invalid addresses are dropped, not passed to the mailer
+        return $replacements;
+    }
+
+    /**
+     * The template's recipient addresses for an entry; invalid addresses are dropped, not passed to the mailer.
+     *
+     * @return string[]
+     */
+    private function recipients(object $template, int $submissionId, bool $logProblems = true): array
+    {
         $recipientFields = RecipientFields::decode($template->recipient_fields);
         $recipientValues = $this->getChainValuesByFieldId($submissionId, RecipientFields::fieldIds($recipientFields));
         $toAddresses = [];
         foreach ($recipientFields as $rf) {
             if ($rf['field_id'] === 0) {
-                ErrorLog::warning('Template ' . (int) $template->id . ': recipient "' . $rf['field_name'] . '" is not a field any more; fix it in the template editor');
+                if ($logProblems) {
+                    ErrorLog::warning('Template ' . (int) $template->id . ': recipient "' . $rf['field_name'] . '" is not a field any more; fix it in the template editor');
+                }
                 continue;
             }
             $address = trim((string) ($recipientValues[$rf['field_id']] ?? ''));
@@ -172,31 +268,56 @@ class EmailService
                 continue;
             }
             if (!filter_var($address, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $address)) {
-                ErrorLog::warning('Template ' . (int) $template->id . ': skipped invalid recipient address on submission ' . $submissionId);
+                if ($logProblems) {
+                    ErrorLog::warning('Template ' . (int) $template->id . ': skipped invalid recipient address on submission ' . $submissionId);
+                }
                 continue;
             }
             $toAddresses[] = $address;
         }
 
+        return array_values(array_unique($toAddresses));
+    }
+
+    /** Body block placeholders, then the simple ones (values HTML-escaped) */
+    private function renderBody(string $body, int $submissionId, ?object $subInfo, array $replacements): string
+    {
+        $body = $this->resolveEachBlocks($body, $submissionId);
+        $body = $this->resolveTablePlaceholders($body, $submissionId);
+        $body = $this->resolveListPlaceholders($body, $submissionId);
+        $body = $this->resolveLinkedFormUrlPlaceholders($body, $submissionId, $subInfo);
+
+        return $this->replacePlaceholders($body, $replacements, true);
+    }
+
+    /**
+     * Send a single email from a template, replacing [[placeholder]] tokens with submission data, and log the
+     * attempt (EmailLog) with how it was triggered ($source: EmailLog::SOURCES).
+     *
+     * @return array{status: string, message: string}
+     */
+    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = ''): array
+    {
+        $db = $this->db;
+        $log = new EmailLog($db);
+
+        // Fresh answers for every email: a send follows a write
+        $this->fresh();
+        $subInfo = $this->subInfo($submissionId);
+        $replacements = $this->replacements($submissionId, $subInfo);
+        $subject = $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements);
+        $toAddresses = $this->recipients($template, $submissionId);
+
         if (empty($toAddresses)) {
             ErrorLog::warning('Template ' . (int) $template->id . ': no recipient address for submission ' . $submissionId . '; email not sent');
+            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, [], self::NO_RECIPIENT);
             return ['status' => self::NO_RECIPIENT, 'message' => ''];
         }
 
-        $failMessage = 'The email "' . $template->subject . '" could not be sent. Please contact the organisers.';
+        $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
 
         try {
-            // Process body block placeholders before simple replacement
-            $body = $template->body;
-            $body = $this->resolveEachBlocks($body, $submissionId);
-            $body = $this->resolveTablePlaceholders($body, $submissionId);
-            $body = $this->resolveListPlaceholders($body, $submissionId);
-            $body = $this->resolveLinkedFormUrlPlaceholders($body, $submissionId, $subInfo);
-
-            // Replace simple placeholders in subject and body
-            $subject = $this->replacePlaceholders($template->subject, $replacements);
-            $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
-            $body = $this->replacePlaceholders($body, $replacements, true);
+            $body = $this->renderBody((string) $template->body, $submissionId, $subInfo, $replacements);
 
             // The tournament's BCC list and sender (#30; empty sender fields = the site's mail settings)
             $query = $db->getQuery(true)
@@ -231,9 +352,12 @@ class EmailService
             }
         } catch (\Throwable $e) {
             $ref = ErrorLog::error('Template ' . (int) $template->id . ' send failed for submission ' . $submissionId, $e);
-            return ['status' => self::FAILED, 'message' => $failMessage . ' (ref ' . $ref . ')'];
+            $message = $failMessage . ' (ref ' . $ref . ')';
+            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $toAddresses, self::FAILED, $message);
+            return ['status' => self::FAILED, 'message' => $message];
         }
 
+        $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $toAddresses, self::SENT);
         return ['status' => self::SENT, 'message' => ''];
     }
 
@@ -259,7 +383,7 @@ class EmailService
         $chain = [];
         for ($id = $submissionId; $id && !in_array($id, $chain, true);) {
             $chain[] = $id;
-            $id = (int) $db->setQuery($db->getQuery(true)
+            $id = $this->primedAnswers !== null ? $this->shownAnswers()->parentOf($id) : (int) $db->setQuery($db->getQuery(true)
                 ->select($db->quoteName('parent_submission_id'))
                 ->from($db->quoteName('#__regforms_submissions'))
                 ->where($db->quoteName('id') . ' = ' . $id))->loadResult();
@@ -267,7 +391,7 @@ class EmailService
         // Through Answers: a recipient that is a Display only or Write back question is the address above
         $out = [];
         $wanted = array_flip(array_map('intval', $fieldIds));
-        foreach ((new Answers($db))->of($chain) as $answers) {
+        foreach (($this->primedAnswers ?? new Answers($db))->of($chain) as $answers) {
             $out += array_intersect_key($answers, $wanted);
         }
 

@@ -55,6 +55,7 @@ com_regforms/
 │   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (cutoffs, pairings, pairing events)
 │   │   │   ├── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   │   ├── SubmissionOverview.php   # Submissions page: expected teams, a column per linked form, stats (Joomla-free)
+│   │   │   ├── Reminders.php            # Reminders: invitations to a linked form, hourly limit, ticks (Joomla-free)
 │   │   │   ├── TeamField.php            # A root form's team field: the one check (form save, field type change, page)
 │   │   │   ├── CsvCells.php             # CSV export formula guard and its exact inverse
 │   │   │   ├── CsvImportFile.php        # CSV import: read the file (codes, titles, labels, rows) (Joomla-free)
@@ -108,6 +109,7 @@ com_regforms/
 │   │   ├── Service/
 │   │   │   ├── Router.php               # SEF URL routing
 │   │   │   ├── EmailService.php         # Email template sending, placeholder resolution, replacement maps
+│   │   │   ├── EmailLog.php             # The email log: every send attempt, flags, last reminder, hourly count
 │   │   │   ├── ScheduleValidator.php    # Schedule field validation (timeslot existence, per-variant states, capacity)
 │   │   │   ├── SubmissionTree.php       # Delete a submission with all its descendants (public and admin delete)
 │   │   │   ├── SubmissionValidator.php  # UUID checks, form/field ownership, required fields, answer formats
@@ -155,6 +157,7 @@ com_regforms/
     │   ├── event-names.js               # RegForms.EventNames: schedule event-name dropdowns (flagged non-choices)
     │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
+    │   ├── admin-reminders.js           # Reminders page: ticks, preview, sending in batches with progress
     │   ├── schedulesolver.js            # Schedule Solver page: the Apply confirm dialog
     │   ├── dialogs.js                   # Modal dialog system (namespaced under RegForms.Dialogs)
     │   └── validation.js                # Client-side field validation (with aria-invalid toggling)
@@ -199,7 +202,9 @@ Extracted from `FormModel` (~400 lines). Handles all email template sending and 
 
 | Method | Description |
 |--------|-------------|
-| `sendTemplatedEmail($template, $submissionId, $tournamentId)` | Core email sender. Builds replacement map, resolves all placeholder types, sends via Joomla mailer. HTML-escapes user-submitted data. Returns sent / no-recipient / failed |
+| `sendTemplatedEmail($template, $submissionId, $tournamentId, $source, $subjectPrefix)` | Core email sender. Builds replacement map, resolves all placeholder types, sends via Joomla mailer. HTML-escapes user-submitted data. Logs the attempt (`EmailLog`, with `$source`). Returns sent / no-recipient / failed |
+| `sendReminder($template, $submissionId, $tournamentId, $prefix)` | One invitation as an admin reminder (1.31.0) |
+| `render($template, $submissionId, $prefix)` / `envelope($template, $submissionId)` | The email (preview) / its recipients and subject (reminders list) without sending; `prime($ids)` loads a list's entries and answers in a few queries first |
 | `buildReplacementMap($submissionId)` | Recursively collects field values from submission + parent chain |
 | `resolveEachBlocks($body, $submissionId)` | Processes `[[#each]]` loops |
 | `resolveTablePlaceholders($body, $submissionId)` | Processes `[[#table]]` blocks |

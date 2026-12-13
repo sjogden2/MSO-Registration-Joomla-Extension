@@ -77,7 +77,7 @@ Changing a **field code** or a **form code** in the admin rewrites the placehold
 
 ## Email Sending
 
-Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email. Sending failures are logged to `administrator/logs/com_regforms.php` and reported back: a submit/edit still succeeds but its response carries a `warnings` entry (shown to the user); a resend returns an error. Invalid recipient addresses are skipped and logged; a template with no recipient is logged and skipped.
+Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email. Sending failures are logged to `administrator/logs/com_regforms.php` and reported back: a submit/edit still succeeds but its response carries a `warnings` entry (shown to the user); a resend returns an error. Invalid recipient addresses are skipped and logged; a template with no recipient is logged and skipped. Every attempt is recorded in the [email log](#email-log).
 
 URLs in email templates use the actual frontend SEF URLs (e.g. `yoursite.com/registration/slug?edit=uuid`).
 
@@ -141,3 +141,21 @@ server present its own name, not `localhost`, in EHLO; a relay refusal that ment
 
 - `on_submit` — Fired for each created submission in `sendSubmissionEmails()`.
 - `on_edit` — Fired in `sendEditEmails()` after `updateSubmission()`.
+- Resend (summary page) — the entry's `on_submit` emails again (`resendSubmissionEmail()`).
+- Reminders (admin, 1.31.0) — the *invitations* to a linked form, sent again to the entries that have not submitted it
+  (`sendReminder()`; [ADMIN.md](ADMIN.md#reminders-viewreminders)). An invitation is an enabled template of the
+  linked form's parent form whose body has `[[#linkedFormURL:<code>]]`, found with the sender's own pattern
+  (`Placeholders::LINKED_URL`), so renaming the code (which rewrites the token) keeps it an invitation.
+
+## Email log
+
+Every attempt to send a template for an entry (1.31.0) is a row in `#__regforms_email_log`, written by
+`EmailService` through `EmailLog::record()` only: when, how (`submit`, `edit`, `resend`, `reminder`), the subject as
+sent, the To addresses (the tournament BCC is not listed), the result (`sent`, `failed` with the message shown and its
+error-log reference, `no_recipient` when no recipient question held a valid address) and the Joomla user when one was
+logged in (a public send has none). A failure to write the log is logged and never turns a sent email into an error.
+The Submissions page shows an entry's log (envelope button) and flags entries whose last email failed; the reminders
+page shows the last reminder. Rows go with the entry (FK cascade). Admin-only.
+
+The **hourly limit** (Options → Email → Max Emails per Hour; 0 = none) counts `sent` rows of the last hour, site-wide,
+and holds back reminders only.

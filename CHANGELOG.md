@@ -2,6 +2,29 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.31.0] - Unreleased
+
+Reminders and the email log (plan Phase 7, U8; decided with Stephen 2026-12-12).
+
+### Added
+- **Email log**: every email send attempt is recorded with the entry — when, how (submitted, edited, resend from the
+  summary page, reminder), subject, recipients, result (sent, failed with the message and its error reference, no
+  address) and the admin for reminders. New table `#__regforms_email_log`, removed with the entry.
+- Submissions page: an **Emails** button on every entry with logged emails opens its list; an entry whose last email
+  failed is flagged **Email failed** (its team row too), with an **Emails failed** stats card and an **Emails** filter.
+- **Reminders** (`view=reminders`, Edit permission, not in a hidden tournament): **Send reminders** on a linked form's
+  stats card lists every entry that has not submitted it, grouped by team, with recipients, subject and last reminder.
+  It sends the parent form's emails that contain the link to the linked form (on-submit ones ticked; none found is
+  said, with no fallback), optionally with "Reminder: " before the subject; preview; sent in batches with progress,
+  a result per row and a summary. Rows without an address cannot be ticked; rows reminded in the last 24 hours start
+  unticked; entries that submit meanwhile are skipped.
+- Options → Email → **Max Emails per Hour** (0 = no limit, the default): reminders stop when the site has sent that many
+  emails in the last hour; emails after a submit or edit always go.
+
+### Changed
+- `EmailService` renders through one path for sending, the reminders preview and the reminders list; recipients are
+  de-duplicated per email.
+
 ## [1.30.0] - Unreleased
 
 Submissions page: expected teams, a column per linked form, stats and filters (plan Phase 7, U3/U4/U6; decided with

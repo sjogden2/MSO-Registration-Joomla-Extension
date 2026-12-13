@@ -223,6 +223,48 @@ final class ShownAnswers
         return $this->ownShown[$submissionId] = array_diff_key($own, $hidden);
     }
 
+    /**
+     * Read-only lists of many entries (the reminders page): load the entries, the entries above them and their
+     * answers in a few queries instead of a few per entry.
+     *
+     * @param int[] $submissionIds
+     */
+    public function prime(array $submissionIds): void
+    {
+        $db = $this->db;
+        $all = [];
+        for ($missing = array_map('intval', $submissionIds), $guard = 0; $missing && $guard < 50; $guard++) {
+            $missing = array_values(array_unique(array_filter($missing, fn ($id) => $id && !array_key_exists($id, $this->submissions))));
+            if (!$missing) {
+                break;
+            }
+            $next = [];
+            foreach (array_chunk($missing, 1000) as $chunk) {
+                $rows = $db->setQuery($db->getQuery(true)
+                    ->select($db->quoteName(['id', 'tournament_id', 'form_definition_id', 'parent_submission_id']))
+                    ->from($db->quoteName('#__regforms_submissions'))
+                    ->whereIn($db->quoteName('id'), $chunk))->loadObjectList('id') ?: [];
+                foreach ($chunk as $id) {
+                    $this->submissions[$id] = $rows[$id] ?? null;
+                    if (isset($rows[$id])) {
+                        $all[] = $id;
+                        $next[] = (int) $rows[$id]->parent_submission_id;
+                    }
+                }
+            }
+            $missing = $next;
+        }
+        foreach (array_chunk($all, 1000) as $chunk) {
+            $this->answers->prime($chunk);
+        }
+    }
+
+    /** The entry above (0 for a root entry) */
+    public function parentOf(int $submissionId): int
+    {
+        return (int) ($this->submission($submissionId)->parent_submission_id ?? 0);
+    }
+
     private function submission(int $submissionId): ?object
     {
         if (!array_key_exists($submissionId, $this->submissions)) {

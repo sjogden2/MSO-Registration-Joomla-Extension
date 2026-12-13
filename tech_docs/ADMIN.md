@@ -87,7 +87,10 @@ primaries of their screens, Import CSV on the Submissions page is secondary (Exp
 The Submissions page (1.30.0) uses: Status *Registered* `rf-done`, *Duplicate* `rf-error`, *Not registered* and *Not on
 the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or a complete count) `rf-done`, *Missing*
 (or an incomplete count) `rf-pending`; stats cards are `rf-panel`; stat buttons and Clear filters are secondary
-(`rf-btn`), Export CSV stays the area's primary.
+(`rf-btn`), Export CSV stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`,
+*No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
+secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
+as in a mail client).
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
@@ -438,6 +441,15 @@ something else is refused, naming the other change.
 - **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
 - **Test entries** — rows (root, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.
 - **Change history** (#81, 1.22.0) — a clock button (*Change history (n)*) on every root row, sub-form entry and submitted linked form whose answers were changed after the first submit. It opens a list, newest first: When · Field · Before · After · By (how — *Public edit link*, *Schedule Solver Apply* — and the Joomla user if one was logged in). In the linked-form values dialog, changed answers carry a **changed** chip and the list follows as **History (n)**. Read-only; recorded only while the tournament's **Record Answer History** is Yes.
+- **Emails** (1.31.0) — an envelope button (*Emails (n)*) on every root row, sub-form entry and submitted linked form
+  that has emails in the [email log](EMAIL_SYSTEM.md#email-log). It lists them, newest first: When · How (*Submitted*,
+  *Edited*, *Resend (summary page)*, *Reminder*) · Subject · To · Result (*Sent*, *Failed* with the message and its
+  error-log reference, *No address*) · By (the Joomla user, for reminders). An entry whose **last** email failed carries
+  a red **Email failed** chip; a root row carries it when the entry or one below it does. With any such row, the stats
+  get an **Emails failed** card (*n entries*, a button for the rows) and the filters an **Emails** filter (*Last email
+  failed*). A later successful email clears the flag.
+- **Send reminders** (1.31.0; Edit permission; not in a hidden tournament) — on a linked form's stats card while some
+  are missing: opens [Reminders](#reminders-viewreminders) for that linked form.
 - **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
 - **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
   - **Include import metadata** (off by default) adds what the CSV import (1.29.0) matches on: a first row of
@@ -474,3 +486,33 @@ something else is refused, naming the other change.
     *edited*. In a Draft tournament new entries are test entries. History source *import*; **no emails are sent**.
   - Security and the full list of checks: `SECURITY.md` "CSV import".
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.
+
+### Reminders (`view=reminders`)
+
+Plan Phase 7, U8 (1.31.0). Opened from **Send reminders** on a linked form's stats card on the Submissions page. Edit
+permission; not in a hidden tournament (the page and every request check both).
+
+- **Who:** every entry of the linked form's parent form that has no entry of the linked form (e.g. each student without
+  a permission slip), grouped by root entry: by team in the team field's order when the root form has a [team
+  field](#form-definition-editor-viewformdefinitionlayoutedit) (the team, then the entry's first answers), else by
+  registration. A row is named by the entry's first two answered questions (Text, Number, Dropdown, Multiple Choice).
+  Test entries are left out outside a draft (a note gives their number), as in the stats.
+- **What is sent:** the **invitations** — the parent form's enabled emails whose body has
+  `[[#linkedFormURL:<linked form code>]]`, the link the family needs. *On submit* ones start ticked, *On edit* ones
+  unticked; other emails of the form are not offered. Each email goes to its own recipients with today's answers,
+  exactly as when the parent entry was submitted. None found: a red message names the form to add the link to; nothing
+  can be sent (no fallback to another email). **Start the subject with "Reminder: "** — off by default.
+- **Rows:** a box per row and per group (ticks the group; partly ticked shows as such), **Tick all**, **Untick all**;
+  Recipients and Subject follow the ticked emails. A row whose ticked emails have no valid address shows **No address**
+  and cannot be ticked. **Last reminded** is the last reminder sent to the entry; rows reminded in the last 24 hours
+  start unticked. A row whose last email failed carries **Last email failed**.
+- **Preview** shows the first ticked row's email (To, Subject, the body in a sandboxed frame), one ticked email at a
+  time.
+- **Send** asks first (how many emails to how many entries, the subjects), then sends in batches of 10 with a progress
+  bar and **Stop**. Each row gets its result: *Sent*, *Failed* (with the message), *No address*, *Submitted meanwhile*
+  (the entry has submitted since the page was opened: skipped), *Not sent: hourly limit*. A summary counts them. Sent
+  rows are unticked; failures do not stop the run. Every email is logged with the entry (*Reminder*, the admin).
+- **Hourly limit:** Options → Email → **Max Emails per Hour** (0 = no limit, the default). It counts every email this
+  component sent in the last hour (submits, edits, resends, reminders), so a host limit holds. When it is reached the
+  run stops, says when the next email can go, and the rest stay ticked. Emails to families after a submit or edit are
+  never held back by it.

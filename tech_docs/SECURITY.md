@@ -240,6 +240,16 @@ token-checked read); the public site never shows it. It lives exactly as long as
 entry, a field, a form or the tournament deletes it (FK cascade). Only `ValueWriter` writes answers, so no
 write path can skip the record (`ValueWriterGateTest`).
 
+## Email log and reminders
+
+The email log (1.31.0) keeps, per send attempt, the subject, the To addresses and the result — no body, no IP
+address. Admin-only (`core.manage`, token-checked read); it goes with the entry (FK cascade). Reminders are an admin
+action: `core.edit`, a POST with the form token, refused in a hidden tournament; each batch re-checks that every entry
+still waits for the linked form and that every template is an invitation to it, so a crafted request can send nothing
+else. The preview renders the template's HTML (admin-written, answers HTML-escaped as in the sent email) in an
+`<iframe sandbox>` with no permissions: no scripts, no same-origin access. Sends after a submit or edit are never held
+back by the hourly limit; reminders stop at it.
+
 ## Capacity on edit
 
 Option limits and timeslot capacity are checked only for selections an edit **adds**. A selection the

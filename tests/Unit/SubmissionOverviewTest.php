@@ -155,4 +155,28 @@ class SubmissionOverviewTest extends TestCase
         $this->assertSame(1, $o->stats(1, false, null)['entries']);
         $this->assertSame(2, $o->stats(6, false, null)['entries']);
     }
+
+    /** Reminders (U8): parent entries without the linked entry, with their root; test entries per countTests */
+    public function testMissingLinkedEntriesWithTheirRoot(): void
+    {
+        $o = self::overview([
+            10 => [1, 0, false],
+            11 => [2, 10, false], 12 => [2, 10, false],
+            21 => [3, 11, false],                 // 11 has its permission, 12 not
+            30 => [4, 10, false],                 // team 10's schedule, no confirm
+            40 => [1, 0, true],                   // a test team
+            41 => [2, 40, false],                 // ... its student (not a test entry itself)
+            50 => [1, 0, false],                  // team without schedule
+            60 => [6, 0, false],                  // volunteer
+        ]);
+        $this->assertSame([12 => 10, 41 => 40], $o->missing(3, true));
+        $this->assertSame([12 => 10], $o->missing(3, false), 'an entry beneath a test entry counts as a test');
+        $this->assertSame([40 => 40, 50 => 50], $o->missing(4, true));
+        $this->assertSame([30 => 10], $o->missing(5, true), 'a linked form of a linked form');
+        $this->assertSame([], $o->missing(2, true), 'not a linked form');
+        $this->assertSame([], $o->missing(99, true), 'unknown form');
+        $this->assertSame([10, false], $o->rootOf(21));
+        $this->assertSame([40, true], $o->rootOf(41));
+        $this->assertSame([60, false], $o->rootOf(60));
+    }
 }

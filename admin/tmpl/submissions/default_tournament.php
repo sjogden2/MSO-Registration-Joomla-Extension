@@ -61,6 +61,13 @@ $canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 
 $user = Factory::getApplication()->getIdentity();
 $canImport = $user->authorise('core.create', 'com_regforms') && $user->authorise('core.edit', 'com_regforms')
     && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
+// Reminders (U8): Edit, and not in a hidden tournament (the controller checks both again)
+$canRemind = $user->authorise('core.edit', 'com_regforms')
+    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
+$emailFailedChip = '<span class="badge rf-chip rf-error regforms-email-failed" title="The last email to this entry, or to an entry below it, could not be sent">Email failed</span>';
+$emailsButton = fn (int $id, int $count) => $count > 0
+    ? '<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="' . $id . '" title="Emails (' . $count . ')" aria-label="Emails (' . $count . ')"><span class="icon-envelope" aria-hidden="true"></span></button>'
+    : '';
 
 $jsConfig = [
     'token' => Session::getFormToken(),
@@ -150,9 +157,24 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                             <div class="rf-stat-actions">
                                 <?php if ($l['complete'] < $l['withExpected']) echo $filterBtn('linked-' . (int) $l['id'] . '=missing' . $notTest,
                                     ($l['single'] ? 'Missing' : ($hasTeams ? 'Teams missing some' : 'Entries missing some')) . ' (' . $n($l['withExpected'] - $l['complete']) . ')'); ?>
+                                <?php if ($canRemind && $l['done'] < $l['expected']) : ?>
+                                    <a class="btn btn-sm rf-btn send-reminders-btn" href="<?php echo Route::_('index.php?option=com_regforms&view=reminders&tournament_id=' . (int) $tournamentId . '&linked_form_id=' . (int) $l['id']); ?>">
+                                        <span class="icon-envelope" aria-hidden="true"></span> Send reminders
+                                    </a>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endforeach; ?>
+                    <?php if (!empty($stats['emailsFailed'])) : ?>
+                        <div class="rf-stat rf-panel" id="emailsFailedStat">
+                            <div class="rf-stat-label">Emails failed</div>
+                            <div class="rf-stat-value"><?php echo $n($stats['emailsFailed']); ?> <span class="rf-stat-of"><?php echo $stats['emailsFailed'] === 1 ? 'entry' : 'entries'; ?></span></div>
+                            <div class="rf-stat-note">The last email to <?php echo $stats['emailsFailed'] === 1 ? 'it' : 'each'; ?> could not be sent: see the envelope button of the entry.</div>
+                            <div class="rf-stat-actions">
+                                <?php echo $filterBtn('email=failed', ($hasTeams ? 'Teams' : 'Entries') . ' (' . $n($stats['emailsFailedRows']) . ')'); ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
                 <?php if (!$countTests && $hasTestEntries) : ?>
                     <p class="small text-muted" id="testEntriesNote">Test entries (made while the tournament was a draft) are not counted.</p>
@@ -206,6 +228,15 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                         </div>
                     </div>
                 <?php endif; ?>
+                <?php if (!empty($stats['emailsFailedRows'])) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterEmail">Emails</label>
+                        <select class="form-select form-select-sm" id="filterEmail" data-filter-key="email">
+                            <option value="">Any</option>
+                            <option value="failed">Last email failed</option>
+                        </select>
+                    </div>
+                <?php endif; ?>
                 <?php if ($hasTestEntries) : ?>
                     <div>
                         <label class="form-label small mb-0" for="filterTest">Test entries</label>
@@ -257,12 +288,13 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                 <?php continue; ?>
                             <?php endif; ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
-                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?>>
+                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFailed'] ? ' data-email="failed"' : ''; ?>>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
+                                    <?php if ($sub['emailFailed']) : ?><?php echo $emailFailedChip; ?><?php endif; ?>
                                 </td>
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
@@ -291,6 +323,7 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                             <span class="icon-clock" aria-hidden="true"></span>
                                         </button>
                                     <?php endif; ?>
+                                    <?php echo $emailsButton((int) $sub['id'], (int) $sub['emailCount']); ?>
                                     <?php if ($canDelete) : ?>
                                         <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete entry" aria-label="Delete entry">
                                             <span class="icon-trash" aria-hidden="true"></span>
@@ -331,6 +364,18 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
     <div class="dialog-body" id="historyDialogBody"></div>
     <div class="dialog-footer">
         <button type="button" class="btn rf-btn" id="historyDialogCloseBtn">Close</button>
+    </div>
+</dialog>
+
+<!-- Emails Dialog (U8: the entry's email log) -->
+<dialog id="emailsDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
+    <div class="dialog-header">
+        <h5>Emails</h5>
+        <button type="button" class="btn-close" id="emailsDialogClose" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body" id="emailsDialogBody"></div>
+    <div class="dialog-footer">
+        <button type="button" class="btn rf-btn" id="emailsDialogCloseBtn">Close</button>
     </div>
 </dialog>
 

@@ -129,6 +129,27 @@ Index `(submission_id, changed_at)`. Only real changes are recorded: a save that
 "no answer" stored as an empty string where there was none, adds nothing. The first answers of an entry
 (submit, or an entry the Schedule Solver creates) are not history.
 
+### `#__regforms_email_log`
+
+Every email send attempt (1.31.0, plan Phase 7 U8; [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#email-log)). Written only by
+`EmailService` via `EmailLog`. Admin-only.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | The last row of an entry (highest id) is its last email |
+| `tournament_id` | INT UNSIGNED | For the failed-email flags of a tournament (no FK: the entry's cascade covers it) |
+| `submission_id` | INT UNSIGNED, FK | The entry the email was made for. CASCADE delete |
+| `template_id` | INT UNSIGNED, NULL, FK | SET NULL when the template is deleted (the row keeps its subject) |
+| `source` | VARCHAR(20) | `submit`, `edit`, `resend` (summary page), `reminder` (admin) |
+| `subject` | VARCHAR(500) | As sent (placeholders filled, Reminder prefix included) |
+| `recipients` | TEXT | To addresses, comma-separated; empty for `no_recipient`. The tournament BCC is not listed |
+| `status` | VARCHAR(20) | `sent`, `failed`, `no_recipient` |
+| `error` | VARCHAR(500), NULL | `failed`: the message shown, with its error-log reference |
+| `user_id` | INT UNSIGNED, NULL | Joomla user, when one was logged in (no FK) |
+| `sent_at` | DATETIME | UTC |
+
+Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournament_id)`.
+
 ### `#__regforms_email_templates`
 
 Email templates tied to a form definition, triggered by events.

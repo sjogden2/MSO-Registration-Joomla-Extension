@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Administrator\Model\SubmissionimportModel;
 use Joomla\Component\Regforms\Administrator\Service\CsvCells;
 use Joomla\Component\Regforms\Administrator\Service\CsvImportFile;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -90,6 +91,23 @@ class SubmissionsController extends AdminController
             echo new JsonResponse(null, $e->getMessage(), true);
         }
 
+        $app->close();
+    }
+
+    /**
+     * AJAX: An entry's email log, newest first (plan Phase 7, U8). Read-only.
+     */
+    public function getEmails(): void
+    {
+        Session::checkToken('get') or die('Invalid Token');
+
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        try {
+            echo new JsonResponse((new EmailLog(Factory::getContainer()->get(DatabaseInterface::class)))->forEntry($app->getInput()->getInt('submission_id', 0)));
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
         $app->close();
     }
 
