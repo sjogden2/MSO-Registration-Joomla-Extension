@@ -112,7 +112,8 @@ inputs. Decide which kind the rule is:
    rule, and `placeInConflict()` places afterwards only the cells it left unplaced; `clashCheck()` sorts each clash
    into a violation or an allowed conflict. The site side is one finder, `ScheduleConflicts::find()`, read by
    `ScheduleValidator` (submit, edit, import; `conflictsOfEntries()` for the admin's flags) and mirrored in the
-   widget.
+   widget. The Schedule report (U7, 1.33.0) reads `ScheduleConflicts::clashes()`: overlaps as `find()` sees them
+   (`ScheduleReportTest` checks they agree) plus two block events and passing time, by the solver's rule.
 
 Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
 (`orderedValues()`), never which schedules are allowed.

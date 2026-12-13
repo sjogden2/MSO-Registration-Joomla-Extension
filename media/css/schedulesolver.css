@@ -2,6 +2,8 @@
    tech_docs/ADMIN.md "Colours and actions": failed = error tint, differs from stored = amber cell + ring. */
 
 .schedulesolver-table-wrap {
+    /* Its width comes from the page, not the table: a wide grid scrolls here instead of widening the page */
+    contain: inline-size;
     overflow: auto;
     max-height: 75vh;
     border: 1px solid var(--rf-admin-border);
@@ -102,3 +104,8 @@
 .schedulesolver-legend .legend-infeasible { background: var(--rf-admin-error-bg); }
 
 .schedulesolver-landing table { max-width: 900px; }
+
+/* Schedule report (view=schedulereport): the same grid; the Show filter */
+.schedulereport .rf-filter-bar .form-select { width: auto; max-width: 18rem; }
+.schedulereport-flags table { max-width: 70rem; }
+.schedulereport-flags summary { cursor: pointer; }

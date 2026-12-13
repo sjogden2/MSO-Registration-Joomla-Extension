@@ -25,6 +25,8 @@ use Joomla\Component\Regforms\Site\Service\ValueWriter;
  *
  * Teams are the root entries, identified by the Team Number Field (TeamList::key: "012" = "12"); test entries
  * count only while the tournament is a draft. The proposal covers one self-schedule form (single-select).
+ * The public readers (schedule forms, root form, team entries, show rules) are also the Schedule report's
+ * (SchedulereportModel), so both pages see the same teams.
  */
 class SchedulesolverModel extends BaseDatabaseModel
 {
@@ -557,7 +559,7 @@ class SchedulesolverModel extends BaseDatabaseModel
      *                                 a team without a self-schedule entry has answered nothing on that form).
      * Part of the solver input, so an answer that changes either changes the input hash.
      */
-    private function markNotShown(array &$teams, int $tournamentId, object $rootForm, object $selfScheduleForm, array $eventFieldIds): void
+    public function markNotShown(array &$teams, int $tournamentId, object $rootForm, object $selfScheduleForm, array $eventFieldIds): void
     {
         $validator = new SubmissionValidator($this->getDatabase());
         $rules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $selfScheduleForm->id));
@@ -618,7 +620,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
-    private function loadTournament(int $id): ?object
+    public function loadTournament(int $id): ?object
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -629,7 +631,7 @@ class SchedulesolverModel extends BaseDatabaseModel
     }
 
     /** The tournament's forms with a schedule configuration, in form order. */
-    private function findScheduleForms(int $tournamentId): array
+    public function findScheduleForms(int $tournamentId): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -643,7 +645,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         return array_values(array_filter($rows, fn ($r) => ScheduleValidator::scheduleConfigOf($r) !== []));
     }
 
-    private function loadScheduleFields(int $formDefId): array
+    public function loadScheduleFields(int $formDefId): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -655,7 +657,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
-    private function findRootFormForLinked(object $linkedForm): ?object
+    public function findRootFormForLinked(object $linkedForm): ?object
     {
         $db = $this->getDatabase();
         $current = $linkedForm;
@@ -676,7 +678,7 @@ class SchedulesolverModel extends BaseDatabaseModel
     }
 
     /** Root entries in creation order; test entries only in a draft tournament. */
-    private function loadRootSubmissions(int $tournamentId, int $rootFormDefId, bool $withTestEntries): array
+    public function loadRootSubmissions(int $tournamentId, int $rootFormDefId, bool $withTestEntries): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)

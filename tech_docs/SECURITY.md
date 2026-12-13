@@ -283,3 +283,7 @@ capability link (view, edit, delete — "Access by capability link" above): the 
 same access as every family's email link. The option is off by default and the dialog says to keep the file
 private. Without it the export has no UUIDs. Exports need the admin's access to the component; the submissions
 screen shows the same UUIDs to the same admins.
+
+The Schedule report's CSV (1.33.0, `schedulereport.export`) is a GET link in the report's toolbar carrying the session
+token (checked; without it the request is refused). It is read-only — no entry UUIDs, every cell through `csvSafe()`
+— so it stays available in a hidden tournament, like the other exports.

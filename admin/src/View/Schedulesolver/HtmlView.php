@@ -74,5 +74,8 @@ class HtmlView extends BaseHtmlView
         }
         ToolbarHelper::title($title, 'calendar');
         ToolbarHelper::back('JTOOLBAR_BACK', 'index.php?option=com_regforms&task=tournament.edit&id=' . (int) $this->tournamentId);
+        $form = $this->report['selfScheduleFormDef'] ?? null;
+        ToolbarHelper::link('index.php?option=com_regforms&view=schedulereport&id=' . (int) $this->tournamentId . ($form ? '&form_id=' . (int) $form->id : ''),
+            'COM_REGFORMS_SCHEDULEREPORT', 'list');
     }
 }

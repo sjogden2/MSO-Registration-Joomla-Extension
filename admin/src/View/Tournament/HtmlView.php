@@ -63,6 +63,7 @@ class HtmlView extends BaseHtmlView
             ToolbarHelper::custom('tournament.duplicate', 'copy', '', 'COM_REGFORMS_DUPLICATE', false);
             ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_JSON', false);
             ToolbarHelper::link('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->item->id, 'COM_REGFORMS_SCHEDULESOLVER', 'calendar');
+            ToolbarHelper::link('index.php?option=com_regforms&view=schedulereport&id=' . (int) $this->item->id, 'COM_REGFORMS_SCHEDULEREPORT', 'list');
 
             $testEntries = $this->getModel()->countTestEntries((int) $this->item->id);
             if ($testEntries > 0 && !$this->locked && Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {

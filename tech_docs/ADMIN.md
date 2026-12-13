@@ -91,7 +91,9 @@ the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (
 *No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
 as in a mail client). Schedule conflicts (1.32.0): *Conflict accepted* `rf-pending` (Submissions and the solver grid),
-*Schedule conflict* `rf-error`.
+*Schedule conflict* `rf-error`. The Schedule report (1.33.0): *Missing pick* and *Schedule conflict* `rf-error` (their
+cells on `--rf-admin-error-bg`), *Conflict accepted*, *Passing time* and *Not submitted* `rf-pending`; cells no student
+needs are hatched as in the solver; it has no primary (Export Teams / Export Students are toolbar actions).
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
@@ -292,6 +294,38 @@ them), from the entries as they are now. Opening it writes nothing.
   page was opened (a team edited its picks, a new entry), or the page was opened in another session, nothing
   is written and the page asks to review the proposal again
   ([SECURITY.md](SECURITY.md#schedule-solver-apply)).
+
+### Schedule report (`view=schedulereport`)
+
+Plan Phase 7, U7 (1.33.0). Read-only: what the teams of one self-schedule form have stored today, against the block
+events, with what needs attention. Opened from the Tournament editor's toolbar (**Schedule Report**) or the Schedule
+Solver's; a tournament with more than one schedule form gets a link per form. Allowed in a hidden tournament.
+
+- **Rows:** the teams as the Schedule Solver sees them (root entries with a team number; test entries while the
+  tournament is a draft), in team-number order, with the team field's answer under the number when the team field
+  (Submissions page) is another question than the team number. A team without an entry on the form is
+  **Not submitted**.
+- **Columns:** the form's schedule questions in form order, then every block event (the times the team is listed in).
+  A cell shows the pick, *Will not participate*, *Not shown* (the team's answers hide the question; the rule in the
+  tooltip), or for an availability form the marked times as text (*Sat 09:00 Preferred, Sat 09:30 If needed*). Cells
+  no student of the team needs are hatched.
+- **Flags**, one chip per kind in the cell(s) involved, the details in the chip's tooltip and once each in the
+  **Flags** table above the grid:
+  - **Missing pick** — a required question the team needs (a student has the event, the question is shown) has no
+    time, or *Will not participate* was stored before a student added the event. Only for submitted entries.
+  - **Schedule conflict** — two of a student's times overlap and nothing allows it: a pick and a block event or
+    another pick (allowed by neither question), or two block events (set by the block schedule; the solver lists
+    those too).
+  - **Conflict accepted** — an overlap a question allows ([Schedule conflicts](#schedule-conflicts)).
+  - **Passing time** — two of a student's times (picks or block events) closer than the larger of their passing
+    times: the solver's rule. The site only warns about it.
+  Availability marks are not placements: they are checked for overlaps with block events only, and get no passing
+  time.
+- **Show** filters the rows and the Flags table by flag (or *Not submitted*); the summary counts the flags.
+- **Export Teams (CSV)** — a row per team: team number, team field, *Submitted* / *Not submitted*, a column per
+  question and block event (`… (block event)`), the flags. **Export Students (CSV)** — a row per student: team,
+  student, their time in each event they have (*No time picked*, *Not submitted*, *Not scheduled* for a block event
+  the team is not listed in; empty for events they do not have), their own flags.
 
 ### Saving
 

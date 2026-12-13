@@ -388,7 +388,8 @@ function submissionCount(string $where): int
     return (int) one("SELECT COUNT(*) c FROM `{$P}regforms_submissions` WHERE $where")['c'];
 }
 
-function adminSession(?string $user = null, ?string $pass = null): array
+/** Log in to the admin; the CSRF token comes from $tokenPage (the component's Tournaments page unless a test denies access to it). */
+function adminSession(?string $user = null, ?string $pass = null, string $tokenPage = '/administrator/index.php?option=com_regforms&view=tournaments'): array
 {
     global $cfg;
     $jar = tempnam(sys_get_temp_dir(), 'itjar');
@@ -397,9 +398,9 @@ function adminSession(?string $user = null, ?string $pass = null): array
     check(!empty($m[1]), 'admin login token not found');
     $r = http('POST', '/administrator/index.php', ['username' => $user ?? getenv('ADMIN_USER'), 'passwd' => $pass ?? getenv('ADMIN_PASS'),
         'option' => 'com_login', 'task' => 'login', 'return' => base64_encode('index.php'), $m[1] => 1], [], $jar);
-    $page = http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
+    $page = http('GET', $tokenPage, null, [], $jar)['body'];
     preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m2);
-    check(!empty($m2[1]), 'admin login failed (no token on component page)');
+    check(!empty($m2[1]), 'admin login failed (no token on ' . $tokenPage . ')');
     return [$jar, $m2[1]];
 }
 
@@ -632,6 +633,18 @@ if ($filter === '--overview-fixture') {
         exit(0);
     }
     echo json_encode(overviewFixture($tag)), "\n";
+    exit(0);
+}
+
+if ($filter === '--report-fixture') {
+    // Browser tests and the admin UI gate: the Schedule report (it-conflicts-<tag>, reportFixture()); "gate": every
+    // flag at once; "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        conflictCleanup($tag);
+        exit(0);
+    }
+    echo json_encode(reportFixture($tag, 'Ann', ($argv[3] ?? '') === 'gate')), "\n";
     exit(0);
 }
 
@@ -1049,7 +1062,7 @@ $T('[N3] closed root, edit and linked pages show the questions disabled, with a 
  * Run $fn as a temporary user in Joomla's Administrator group (7; has core.manage) with the given com_regforms
  * actions denied; $fn gets that user's admin [cookie jar, token]. User and rules are removed after.
  */
-function withRestrictedManager(array $deny, callable $fn): mixed
+function withRestrictedManager(array $deny, callable $fn, ?string $tokenPage = null): mixed
 {
     $user = 'it-manager-' . bin2hex(random_bytes(3));
     $pass = bin2hex(random_bytes(12));
@@ -1064,7 +1077,7 @@ function withRestrictedManager(array $deny, callable $fn): mixed
     }
     q("UPDATE jos_assets SET rules = '" . json_encode($denied) . "' WHERE id = {$asset['id']}");
     try {
-        [$jar, $token] = adminSession($user, $pass);
+        [$jar, $token] = $tokenPage ? adminSession($user, $pass, $tokenPage) : adminSession($user, $pass);
         return $fn($jar, $token);
     } finally {
         q("UPDATE jos_assets SET rules = '" . json_encode((object) $rules) . "' WHERE id = {$asset['id']}");
@@ -5564,6 +5577,143 @@ $T('[P7 conflicts] a stored conflict stays editable; Submissions flags conflicts
             'not refused: ' . $problems);
     } finally {
         conflictCleanup('flags');
+    }
+});
+
+// ── Schedule report (plan Phase 7, U7) ──────────────────────────────────────
+
+/** The Schedule report page and its CSV links of one tournament, as the admin in $jar sees them. */
+function reportPage(string $jar, array $x): array
+{
+    return http('GET', "/administrator/index.php?option=com_regforms&view=schedulereport&id={$x['t']}&form_id={$x['sched']}", null, [], $jar);
+}
+
+function reportCsv(string $jar, string $token, array $x, string $type, bool $withToken = true): array
+{
+    $r = http('GET', "/administrator/index.php?option=com_regforms&task=schedulereport.export&id={$x['t']}&form_id={$x['sched']}&type=$type" . ($withToken ? "&$token=1" : ''), null, [], $jar);
+    $r['rows'] = str_contains($r['headers'], 'text/csv') ? array_map('str_getcsv', array_values(array_filter(explode("\n", $r['body']), 'strlen'))) : null;
+    return $r;
+}
+
+/**
+ * The Schedule report's fixture (it-conflicts-<tag>): team 1 (Owls; Ann: Oral + Written Advocacy, Ben: Oral + Mock)
+ * with a stored entry of Oral at 09:00 (over Ann's block event) and no Mock pick; team 2 (Hawks; Cy: Mock) without
+ * one; a test entry of team 9 (left out: the tournament is open). Oral and Mock are required, Mock's passing time is
+ * 20 min, the team field is Team Name. "gate": also every
+ * other flag at once (Oral allows conflicts, Mock at 09:30, Ann's second block event Spelling overlapping Written
+ * Advocacy, team 3 without a Mock pick).
+ */
+function reportFixture(string $tag, string $ann = 'Ann', bool $gate = false): array
+{
+    $x = conflictFixture($tag, $gate, null, $ann);
+    [$oral, $mock] = [$x['f_oral'], $x['f_mock']];
+    $now = date('Y-m-d H:i:s');
+    q("UPDATE jos_regforms_form_fields SET required = 1 WHERE id IN ($oral, $mock)");
+    q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.passingTime', 20) WHERE id = $mock");
+    $x['f_teamname'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'LIST', 'label' => 'Team Name', 'name' => 'team-name', 'help_text' => '',
+        'required' => 0, 'options' => json_encode(['Owls', 'Hawks', 'Larks']), 'sort_order' => 1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_teamname']} WHERE id = {$x['team']}");
+    ins('regforms_submission_values', ['submission_id' => $x['team_id'], 'field_id' => $x['f_teamname'], 'value' => 'Owls']);
+    $team = function (string $number, string $name, array $students) use ($x, $now): int {
+        $id = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_number'], 'value' => $number]);
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_teamname'], 'value' => $name]);
+        foreach ($students as $student => $events) {
+            $s = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['student'], 'parent_submission_id' => $id, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $s, 'field_id' => $x['f_name'], 'value' => $student]);
+            ins('regforms_submission_values', ['submission_id' => $s, 'field_id' => $x['f_events'], 'value' => $events]);
+        }
+        return $id;
+    };
+    $x['team2_id'] = $team('2', 'Hawks', ['Cy' => 'Mock Trial']);
+    // A test entry: left out while the tournament is live (as in the solver)
+    q('UPDATE jos_regforms_submissions SET is_test = 1 WHERE id = ' . $team('9', 'Larks', ['Eve' => 'Oral Argument']));
+    $entry = conflictEntry($x, [$oral => 'Mon 09:00:selected', $mock => $gate ? 'Mon 09:30:selected' : '']);
+    $x['entry_id'] = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$entry'")['id'];
+    if ($gate) {
+        global $db;
+        $config = json_decode(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['sched']}")['schedule_config'], true);
+        $config['blockEvents'][] = ['fullName' => 'Spelling', 'abbreviation' => 'SP', 'length' => 10, 'passingTime' => 0, 'timeslots' => [['day' => 'Mon', 'startTime' => '09:05', 'teams' => '1']]];
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . $db->real_escape_string(json_encode($config)) . "' WHERE id = {$x['sched']}");
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'Oral Argument | Written Advocacy | Spelling'
+            WHERE s.parent_submission_id = {$x['team_id']} AND v.field_id = {$x['f_events']} AND v.value LIKE '%Written Advocacy%'");
+        $team3 = $team('3', 'Larks', ['Dee' => 'Mock Trial']);
+        $now = date('Y-m-d H:i:s');
+        ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $team3, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+    }
+    return $x;
+}
+
+$T('[P7 report] the Schedule report: every team against every event as stored, the flags, CSV per team and per student; the export needs the token, works when hidden, and needs component access', function () {
+    $ann = '=HYPERLINK("x","<b>Ann</b>")';
+    $x = reportFixture('report', $ann);
+    try {
+        [$oral, $mock, $entryId] = [$x['f_oral'], $x['f_mock'], $x['entry_id']];
+
+        [$jar, $token] = adminSession();
+        $page = reportPage($jar, $x);
+        check($page['status'] === 200, 'page: HTTP ' . $page['status']);
+        $body = $page['body'];
+        $flagsOf = function (string $body): array {
+            preg_match_all('#<tr data-flags="([^"]*)">\s*<th scope="row" class="ss-sticky-col">\s*(\S+)#', $body, $m);
+            return array_combine($m[2], $m[1]);
+        };
+        $lines = function (string $body): array {
+            preg_match_all('#<tr data-flags="(\w+)">\s*<td>([^<]*)</td>\s*<td><span[^>]*>[^<]*</span></td>\s*<td>([^<]*)</td>#', $body, $m, PREG_SET_ORDER);
+            return array_map(fn ($r) => $r[2] . ' ' . $r[1] . ': ' . html_entity_decode($r[3], ENT_QUOTES), $m);
+        };
+        check($flagsOf($body) === ['1' => 'missing conflict', '2' => 'not_submitted'], 'rows: ' . json_encode($flagsOf($body)));
+        $annHtml = htmlspecialchars($ann, ENT_QUOTES);
+        check($lines($body) === ['1 missing: "Mock Trial": no time picked; Ben has this event',
+            "1 conflict: \"Oral Argument\" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for $ann"], 'flags: ' . json_encode($lines($body)));
+        check(!str_contains($body, '<b>Ann</b>') && str_contains($body, $annHtml), 'a name is not escaped on the page');
+        check(str_contains(preg_replace('/\s+/', ' ', strip_tags($body)), 'Schedule: 2 teams, 1 submitted · 1 missing pick · 1 schedule conflict · 0 accepted conflicts · 0 passing-time clashes'), 'summary');
+
+        // A question the team's answers hide is "Not shown", never a missing pick (the solver's reading of show rules)
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.showWhen', JSON_OBJECT('fieldId', {$x['f_teamname']}, 'op', 'is', 'value', 'Hawks')) WHERE id = $mock");
+        $body = reportPage($jar, $x)['body'];
+        check($flagsOf($body)['1'] === 'conflict' && str_contains($body, '>Not shown</span>'), 'show rule: ' . $flagsOf($body)['1']);
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_REMOVE(field_config, '$.showWhen') WHERE id = $mock");
+
+        // Allowed on Oral: accepted; Mock at 09:30 is 15 min after Oral, its passing time needs 20 (Ben)
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.allowConflicts', true) WHERE id = $oral");
+        q("UPDATE jos_regforms_submission_values SET value = 'Mon 09:30:selected' WHERE submission_id = $entryId AND field_id = $mock");
+        $body = reportPage($jar, $x)['body'];
+        check($flagsOf($body)['1'] === 'conflict_accepted passing', 'row 1 after: ' . $flagsOf($body)['1']);
+        check($lines($body) === ["1 conflict_accepted: \"Oral Argument\" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for $ann (allowed)",
+            '1 passing: "Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min'], 'flags after: ' . json_encode($lines($body)));
+
+        $teams = reportCsv($jar, $token, $x, 'teams');
+        check(str_contains($teams['headers'], 'filename="schedule-it-conflicts-report-schedule-teams.csv"'), 'teams file name: ' . $teams['headers']);
+        check($teams['rows'] === [
+            ['Team number', 'Team Name', 'Self-schedule', 'Oral Argument', 'Mock Trial', 'Written Advocacy (block event)', 'Flags'],
+            ['1', 'Owls', 'Submitted', 'Mon 09:00', 'Mon 09:30', 'Mon 09:00', "\"Oral Argument\" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for $ann (allowed); "
+                . '"Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min'],
+            ['2', 'Hawks', 'Not submitted', '', '', '', ''],
+        ], 'teams CSV: ' . json_encode($teams['rows']));
+        $students = reportCsv($jar, $token, $x, 'students');
+        check($students['rows'] === [
+            ['Team number', 'Team Name', 'Student', 'Oral Argument', 'Mock Trial', 'Written Advocacy (block event)', 'Flags'],
+            ['1', 'Owls', "'" . $ann, 'Mon 09:00', '', 'Mon 09:00', "\"Oral Argument\" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for $ann (allowed)"],
+            ['1', 'Owls', 'Ben', 'Mon 09:00', 'Mon 09:30', '', '"Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min'],
+            ['2', 'Hawks', 'Cy', '', 'Not submitted', '', ''],
+        ], 'students CSV (the formula is neutralised): ' . json_encode($students['rows']));
+
+        $noToken = reportCsv($jar, $token, $x, 'teams', false);
+        check($noToken['rows'] === null && $noToken['status'] === 303, 'export without the token: HTTP ' . $noToken['status']);
+
+        // Read-only: available in a hidden tournament
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        check(reportPage($jar, $x)['status'] === 200 && count(reportCsv($jar, $token, $x, 'teams')['rows'] ?? []) === 3, 'hidden tournament');
+
+        // Without component access: neither the page nor the export
+        withRestrictedManager(['core.manage'], function ($jar, $token) use ($x) {
+            $r = reportPage($jar, $x);
+            check(!str_contains($r['body'], 'scheduleReportTable'), 'page shown without core.manage: HTTP ' . $r['status']);
+            check(reportCsv($jar, $token, $x, 'teams')['rows'] === null, 'export without core.manage');
+        }, '/administrator/index.php?option=com_users&view=users');
+    } finally {
+        conflictCleanup('report');
     }
 });
 
