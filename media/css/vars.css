@@ -127,6 +127,7 @@
     --rf-admin-pending-cell-bg:    var(--warning-bg-subtle);
     --rf-admin-pending-ring:       #cc6600;   /* Atum's --warning is 1.7:1 on white */
     --rf-admin-pending-strong:     #9a4d00;   /* --warning-text-emphasis reads as brown body text */
+    --rf-admin-email-bg:           #ffffff;   /* an email preview is white in both themes, as in a mail client */
 }
 
 /* ============================================================

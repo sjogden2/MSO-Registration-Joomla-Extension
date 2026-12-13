@@ -2063,6 +2063,60 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: reminders - from the stats card, ticks follow the emails and addresses, preview, send with results, then the Emails dialog', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--reminder-fixture', 'browser-rem', ...args]).toString();
+        const x = JSON.parse(cli());
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            await Promise.all([admin.waitForNavigation(), admin.locator(`#submissionStats [data-linked-form="${x.sched}"] .send-reminders-btn`).click()]);
+            assert(new URL(admin.url()).searchParams.get('view') === 'reminders', 'not the reminders page: ' + admin.url());
+            const row = (id) => admin.locator(`tr.reminder-row[data-entry-id="${id}"]`);
+            const count = async () => (await admin.locator('#tickCount').innerText()).trim();
+
+            // Second Alpha entry: no address, cannot be ticked; Gamma ticked with the on-submit email
+            assert(await row(x.alpha2).locator('.row-tick').isDisabled() && /No address/.test(await row(x.alpha2).innerText()), 'no-address row');
+            assert(await row(x.gamma).locator('.row-tick').isChecked() && (await row(x.gamma).locator('.reminder-subject').innerText()).trim() === 'Welcome Gamma', 'gamma row');
+            assert(await count() === '1 entry ticked · 1 email', 'count: ' + await count());
+            await admin.check(`#tpl${x.tpl_changed}`);
+            await admin.check('#reminderPrefix');
+            assert((await row(x.gamma).locator('.reminder-subject').innerText()).trim() === 'Reminder: Welcome Gamma\nReminder: Changed Gamma', 'two emails, prefixed');
+            assert(await count() === '1 entry ticked · 2 emails', 'count with two emails: ' + await count());
+            await admin.uncheck(`#tpl${x.tpl_changed}`);
+            // The group's box ticks its rows; untick all leaves Send disabled
+            await admin.click('#tickNone');
+            assert(await admin.locator('#sendBtn').isDisabled(), 'Send enabled with nothing ticked');
+            await row(x.gamma).locator('xpath=ancestor::tbody').locator('.group-tick').check();
+            assert(await row(x.gamma).locator('.row-tick').isChecked(), 'group box');
+
+            await admin.click('#previewBtn');
+            await admin.locator('#previewSubject', { hasText: 'Reminder: Welcome Gamma' }).waitFor({ timeout: 10000 });
+            const srcdoc = await admin.locator('#previewFrame').getAttribute('srcdoc');
+            assert(srcdoc.includes('linked_to=') && srcdoc.includes(`form=${x.sched}`), 'preview body: ' + srcdoc);
+            assert((await admin.locator('#previewFrame').getAttribute('sandbox')) === '', 'preview frame not sandboxed');
+            await admin.click('#previewDialogCloseBtn');
+
+            await admin.click('#sendBtn');
+            assert(/Send\s+1\s+email\s+to\s+1\s+entry/.test(await admin.locator('#sendDialogBody').innerText()), 'confirm text');
+            await admin.click('#sendDialogConfirm');
+            await admin.locator('#sendSummary:not(.regforms-hidden)').waitFor({ timeout: 20000 });
+            assert(/1 sent/.test(await admin.locator('#sendSummary').innerText()), 'summary: ' + await admin.locator('#sendSummary').innerText());
+            assert((await row(x.gamma).locator('.reminder-result').innerText()).trim() === 'Sent' && (await row(x.gamma).locator('.reminder-last').innerText()).trim() === 'Just now'
+                && !(await row(x.gamma).locator('.row-tick').isChecked()), 'row after sending');
+
+            // Reloaded: reminded today, so unticked; the Submissions page lists the email
+            await admin.reload();
+            assert(!(await row(x.gamma).locator('.row-tick').isChecked()), 'reminded today but ticked after reload');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            await admin.locator(`#rootSubmissionsTable tr[data-submission-id="${x.gamma}"] .emails-btn`).click();
+            await admin.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
+            const cells = (await admin.locator('#emailsDialogBody tbody tr').first().locator('td').allInnerTexts()).map((t) => t.trim());
+            assert(cells[1] === 'Reminder' && cells[2] === 'Reminder: Welcome Gamma' && cells[3] === 'g-browser-rem@example.org' && cells[4] === 'Sent', 'dialog: ' + cells.join(' | '));
+            await admin.click('#emailsDialogCloseBtn');
+        } finally {
+            cli('delete');
+        }
+    });
+
     await test('vars.css leaves the host template\'s variables alone (Atum admin, Cassiopeia site; light and dark)', async () => {
         const src = require('fs').readFileSync(path.join(__dirname, '../../media/css/vars.css'), 'utf8');
         const declared = [...src.matchAll(/(?<![\w-])(--[A-Za-z][\w-]*)\s*:/g)].map((m) => m[1]);

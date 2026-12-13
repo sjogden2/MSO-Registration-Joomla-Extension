@@ -62,6 +62,16 @@ document.addEventListener('DOMContentLoaded', function () {
                 </button>`;
     }
 
+    // Email log (U8): shown when the entry has any; a chip when its last email failed
+    const EMAIL_FAILED_CHIP = '<span class="badge rf-chip rf-error regforms-email-failed" title="The last email to this entry could not be sent">Email failed</span>';
+    function emailsButton(id, count) {
+        if (!count) return '';
+        const label = `Emails (${count})`;
+        return `<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="${id}" title="${label}" aria-label="${label}">
+                    <span class="icon-envelope" aria-hidden="true"></span>
+                </button>`;
+    }
+
     function formatDate(iso) {
         if (!iso) return '';
         const d = new Date(iso.replace(' ', 'T') + 'Z');
@@ -103,8 +113,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 const dateHtml = lf.submitted
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
-                const testHtml = lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '';
-                const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + deleteButton(lf.submissionId) : '';
+                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFailed ? ' ' + EMAIL_FAILED_CHIP : '');
+                const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
             parts.push('</ul></div>');
@@ -139,6 +149,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
+                        ${entry.emailFailed ? EMAIL_FAILED_CHIP : ''}
                     </td>`);
                     for (const lf of (group.linkedForms || [])) {
                         parts.push(linkedCell(lf, entry.linked[lf.id]));
@@ -156,6 +167,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <a href="${escapeHtml(summaryUrl(entry.uuid))}" target="_blank"
                            class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
                         ${historyButton(entry.id, entry.historyCount)}
+                        ${emailsButton(entry.id, entry.emailCount)}
                         ${deleteButton(entry.id)}
                     </td>`);
                     parts.push('</tr>');
@@ -233,6 +245,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         expandedTr.querySelectorAll('.history-btn').forEach(hBtn => {
             hBtn.addEventListener('click', () => showHistoryDialog(parseInt(hBtn.dataset.submissionId)));
+        });
+
+        expandedTr.querySelectorAll('.emails-btn').forEach(eBtn => {
+            eBtn.addEventListener('click', () => showEmailsDialog(parseInt(eBtn.dataset.submissionId)));
         });
 
         // Bind view-values buttons
@@ -365,6 +381,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.status && tr.dataset.status !== v.status) return false;
             if (v.test === 'hide' && tr.dataset.test) return false;
             if (v.test === 'only' && !tr.dataset.test) return false;
+            if (v.email === 'failed' && tr.dataset.email !== 'failed') return false;
             for (const [key, want] of Object.entries(v)) {
                 if (key.startsWith('linked-')) {
                     const td = tr.cells[colOf[key]];
@@ -444,6 +461,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .history-btn').forEach(btn => {
         btn.addEventListener('click', () => showHistoryDialog(parseInt(btn.dataset.submissionId)));
+    });
+
+    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .emails-btn').forEach(btn => {
+        btn.addEventListener('click', () => showEmailsDialog(parseInt(btn.dataset.submissionId)));
     });
 
     document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
@@ -553,6 +574,46 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 historyDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+            });
+    }
+
+    // ── Emails Dialog (U8: the entry's email log) ────────────────
+
+    const emailsDialog = document.getElementById('emailsDialog');
+    const emailsDialogBody = document.getElementById('emailsDialogBody');
+
+    document.getElementById('emailsDialogClose')?.addEventListener('click', () => emailsDialog.close());
+    document.getElementById('emailsDialogCloseBtn')?.addEventListener('click', () => emailsDialog.close());
+
+    const EMAIL_RESULT = {
+        sent: '<span class="badge rf-chip rf-done">Sent</span>',
+        failed: '<span class="badge rf-chip rf-error">Failed</span>',
+        no_recipient: '<span class="badge rf-chip rf-pending" title="No valid address in the recipient questions">No address</span>',
+    };
+
+    /** Newest first: When · How · Subject · To · Result · By */
+    function renderEmails(rows) {
+        let html = '<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table rf-emails-table mb-0">'
+            + '<thead><tr><th>When</th><th>How</th><th>Subject</th><th>To</th><th>Result</th><th>By</th></tr></thead><tbody>';
+        for (const r of rows) {
+            const result = (EMAIL_RESULT[r.status] || escapeHtml(r.status))
+                + (r.error ? `<span class="d-block small">${escapeHtml(r.error)}</span>` : '');
+            html += `<tr><td class="small submissions-date">${escapeHtml(formatDate(r.when))}</td><td class="small">${escapeHtml(r.how)}</td>`
+                + `<td>${escapeHtml(r.subject)}</td><td class="small">${r.to ? escapeHtml(r.to) : '<span class="text-muted">\u2014</span>'}</td>`
+                + `<td>${result}</td><td class="small">${escapeHtml(r.by || '')}</td></tr>`;
+        }
+        return html + '</tbody></table></div>';
+    }
+
+    function showEmailsDialog(submissionId) {
+        emailsDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        emailsDialog.showModal();
+        ajax('getEmails', { submission_id: submissionId })
+            .then(rows => {
+                emailsDialogBody.innerHTML = rows && rows.length ? renderEmails(rows) : '<p class="text-muted">No emails recorded.</p>';
+            })
+            .catch(err => {
+                emailsDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
             });
     }
 

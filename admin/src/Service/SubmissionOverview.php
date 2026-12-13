@@ -99,6 +99,59 @@ final class SubmissionOverview
         return $counts;
     }
 
+    /**
+     * The entries that should have an entry of the linked form and have none (reminders, U8): the entries of its
+     * parent form, in id order, each with its root entry. $countTests false leaves test entries out (also those
+     * beneath a test entry).
+     *
+     * @return array<int, int> entry id => root entry id
+     */
+    public function missing(int $linkedFormId, bool $countTests): array
+    {
+        $parentForm = $this->forms[$linkedFormId]['parent'] ?? 0;
+        if (!$parentForm || ($this->forms[$linkedFormId]['type'] ?? '') !== 'linked') {
+            return [];
+        }
+        $has = [];
+        foreach ($this->entries as $e) {
+            if ($e['form'] === $linkedFormId && $e['parent']) {
+                $has[$e['parent']] = true;
+            }
+        }
+        $out = [];
+        foreach ($this->entries as $id => $e) {
+            if ($e['form'] !== $parentForm || isset($has[$id])) {
+                continue;
+            }
+            [$root, $test] = $this->rootOf($id);
+            if ($countTests || !$test) {
+                $out[$id] = $root;
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
+     * The root entry above an entry (itself for a root entry), and whether it or one above it is a test entry.
+     *
+     * @return array{0: int, 1: bool}
+     */
+    public function rootOf(int $entryId): array
+    {
+        $test = false;
+        for ($id = $entryId, $seen = []; isset($this->entries[$id]) && !isset($seen[$id]); $id = $this->entries[$id]['parent']) {
+            $seen[$id] = true;
+            $test = $test || $this->entries[$id]['test'];
+            if (!$this->entries[$id]['parent']) {
+                return [$id, $test];
+            }
+        }
+
+        return [$entryId, $test];
+    }
+
     /** Entries directly beneath the entry in its sub-forms (the Sub-forms column) */
     public function subFormCount(int $entryId): int
     {

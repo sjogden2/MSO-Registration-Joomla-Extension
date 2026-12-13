@@ -598,6 +598,29 @@ if ($filter === '--fill-fixture') {
     exit(0);
 }
 
+if ($filter === '--reminder-fixture') {
+    // Browser tests and the admin UI gate: the reminders fixture (it-overview-<tag>); "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        $t = one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-overview-$tag'");
+        if ($t) {
+            overviewCleanup(['t' => (int) $t['id']]);
+        }
+        exit(0);
+    }
+    $x = reminderFixture($tag);
+    if (($argv[3] ?? '') === 'flags') {
+        // The UI gate: a failed last email below Alpha, a sent one for Gamma
+        foreach ([[$x['alpha_kid2'], 'failed'], [$x['gamma'], 'sent']] as [$id, $status]) {
+            ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $id, 'template_id' => $x['tpl_welcome'], 'source' => 'reminder',
+                'subject' => 'Welcome', 'recipients' => 'someone@example.org', 'status' => $status,
+                'error' => $status === 'failed' ? 'The email "Welcome" could not be sent. Please contact the organisers. (ref 0000)' : null, 'sent_at' => gmdate('Y-m-d H:i:s')]);
+        }
+    }
+    echo json_encode($x), "\n";
+    exit(0);
+}
+
 if ($filter === '--overview-fixture') {
     // Browser tests and the admin UI gate: the Submissions page fixture (it-overview-<tag>); "delete" removes it
     $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
@@ -4928,6 +4951,7 @@ function overviewTable(string $page): array
     foreach ($xp->query('./tbody/tr', $table) as $tr) {
         $cells = array_map($clean, iterator_to_array($xp->query('./td', $tr)));
         $rows[] = ['status' => $tr->getAttribute('data-status'), 'id' => $tr->getAttribute('data-submission-id'), 'test' => $tr->getAttribute('data-test'),
+            'email' => $tr->getAttribute('data-email'),
             'cells' => array_combine(array_map(fn ($i, $h) => $h !== '' ? $h : "#$i", array_keys($head), $head), $cells)];
     }
 
@@ -5109,6 +5133,247 @@ $T('[P7 dashboard] the team field survives duplicate and export/import (remapped
         foreach ([$imported, $bad, $dup] as $id) {
             q("DELETE FROM jos_regforms_tournaments WHERE id = $id");
         }
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+/**
+ * Reminders fixture (plan Phase 7, U8): overviewFixture plus addresses and emails. Team: Coach Email (Alpha, Beta, Zeta,
+ * Gamma; not the second Alpha); Student: Guardian Email (Ann, Bob). Emails of Team: Welcome (on submit, links Schedule),
+ * Changed (on edit, links Schedule), Thanks (no link); of Student: Permission (links Permission).
+ */
+function reminderFixture(string $tag, string $status = 'open'): array
+{
+    $x = overviewFixture($tag, $status);
+    $now = date('Y-m-d H:i:s');
+    $field = fn (int $form, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => 'EMAIL',
+        'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x['f_coach'] = $field($x['team'], 'Coach Email', 'coach-email', 9);
+    $x['f_gemail'] = $field($x['student'], 'Guardian Email', 'guardian-email', 9);
+    foreach (['alpha' => 'a', 'beta' => 'b', 'zeta' => 'z', 'gamma' => 'g'] as $k => $addr) {
+        ins('regforms_submission_values', ['submission_id' => $x[$k], 'field_id' => $x['f_coach'], 'value' => "$addr-$tag@example.org"]);
+    }
+    ins('regforms_submission_values', ['submission_id' => $x['alpha_kid1'], 'field_id' => $x['f_gemail'], 'value' => "ann-$tag@example.org"]);
+    ins('regforms_submission_values', ['submission_id' => $x['alpha_kid2'], 'field_id' => $x['f_gemail'], 'value' => "bob-$tag@example.org"]);
+    $tpl = fn (int $form, string $event, string $subject, string $body, string $to) => ins('regforms_email_templates', ['form_definition_id' => $form,
+        'event' => $event, 'subject' => $subject, 'body' => $body, 'recipient_fields' => recipients($form, [$to]), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $x['tpl_welcome'] = $tpl($x['team'], 'on_submit', 'Welcome [[team-name]]', '<p>Pick your times: [[#linkedFormURL:schedule]]</p>', 'coach-email');
+    $x['tpl_changed'] = $tpl($x['team'], 'on_edit', 'Changed [[team-name]]', '<p>Still to do: [[#linkedFormURL:schedule]]</p>', 'coach-email');
+    $x['tpl_thanks'] = $tpl($x['team'], 'on_submit', 'Thanks [[team-name]]', '<p>Thanks</p>', 'coach-email');
+    $x['tpl_perm'] = $tpl($x['student'], 'on_submit', 'Permission for [[student-name]]', '<p>[[#linkedFormURL:permission]]</p>', 'guardian-email');
+
+    return $x;
+}
+
+/** A page's script options under $key */
+function pageOptions(string $page, string $key): ?array
+{
+    if (!preg_match('#<script type="application/json" class="joomla-script-options new">(.*?)</script>#s', $page, $m)) {
+        return null;
+    }
+
+    return json_decode($m[1], true)[$key] ?? null;
+}
+
+function remindersPage(string $jar, array $x, int $linkedForm): array
+{
+    return http('GET', "/administrator/index.php?option=com_regforms&view=reminders&tournament_id={$x['t']}&linked_form_id=$linkedForm", null, [], $jar);
+}
+
+/** Arrays as name[i] keys (the admin POST helper sends a flat form) */
+function flatList(string $name, array $values): array
+{
+    $out = [];
+    foreach (array_values($values) as $i => $v) {
+        $out[$name . '[' . $i . ']'] = $v;
+    }
+
+    return $out;
+}
+
+$T('[P7 reminders] every email send is logged: submit, edit, resend, failure, no address; deleted with the entry', function () use ($f) {
+    resetThrottle();
+    [$root, $students, $r] = submitTeam($f, '711');
+    ok($r, 'submit');
+    $rootId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $log = fn (int $id) => array_map(fn ($row) => [$row['source'], $row['status'], $row['recipients'], $row['subject']],
+        iterator_to_array(q("SELECT source, status, recipients, subject FROM jos_regforms_email_log WHERE submission_id = $id ORDER BY id")));
+    check($log($rootId) === [['submit', 'sent', 'coach@example.org', 'Registered 711']], 'submit: ' . json_encode($log($rootId)));
+    check(one("SELECT user_id FROM jos_regforms_email_log WHERE submission_id = $rootId")['user_id'] === null, 'a public send has a user');
+    $studentId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$students[0]}'")['id'];
+    check($log($studentId) === [['submit', 'no_recipient', '', 'Student registered']], 'no address: ' . json_encode($log($studentId)));
+
+    ok(api('form.resendEmail', ['submission_uuid' => $root]), 'resend');
+    ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '711', $f['f_coach_email'] => 'coach2@example.org'])]), 'edit');
+    check(array_slice($log($rootId), 1) === [['resend', 'sent', 'coach@example.org', 'Registered 711'], ['edit', 'sent', 'coach2@example.org', 'Updated 711']],
+        'resend/edit: ' . json_encode($log($rootId)));
+
+    // A failed send: logged with the message the family saw
+    $stop = getenv('SMTP_STOP_CMD');
+    $start = getenv('SMTP_START_CMD');
+    check($stop && $start, 'SMTP_STOP_CMD/SMTP_START_CMD not set');
+    resetThrottle();
+    exec($stop);
+    try {
+        $resend = api('form.resendEmail', ['submission_uuid' => $root]);
+    } finally {
+        exec($start);
+    }
+    rejected($resend, 'could not be sent');
+    $failed = one("SELECT status, recipients, error FROM jos_regforms_email_log WHERE submission_id = $rootId ORDER BY id DESC LIMIT 1");
+    check($failed['status'] === 'failed' && $failed['recipients'] === 'coach2@example.org' && str_contains($failed['error'], 'could not be sent') && str_contains($failed['error'], '(ref '),
+        'failure: ' . json_encode($failed));
+
+    [$jar, $token] = adminSession();
+    $r = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $rootId], 'GET');
+    check(array_column($r['data'], 'how') === ['Resend (summary page)', 'Edited', 'Resend (summary page)', 'Submitted'] && $r['data'][0]['status'] === 'failed',
+        'getEmails: ' . json_encode($r['data']));
+    check(($r = adminJson($jar, $token, 'submissions.deleteEntry', ['submission_id' => $rootId]))['success'] ?? false, 'delete: ' . json_encode($r));
+    check(rowCount('email_log', "submission_id IN ($rootId, $studentId)") === 0, 'log rows outlived the entry');
+});
+
+$T('[P7 reminders] the page: missing entries by team, invitations (on submit ticked), addresses, last reminded, test entries, refusals', function () {
+    $x = reminderFixture('page');
+    try {
+        [$jar] = adminSession();
+        $r = remindersPage($jar, $x, $x['sched']);
+        $o = pageOptions($r['body'], 'com_regforms.reminders');
+        check($r['status'] === 200 && $o !== null, 'page: HTTP ' . $r['status']);
+        check(array_map(fn ($i) => [$i['id'], $i['ticked']], $o['invitations']) === [[$x['tpl_welcome'], true], [$x['tpl_changed'], false]], 'invitations: ' . json_encode($o['invitations']));
+        // Alpha's second entry and Gamma miss the schedule; Beta is a test entry (open tournament): not listed
+        check(array_map('intval', array_keys($o['rows'])) === [$x['alpha2'], $x['gamma']], 'rows: ' . json_encode(array_keys($o['rows'])));
+        check(strpos($r['body'], '>Alpha</label>') < strpos($r['body'], '>Gamma</label>') && str_contains($r['body'], 'id="testsLeftOut"'), 'groups / test note');
+        $env = fn ($id) => $o['rows'][$id]['env'][$x['tpl_welcome']];
+        check($env($x['alpha2']) === ['to' => [], 'subject' => 'Welcome Alpha'] && $env($x['gamma']) === ['to' => ['g-page@example.org'], 'subject' => 'Welcome Gamma'],
+            'envelopes: ' . json_encode($o['rows']));
+        check($o['rows'][$x['gamma']]['ticked'] === true, 'gamma starts unticked');
+
+        // Reminded in the last day: unticked, with the date; a day ago: ticked again
+        $remind = fn (string $at) => ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $x['gamma'], 'template_id' => $x['tpl_welcome'],
+            'source' => 'reminder', 'subject' => 'Welcome Gamma', 'recipients' => 'g-page@example.org', 'status' => 'sent', 'sent_at' => $at]);
+        $remind(gmdate('Y-m-d H:i:s', time() - 3600));
+        $o = pageOptions(remindersPage($jar, $x, $x['sched'])['body'], 'com_regforms.reminders');
+        check($o['rows'][$x['gamma']]['ticked'] === false, 'reminded an hour ago but ticked');
+        q("UPDATE jos_regforms_email_log SET sent_at = '" . gmdate('Y-m-d H:i:s', time() - 90000) . "' WHERE submission_id = {$x['gamma']}");
+        check(pageOptions(remindersPage($jar, $x, $x['sched'])['body'], 'com_regforms.reminders')['rows'][$x['gamma']]['ticked'] === true, 'reminded 25 h ago but unticked');
+
+        // A linked form below a sub-form: per student
+        $o = pageOptions(remindersPage($jar, $x, $x['perm'])['body'], 'com_regforms.reminders');
+        check(array_map('intval', array_keys($o['rows'])) === [$x['alpha_kid2']] && $o['rows'][$x['alpha_kid2']]['env'][$x['tpl_perm']]['to'] === ['bob-page@example.org'],
+            'permission rows: ' . json_encode($o['rows']));
+        // No invitation: said loudly, nothing to send
+        q("UPDATE jos_regforms_email_templates SET enabled = 0 WHERE id = {$x['tpl_perm']}");
+        $page = remindersPage($jar, $x, $x['perm'])['body'];
+        check(str_contains($page, 'id="noInvitation"') && str_contains($page, 'Overview Student') && !str_contains($page, 'id="sendBtn"'), 'no invitation');
+
+        // Draft: the test entry is listed
+        q("UPDATE jos_regforms_tournaments SET status = 'draft' WHERE id = {$x['t']}");
+        $o = pageOptions(remindersPage($jar, $x, $x['sched'])['body'], 'com_regforms.reminders');
+        check(array_map('intval', array_keys($o['rows'])) === [$x['alpha2'], $x['beta'], $x['gamma']], 'draft rows: ' . json_encode(array_keys($o['rows'])));
+
+        // Refused: not a linked form, hidden tournament, no Edit permission
+        check(remindersPage($jar, $x, $x['team'])['status'] === 303, 'a root form');
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        check(remindersPage($jar, $x, $x['sched'])['status'] === 303, 'hidden tournament');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        withRestrictedManager(['core.edit'], function ($jar) use ($x) {
+            check(remindersPage($jar, $x, $x['sched'])['status'] === 303, 'no Edit permission');
+        });
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 reminders] preview and send: prefix, the link of each entry, skipped entries, logged; refusals; the hourly limit', function () {
+    $x = reminderFixture('send');
+    try {
+        [$jar, $token] = adminSession();
+        $base = ['tournament_id' => $x['t'], 'linked_form_id' => $x['sched']];
+        $gammaUuid = one("SELECT uuid FROM jos_regforms_submissions WHERE id = {$x['gamma']}")['uuid'];
+
+        $p = adminJson($jar, $token, 'reminders.preview', $base + ['template_id' => $x['tpl_welcome'], 'entry_id' => $x['gamma'], 'prefix' => 1], 'GET');
+        check(($p['data']['subject'] ?? '') === 'Reminder: Welcome Gamma' && $p['data']['to'] === ['g-send@example.org']
+            && str_contains($p['data']['body'], "linked_to=$gammaUuid&form={$x['sched']}"), 'preview: ' . json_encode($p));
+        check(str_contains(adminJson($jar, $token, 'reminders.preview', $base + ['template_id' => $x['tpl_welcome'], 'entry_id' => $x['zeta']], 'GET')['message'] ?? '',
+            'is not waiting'), 'preview of an entry that has submitted');
+
+        $before = mailFiles();
+        $r = adminJson($jar, $token, 'reminders.send', $base + ['prefix' => 1] + flatList('template_ids', [$x['tpl_welcome']])
+            + flatList('entry_ids', [$x['gamma'], $x['alpha2'], $x['zeta'], $x['beta']]));
+        $got = array_column($r['data']['results'] ?? [], 'status', 'id');
+        check($got === [$x['gamma'] => 'sent', $x['alpha2'] => 'no_recipient', $x['zeta'] => 'submitted', $x['beta'] => 'skipped'], 'results: ' . json_encode($r));
+        $mails = newMail($before);
+        check(count($mails) === 1 && str_contains($mails[0], 'g-send@example.org') && str_contains($mails[0], 'Subject: Reminder: Welcome Gamma')
+            && str_contains($mails[0], "linked_to=$gammaUuid&form={$x['sched']}"), 'mail: ' . count($mails) . ' ' . substr($mails[0] ?? '', 0, 600));
+        $row = one("SELECT source, status, subject, user_id FROM jos_regforms_email_log WHERE submission_id = {$x['gamma']}");
+        check($row['source'] === 'reminder' && $row['status'] === 'sent' && $row['subject'] === 'Reminder: Welcome Gamma' && (int) $row['user_id'] > 0, 'log: ' . json_encode($row));
+
+        $refused = fn (array $params, string $message, string $what) => check(
+            str_contains(adminJson($jar, $token, 'reminders.send', $params)['message'] ?? '', $message), $what);
+        $refused($base + flatList('template_ids', [$x['tpl_thanks']]) + flatList('entry_ids', [$x['gamma']]), 'does not invite', 'an email without the link');
+        $refused($base + flatList('entry_ids', [$x['gamma']]), 'Choose at least one email', 'no email');
+        $refused(['tournament_id' => $x['t'], 'linked_form_id' => $x['team']] + flatList('template_ids', [$x['tpl_welcome']]) + flatList('entry_ids', [$x['gamma']]),
+            'for a linked form', 'a root form');
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        $refused($base + flatList('template_ids', [$x['tpl_welcome']]) + flatList('entry_ids', [$x['gamma']]), 'hidden', 'hidden tournament');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        withRestrictedManager(['core.edit'], function ($jar, $token) use ($base, $x) {
+            $r = adminJson($jar, $token, 'reminders.send', $base + flatList('template_ids', [$x['tpl_welcome']]) + flatList('entry_ids', [$x['gamma']]));
+            check(($r['success'] ?? true) === false && rowCount('email_log', "submission_id = {$x['gamma']}") === 1, 'no Edit permission: ' . json_encode($r));
+        });
+
+        // Hourly limit (site-wide, all sends): reached → nothing sent, the time the next may go
+        q("UPDATE jos_extensions SET params = '{\"email_max_per_hour\":1}' WHERE element = 'com_regforms' AND type = 'component'");
+        try {
+            $before = mailFiles();
+            $r = adminJson($jar, $token, 'reminders.send', $base + flatList('template_ids', [$x['tpl_welcome']]) + flatList('entry_ids', [$x['gamma']]));
+            check(array_column($r['data']['results'] ?? [], 'status') === ['limit'] && !empty($r['data']['limit']['nextAt']) && $r['data']['limit']['left'] === 0
+                && newMail($before) === [], 'limit: ' . json_encode($r));
+            $page = remindersPage($jar, $x, $x['sched'])['body'];
+            check(str_contains($page, 'id="limitNote"') && str_contains($page, 'at most 1 emails per hour'), 'limit note');
+        } finally {
+            q("UPDATE jos_extensions SET params = '{}' WHERE element = 'com_regforms' AND type = 'component'");
+        }
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[P7 reminders] Submissions page: a failed last email flags its team row, stats card, filter, Emails buttons and dialog', function () {
+    $x = reminderFixture('flags');
+    try {
+        [$jar, $token] = adminSession();
+        $log = fn (int $id, string $status) => ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $id, 'template_id' => $x['tpl_perm'],
+            'source' => 'reminder', 'subject' => 'Permission for Bob', 'recipients' => 'bob-flags@example.org', 'status' => $status,
+            'error' => $status === 'failed' ? 'The email "Permission for Bob" could not be sent. (ref X1)' : null, 'sent_at' => gmdate('Y-m-d H:i:s')]);
+        $url = "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}";
+        $page = http('GET', $url, null, [], $jar)['body'];
+        check(!str_contains($page, 'id="filterEmail"') && !str_contains($page, 'emailsFailedStat') && !str_contains($page, 'emails-btn'), 'flags without a log');
+        check(substr_count($page, 'send-reminders-btn') === 2, 'Send reminders on both linked forms with missing entries');
+
+        $log($x['alpha_kid2'], 'failed');
+        $page = http('GET', $url, null, [], $jar)['body'];
+        $flagged = array_values(array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] === 'failed'));
+        check(array_column($flagged, 'id') === [(string) $x['alpha']], 'flagged rows: ' . json_encode(array_column($flagged, 'id')));
+        check(str_contains($page, 'id="filterEmail"') && (bool) array_filter(overviewStats($page), fn ($s) => str_starts_with($s, 'Emails failed 1 entry')),
+            'stats/filter: ' . json_encode(overviewStats($page)));
+        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['alpha']], 'GET')['data']['subFormGroups'][0]['entries'];
+        $kid = array_values(array_filter($kids, fn ($e) => $e['id'] === $x['alpha_kid2']))[0];
+        check($kid['emailFailed'] === true && $kid['emailCount'] === 1, 'nested: ' . json_encode($kid));
+        $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $x['alpha_kid2']], 'GET')['data'];
+        check(count($emails) === 1 && $emails[0]['how'] === 'Reminder' && $emails[0]['status'] === 'failed' && str_contains($emails[0]['error'], 'ref X1'), 'dialog: ' . json_encode($emails));
+
+        // A later successful send clears the flag; the root entry's own log gives it an Emails button
+        $log($x['alpha_kid2'], 'sent');
+        $log($x['gamma'], 'sent');
+        $page = http('GET', $url, null, [], $jar)['body'];
+        check(!array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] === 'failed') && !str_contains($page, 'id="filterEmail"'), 'flag not cleared');
+        check(str_contains($page, 'emails-btn" data-submission-id="' . $x['gamma'] . '"'), 'no Emails button on the root row');
+        // Reminders need Edit
+        withRestrictedManager(['core.edit'], function ($jar) use ($url) {
+            check(!str_contains(http('GET', $url, null, [], $jar)['body'], 'send-reminders-btn'), 'Send reminders without Edit');
+        });
     } finally {
         overviewCleanup($x);
     }

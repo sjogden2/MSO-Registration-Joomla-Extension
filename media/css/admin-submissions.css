@@ -165,3 +165,24 @@
 .submissions-hierarchy .table > tbody > tr.rf-placeholder-row > td {
     color: var(--rf-admin-text-muted);
 }
+
+/* Reminders (U8): group rows, rows that cannot be ticked, the preview */
+.regforms-reminders .rf-group-row > * {
+    background: var(--rf-admin-panel-bg);
+}
+
+.regforms-reminders .rf-row-disabled > td:not(.reminder-to) {
+    color: var(--rf-admin-text-muted);
+}
+
+.regforms-preview-dialog {
+    max-width: 960px;
+}
+
+.rf-preview-frame {
+    width: 100%;
+    height: 50vh;
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 0.25rem;
+    background: var(--rf-admin-email-bg);
+}

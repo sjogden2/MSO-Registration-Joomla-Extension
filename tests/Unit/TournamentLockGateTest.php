@@ -19,6 +19,8 @@ class TournamentLockGateTest extends TestCase
         'import',      // creates a new tournament
         'teamRegistrations', // reads answers for the block-event counts
         'importCancel', // forgets the admin's staged CSV import (session only)
+        'getEmails',   // an entry's email log
+        'preview',     // renders a reminder without sending
     ];
 
     /**

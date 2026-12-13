@@ -24,6 +24,16 @@
             filter="string"
             size="60"
         />
+        <field
+            name="email_max_per_hour"
+            type="number"
+            label="COM_REGFORMS_CONFIG_EMAIL_MAX_PER_HOUR_LABEL"
+            description="COM_REGFORMS_CONFIG_EMAIL_MAX_PER_HOUR_DESC"
+            default="0"
+            min="0"
+            step="1"
+            filter="integer"
+        />
     </fieldset>
     <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
         <field

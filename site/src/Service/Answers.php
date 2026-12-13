@@ -18,6 +18,8 @@ final class Answers
     private array $entries = [];
     /** @var array<int, array<int, array{source: int, form: int, mode: string}>> form id => one-copy question => its source */
     private array $oneCopy = [];
+    /** @var array<int, array<int, string>> answers loaded by prime(), read by of() */
+    private array $primed = [];
 
     public function __construct(private DatabaseInterface $db)
     {
@@ -36,6 +38,19 @@ final class Answers
         $ids = array_values(array_unique(array_filter(array_map('intval', $submissionIds))));
         if (!$ids) {
             return [];
+        }
+        if ($this->primed) {
+            $hit = [];
+            foreach ($ids as $id) {
+                if (!array_key_exists($id, $this->primed)) {
+                    $hit = null;
+                    break;
+                }
+                $hit[$id] = $this->primed[$id];
+            }
+            if ($hit !== null) {
+                return $hit;
+            }
         }
         $out = array_fill_keys($ids, []);
         foreach ($this->stored($ids) as $row) {
@@ -63,6 +78,17 @@ final class Answers
         }
 
         return $out;
+    }
+
+    /**
+     * Read-only lists of many entries (the reminders page): load their answers at once; of() and forEntry() then
+     * answer from memory. Never on an instance that reads after a write.
+     *
+     * @param int[] $submissionIds
+     */
+    public function prime(array $submissionIds): void
+    {
+        $this->primed = $this->of($submissionIds) + $this->primed;
     }
 
     /** Answers of one entry: field id => answer (see of()). */

@@ -266,6 +266,18 @@
             "attributes": {
                 "defer": true
             }
+        },
+        {
+            "name": "com_regforms.admin-reminders",
+            "type": "script",
+            "uri": "com_regforms/admin-reminders.js",
+            "dependencies": [
+                "core",
+                "com_regforms.fetch-utils"
+            ],
+            "attributes": {
+                "defer": true
+            }
         }
     ]
 }
