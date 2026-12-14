@@ -260,6 +260,14 @@
             }
         },
         {
+            "name": "com_regforms.schedulereport",
+            "type": "script",
+            "uri": "com_regforms/schedulereport.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.admin-submission-import",
             "type": "script",
             "uri": "com_regforms/admin-submission-import.js",

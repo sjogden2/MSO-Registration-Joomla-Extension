@@ -2,6 +2,27 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.33.0] - Unreleased
+
+The Schedule report (plan Phase 7, U7; decided with Stephen 2026-12-12).
+
+### Added
+- **Schedule Report** (`view=schedulereport`, from the Tournament editor's and the Schedule Solver's toolbars): every
+  team of a self-schedule form against every event (its schedule questions, then the block events) as stored today.
+  Flags: *Missing pick* (a required question a student needs, no time), *Schedule conflict* (an overlap nothing allows,
+  including two block events), *Conflict accepted*, *Passing time* (closer than the larger passing time, the solver's
+  rule); teams without an entry are *Not submitted*. A Flags table lists each once; *Show* filters by flag.
+  Availability answers show as text. Read-only, also in a hidden tournament.
+- Export Teams (CSV) and Export Students (CSV): a row per team (with the team field) or per student (their times and
+  their own flags). Cells go through the formula guard.
+- On the real 2026 entries: 82 teams, all submitted; 2 schedule conflicts (block events set at the same time for one
+  student each, as the solver lists) and 5 passing-time clashes; no missing picks. An independent recount from the
+  database agreed team by team.
+
+### Fixed
+- The Schedule Solver's grid widened the whole admin page when it was wider than the window (on the real 2026 data, at a
+  1000 px window: 288 px of page scroll), instead of scrolling inside its own box.
+
 ## [1.32.0] - Unreleased
 
 Schedule conflicts, allowed with a warning (plan Phase 7, U10; decided with Stephen 2026-12-12).

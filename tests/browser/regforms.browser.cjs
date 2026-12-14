@@ -1405,6 +1405,32 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: Schedule report (U7): the Show filter hides teams and Flags lines without the flag; chips carry the lines; the toolbar downloads both CSV files', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--report-fixture', 'browser-report', 'gate'));
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=schedulereport&id=${x.t}`);
+            const visible = (sel) => admin.locator(sel).evaluateAll((els) => els.filter((e) => !e.hidden).map((e) => e.innerText.trim().split(/\s+/)[0]));
+            assert(await admin.locator('#reportShowing').innerText() === 'Showing 3 of 3', 'all');
+            await admin.selectOption('#reportFilter', 'conflict');
+            assert(JSON.stringify(await visible('#scheduleReportTable tbody tr')) === '["1"]' && JSON.stringify(await visible('#reportFlags tbody tr')) === '["1"]', 'conflict filter');
+            assert(await admin.locator('#reportShowing').innerText() === 'Showing 1 of 3', 'showing: ' + await admin.locator('#reportShowing').innerText());
+            await admin.selectOption('#reportFilter', 'not_submitted');
+            assert(JSON.stringify(await visible('#scheduleReportTable tbody tr')) === '["2"]' && !(await visible('#reportFlags tbody tr')).length, 'not submitted filter');
+            await admin.selectOption('#reportFilter', 'any');
+            assert(JSON.stringify(await visible('#scheduleReportTable tbody tr')) === '["1","3"]' && (await visible('#reportFlags tbody tr')).length === 5, 'any flag');
+            assert(await admin.locator(`#scheduleReportTable td[data-col="f${x.f_mock}"] [data-flag="passing"]`).getAttribute('title')
+                === '"Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min', 'chip title');
+            for (const [label, type, lines] of [['Export Teams', 'teams', 4], ['Export Students', 'students', 5]]) {
+                const [dl] = await Promise.all([admin.waitForEvent('download'), admin.locator('#toolbar a', { hasText: label }).click()]);
+                const text = require('fs').readFileSync(await dl.path(), 'utf8');
+                assert(dl.suggestedFilename() === `schedule-it-conflicts-browser-report-schedule-${type}.csv` && text.trim().split('\n').length === lines, type + ': ' + dl.suggestedFilename() + ' ' + text);
+            }
+        } finally {
+            run('--report-fixture', 'browser-report', 'delete');
+        }
+    });
+
     await test('admin: the schedule field editor stores "Allow conflicts" (Save follows the box)', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--conflict-fixture', 'editor'));

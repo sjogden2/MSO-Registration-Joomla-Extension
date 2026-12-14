@@ -72,17 +72,7 @@ final class ScheduleConflicts
      */
     public static function find(array $fields, array $picks, array $students, array $blocks, bool $pairs = true): array
     {
-        $takers = function (array $names) use ($students): array {
-            $out = [];
-            foreach ($students as $st) {
-                $events = array_map(fn ($e) => trim((string) $e), $st['events'] ?? []);
-                if (!array_diff($names, $events)) {
-                    $out[] = (string) $st['name'];
-                }
-            }
-
-            return $out;
-        };
+        $takers = fn (array $names) => array_values(self::takers($students, $names));
         $span = fn (string $start, int $length) => [self::minutes($start), self::minutes($start) + $length];
         $overlap = fn (array $a, array $b) => $a[0] < $b[1] && $b[0] < $a[1];
 
@@ -118,6 +108,102 @@ final class ScheduleConflicts
                         }
                     }
                 }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Every pair of one student's times that overlap, or are closer than the larger of their two passing times (the
+     * solver's rule, ScheduleSolver::clashCheck()): a pick and a block event, two picks, two block events. The
+     * Schedule report reads it (plan Phase 7, U7); find() is the server's check (overlaps that involve a pick).
+     *
+     * @param array $fields   as find(), each also 'passingTime' (minutes)
+     * @param array $picks    as find()
+     * @param array $students as find(); the keys come back in 'studentKeys'
+     * @param array $blocks   as find(), each also 'passingTime'
+     * @param bool  $pairs    picks are placements (single_select). Availability marks are not: they are checked for
+     *                        overlaps with block events only, as in find()
+     * @return array[] ['a' => place, 'b' => place, 'gap' => minutes between them (negative: they overlap), 'needed' =>
+     *                 the passing time, 'students' => [names], 'studentKeys' => [keys of $students], 'allowed' => an
+     *                 overlap one of the questions allows (never between two block events)]; a place is
+     *                 ['kind' => 'pick', 'field' => id, 'slot' => time] or ['kind' => 'block', 'index' => key in
+     *                 $blocks, 'name', 'abbreviation', 'startTime']
+     */
+    public static function clashes(array $fields, array $picks, array $students, array $blocks, bool $pairs = true): array
+    {
+        $places = [];
+        foreach ($fields as $id => $f) {
+            foreach ($picks[$id] ?? [] as $slot) {
+                $start = self::minutes($slot);
+                $places[] = ['place' => ['kind' => 'pick', 'field' => $id, 'slot' => $slot], 'event' => trim((string) $f['fullName']),
+                    'span' => [$start, $start + (int) $f['length']], 'passing' => max(0, (int) ($f['passingTime'] ?? 0)), 'allow' => !empty($f['allow'])];
+            }
+        }
+        foreach ($blocks as $i => $b) {
+            $start = self::minutes((string) $b['startTime']);
+            $places[] = ['place' => ['kind' => 'block', 'index' => $i, 'name' => trim((string) $b['fullName']),
+                'abbreviation' => (string) ($b['abbreviation'] ?? ''), 'startTime' => (string) $b['startTime']],
+                'event' => trim((string) $b['fullName']), 'span' => [$start, $start + (int) $b['length']],
+                'passing' => max(0, (int) ($b['passingTime'] ?? 0)), 'allow' => false];
+        }
+
+        $out = [];
+        foreach ($places as $x => $p) {
+            foreach (array_slice($places, $x + 1) as $q) {
+                $marks = !$pairs && ($p['place']['kind'] === 'pick' || $q['place']['kind'] === 'pick');
+                if ($marks && $p['place']['kind'] === $q['place']['kind']) {
+                    continue;   // two availability marks
+                }
+                $who = self::takers($students, [$p['event'], $q['event']]);
+                if (!$who) {
+                    continue;
+                }
+                $gap = max($q['span'][0] - $p['span'][1], $p['span'][0] - $q['span'][1]);
+                $needed = max($p['passing'], $q['passing']);
+                if ($gap >= $needed || ($gap >= 0 && $marks)) {
+                    continue;
+                }
+                $out[] = ['a' => $p['place'], 'b' => $q['place'], 'gap' => $gap, 'needed' => $needed,
+                    'students' => array_values($who), 'studentKeys' => array_keys($who), 'allowed' => $gap < 0 && ($p['allow'] || $q['allow'])];
+            }
+        }
+
+        return $out;
+    }
+
+    /** "Oral Argument" at Mon 09:00, or the block event Written Advocacy (WA) at Mon 09:00: a place of clashes(). */
+    public static function describePlace(array $place, array $fields): string
+    {
+        if ($place['kind'] === 'block') {
+            return 'the block event ' . $place['name'] . ($place['abbreviation'] !== '' ? ' (' . $place['abbreviation'] . ')' : '') . ' at ' . $place['startTime'];
+        }
+
+        return '"' . ($fields[$place['field']]['label'] ?? ('#' . $place['field'])) . '" at ' . $place['slot'];
+    }
+
+    /** One line per clash of clashes(): an overlap ("… overlaps … for Ann") or passing time ("… are 5 min apart …"). */
+    public static function describeClash(array $clash, array $fields): string
+    {
+        $a = self::describePlace($clash['a'], $fields);
+        $b = self::describePlace($clash['b'], $fields);
+        $who = implode(', ', $clash['students']);
+        if ($clash['gap'] < 0) {
+            return ucfirst($a) . ' overlaps ' . $b . ' for ' . $who . ($clash['allowed'] ? ' (allowed)' : '');
+        }
+
+        return ucfirst($a) . ' and ' . $b . ' are ' . $clash['gap'] . ' min apart for ' . $who . '; passing time needs ' . $clash['needed'] . ' min';
+    }
+
+    /** The students in every one of $events, by key: key => name. */
+    private static function takers(array $students, array $events): array
+    {
+        $out = [];
+        foreach ($students as $key => $st) {
+            $mine = array_map(fn ($e) => trim((string) $e), $st['events'] ?? []);
+            if (!array_diff($events, $mine)) {
+                $out[$key] = (string) $st['name'];
             }
         }
 
