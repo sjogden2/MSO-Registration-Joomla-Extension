@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\Reminders;
+use Joomla\Component\Regforms\Administrator\Service\SolverPins;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
@@ -25,16 +26,24 @@ class RemindersModel extends BaseDatabaseModel
     /** Optional subject prefix (off by default) */
     public const PREFIX = 'Reminder: ';
 
+    /** Who the page lists: the entries that have not submitted the linked form (default; the parent form's emails with
+     *  its link), or the linked form's entries the Schedule Solver's last Apply wrote (plan U11, decision 23; the linked
+     *  form's own emails). */
+    public const MISSING = 'missing';
+    public const CHANGED = 'changed';
+
     /** Field types whose answers name a row (the first two answered) */
     private const LABEL_TYPES = ['TEXT', 'NUMBER', 'LIST', 'MULTIPLE_CHOICE'];
 
     /**
-     * The tournament, the linked form, its parent form, the invitations and the entries missing it. Refuses a
-     * hidden tournament and a form that is not a linked form of this tournament.
+     * The tournament, the linked form, its parent form, the emails offered and the entries listed, as entry id => root
+     * entry id. $who MISSING: the parent form's entries without the linked form, offered the parent form's emails with
+     * its link; CHANGED: the linked form's entries the solver's last Apply wrote, offered the linked form's own emails.
+     * Refuses a hidden tournament and a form that is not a linked form of this tournament.
      *
      * @throws ValidationException
      */
-    private function context(int $tournamentId, int $linkedFormId): array
+    private function context(int $tournamentId, int $linkedFormId, string $who = self::MISSING): array
     {
         $db = $this->getDatabase();
         $tournament = $db->setQuery($db->getQuery(true)
@@ -59,26 +68,53 @@ class RemindersModel extends BaseDatabaseModel
             ->select($db->quoteName(['id', 'title']))
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('id') . ' = ' . (int) $linked->parent_form_id))->loadObject();
+        $changed = $who === self::CHANGED;
         $templates = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'event', 'subject', 'body', 'enabled', 'recipient_fields']))
             ->from($db->quoteName('#__regforms_email_templates'))
-            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $parent->id)
+            ->where($db->quoteName('form_definition_id') . ' = ' . (int) ($changed ? $linked->id : $parent->id))
             ->order($db->quoteName('id') . ' ASC'))->loadObjectList('id') ?: [];
 
         /** @var SubmissionsModel $submissions */
         $submissions = $this->getMVCFactory()->createModel('Submissions', 'Administrator', ['ignore_request' => true]);
         $overview = $submissions->overview($tournamentId);
         $countTests = $tournament->status === TournamentStatus::DRAFT;
+        $lastApply = (new SolverPins($db))->lastApply($linkedFormId);
+        if ($changed) {
+            if ($lastApply === null) {
+                throw new ValidationException('The Schedule Solver has not applied a proposal to “' . $linked->title . '” yet.');
+            }
+            // The entries it wrote that are still entries of the linked form under an entry of the parent form (test
+            // entries only in a draft), by team entry
+            $listed = [];
+            if ($lastApply['entries']) {
+                $query = $db->getQuery(true)->select($db->quoteName(['s.id', 's.parent_submission_id']))
+                    ->from($db->quoteName('#__regforms_submissions', 's'))
+                    ->join('INNER', $db->quoteName('#__regforms_submissions', 'p') . ' ON ' . $db->quoteName('p.id') . ' = ' . $db->quoteName('s.parent_submission_id'))
+                    ->whereIn($db->quoteName('s.id'), $lastApply['entries'])   // entries of this form: Apply records only those
+                    ->where($db->quoteName('p.form_definition_id') . ' = ' . (int) $parent->id);
+                if (!$countTests) {
+                    $query->where($db->quoteName('s.is_test') . ' = 0');
+                }
+                foreach ($db->setQuery($query)->loadObjectList() ?: [] as $row) {
+                    $listed[(int) $row->id] = (int) $row->parent_submission_id;
+                }
+            }
+        } else {
+            $listed = $overview->missing($linkedFormId, $countTests);
+        }
 
         return [
             'tournament' => $tournament,
             'linked' => $linked,
             'parent' => $parent,
             'templates' => $templates,
-            'invitations' => Reminders::invitations(array_values($templates), (string) $linked->code),
+            'invitations' => $changed ? Reminders::ownEmails(array_values($templates)) : Reminders::invitations(array_values($templates), (string) $linked->code),
             'overview' => $overview,
             'countTests' => $countTests,
-            'missing' => $overview->missing($linkedFormId, $countTests),
+            'who' => $who === self::CHANGED ? self::CHANGED : self::MISSING,
+            'lastApply' => $lastApply,
+            'missing' => $listed,
         ];
     }
 
@@ -86,10 +122,10 @@ class RemindersModel extends BaseDatabaseModel
      * The reminders page: invitations, rows grouped by root entry (team order with a valid team field), each row
      * with its recipients and subject per invitation, last reminder, last email status and whether it starts ticked.
      */
-    public function page(int $tournamentId, int $linkedFormId): array
+    public function page(int $tournamentId, int $linkedFormId, string $who = self::MISSING): array
     {
         $db = $this->getDatabase();
-        $c = $this->context($tournamentId, $linkedFormId);
+        $c = $this->context($tournamentId, $linkedFormId, $who);
         $missing = $c['missing'];
         $entryIds = array_keys($missing);
         $rootIds = array_values(array_unique($missing));
@@ -139,7 +175,8 @@ class RemindersModel extends BaseDatabaseModel
             }
             $groups[$rootId]['rows'][] = [
                 'id' => $id,
-                'label' => $labelOf($id, $parentFormId),
+                // A changed self-schedule entry is named by its form (the team is the group)
+                'label' => $c['who'] === self::CHANGED ? (string) $c['linked']->title : $labelOf($id, $parentFormId),
                 'lastReminded' => $reminded[$id] ?? null,
                 'lastStatus' => $summary[$id]['last'] ?? null,
                 'ticked' => Reminders::startsTicked($reminded[$id] ?? null, $now),
@@ -148,7 +185,7 @@ class RemindersModel extends BaseDatabaseModel
         }
         uasort($groups, fn ($a, $b) => [$a['order'], $a['root']] <=> [$b['order'], $b['root']]);
 
-        $testsLeftOut = $c['countTests'] ? 0 : count($c['overview']->missing($linkedFormId, true)) - count($missing);
+        $testsLeftOut = $c['countTests'] || $c['who'] === self::CHANGED ? 0 : count($c['overview']->missing($linkedFormId, true)) - count($missing);
 
         return [
             'tournament' => $c['tournament'],
@@ -161,16 +198,18 @@ class RemindersModel extends BaseDatabaseModel
             'testsLeftOut' => $testsLeftOut,
             'limit' => $this->limit(),
             'prefix' => self::PREFIX,
+            'who' => $c['who'],
+            'lastApply' => $c['lastApply'],
         ];
     }
 
     /** The email a template makes for an entry (the preview), as sending would make it */
-    public function preview(int $tournamentId, int $linkedFormId, int $templateId, int $entryId, bool $prefix): array
+    public function preview(int $tournamentId, int $linkedFormId, int $templateId, int $entryId, bool $prefix, string $who = self::MISSING): array
     {
-        $c = $this->context($tournamentId, $linkedFormId);
+        $c = $this->context($tournamentId, $linkedFormId, $who);
         $this->checkTemplates($c, [$templateId]);
         if (!isset($c['missing'][$entryId])) {
-            throw new ValidationException('This entry is not waiting for “' . $c['linked']->title . '”.');
+            throw new ValidationException($c['who'] === self::CHANGED ? 'The last Apply did not write this entry.' : 'This entry is not waiting for “' . $c['linked']->title . '”.');
         }
 
         return (new EmailService($this->getDatabase()))->render($c['templates'][$templateId], $entryId, $prefix ? self::PREFIX : '');
@@ -184,10 +223,10 @@ class RemindersModel extends BaseDatabaseModel
      * @param int[] $entryIds
      * @return array{results: array, limit: array}
      */
-    public function send(int $tournamentId, int $linkedFormId, array $templateIds, array $entryIds, bool $prefix): array
+    public function send(int $tournamentId, int $linkedFormId, array $templateIds, array $entryIds, bool $prefix, string $who = self::MISSING): array
     {
         $db = $this->getDatabase();
-        $c = $this->context($tournamentId, $linkedFormId);
+        $c = $this->context($tournamentId, $linkedFormId, $who);
         $templateIds = array_values(array_unique(array_map('intval', $templateIds)));
         $this->checkTemplates($c, $templateIds);
         $email = new EmailService($db);
@@ -197,6 +236,10 @@ class RemindersModel extends BaseDatabaseModel
         foreach (array_values(array_unique(array_map('intval', $entryIds))) as $id) {
             if ($stopped !== null) {
                 $results[] = ['id' => $id, 'status' => 'limit', 'message' => ''];
+                continue;
+            }
+            if (!isset($c['missing'][$id]) && $c['who'] === self::CHANGED) {
+                $results[] = ['id' => $id, 'status' => 'skipped', 'message' => 'Not an entry the last Apply wrote'];
                 continue;
             }
             if (!isset($c['missing'][$id])) {
@@ -246,11 +289,12 @@ class RemindersModel extends BaseDatabaseModel
         return ['max' => $max] + Reminders::limit($max, $sent['count'], $sent['oldest']);
     }
 
-    /** @throws ValidationException unless every id is an invitation to the linked form */
+    /** @throws ValidationException unless every id is an email offered on this list */
     private function checkTemplates(array $c, array $templateIds): void
     {
         if (!$c['invitations']) {
-            throw new ValidationException('No email of “' . $c['parent']->title . '” has the link to “' . $c['linked']->title . '”.');
+            throw new ValidationException($c['who'] === self::CHANGED ? '“' . $c['linked']->title . '” has no enabled email.'
+                : 'No email of “' . $c['parent']->title . '” has the link to “' . $c['linked']->title . '”.');
         }
         $allowed = array_column($c['invitations'], 'id');
         if (!$templateIds) {
@@ -258,7 +302,8 @@ class RemindersModel extends BaseDatabaseModel
         }
         foreach ($templateIds as $id) {
             if (!in_array($id, $allowed, true)) {
-                throw new ValidationException('That email does not invite to “' . $c['linked']->title . '”.');
+                throw new ValidationException($c['who'] === self::CHANGED ? 'That email is not an email of “' . $c['linked']->title . '”.'
+                    : 'That email does not invite to “' . $c['linked']->title . '”.');
             }
         }
     }

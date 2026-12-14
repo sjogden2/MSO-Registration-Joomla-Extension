@@ -26,12 +26,15 @@ class HtmlView extends BaseHtmlView
     public bool $canApply = false;
     /** Hidden tournament: the proposal is shown, nothing can be applied. */
     public bool $locked = false;
+    /** U11: each team's own stored picks are kept (as pins); a URL parameter, off by default. */
+    public bool $keepOwn = false;
 
     public function display($tpl = null): void
     {
         $app = Factory::getApplication();
         $this->tournamentId = $app->getInput()->getInt('id', 0);
         $this->formId = $app->getInput()->getInt('form_id', 0);
+        $this->keepOwn = $app->getInput()->getBool('keep', false);
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SchedulesolverModel $model */
         $model = $this->getModel();
@@ -42,7 +45,7 @@ class HtmlView extends BaseHtmlView
 
         if ($this->tournamentId) {
             try {
-                $this->report = $model->buildReport($this->tournamentId, $this->formId);
+                $this->report = $model->buildReport($this->tournamentId, $this->formId, true, $this->keepOwn);
             } catch (ValidationException $e) {
                 $app->enqueueMessage($e->getMessage(), 'error');
                 $app->redirect('index.php?option=com_regforms&view=schedulesolver');

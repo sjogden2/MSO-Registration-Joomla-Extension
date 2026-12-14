@@ -114,6 +114,10 @@ inputs. Decide which kind the rule is:
    `ScheduleValidator` (submit, edit, import; `conflictsOfEntries()` for the admin's flags) and mirrored in the
    widget. The Schedule report (U7, 1.33.0) reads `ScheduleConflicts::clashes()`: overlaps as `find()` sees them
    (`ScheduleReportTest` checks they agree) plus two block events and passing time, by the solver's rule.
+   Pins (U11, 1.34.0) are cells fixed before the search: `solve()` turns each into a busy time of its students
+   (a block event of the pinned event), a place taken (`withPinnedPlaces()`) and a fixed time for a paired team.
+   A new rule of this kind must also hold against a pin there; `clashCheck()` reports each broken rule as an issue
+   with the cells it involves, and only issues between pins alone may remain (`pinProblems`; anything else throws).
 
 Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
 (`orderedValues()`), never which schedules are allowed.

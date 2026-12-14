@@ -9,6 +9,7 @@ use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
+use Joomla\Component\Regforms\Administrator\Service\SolverPins;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
@@ -41,9 +42,10 @@ class SchedulesolverModel extends BaseDatabaseModel
 
     /**
      * Everything the view needs: tournament, the schedule forms and the one solved, events, teams, the solver
-     * result, warnings, stored values and the apply plan.
+     * result, warnings, stored values, pins and the apply plan. $keepOwn (U11 decision 20, off by default): each
+     * team's own stored pick is kept, as a pin.
      */
-    public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true): array
+    public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true, bool $keepOwn = false): array
     {
         $db = $this->getDatabase();
 
@@ -77,6 +79,10 @@ class SchedulesolverModel extends BaseDatabaseModel
             'plan' => self::emptyPlan(),
             'blockers' => [],
             'blockClashes' => [],
+            'pins' => [],              // U11: team => event key => [start, source (admin|own), userId, created]
+            'keepOwn' => $keepOwn,
+            'solverInput' => null,
+            'lastApply' => null,       // U11: the form's last Apply (the Reminders page lists the teams it changed)
         ];
         if (!$selfScheduleForm) {
             $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
@@ -153,6 +159,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $report['events'] = $events;
         $report['eventFieldIds'] = $eventFieldIds;
+        $report['lastApply'] = (new SolverPins($db))->lastApply((int) $selfScheduleForm->id);
 
         $rootForm = $this->findRootFormForLinked($selfScheduleForm);
         if (!$rootForm) {
@@ -216,26 +223,25 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
 
         // Places held by entries the solver does not schedule (test entries in a live tournament, teams without a
-        // number or entered twice): the site counts every stored pick against capacity, so those places are taken
+        // number or entered twice): the site counts every stored pick against capacity, so those places are taken. A
+        // slot with none left stays in the input, marked full: the search skips it, a pin may still be there (U11).
         $scheduledEntries = array_filter(array_column($teams, 'selfScheduleSubmissionId'));
         foreach ($events as $evKey => &$ev) {
             $held = $this->heldCounts($ev['fieldId'], $scheduledEntries);
-            $slots = [];
-            $configured = count($ev['timeslots']);
-            foreach ($ev['timeslots'] as $ts) {
+            foreach ($ev['timeslots'] as &$ts) {
                 $taken = $held[$ts['startTime']] ?? 0;
                 if ($ts['capacity'] > 0 && $taken > 0) {
                     $report['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
                         . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries).';
                     if ($taken >= $ts['capacity']) {
-                        continue;   // full (a capacity of 0 would mean unlimited to the solver)
+                        $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
+                    } else {
+                        $ts['capacity'] -= $taken;
                     }
-                    $ts['capacity'] -= $taken;
                 }
-                $slots[] = $ts;
             }
-            $ev['timeslots'] = $slots;
-            $ev['allSlotsFull'] = $configured > 0 && !$slots;
+            unset($ts);
+            $ev['allSlotsFull'] = $ev['timeslots'] && !array_filter($ev['timeslots'], fn ($ts) => empty($ts['full']));
         }
         unset($ev);
         $report['events'] = $events;
@@ -312,6 +318,8 @@ class SchedulesolverModel extends BaseDatabaseModel
         foreach ($teams as $key => $team) {
             $solverTeams[(string) $key] = ['teamNumber' => (string) $key] + $team;
         }
+        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+        [$pins, $report['pins']] = $this->pinsFor((int) $selfScheduleForm->id, $teams, $events, $existingValues, $keepOwn, $report['warnings']);
         $solverInput = [
             'events' => $events,
             'teams' => $solverTeams,
@@ -319,8 +327,9 @@ class SchedulesolverModel extends BaseDatabaseModel
             'cutoffs' => $cutoffs,
             'pairings' => $pairings,
             'pairingRequiredEvents' => $pairingRequiredEvents,
+            'pins' => $pins,
         ];
-        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
+        $report['solverInput'] = $solverInput;
 
         // Students whose block events clash with each other (#87): the block schedule sets them, the solver cannot
         // fix them. Student names carry " #<entry id>" to keep them unique within a team; shown without it.
@@ -459,17 +468,18 @@ class SchedulesolverModel extends BaseDatabaseModel
      * Write the proposal the admin reviewed ($fingerprint) into the teams' self-schedule entries, creating
      * entries that do not exist yet. Runs under the tournament's lock (public submissions check capacity under
      * the same lock), re-solves, and refuses when the result differs from what was reviewed. Sends no emails.
+     * Clears the form's pins (U11 decision 22) and records the entries it wrote (the Reminders page reads it).
      *
      * @throws ValidationException with a message for the admin
      */
-    public function applyProposal(int $tournamentId, int $formId, string $fingerprint): array
+    public function applyProposal(int $tournamentId, int $formId, string $fingerprint, bool $keepOwn = false): array
     {
         $db = $this->getDatabase();
 
-        return TournamentMutex::run($db, $tournamentId, function () use ($db, $tournamentId, $formId, $fingerprint) {
+        return TournamentMutex::run($db, $tournamentId, function () use ($db, $tournamentId, $formId, $fingerprint, $keepOwn) {
             // Inputs read again under the lock; the result comes from the session, never solved here (the lock
             // would be held for the whole search while public submissions wait)
-            $report = $this->buildReport($tournamentId, $formId, false);
+            $report = $this->buildReport($tournamentId, $formId, false, $keepOwn);
             if ($report['tournament']->status === TournamentStatus::HIDDEN) {
                 throw new ValidationException(TournamentLock::MESSAGE);   // hidden since the controller checked
             }
@@ -528,6 +538,9 @@ class SchedulesolverModel extends BaseDatabaseModel
                             ->where($db->quoteName('id') . ' = ' . (int) $submissionId))->execute();
                     }
                 }
+                $pins = new SolverPins($db);
+                $pinsCleared = $pins->clear((int) $form->id);
+                $pins->recordApply((int) $form->id, array_values($entryOf), (int) Factory::getApplication()->getIdentity()->id ?: null);
                 $db->transactionCommit();
                 Factory::getApplication()->getSession()->clear(self::SESSION_KEY);   // the entries changed; nothing cached applies
             } catch (\Throwable $e) {
@@ -543,8 +556,181 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'notParticipating' => $plan['notParticipating'],
                 'notShown' => $plan['notShown'],
                 'newEntries' => $plan['newEntries'],
+                'pinsCleared' => $pinsCleared,
             ];
         });
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // Pins (plan Phase 7, U11)
+    // ──────────────────────────────────────────────────────────────
+
+    /**
+     * The pins the solver keeps (team => event key => start), and what the page shows of each: the admin's stored pins
+     * and, with $keepOwn, each team's own stored pick (the admin's pin wins on the same cell). A stored pin the solver
+     * cannot keep (its team is left out, no student has the event any more or the team's answers hide it, the time is
+     * not a timeslot any more) is left out with a warning; it stays stored until Apply or Clear pins.
+     *
+     * @return array{0: array, 1: array}
+     */
+    private function pinsFor(int $formId, array $teams, array $events, array $existingValues, bool $keepOwn, array &$warnings): array
+    {
+        $pins = [];
+        $meta = [];
+        $isSlot = fn (string $evKey, string $start): bool => in_array($start, array_column($events[$evKey]['timeslots'], 'startTime'), true);
+        $needs = fn (string $key, string $evKey): bool => ScheduleSolver::need($teams[$key], $evKey, $events[$evKey]) === ScheduleSolver::NEEDED;
+        if ($keepOwn) {
+            foreach ($existingValues as $key => $byEvent) {
+                foreach ($byEvent as $evKey => $raw) {
+                    [$key, $evKey] = [(string) $key, (string) $evKey];
+                    $start = $this->stripStateSuffix(trim((string) $raw));
+                    if ($start !== '' && isset($events[$evKey]) && $isSlot($evKey, $start) && $needs($key, $evKey)) {
+                        $pins[$key][$evKey] = $start;
+                        $meta[$key][$evKey] = ['start' => $start, 'source' => 'own', 'userId' => null, 'created' => ''];
+                    }
+                }
+            }
+        }
+        $teamOf = [];
+        foreach ($teams as $key => $team) {
+            $teamOf[(int) $team['rootSubmissionId']] = (string) $key;
+        }
+        $eventOf = [];
+        foreach ($events as $evKey => $ev) {
+            $eventOf[(int) $ev['fieldId']] = (string) $evKey;
+        }
+        $leftOut = 0;
+        foreach ((new SolverPins($this->getDatabase()))->forForm($formId) as $entryId => $byField) {
+            foreach ($byField as $fieldId => $pin) {
+                $key = $teamOf[$entryId] ?? null;
+                $evKey = $eventOf[$fieldId] ?? null;
+                if ($key === null || $evKey === null) {
+                    $leftOut++;
+                    continue;
+                }
+                $what = 'The pin of team ' . $teams[$key]['teamNumber'] . ', "' . $events[$evKey]['label'] . '" at ' . $pin['start'] . ', is left out: ';
+                if (!$needs($key, $evKey)) {
+                    $warnings[] = $what . 'no student of the team has the event any more, or the team\'s answers hide the question.';
+                } elseif (!$isSlot($evKey, $pin['start'])) {
+                    $warnings[] = $what . 'that time is no longer a timeslot of the event.';
+                } else {
+                    $pins[$key][$evKey] = $pin['start'];
+                    $meta[$key][$evKey] = ['source' => 'admin'] + $pin;
+                }
+            }
+        }
+        if ($leftOut) {
+            $warnings[] = $leftOut . ($leftOut === 1 ? ' pin is' : ' pins are') . ' left out: the team is not scheduled (no team number, or its number entered twice), or the question has no event name.';
+        }
+
+        return [$pins, $meta];
+    }
+
+    /**
+     * One cell of the proposal, for the pin dialog: the team, the event, its proposal and pin, and per timeslot the
+     * places (after entries the solver does not schedule), how many other teams are pinned and proposed there, and
+     * what pinning this cell there would break against the other pins and the block events (decision 21: warned,
+     * not refused) or accept as an allowed conflict.
+     *
+     * @throws ValidationException
+     */
+    public function cellOptions(int $tournamentId, int $formId, int $teamEntryId, int $fieldId, bool $keepOwn): array
+    {
+        $report = $this->buildReport($tournamentId, $formId, true, $keepOwn);
+        [$key, $evKey] = $this->cellOf($report, $formId, $teamEntryId, $fieldId);
+        $ev = $report['events'][$evKey];
+        $result = $report['solverResult'];
+        $pins = $result['pinned'] ?? [];
+        $slots = [];
+        foreach ($ev['timeslots'] as $ts) {
+            $start = (string) $ts['startTime'];
+            $trial = $pins;
+            $trial[$key][$evKey] = $start;
+            $check = ScheduleSolver::pinCheck($report['solverInput'], $trial, $key, $evKey);
+            $pinned = $proposed = 0;
+            foreach ($result['proposals'] as $team => $byEvent) {
+                if ((string) $team !== $key && ($byEvent[$evKey] ?? null) === $start) {
+                    isset($pins[$team][$evKey]) ? $pinned++ : $proposed++;
+                }
+            }
+            $slots[] = ['start' => $start, 'places' => !empty($ts['full']) ? 0 : ((int) $ts['capacity'] > 0 ? (int) $ts['capacity'] : null),
+                'pinned' => $pinned, 'proposed' => $proposed] + $check;
+        }
+
+        return [
+            'team' => (string) $report['teams'][$key]['teamNumber'],
+            'event' => (string) $ev['label'],
+            'proposal' => $result['proposals'][$key][$evKey] ?? null,
+            'pin' => $report['pins'][$key][$evKey] ?? null,
+            'slots' => $slots,
+        ];
+    }
+
+    /**
+     * Pin a cell to a timeslot (replacing its pin). The time must be a timeslot of the question and the team must
+     * need the event; any other rule it breaks is the admin's call (decision 21).
+     *
+     * @throws ValidationException
+     */
+    public function setPin(int $tournamentId, int $formId, int $teamEntryId, int $fieldId, string $start): void
+    {
+        $report = $this->buildReport($tournamentId, $formId, false);
+        [, $evKey] = $this->cellOf($report, $formId, $teamEntryId, $fieldId);
+        $ev = $report['events'][$evKey];
+        if (!in_array($start, array_column($ev['timeslots'], 'startTime'), true)) {
+            throw new ValidationException('"' . $start . '" is not a timeslot of "' . $ev['label'] . '".');
+        }
+        (new SolverPins($this->getDatabase()))->set($formId, $teamEntryId, $fieldId, $start, (int) Factory::getApplication()->getIdentity()->id ?: null);
+    }
+
+    /** @throws ValidationException unless the form is a schedule form of the tournament */
+    public function removePin(int $tournamentId, int $formId, int $teamEntryId, int $fieldId): void
+    {
+        $this->assertScheduleForm($tournamentId, $formId);
+        (new SolverPins($this->getDatabase()))->remove($formId, $teamEntryId, $fieldId);
+    }
+
+    /** @return int pins removed @throws ValidationException unless the form is a schedule form of the tournament */
+    public function clearPins(int $tournamentId, int $formId): int
+    {
+        $this->assertScheduleForm($tournamentId, $formId);
+
+        return (new SolverPins($this->getDatabase()))->clear($formId);
+    }
+
+    private function assertScheduleForm(int $tournamentId, int $formId): void
+    {
+        if (!in_array($formId, array_map(fn ($f) => (int) $f->id, $this->findScheduleForms($tournamentId)), true)) {
+            throw new ValidationException('That form is not a schedule form of this tournament.');
+        }
+    }
+
+    /**
+     * [team key, event key] of a cell the team needs, in the report of the form asked for.
+     *
+     * @throws ValidationException
+     */
+    private function cellOf(array $report, int $formId, int $teamEntryId, int $fieldId): array
+    {
+        if (!$report['selfScheduleFormDef'] || (int) $report['selfScheduleFormDef']->id !== $formId || !$report['events']) {
+            throw new ValidationException(trim('There is no proposal for that form. ' . implode(' ', $report['warnings'])));
+        }
+        $key = null;
+        foreach ($report['teams'] as $k => $team) {
+            if ((int) $team['rootSubmissionId'] === $teamEntryId) {
+                $key = (string) $k;
+            }
+        }
+        $evKey = isset($report['events'][(string) $fieldId]) ? (string) $fieldId : null;
+        if ($key === null || $evKey === null) {
+            throw new ValidationException('That team or event is not in the proposal (the page may be out of date).');
+        }
+        if (ScheduleSolver::need($report['teams'][$key], $evKey, $report['events'][$evKey]) !== ScheduleSolver::NEEDED) {
+            throw new ValidationException('Team ' . $report['teams'][$key]['teamNumber'] . ' does not need "' . $report['events'][$evKey]['label']
+                . '": no student of the team has the event, or the team\'s answers hide the question.');
+        }
+
+        return [$key, $evKey];
     }
 
     // ──────────────────────────────────────────────────────────────

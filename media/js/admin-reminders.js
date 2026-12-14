@@ -5,7 +5,8 @@
 document.addEventListener('DOMContentLoaded', function () {
     const cfg = Joomla.getOptions('com_regforms.reminders');
     const table = document.getElementById('remindersTable');
-    if (!cfg || !table) return;
+    // No invitation email: the rows are listed, nothing can be sent (the page says why; the boxes are disabled)
+    if (!cfg || !table || !cfg.invitations.length) return;
 
     const baseUrl = 'index.php?option=com_regforms';
     const templateBoxes = Array.from(document.querySelectorAll('.reminder-template'));
@@ -110,7 +111,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function loadPreview() {
         const qs = new URLSearchParams({
             task: 'reminders.preview', format: 'json', [cfg.token]: 1, tournament_id: cfg.tournamentId,
-            linked_form_id: cfg.linkedFormId, template_id: previewTemplate.value, entry_id: previewEntry, prefix: prefix() ? 1 : 0,
+            linked_form_id: cfg.linkedFormId, template_id: previewTemplate.value, entry_id: previewEntry, prefix: prefix() ? 1 : 0, who: cfg.who,
         });
         document.getElementById('previewError').innerHTML = '';
         fetch(baseUrl + '&' + qs).then((r) => RegForms.parseJsonResponse(r)).then((json) => {
@@ -214,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 break;
             }
             text.textContent = `Sending ${num(Math.min(i + cfg.batch, list.length))} of ${num(list.length)}…`;
-            const body = new URLSearchParams({ tournament_id: cfg.tournamentId, linked_form_id: cfg.linkedFormId, prefix: usePrefix ? 1 : 0, [cfg.token]: 1 });
+            const body = new URLSearchParams({ tournament_id: cfg.tournamentId, linked_form_id: cfg.linkedFormId, prefix: usePrefix ? 1 : 0, who: cfg.who, [cfg.token]: 1 });
             templates.forEach((t) => body.append('template_ids[]', t));
             list.slice(i, i + cfg.batch).forEach((id) => body.append('entry_ids[]', id));
             let data;

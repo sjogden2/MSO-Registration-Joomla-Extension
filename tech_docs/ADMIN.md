@@ -79,7 +79,10 @@ The Schedule Solver (built in 1.19.0) uses: Solved `rf-done`, Partial `rf-pendin
 Apply proposal is its primary; cells that could not be placed on `--rf-admin-error-bg` with
 `--rf-admin-error-text`; cells that differ from the stored pick on `--rf-admin-pending-cell-bg` with a 2 px
 `--rf-admin-pending-ring` and `--rf-admin-pending-strong` "was" text (the ring and text have light-mode
-values of their own, because Atum's `--warning` is 1.7:1 on white).
+values of their own, because Atum's `--warning` is 1.7:1 on white). Pins (1.34.0): *Pinned* and *Team's pick*
+`rf-tag`, *Breaks a rule* `rf-error`; a pinned cell has a 2 px `--rf-admin-control-border` ring; in the pin dialog
+a broken rule is `rf-admin-warning-text` (a warning, not a refusal); Pin is the dialog's primary, Remove pin and
+Clear pins are destructive outlines.
 
 The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
 *Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
@@ -294,6 +297,25 @@ them), from the entries as they are now. Opening it writes nothing.
   page was opened (a team edited its picks, a new entry), or the page was opened in another session, nothing
   is written and the page asks to review the proposal again
   ([SECURITY.md](SECURITY.md#schedule-solver-apply)).
+- **Pins** (plan Phase 7, U11, 1.34.0; edit permission, not in a hidden tournament). Click a time in the grid (or
+  the ✗ / dash of a cell not placed) to open the pin dialog: every timeslot of the event with its places (*2 of 2
+  places taken (1 pinned)*; *a team placed there moves* when the others there are not pinned) and, in amber, each
+  rule pinning it there would break against the other pins, the team's block events, its cutoff and the places
+  (*Breaks a rule: "Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann*).
+  **Pin** keeps that time: the page solves again, and the search places everything else around the pins, so
+  nothing it places breaks a rule with a pin (a paired team's event is held to the pinned time's quarter). A pin
+  that breaks a rule is kept, not refused: the cell shows **Pinned** and a red **Breaks a rule** chip (the rule
+  in its tooltip). **Pinned times** above the grid lists the pins (team, event, time, who and when, the rules
+  broken), with **Remove pin** per row and **Clear pins**. Pins are stored per schedule form
+  (`#__regforms_solver_pins`) until Apply, which writes them with the rest of the proposal and clears them, or
+  Clear pins. A pin is left out (with a warning; it stays stored) when its team is not scheduled any more, no
+  student has the event or the team's answers hide the question, or its time is no longer a timeslot.
+- **Keep teams' own picks** (off by default): each team's stored pick is kept as if pinned (**Team's pick**), so
+  the solver places only what is not picked yet. Own picks that break a rule are listed under Pinned times (not
+  removable: they are the team's). The setting is part of the page's address and of Apply.
+- **After Apply** the page shows *Last applied …, to n teams* and **Email the teams it changed**: the Reminders
+  page for this form, listing the self-schedule entries that Apply wrote, with the form's own emails
+  ([Reminders](#reminders-viewreminders)). No email is sent on its own.
 
 ### Schedule report (`view=schedulereport`)
 
@@ -565,6 +587,12 @@ permission; not in a hidden tournament (the page and every request check both).
   field](#form-definition-editor-viewformdefinitionlayoutedit) (the team, then the entry's first answers), else by
   registration. A row is named by the entry's first two answered questions (Text, Number, Dropdown, Multiple Choice).
   Test entries are left out outside a draft (a note gives their number), as in the stats.
+- **Or: the teams the Schedule Solver's last Apply changed** (U11, 1.34.0; for a self-schedule form the solver has
+  applied to). A line at the top switches between the two lists; the solver page links here after an Apply. The rows
+  are the self-schedule entries that Apply wrote (still entries, test entries only in a draft), grouped by team. The
+  emails offered are the **self-schedule form's own** enabled emails (e.g. one with `[[editURL]]`, which opens the
+  entry with the times the solver wrote); *On edit* ones start ticked, as Apply marks the entries edited. The team
+  form's invitations are not offered here. None enabled: a red message names the form; nothing can be sent.
 - **What is sent:** the **invitations** — the parent form's enabled emails whose body has
   `[[#linkedFormURL:<linked form code>]]`, the link the family needs. *On submit* ones start ticked, *On edit* ones
   unticked; other emails of the form are not offered. Each email goes to its own recipients with today's answers,

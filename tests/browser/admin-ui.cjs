@@ -139,6 +139,13 @@ const SCREENS = (site, f) => {
             await p.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
         }],
         ['schedule solver (Conflict accepted)', `${A}&view=schedulesolver&id=${f.conflictSolver.t}`],
+        // Solver pins (plan Phase 7, U11): Pinned times list, Pinned and Breaks a rule in the grid, the pin dialog
+        ['schedule solver (Pinned times, Pinned, Breaks a rule)', `${A}&view=schedulesolver&id=${f.pins.t}`],
+        ['schedule solver (pin dialog open: a time that breaks a rule)', `${A}&view=schedulesolver&id=${f.pins.t}`, async (p) => {
+            await p.locator(`.schedulesolver-table tr[data-team="1"] .ss-pick[data-field="${f.pins.f_oral}"]`).click();
+            await p.locator('#pinDialog[open] #pinDialogTimes:not([hidden])').waitFor({ timeout: 30000 });
+        }],
+        ['reminders (teams the last solver Apply changed)', `${A}&view=reminders&tournament_id=${f.pins.t}&linked_form_id=${f.pins.sched}&who=changed`],
         // Schedule report (plan Phase 7, U7): every flag at once, the Flags table, Not submitted
         ['schedule report (every flag, Flags table, Not submitted)', `${A}&view=schedulereport&id=${f.report.t}`],
         ['form field (schedule: Allow conflicts)', `${A}&task=formfield.edit&id=${f.conflicts.f_oral}&form_definition_id=${f.conflicts.sched}`],
@@ -281,7 +288,7 @@ async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
     fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags'),
         conflicts: cli('--conflict-fixture', 'gate', 'flags'), conflictSolver: cli('--conflict-fixture', 'gate-solver', 'solver'),
-        report: cli('--report-fixture', 'gate-report', 'gate') };
+        report: cli('--report-fixture', 'gate-report', 'gate'), pins: cli('--pins-fixture', 'gate-pins', 'gate') };
     const pages = {};
     for (const scheme of ['light', 'dark']) pages[scheme] = await adminPage(browser, site, scheme, watch);
     try {

@@ -38,6 +38,25 @@ final class Reminders
     }
 
     /**
+     * The emails a self-schedule form's entries get after the Schedule Solver changed them (U11): the form's own enabled
+     * emails; On edit ones start ticked (Apply marks the entries edited, as a team's own edit would).
+     *
+     * @param object[] $templates the linked form's templates
+     * @return array[] [id, event, subject, ticked]
+     */
+    public static function ownEmails(array $templates): array
+    {
+        $out = [];
+        foreach ($templates as $t) {
+            if ((int) $t->enabled) {
+                $out[] = ['id' => (int) $t->id, 'event' => (string) $t->event, 'subject' => (string) $t->subject, 'ticked' => $t->event === 'on_edit'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * How many more emails the hourly limit allows now (null = no limit), and when the next one may go when none.
      *
      * @param int         $maxPerHour 0 = unlimited

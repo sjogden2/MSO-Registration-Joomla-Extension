@@ -636,6 +636,31 @@ if ($filter === '--overview-fixture') {
     exit(0);
 }
 
+if ($filter === '--pins-fixture') {
+    // Browser tests and the admin UI gate: Solver pins (it-conflicts-<tag>, reportFixture() with Mock Trial at one place
+    // per time); "gate": also a pin that breaks a rule (team 1, Oral at Mon 09:00), one that does not (team 2, Mock at
+    // Mon 09:30), the self-schedule form's emails and an Apply record of a self-schedule entry of team 2 (Reminders);
+    // "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        conflictCleanup($tag);
+        exit(0);
+    }
+    $x = reportFixture($tag);
+    q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots[0].capacity', 1, '$.timeslots[1].capacity', 1) WHERE id = {$x['f_mock']}");
+    if (($argv[3] ?? '') === 'gate') {
+        $now = date('Y-m-d H:i:s');
+        ins('regforms_solver_pins', ['form_id' => $x['sched'], 'submission_id' => $x['team_id'], 'field_id' => $x['f_oral'], 'start_time' => 'Mon 09:00', 'created' => $now]);
+        ins('regforms_solver_pins', ['form_id' => $x['sched'], 'submission_id' => $x['team2_id'], 'field_id' => $x['f_mock'], 'start_time' => 'Mon 09:30', 'created' => $now]);
+        pinsEmails($x);
+        $entry = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['team2_id'], 'status' => 'edited', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $entry, 'field_id' => $x['f_mock'], 'value' => 'Mon 09:30:selected']);
+        ins('regforms_solver_applies', ['form_id' => $x['sched'], 'entries' => json_encode([$entry]), 'applied_at' => $now]);
+    }
+    echo json_encode($x), "\n";
+    exit(0);
+}
+
 if ($filter === '--report-fixture') {
     // Browser tests and the admin UI gate: the Schedule report (it-conflicts-<tag>, reportFixture()); "gate": every
     // flag at once; "delete" removes it
@@ -5714,6 +5739,164 @@ $T('[P7 report] the Schedule report: every team against every event as stored, t
         }, '/administrator/index.php?option=com_users&view=users');
     } finally {
         conflictCleanup('report');
+    }
+});
+
+// ── Solver pins (plan Phase 7, U11) ─────────────────────────────────────────
+
+/**
+ * The self-schedule form's own emails (U11, the Reminders list of entries the last Apply wrote): a Coach Email on the
+ * team form (team 1: coach1@example.org, team 2: coach2@example.org), an On submit and an On edit email to it.
+ */
+function pinsEmails(array &$x): void
+{
+    $now = date('Y-m-d H:i:s');
+    $x['f_coach'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'EMAIL', 'label' => 'Coach Email', 'name' => 'coach-email', 'help_text' => '',
+        'required' => 0, 'sort_order' => 2, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    ins('regforms_submission_values', ['submission_id' => $x['team_id'], 'field_id' => $x['f_coach'], 'value' => 'coach1@example.org']);
+    ins('regforms_submission_values', ['submission_id' => $x['team2_id'], 'field_id' => $x['f_coach'], 'value' => 'coach2@example.org']);
+    $tpl = fn (string $event, string $subject) => ins('regforms_email_templates', ['form_definition_id' => $x['sched'], 'event' => $event, 'subject' => $subject,
+        'body' => '<p>Your times: [[editURL]]</p>', 'recipient_fields' => json_encode([['field_id' => $x['f_coach']]]), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $x['tpl_sched_submit'] = $tpl('on_submit', 'Schedule submitted');
+    $x['tpl_sched_edit'] = $tpl('on_edit', 'Schedule changed');
+}
+
+/** The pin dialog's JSON for one cell (schedulesolver.options), as the page's script asks for it. */
+function pinOptions(string $jar, string $token, array $x, int $entry, int $field, bool $keep = false, bool $withToken = true): array
+{
+    $r = http('GET', "/administrator/index.php?option=com_regforms&task=schedulesolver.options&format=json&id={$x['t']}&form_id={$x['sched']}&entry=$entry&field=$field"
+        . ($keep ? '&keep=1' : '') . ($withToken ? "&$token=1" : ''), null, [], $jar);
+    return json_decode($r['body'], true) ?? ['success' => false, 'message' => 'not JSON: HTTP ' . $r['status'] . ' ' . substr(strip_tags($r['body']), 0, 200)];
+}
+
+/** POST a pin task as the page's forms do; returns the solver page shown afterwards (decoded). */
+function pinPost(string $jar, string $token, array $x, string $task, array $params, bool $keep = false): string
+{
+    $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => "schedulesolver.$task", 'id' => $x['t'], 'form_id' => $x['sched']] + $params
+        + ($keep ? ['keep' => 1] : []) + ($token !== '' ? [$token => 1] : []), [], $jar);
+    check(in_array($r['status'], [303, 302, 301], true), "$task did not redirect: HTTP " . $r['status'] . ' ' . substr(strip_tags($r['body']), 0, 300));
+    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
+}
+
+function pinsOf(array $x): array
+{
+    return array_map(fn ($r) => $r['submission_id'] . ':' . $r['field_id'] . '=' . $r['start_time'],
+        q("SELECT submission_id, field_id, start_time FROM jos_regforms_solver_pins WHERE form_id = {$x['sched']} ORDER BY submission_id, field_id")->fetch_all(MYSQLI_ASSOC));
+}
+
+$T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the proposal is solved around pins, a pin that breaks a rule is kept and named; Apply writes and clears them and records the teams for Reminders', function () {
+    $x = reportFixture('pins');
+    pinsEmails($x);
+    try {
+        [$oral, $mock] = [$x['f_oral'], $x['f_mock']];
+        // Mock Trial: one place per time (Ben needs 20 min between Oral and Mock; Ann has a block event Mon 09:00-09:20)
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timeslots[0].capacity', 1, '$.timeslots[1].capacity', 1) WHERE id = $mock");
+        $team2 = $x['team2_id'];
+        [$jar, $token] = adminSession();
+        $page = html_entity_decode(solverPage($jar, $x['t']), ENT_QUOTES);
+        $cells = solverCells($page);
+        check([$cells['1'][$oral]['slot'], $cells['1'][$mock]['slot'], $cells['2'][$mock]['slot']] === ['Mon 10:00', 'Mon 09:00', 'Mon 09:30'], 'free proposal: ' . json_encode($cells));
+        check(substr_count($page, 'class="ss-pick"') === 3, 'a time button per needed cell: ' . substr_count($page, 'class="ss-pick"'));
+
+        // The dialog: per time, places and what it would break
+        $o = pinOptions($jar, $token, $x, $x['team_id'], $oral);
+        check($o['success'] && $o['data']['team'] === '1' && $o['data']['event'] === 'Oral Argument' && $o['data']['proposal'] === 'Mon 10:00' && $o['data']['pin'] === null, 'options: ' . json_encode($o));
+        check(array_column($o['data']['slots'], 'start') === ['Mon 09:00', 'Mon 09:30', 'Mon 10:00'], 'times: ' . json_encode($o['data']['slots']));
+        check($o['data']['slots'][0]['problems'] === ['"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.']
+            && $o['data']['slots'][2]['problems'] === [], 'problems: ' . json_encode($o['data']['slots']));
+        $m = pinOptions($jar, $token, $x, $team2, $mock)['data']['slots'];
+        check([$m[0]['places'], $m[0]['proposed'], $m[1]['places'], $m[1]['proposed']] === [1, 1, 1, 0], 'places: ' . json_encode($m));
+        check(!pinOptions($jar, $token, $x, $x['team_id'], $oral, false, false)['success'], 'options without the token');
+        $none = pinOptions($jar, $token, $x, $team2, $oral);
+        check(!$none['success'] && str_contains($none['message'], 'Team 2 does not need "Oral Argument"'), 'options of a cell the team does not need: ' . json_encode($none));
+
+        // Pin Oral at 09:00 for team 1: kept, the rule named; Ben's Mock Trial has no time left (overlap, or 15 min < 20)
+        $page = pinPost($jar, $token, $x, 'pin', ['entry' => $x['team_id'], 'field' => $oral, 'start' => 'Mon 09:00']);
+        check(pinsOf($x) === ["{$x['team_id']}:$oral=Mon 09:00"], 'stored: ' . json_encode(pinsOf($x)));
+        $cells = solverCells($page);
+        check($cells['1'][$oral]['slot'] === 'Mon 09:00' && str_contains($cells['1'][$oral]['class'], 'ss-pinned') && str_contains($cells['1'][$oral]['text'], 'Pinned Breaks a rule'), 'pinned cell: ' . json_encode($cells['1'][$oral]));
+        check($cells['1'][$mock]['slot'] === null && str_contains($cells['1'][$mock]['text'], 'a block event or a pinned time'), 'Mock around the pin: ' . json_encode($cells['1'][$mock]));
+        check(preg_match('#<section class="schedulesolver-pins.*?</section>#s', $page, $sec) === 1 && str_contains(preg_replace('/\s+/', ' ', strip_tags($sec[0])), '1 Oral Argument Mon 09:00')
+            && str_contains($sec[0], '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'Pinned times list');
+
+        // Refused: a time that is not a timeslot, a cell the team does not need, no token, no edit permission, a hidden tournament
+        $before = pinsOf($x);
+        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 11:00']), 'The time was not pinned: "Mon 11:00" is not a timeslot of "Mock Trial".'), 'not a timeslot');
+        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $oral, 'start' => 'Mon 09:30']), 'Team 2 does not need "Oral Argument"'), 'not needed');
+        $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'schedulesolver.pin', 'id' => $x['t'], 'form_id' => $x['sched'], 'entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:30'], [], $jar);
+        check(pinsOf($x) === $before, 'pinned without the token: HTTP ' . $r['status']);
+        withRestrictedManager(['core.edit'], function ($jar2, $token2) use ($x, $team2, $mock, $before) {
+            pinPost($jar2, $token2, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:30']);
+            pinPost($jar2, $token2, $x, 'clearPins', []);
+            check(pinsOf($x) === $before, 'pinned or cleared without core.edit: ' . json_encode(pinsOf($x)));
+            check(!pinOptions($jar2, $token2, $x, $team2, $mock)['success'], 'options without core.edit');
+        });
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$x['t']}");
+        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:30']), 'The time was not pinned:') && pinsOf($x) === $before, 'pinned in a hidden tournament');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+
+        // Two pins at once; a pin replaced; one removed
+        pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:00']);
+        $page = pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:30']);
+        check(pinsOf($x) === ["{$x['team_id']}:$oral=Mon 09:00", "$team2:$mock=Mon 09:30"], 'replaced: ' . json_encode(pinsOf($x)));
+        $o = pinOptions($jar, $token, $x, $team2, $mock)['data'];
+        check($o['pin']['start'] === 'Mon 09:30' && $o['pin']['source'] === 'admin', 'dialog knows the pin: ' . json_encode($o['pin']));
+
+        // Apply writes the proposal with its pins, clears them, records the teams it wrote
+        $fingerprint = fingerprintOf($page);
+        $after = solverApply($jar, $token, $x['t'], $x['sched'], $fingerprint);
+        check(str_contains($after, '2 pins were cleared.') && pinsOf($x) === [], 'after Apply: ' . json_encode(pinsOf($x)));
+        $stored = fn (int $team, int $field) => one("SELECT v.value FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id
+            WHERE s.form_definition_id = {$x['sched']} AND s.parent_submission_id = $team AND v.field_id = $field")['value'] ?? null;
+        check([$stored($x['team_id'], $oral), $stored($team2, $mock)] === ['Mon 09:00:selected', 'Mon 09:30:selected'], 'written');
+        $entry2 = (int) one("SELECT id FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']} AND parent_submission_id = $team2")['id'];
+        $apply = one("SELECT entries FROM jos_regforms_solver_applies WHERE form_id = {$x['sched']} ORDER BY id DESC LIMIT 1");
+        check(json_decode($apply['entries'], true) === [$entry2], 'recorded entries (team 1 already had its picks; team 2\'s entry is new): ' . $apply['entries']);
+        check(str_contains($after, 'Email the teams it changed'), 'link to the Reminders page');
+
+        // Reminders: the entries the last Apply wrote, offered the self-schedule form's own emails (On edit ticked)
+        $rem = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=reminders&tournament_id={$x['t']}&linked_form_id={$x['sched']}&who=changed", null, [], $jar)['body'], ENT_QUOTES);
+        check(str_contains(preg_replace('/\s+/', ' ', strip_tags($rem)), 'changed “Schedule” for 1 team.'), 'Reminders lead');
+        preg_match_all('/data-entry-id="(\d+)"/', $rem, $ids);
+        check(array_map('intval', $ids[1]) === [$entry2], 'Reminders rows: ' . json_encode($ids[1]));
+        preg_match_all('/class="form-check-input reminder-template" type="checkbox" id="tpl\d+" value="(\d+)"( checked)?/', $rem, $tpls, PREG_SET_ORDER);
+        check(array_map(fn ($m) => [(int) $m[1], isset($m[2])], $tpls) === [[$x['tpl_sched_submit'], false], [$x['tpl_sched_edit'], true]], 'emails offered: ' . json_encode($tpls));
+        $base = ['tournament_id' => $x['t'], 'linked_form_id' => $x['sched'], 'who' => 'changed'];
+        $entryUuid = one("SELECT uuid FROM jos_regforms_submissions WHERE id = $entry2")['uuid'];
+        $p = adminJson($jar, $token, 'reminders.preview', $base + ['template_id' => $x['tpl_sched_edit'], 'entry_id' => $entry2], 'GET');
+        check(($p['data']['subject'] ?? '') === 'Schedule changed' && $p['data']['to'] === ['coach2@example.org'] && str_contains($p['data']['body'], "?edit=$entryUuid"), 'preview: ' . json_encode($p));
+        check(str_contains(adminJson($jar, $token, 'reminders.preview', $base + ['template_id' => $x['tpl_sched_edit'], 'entry_id' => $team2], 'GET')['message'] ?? '',
+            'The last Apply did not write this entry.'), 'preview of an entry the Apply did not write');
+        check(!(adminJson($jar, $token, 'reminders.preview', ['who' => 'missing'] + $base + ['template_id' => $x['tpl_sched_edit'], 'entry_id' => $entry2], 'GET')['success'] ?? true),
+            'the missing list does not offer the form\'s own emails');
+        $before = mailFiles();
+        $r = adminJson($jar, $token, 'reminders.send', $base + flatList('template_ids', [$x['tpl_sched_edit']]) + flatList('entry_ids', [$entry2]));
+        $mails = newMail($before);
+        check(array_column($r['data']['results'] ?? [], 'status', 'id') === [$entry2 => 'sent'] && count($mails) === 1 && str_contains($mails[0], 'Subject: Schedule changed')
+            && str_contains($mails[0], "?edit=$entryUuid"), 'sent: ' . json_encode($r) . ' ' . count($mails));
+        q("UPDATE jos_regforms_email_templates SET enabled = 0 WHERE form_definition_id = {$x['sched']}");
+        $rem = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=reminders&tournament_id={$x['t']}&linked_form_id={$x['sched']}&who=changed", null, [], $jar)['body'], ENT_QUOTES);
+        check(str_contains(preg_replace('/\s+/', ' ', strip_tags($rem)), '“Schedule” has no enabled email, so there is nothing to send.'), 'no email: the form is named');
+        q("UPDATE jos_regforms_email_templates SET enabled = 1 WHERE form_definition_id = {$x['sched']}");
+
+        // Keep teams' own picks: the stored picks are kept; team 1's Oral pick breaks the block-event rule and is listed
+        $page = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=schedulesolver&id={$x['t']}&keep=1", null, [], $jar)['body'], ENT_QUOTES);
+        $cells = solverCells($page);
+        check(str_contains($cells['1'][$oral]['text'], "Team's pick Breaks a rule") && str_contains($cells['2'][$mock]['text'], "Team's pick"), 'own picks: ' . json_encode($cells));
+        check(preg_match('#<section class="schedulesolver-pins.*?</section>#s', $page, $sec) === 1 && substr_count($sec[0], '<tr data-team') === 1
+            && !str_contains($sec[0], 'clearPinsBtn'), 'only the own pick that breaks a rule is listed, and nothing to clear');
+        check(str_contains($page, 'name="keep" value="1"'), 'the forms carry keep');
+
+        // The admin's pin wins over the team's own pick on the same cell
+        $cells = solverCells(pinPost($jar, $token, $x, 'pin', ['entry' => $x['team_id'], 'field' => $oral, 'start' => 'Mon 10:00'], true));
+        check($cells['1'][$oral]['slot'] === 'Mon 10:00' && str_contains($cells['1'][$oral]['text'], 'Pinned') && !str_contains($cells['1'][$oral]['text'], "Team's pick"),
+            'admin pin over the own pick: ' . json_encode($cells['1'][$oral]));
+
+        // Clear pins
+        check(str_contains(pinPost($jar, $token, $x, 'clearPins', [], true), '1 pin cleared.') && pinsOf($x) === [], 'cleared');
+    } finally {
+        q("DELETE FROM jos_regforms_solver_applies WHERE form_id = {$x['sched']}");
+        conflictCleanup('pins');
     }
 });
 

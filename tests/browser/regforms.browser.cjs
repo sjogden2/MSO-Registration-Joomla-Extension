@@ -1405,6 +1405,49 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: Schedule Solver pins (U11): a time opens the dialog with what each time breaks; Pin solves again around it; Remove pin and Clear pins; Keep teams\' own picks', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--pins-fixture', 'browser-pins'));
+        try {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&view=schedulesolver&id=${x.t}`;
+            await admin.goto(url);
+            const cell = (team, field) => admin.locator(`.schedulesolver-table tr[data-team="${team}"] td[data-event="${field}"]`);
+            assert((await cell(1, x.f_oral).locator('.ss-slot').innerText()) === 'Mon 10:00', 'free proposal');
+            await cell(1, x.f_oral).locator('.ss-pick').click();
+            await admin.locator('#pinDialogTimes:not([hidden])').waitFor({ timeout: 30000 });
+            assert(await admin.locator('#pinDialogTitle').innerText() === 'Team 1: Oral Argument', 'title');
+            const first = admin.locator('.schedulesolver-pin-time').first();
+            assert((await first.innerText()).includes('Breaks a rule: "Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'the rule: ' + await first.innerText());
+            assert(await admin.locator('.schedulesolver-pin-time input[value="Mon 10:00"]').isChecked(), 'the proposal starts chosen');
+            assert(await admin.locator('#pinDialogRemove').isHidden(), 'nothing to remove yet');
+            await first.locator('input').check();
+            await Promise.all([admin.waitForNavigation(), admin.click('#pinDialogPin')]);
+            assert((await cell(1, x.f_oral).innerText()).replace(/\s+/g, ' ').startsWith('Mon 09:00'), 'pinned: ' + await cell(1, x.f_oral).innerText());
+            assert(await cell(1, x.f_oral).locator('.rf-error').getAttribute('title') === '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.', 'Breaks a rule');
+            assert(await admin.locator('#solverPins tbody tr').count() === 1, 'Pinned times');
+            // Remove from the dialog
+            await cell(1, x.f_oral).locator('.ss-pick').click();
+            await admin.locator('#pinDialogRemove:not([hidden])').waitFor({ timeout: 30000 });
+            await Promise.all([admin.waitForNavigation(), admin.click('#pinDialogRemove')]);
+            assert(await admin.locator('#solverPins').count() === 0 && (await cell(1, x.f_oral).locator('.ss-slot').innerText()) === 'Mon 10:00', 'removed');
+            // Pin team 2's Mock Trial, then Clear pins through its dialog
+            await cell(2, x.f_mock).locator('.ss-pick').click();
+            await admin.locator('#pinDialogTimes:not([hidden])').waitFor({ timeout: 30000 });
+            await admin.locator('.schedulesolver-pin-time input[value="Mon 09:00"]').check();
+            await Promise.all([admin.waitForNavigation(), admin.click('#pinDialogPin')]);
+            assert((await cell(1, x.f_mock).locator('.ss-slot').innerText()) === 'Mon 09:30' && (await cell(2, x.f_mock).locator('.ss-slot').innerText()) === 'Mon 09:00', 'team 1 moves out of the pinned place');
+            await admin.click('#clearPinsBtn');
+            await Promise.all([admin.waitForNavigation(), admin.click('#clearPinsDialog button[type=submit]')]);
+            assert(await admin.locator('#solverPins').count() === 0, 'cleared');
+            // Keep teams' own picks: the switch reloads with keep=1, the stored pick is kept and breaks a rule
+            await Promise.all([admin.waitForNavigation(), admin.click('#keepOwnPicks')]);
+            assert(admin.url().includes('keep=1') && await admin.locator('#keepOwnPicks').isChecked(), 'keep on: ' + admin.url());
+            assert((await cell(1, x.f_oral).innerText()).includes("Team's pick") && await admin.locator('#solverPins tbody tr').count() === 1, 'own pick kept and listed');
+        } finally {
+            run('--pins-fixture', 'browser-pins', 'delete');
+        }
+    });
+
     await test('admin: Schedule report (U7): the Show filter hides teams and Flags lines without the flag; chips carry the lines; the toolbar downloads both CSV files', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--report-fixture', 'browser-report', 'gate'));

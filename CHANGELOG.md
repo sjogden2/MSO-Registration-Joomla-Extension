@@ -2,6 +2,36 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.34.0] - Unreleased
+
+Editing the Schedule Solver's proposal (plan Phase 7, U11; decided with Stephen 2026-12-12).
+
+### Added
+- **Pins.** Click a time in the Schedule Solver's grid to choose another: the pin dialog lists every timeslot of the
+  event with its places and, per time, the rules pinning it there would break (against the other pins, the team's
+  block events, its cutoff, the places). **Pin** keeps the time; the proposal is solved again and everything else
+  is placed around the pins, so nothing the solver places breaks a rule with one. A pin that breaks a rule is kept,
+  not refused (decision 21): **Pinned** and a red **Breaks a rule** chip with the rule. **Pinned times** lists them,
+  with Remove pin and **Clear pins**. Pins are kept per schedule form until Apply (which writes and clears them) or
+  Clear pins.
+- **Keep teams' own picks** (off by default): each team's stored pick is kept as if pinned; own picks that break a
+  rule are listed.
+- After an Apply: **Email the teams it changed** opens the Reminders page with a new list, *teams the Schedule
+  Solver's last Apply changed*: the self-schedule entries it wrote, offered the self-schedule form's own emails (On
+  edit ticked; e.g. one with `[[editURL]]`). Nothing is sent on its own.
+- Tables `#__regforms_solver_pins` and `#__regforms_solver_applies`.
+- On the real 2026 entries: with no pins the proposal is the same as before, cell for cell (656 cells); with Keep
+  teams' own picks every stored pick is kept and the rules they break are the 5 passing-time clashes the Schedule
+  report lists.
+
+### Fixed
+- Reminders: a linked form whose parent form has no email with its link threw a JavaScript error on the page (since
+  1.31.0); the entries are now listed with their boxes disabled, under the red message that says why.
+- Reminders: the `[[#linkedFormURL:…]]` code in the "no email has the link" message was unreadable in dark mode
+  (1.61:1).
+- A slot whose places are all held by entries the solver does not schedule stays in the solver's input, marked full,
+  instead of disappearing (a pin may be there; the proposal is unchanged).
+
 ## [1.33.0] - Unreleased
 
 The Schedule report (plan Phase 7, U7; decided with Stephen 2026-12-12).
