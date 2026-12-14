@@ -27,7 +27,7 @@ class RemindersController extends BaseController
         Session::checkToken('get') or die('Invalid Token');
         $in = Factory::getApplication()->getInput();
         $this->json(fn (RemindersModel $m) => $m->preview($in->getInt('tournament_id', 0), $in->getInt('linked_form_id', 0),
-            $in->getInt('template_id', 0), $in->getInt('entry_id', 0), $in->getBool('prefix', false)));
+            $in->getInt('template_id', 0), $in->getInt('entry_id', 0), $in->getBool('prefix', false), $in->getCmd('who', RemindersModel::MISSING)));
     }
 
     /** AJAX (POST): send the ticked invitations to a batch of entries */
@@ -43,7 +43,7 @@ class RemindersController extends BaseController
             }
 
             return $m->send($tournamentId, $in->getInt('linked_form_id', 0), (array) $in->get('template_ids', [], 'array'),
-                (array) $in->get('entry_ids', [], 'array'), $in->getBool('prefix', false));
+                (array) $in->get('entry_ids', [], 'array'), $in->getBool('prefix', false), $in->getCmd('who', RemindersModel::MISSING));
         });
     }
 

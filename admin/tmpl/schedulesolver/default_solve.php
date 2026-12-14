@@ -2,9 +2,12 @@
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
+use Joomla\CMS\Session\Session;
+use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Schedulesolver\HtmlView $this */
@@ -24,6 +27,27 @@ $eventKeys = array_keys($events);
 $ready = $form && $eventKeys && $teamKeys;
 $base = 'index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->tournamentId;
 $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 ? $one : $many);
+// U11: pins (the admin's, and with "Keep teams' own picks" each team's stored pick) and the rules they break
+$pins = $report['pins'];
+$pinProblems = $solver['pinProblems'] ?? [];
+$keep = $this->keepOwn;
+$pageUrl = $base . ($form ? '&form_id=' . (int) $form->id : '');
+$canPin = $ready && $this->canApply;
+// Listed: the admin's pins, and teams' own picks only where they break a rule (the grid marks the rest)
+$adminPins = [];
+foreach ($pins as $key => $byEvent) {
+    foreach ($byEvent as $evKey => $pin) {
+        if ($pin['source'] === 'admin' || !empty($pinProblems[$key][$evKey])) {
+            $adminPins[] = ['key' => (string) $key, 'evKey' => (string) $evKey] + $pin;
+        }
+    }
+}
+$column = array_flip(array_map('strval', $eventKeys));
+usort($adminPins, fn ($a, $b) => strnatcasecmp($a['key'], $b['key']) ?: $column[$a['evKey']] <=> $column[$b['evKey']]);
+$userName = function (?int $id): string {
+    static $names = [];
+    return $id ? $names[$id] ??= (string) Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($id)->name : '';
+};
 ?>
 
 <div class="schedulesolver-report">
@@ -74,6 +98,13 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
     </div>
     <?php endif; ?>
 
+    <?php if ($ready && $this->canApply && !empty($report['lastApply'])) : ?>
+        <p class="small text-muted" id="solverLastApply">
+            <?php echo Text::plural('COM_REGFORMS_SCHEDULESOLVER_LAST_APPLY', count($report['lastApply']['entries']), HTMLHelper::_('date', $report['lastApply']['appliedAt'], Text::_('DATE_FORMAT_LC2'))); ?>
+            <a href="<?php echo Route::_('index.php?option=com_regforms&view=reminders&tournament_id=' . (int) $this->tournamentId . '&linked_form_id=' . (int) $form->id . '&who=changed'); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_EMAIL_CHANGED'); ?></a>
+        </p>
+    <?php endif; ?>
+
     <?php if ($this->locked) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LOCKED'); ?></div>
     <?php endif; ?>
@@ -117,6 +148,68 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
     <?php elseif (!$teamKeys) : ?>
         <div class="alert alert-info"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NO_TEAMS'); ?></div>
     <?php else : ?>
+    <?php if ($adminPins) : ?>
+        <section class="schedulesolver-pins mb-3" id="solverPins">
+            <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                <h3 class="h6 mb-0"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PINS'); ?></h3>
+                <span class="text-muted small"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PINS_HELP'); ?></span>
+                <?php if ($canPin && array_filter($adminPins, fn ($p) => $p['source'] === 'admin')) : ?>
+                    <button type="button" class="btn btn-sm rf-btn-danger ms-auto" id="clearPinsBtn"><span class="icon-trash" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CLEAR_PINS'); ?></button>
+                <?php endif; ?>
+            </div>
+            <table class="table table-sm rf-rows-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_TEAM'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_EVENT'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_TIME'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_BY'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_PROBLEMS'); ?></th>
+                        <th scope="col"><span class="visually-hidden"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_DETAILS'); ?></span></th>
+                        <?php if ($canPin) : ?><th scope="col"><span class="visually-hidden"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_REMOVE_PIN'); ?></span></th><?php endif; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($adminPins as $p) :
+                        $problems = $pinProblems[$p['key']][$p['evKey']] ?? [];
+                        $ev = $events[$p['evKey']]; ?>
+                        <tr data-team="<?php echo $this->escape($p['key']); ?>" data-field="<?php echo (int) $ev['fieldId']; ?>">
+                            <td class="text-nowrap"><?php echo $this->escape($teams[$p['key']]['teamNumber']); ?></td>
+                            <td class="text-nowrap"><?php echo $this->escape($ev['label']); ?></td>
+                            <td class="text-nowrap"><?php echo $this->escape($p['start']); ?></td>
+                            <td class="text-nowrap"><?php if ($p['source'] === 'own') : ?><span class="badge rf-chip rf-tag"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OWN_PICK'); ?></span><?php else : ?><?php echo $this->escape(trim($userName($p['userId']) . ($p['created'] !== '' ? ', ' . HTMLHelper::_('date', $p['created'], Text::_('DATE_FORMAT_LC5')) : ''), ', ')); ?><?php endif; ?></td>
+                            <td><?php if ($problems) : ?><span class="badge rf-chip rf-error"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_BREAKS_RULE'); ?></span><?php else : ?><span class="text-muted">—</span><?php endif; ?></td>
+                            <td class="small"><?php foreach ($problems as $text) : ?><span class="d-block"><?php echo $this->escape($text); ?></span><?php endforeach; ?></td>
+                            <?php if ($canPin) : ?>
+                                <td class="text-end">
+                                    <?php if ($p['source'] === 'admin') : ?>
+                                        <form action="<?php echo Route::_('index.php?option=com_regforms'); ?>" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-sm rf-btn-danger rf-icon-btn" title="<?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_REMOVE_PIN'); ?>" aria-label="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_REMOVE_PIN_OF', $teams[$p['key']]['teamNumber'], $ev['label'])); ?>"><span class="icon-trash" aria-hidden="true"></span></button>
+                                            <input type="hidden" name="task" value="schedulesolver.unpin">
+                                            <input type="hidden" name="id" value="<?php echo (int) $this->tournamentId; ?>">
+                                            <input type="hidden" name="form_id" value="<?php echo (int) $form->id; ?>">
+                                            <input type="hidden" name="entry" value="<?php echo (int) $teams[$p['key']]['rootSubmissionId']; ?>">
+                                            <input type="hidden" name="field" value="<?php echo (int) $ev['fieldId']; ?>">
+                                            <?php if ($keep) : ?><input type="hidden" name="keep" value="1"><?php endif; ?>
+                                            <?php echo HTMLHelper::_('form.token'); ?>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </section>
+    <?php endif; ?>
+
+    <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="keepOwnPicks"<?php echo $keep ? ' checked' : ''; ?>
+            data-href="<?php echo $this->escape(Route::_($pageUrl . ($keep ? '' : '&keep=1'), false)); ?>">
+        <label class="form-check-label small" for="keepOwnPicks"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_KEEP_OWN'); ?></label>
+        <span class="small text-muted">– <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_KEEP_OWN_TITLE'); ?></span>
+    </div>
+
     <p class="schedulesolver-legend small text-muted mb-2">
         <span class="legend-swatch legend-assigned"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_ASSIGNED'); ?>
         <span class="legend-swatch legend-mismatch"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_MISMATCH'); ?>
@@ -125,6 +218,12 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         <span class="badge rf-chip rf-pending"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_ASSUMED'); ?></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_ASSUMED'); ?>
         <?php if (array_filter($events, fn ($ev) => !empty($ev['allowConflicts']))) : ?>
             <span class="badge rf-chip rf-pending"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CONFLICT'); ?></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_CONFLICT'); ?>
+        <?php endif; ?>
+        <?php if ($pins) : ?>
+            <span class="badge rf-chip rf-tag"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PINNED'); ?></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_LEGEND_PINNED'); ?>
+        <?php endif; ?>
+        <?php if ($canPin) : ?>
+            <span class="d-block mt-1"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_HOWTO'); ?></span>
         <?php endif; ?>
     </p>
 
@@ -164,6 +263,10 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                             // Placed in a conflict the event allows (U10): only when it could not be placed otherwise
                             $accepted = $proposal !== null ? ($solver['acceptedConflicts'][$key][$evKey] ?? []) : [];
                             $mismatch = $proposal !== null && $was !== null && $was !== $proposal;
+                            // U11: pinned (by the admin, or the team's own pick kept), and the rules the pin breaks
+                            $pin = $pins[$key][(string) $evKey] ?? null;
+                            $broken = $pinProblems[$key][(string) $evKey] ?? [];
+                            $pickable = $canPin && $need === ScheduleSolver::NEEDED;
                             $cls = match (true) {
                                 $need === ScheduleSolver::NOT_SHOWN => 'ss-absent ss-notshown',
                                 $need === ScheduleSolver::NO_STUDENT => 'ss-absent',
@@ -172,7 +275,11 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                                 default => '',
                             };
                             ?>
-                            <td class="ss-cell <?php echo $cls . ($mismatch ? ' ss-mismatch' : ''); ?>" data-event="<?php echo (int) $ev['fieldId']; ?>">
+                            <td class="ss-cell <?php echo $cls . ($mismatch ? ' ss-mismatch' : '') . ($pin ? ' ss-pinned' : ''); ?>" data-event="<?php echo (int) $ev['fieldId']; ?>">
+                                <?php if ($pickable) : ?>
+                                    <button type="button" class="ss-pick" data-entry="<?php echo (int) $team['rootSubmissionId']; ?>" data-field="<?php echo (int) $ev['fieldId']; ?>"
+                                        aria-label="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_PICK_TIME', $team['teamNumber'], $ev['label'])); ?>">
+                                <?php endif; ?>
                                 <?php if ($need === ScheduleSolver::NOT_SHOWN) : ?>
                                     <span class="ss-dash" title="<?php echo $this->escape(Text::_('COM_REGFORMS_SCHEDULESOLVER_NOT_SHOWN_TITLE')); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NOT_SHOWN'); ?></span>
                                     <span class="ss-reason small"><?php echo $this->escape($team['notShown'][(string) $evKey]); ?></span>
@@ -188,6 +295,20 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
                                     <?php endif; ?>
                                 <?php else : ?>
                                     <span class="ss-dash">—</span>
+                                <?php endif; ?>
+                                <?php if ($pickable) : ?>
+                                    </button>
+                                <?php endif; ?>
+                                <?php if ($pin) : ?>
+                                    <span class="ss-pin d-block">
+                                        <span class="badge rf-chip rf-tag"><?php echo Text::_($pin['source'] === 'own' ? 'COM_REGFORMS_SCHEDULESOLVER_OWN_PICK' : 'COM_REGFORMS_SCHEDULESOLVER_PINNED'); ?></span>
+                                    </span>
+                                <?php endif; ?>
+                                <?php if ($broken) : ?>
+                                    <span class="ss-broken d-block">
+                                        <span class="badge rf-chip rf-error" title="<?php echo $this->escape(implode(' ', $broken)); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_BREAKS_RULE'); ?></span>
+                                        <span class="visually-hidden"><?php echo $this->escape(implode(' ', $broken)); ?></span>
+                                    </span>
                                 <?php endif; ?>
                                 <?php if ($accepted) : ?>
                                     <span class="ss-conflict d-block">
@@ -245,7 +366,62 @@ $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 
         <input type="hidden" name="id" value="<?php echo (int) $this->tournamentId; ?>">
         <input type="hidden" name="form_id" value="<?php echo (int) $form->id; ?>">
         <input type="hidden" name="fingerprint" value="<?php echo $this->escape($plan['fingerprint']); ?>">
+        <?php if ($keep) : ?><input type="hidden" name="keep" value="1"><?php endif; ?>
         <?php echo HTMLHelper::_('form.token'); ?>
     </form>
 </dialog>
+<?php endif; ?>
+
+<?php if ($canPin) : ?>
+<dialog id="pinDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="pinDialogTitle"
+    data-options-url="<?php echo $this->escape(Route::_('index.php?option=com_regforms&task=schedulesolver.options&format=json&id=' . (int) $this->tournamentId
+        . '&form_id=' . (int) $form->id . ($keep ? '&keep=1' : '') . '&' . Session::getFormToken() . '=1', false)); ?>">
+    <form action="<?php echo Route::_('index.php?option=com_regforms'); ?>" method="post">
+        <div class="dialog-header">
+            <h5 id="pinDialogTitle"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_TITLE'); ?></h5>
+            <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+        </div>
+        <div class="dialog-body">
+            <p class="small text-muted"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_DIALOG_HELP'); ?></p>
+            <p id="pinDialogStatus" class="mb-0" role="status"></p>
+            <fieldset id="pinDialogTimes" class="schedulesolver-pin-times" hidden>
+                <legend class="visually-hidden"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN_TIME'); ?></legend>
+            </fieldset>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn rf-btn" data-dialog-close>Cancel</button>
+            <button type="button" class="btn rf-btn-danger" id="pinDialogRemove" hidden><span class="icon-trash" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_REMOVE_PIN'); ?></button>
+            <button type="submit" class="btn btn-primary" id="pinDialogPin" disabled><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_PIN'); ?></button>
+        </div>
+        <input type="hidden" name="task" value="schedulesolver.pin">
+        <input type="hidden" name="id" value="<?php echo (int) $this->tournamentId; ?>">
+        <input type="hidden" name="form_id" value="<?php echo (int) $form->id; ?>">
+        <input type="hidden" name="entry" value="">
+        <input type="hidden" name="field" value="">
+        <?php if ($keep) : ?><input type="hidden" name="keep" value="1"><?php endif; ?>
+        <?php echo HTMLHelper::_('form.token'); ?>
+    </form>
+</dialog>
+<?php if (array_filter($adminPins, fn ($p) => $p['source'] === 'admin')) : ?>
+<dialog id="clearPinsDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="clearPinsDialogTitle">
+    <form action="<?php echo Route::_('index.php?option=com_regforms'); ?>" method="post">
+        <div class="dialog-header">
+            <h5 id="clearPinsDialogTitle"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CLEAR_PINS'); ?></h5>
+            <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
+        </div>
+        <div class="dialog-body">
+            <p class="mb-0"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CLEAR_PINS_CONFIRM'); ?></p>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn rf-btn" data-dialog-close>Cancel</button>
+            <button type="submit" class="btn btn-danger"><span class="icon-trash" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CLEAR_PINS'); ?></button>
+        </div>
+        <input type="hidden" name="task" value="schedulesolver.clearPins">
+        <input type="hidden" name="id" value="<?php echo (int) $this->tournamentId; ?>">
+        <input type="hidden" name="form_id" value="<?php echo (int) $form->id; ?>">
+        <?php if ($keep) : ?><input type="hidden" name="keep" value="1"><?php endif; ?>
+        <?php echo HTMLHelper::_('form.token'); ?>
+    </form>
+</dialog>
+<?php endif; ?>
 <?php endif; ?>

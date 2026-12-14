@@ -150,6 +150,38 @@ Every email send attempt (1.31.0, plan Phase 7 U8; [EMAIL_SYSTEM.md](EMAIL_SYSTE
 
 Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournament_id)`.
 
+### `#__regforms_solver_pins`
+
+Times the admin fixed in the Schedule Solver's proposal (1.34.0, plan Phase 7 U11; [ADMIN.md](ADMIN.md#schedule-solver-viewschedulesolver)).
+Written by `SolverPins` (pin dialog, Remove pin, Clear pins); cleared by Apply. Admin-only.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `form_id` | INT UNSIGNED, FK | The self-schedule form. CASCADE delete |
+| `submission_id` | INT UNSIGNED, FK | The team (root) entry. CASCADE delete |
+| `field_id` | INT UNSIGNED, FK | The SCHEDULE question. CASCADE delete |
+| `start_time` | VARCHAR(32) | A timeslot of the question, e.g. `Sat 09:00` (checked when pinned; left out with a warning if it is not one any more) |
+| `user_id` | INT UNSIGNED, NULL | The admin who pinned it (no FK) |
+| `created` | DATETIME | UTC |
+
+Unique `(form_id, submission_id, field_id)`: one pin per cell.
+
+### `#__regforms_solver_applies`
+
+Each Apply of the Schedule Solver (1.34.0): the self-schedule entries it wrote, for the Reminders page's *teams the
+last Apply changed*. Admin-only.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | The form's last Apply has the highest id |
+| `form_id` | INT UNSIGNED, FK | The self-schedule form. CASCADE delete |
+| `entries` | MEDIUMTEXT | JSON list of the self-schedule entry ids it wrote (no FK; deleted entries are skipped when read) |
+| `user_id` | INT UNSIGNED, NULL | (no FK) |
+| `applied_at` | DATETIME | UTC |
+
+Index `(form_id, id)`.
+
 ### `#__regforms_email_templates`
 
 Email templates tied to a form definition, triggered by events.

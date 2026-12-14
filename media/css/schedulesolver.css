@@ -103,6 +103,34 @@
 .schedulesolver-legend .legend-assigned   { background: var(--rf-admin-surface); }
 .schedulesolver-legend .legend-infeasible { background: var(--rf-admin-error-bg); }
 
+/* U11 pins: the cell's time is a button (opens the pin dialog); a pinned cell has an inner ring */
+.ss-pick {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+.ss-pick:hover .ss-slot,
+.ss-pick:hover .ss-dash,
+.ss-pick:hover .ss-fail { text-decoration: underline; }
+.ss-pick:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.schedulesolver-table .ss-cell.ss-pinned { box-shadow: inset 0 0 0 2px var(--rf-admin-control-border); }
+.schedulesolver-table .ss-cell.ss-pinned.ss-mismatch { box-shadow: inset 0 0 0 2px var(--rf-admin-pending-ring); }
+.ss-cell .ss-pin,
+.ss-cell .ss-broken { margin-top: 0.25rem; }
+.schedulesolver-pins table { max-width: 70rem; }
+.schedulesolver-pin-times { max-height: 50vh; overflow: auto; }
+.schedulesolver-pin-time { padding: 0.35rem 0 0.35rem 1.75rem; border-bottom: 1px solid var(--rf-admin-border); }
+.schedulesolver-pin-time:last-child { border-bottom: 0; }
+
 .schedulesolver-landing table { max-width: 900px; }
 
 /* Schedule report (view=schedulereport): the same grid; the Show filter */

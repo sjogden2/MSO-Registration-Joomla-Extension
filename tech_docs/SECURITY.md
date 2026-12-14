@@ -216,6 +216,14 @@ The hidden status is checked again inside the lock. Places held by entries the s
 The lock is held only while the inputs are read and the values written. Entries
 it creates under a test entry are test entries. It sends no emails.
 
+**Pins** (1.34.0): `schedulesolver.pin`, `.unpin` and `.clearPins` are POST with the form token; the pin dialog's
+`schedulesolver.options` is a GET carrying the session token (checked) that only reads. All four need `core.edit`
+and refuse a hidden tournament, like Apply. A pin is checked against the proposal's data before it is stored: the
+team entry is a scheduled team of that form, the field a SCHEDULE question of it the team needs, the time one of
+its timeslots; otherwise it is refused. Pins are part of the proposal's input hash, so a pin added or removed after
+the page was opened makes Apply refuse, as any other change does. Apply clears the form's pins and records the team
+entries it wrote (`#__regforms_solver_applies`) in the same transaction.
+
 ## CSV import
 
 The CSV import (1.29.0) writes entries and answers into an existing tournament, so it is held to what a public

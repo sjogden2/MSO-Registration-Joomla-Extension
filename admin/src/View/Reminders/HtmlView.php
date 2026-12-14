@@ -20,6 +20,8 @@ class HtmlView extends BaseHtmlView
 {
     public int $tournamentId = 0;
     public int $linkedFormId = 0;
+    /** RemindersModel::MISSING or ::CHANGED */
+    public string $who = 'missing';
     /** RemindersModel::page() */
     public array $data = [];
 
@@ -28,6 +30,7 @@ class HtmlView extends BaseHtmlView
         $app = Factory::getApplication();
         $this->tournamentId = $app->getInput()->getInt('tournament_id', 0);
         $this->linkedFormId = $app->getInput()->getInt('linked_form_id', 0);
+        $this->who = $app->getInput()->getCmd('who', 'missing') === 'changed' ? 'changed' : 'missing';
         $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $this->tournamentId;
 
         if (!$app->getIdentity()->authorise('core.edit', 'com_regforms')) {
@@ -38,7 +41,7 @@ class HtmlView extends BaseHtmlView
         try {
             /** @var \Joomla\Component\Regforms\Administrator\Model\RemindersModel $model */
             $model = $this->getModel();
-            $this->data = $model->page($this->tournamentId, $this->linkedFormId);
+            $this->data = $model->page($this->tournamentId, $this->linkedFormId, $this->who);
         } catch (ValidationException $e) {
             $app->enqueueMessage($e->getMessage(), 'error');
             $app->redirect($back);
@@ -63,6 +66,7 @@ class HtmlView extends BaseHtmlView
             'token' => Session::getFormToken(),
             'tournamentId' => $this->tournamentId,
             'linkedFormId' => $this->linkedFormId,
+            'who' => $this->data['who'],
             'prefix' => $this->data['prefix'],
             'rows' => (object) $rows,
             'invitations' => $this->data['invitations'],

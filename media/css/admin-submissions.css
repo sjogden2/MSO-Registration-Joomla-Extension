@@ -167,6 +167,8 @@
 }
 
 /* Reminders (U8): group rows, rows that cannot be ticked, the preview */
+/* code in an alert takes the alert's colour (Bootstrap's code pink fails contrast on the dark danger tint) */
+.regforms-reminders .alert code { color: inherit; }
 .regforms-reminders .rf-group-row > * {
     background: var(--rf-admin-panel-bg);
 }

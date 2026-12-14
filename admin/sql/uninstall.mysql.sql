@@ -1,3 +1,5 @@
+DROP TABLE IF EXISTS `#__regforms_solver_applies`;
+DROP TABLE IF EXISTS `#__regforms_solver_pins`;
 DROP TABLE IF EXISTS `#__regforms_email_log`;
 DROP TABLE IF EXISTS `#__regforms_value_history`;
 DROP TABLE IF EXISTS `#__regforms_submission_values`;
