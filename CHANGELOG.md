@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.35.1] - Unreleased
+
+### Fixed
+- **False "wrong type or attributes for column 'status'" in System → Maintenance → Database.** Joomla's schema
+  checker reads the type of a `MODIFY` statement up to the first space, so `ENUM('draft', 'open', …)` in
+  `1.10.0.sql` was read as `ENUM('draft',` and never matched the table. The statement now has no spaces inside the
+  `ENUM(…)`. The table was always correct; nothing to repair on an installed site — updating clears the message.
+- Known, left as is: on MariaDB the same page still lists `recipient_fields` (`1.16.0.sql`, type `JSON`), because
+  MariaDB stores `JSON` as `LONGTEXT`. MySQL does not show it.
+
 ## [1.35.0] - Unreleased
 
 Updates from the Joomla admin (one click).
