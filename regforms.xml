@@ -4,7 +4,7 @@
     <creationDate>2026-12-07</creationDate>
     <author>Stephen Ogden</author>
     <authorEmail>registration@macombso.org</authorEmail>
-    <version>1.34.0</version>
+    <version>1.35.0</version>
     <description>COM_REGFORMS_DESCRIPTION</description>
 
     <namespace path="src">Joomla\Component\Regforms</namespace>
@@ -57,4 +57,9 @@
             <folder>tmpl</folder>
         </files>
     </administration>
+
+    <!-- Joomla update server: GitHub Release asset of the latest release (tech_docs/MAINTENANCE.md "Releasing"). -->
+    <updateservers>
+        <server type="extension" priority="1" name="Registration Forms">https://github.com/sjogden2/MSO-Registration-Joomla-Extension/releases/latest/download/updates.xml</server>
+    </updateservers>
 </extension>

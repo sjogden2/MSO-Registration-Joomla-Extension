@@ -2,7 +2,7 @@
 /**
  * Build an installable Joomla package: build/com_regforms-<version>.zip
  *
- * Usage: php scripts/package.php
+ * Usage: php scripts/package.php (CI's release job uses this; tech_docs/MAINTENANCE.md "Releasing")
  * Packs the working tree's regforms.xml, script.php, admin/, site/ and media/ (what the manifest installs).
  */
 

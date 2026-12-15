@@ -249,3 +249,26 @@ contrast/alignment/size gate.
 - Integration and browser tests run against a live Joomla site with the component installed — see `tests/README.md`.
 - A schema change needs both `admin/sql/install.mysql.sql` and a new `admin/sql/updates/mysql/<version>.sql`, plus the manifest `<version>` bump.
 - A change to *stored data* that SQL cannot express (e.g. the 1.16.0 recipients: codes → ids) goes in `script.php` (`postflight`, repeatable, packed by `scripts/package.php`), with the pure logic in a Joomla-free class that has unit tests.
+
+## Releasing
+
+Sites update the component from the Joomla admin: **System → Update → Extensions** lists a new version, **Update**
+installs it (the normal installer: update SQL and `script.php` run).
+
+- **A release is a version bump merged to `main`.** CI's `release` job runs after the tests pass on a push to `main`;
+  if `regforms.xml`'s `<version>` has no GitHub Release yet, it builds the package, writes `updates.xml`
+  (`scripts/update-xml.php`: version, download URL, sha256), and publishes Release `v<version>` with both files and
+  the version's `CHANGELOG.md` section as notes. Pushes without a bump do nothing.
+- It refuses (the job fails) when the version is lower than the latest release, or `CHANGELOG.md` has no
+  `## [<version>]` section.
+- The manifest's `<updateservers>` points at `releases/latest/download/updates.xml`, so Joomla always reads the
+  newest release. Joomla registers the server when it installs a version that has it: the first such version (1.35.0)
+  is installed by hand, every later one by Update.
+- `targetplatform` offers each release to Joomla 5 sites only; a site on another major sees no update until it is
+  changed in `scripts/update-xml.php`.
+- The update is offered as soon as the release exists. Back up the site before clicking Update during a registration
+  window (schema changes run on the live tables).
+- To withdraw a broken release: delete it on GitHub (Joomla then offers the previous latest, which sites already have,
+  so nothing), fix, bump the version, merge.
+- Local check of the file: `php scripts/package.php && php scripts/update-xml.php <zip-url> <notes-url>` →
+  `build/updates.xml`.
