@@ -2,6 +2,18 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.35.0] - Unreleased
+
+Updates from the Joomla admin (one click).
+
+### Added
+- **Update server.** Joomla now lists new versions of Registration Forms under System → Update → Extensions, with an
+  Update button. Each version merged to `main` becomes a GitHub Release (the package, its sha256 checksum, and these
+  notes); Joomla downloads it from there and checks the checksum before installing. Install 1.35.0 once by hand (its
+  manifest registers the update server); later versions arrive this way. How releases are made:
+  `tech_docs/MAINTENANCE.md` "Releasing".
+- `scripts/update-xml.php` writes the update server file for a built package.
+
 ## [1.34.0] - Unreleased
 
 Editing the Schedule Solver's proposal (plan Phase 7, U11; decided with Stephen 2026-12-12).
