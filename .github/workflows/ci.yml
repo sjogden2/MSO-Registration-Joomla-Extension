@@ -1,4 +1,5 @@
 # Lint + unit tests on every push/PR. Integration/browser tests need a live Joomla site (tests/README.md).
+# Release: a push to main whose regforms.xml <version> has no release yet (tech_docs/MAINTENANCE.md "Releasing").
 name: CI
 
 on:
@@ -39,3 +40,66 @@ jobs:
 
       - name: Package
         run: php scripts/package.php
+
+  release:
+    needs: lint-and-unit
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip
+
+      - name: Version
+        id: v
+        run: |
+          version=$(php -r 'echo simplexml_load_file("regforms.xml")->version;')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$REPO" > /dev/null 2>&1; then
+            echo "v$version is already released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null | sed 's/^v//' || true)
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]; then
+            echo "::error::regforms.xml version $version is lower than the latest release $latest."
+            exit 1
+          fi
+          echo "new=true" >> "$GITHUB_OUTPUT"
+
+      - name: Release notes from CHANGELOG.md
+        if: steps.v.outputs.new == 'true'
+        run: |
+          v='${{ steps.v.outputs.version }}'
+          awk -v h="## [$v]" 'index($0, h) == 1 {on = 1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section '## [$v]'."
+            exit 1
+          fi
+
+      - name: Build package and updates.xml
+        if: steps.v.outputs.new == 'true'
+        run: |
+          v='${{ steps.v.outputs.version }}'
+          php scripts/package.php
+          php scripts/update-xml.php \
+            "https://github.com/$REPO/releases/download/v$v/com_regforms-$v.zip" \
+            "https://github.com/$REPO/releases/tag/v$v"
+
+      - name: Publish release
+        if: steps.v.outputs.new == 'true'
+        run: |
+          v='${{ steps.v.outputs.version }}'
+          gh release create "v$v" --repo "$REPO" --target "$GITHUB_SHA" --latest \
+            --title "Registration Forms $v" --notes-file notes.md \
+            "build/com_regforms-$v.zip" build/updates.xml
