@@ -147,6 +147,25 @@ server present its own name, not `localhost`, in EHLO; a relay refusal that ment
 - For the full reply, `swaks --server smtp-relay.gmail.com:587 -tls --auth LOGIN --auth-user <sign-in user>
   --from <From> --to <your address>` prints Google's `550 5.7.x` text. Do not paste the app password anywhere.
 
+#### Separate inboxes per tournament (replies and bounces)
+
+The component sends each email with the tournament's **From** as both the header From and the envelope sender, and
+sets **Reply-To** only when one is configured. Replies go to Reply-To, or to From when there is none. Bounces (failed
+deliveries) go to the envelope sender, which is From, never to Reply-To. A From address with nothing behind it
+therefore loses both. Give each tournament an address that receives mail:
+
+1. **Admin console** → Directory → Groups → create one group per tournament, e.g.
+   `<tournament>@<domain>`. A group needs no licence.
+2. Group settings: **Access type** *Collaborative inbox* (members read and reply in the Groups UI) or deliver to
+   members' inboxes; **Who can post** *Anyone on the web*. Replies and bounce notices come from outside the
+   domain, and a group that only takes posts from members drops them silently.
+3. In the tournament's email settings set **From** to the group address. Leave Reply-To empty, or set it only when
+   replies should go somewhere other than where bounces go.
+
+The relay's *Only addresses in my domains* accepts a group as From. Tournaments running at once stay separate
+because each has its own group.
+
+
 ---
 
 ## Security
