@@ -28,13 +28,21 @@ final class EmailLog
     {
     }
 
+    /** Where a recipient address came from (`#__regforms_email_log_recipients.kind`) */
+    public const KIND_FIELD = 'field';
+    public const KIND_FIXED = 'fixed';
+    public const KIND_BCC = 'bcc';
+
     /**
-     * Record one attempt. Never throws: a log failure must not turn a sent email into an error for the family.
+     * Record one attempt and one row per address it went to. Never throws: a log failure must not turn a sent email
+     * into an error for the family.
      *
-     * @param string[] $recipients
+     * @param list<array{address: string, kind: string, field_id?: ?int}> $recipients To and BCC; an address that
+     *        repeats in another case is listed once (the mailer sends it once), the first one kept
+     * @param ?string $messageId the Message-ID header, with or without <>
      */
     public function record(int $tournamentId, int $submissionId, ?int $templateId, string $source, string $subject,
-        array $recipients, string $status, ?string $error = null): void
+        array $recipients, string $status, ?string $error = null, ?string $messageId = null): void
     {
         try {
             $userId = 0;
@@ -43,19 +51,38 @@ final class EmailLog
             } catch (\Throwable) {
                 // no application (CLI)
             }
+            $unique = [];
+            foreach ($recipients as $r) {
+                $unique[strtolower($r['address'])] ??= $r;
+            }
+            $to = array_column(array_filter($unique, fn ($r) => $r['kind'] !== self::KIND_BCC), 'address');
+            $messageId = trim((string) $messageId, " \t<>");
             $row = (object) [
                 'tournament_id' => $tournamentId,
                 'submission_id' => $submissionId,
                 'template_id' => $templateId ?: null,
                 'source' => $source,
                 'subject' => mb_substr($subject, 0, 500),
-                'recipients' => implode(', ', $recipients),
+                'recipients' => implode(', ', $to),
                 'status' => $status,
                 'error' => $error !== null ? mb_substr($error, 0, 500) : null,
                 'user_id' => $userId ?: null,
                 'sent_at' => gmdate('Y-m-d H:i:s'),
+                'message_id' => $messageId !== '' ? mb_substr($messageId, 0, 255) : null,
             ];
-            $this->db->insertObject('#__regforms_email_log', $row);
+            $this->db->insertObject('#__regforms_email_log', $row, 'id');
+            if ($unique) {
+                $db = $this->db;
+                $query = $db->getQuery(true)
+                    ->insert($db->quoteName('#__regforms_email_log_recipients'))
+                    ->columns($db->quoteName(['log_id', 'address', 'kind', 'field_id']));
+                foreach ($unique as $r) {
+                    $fieldId = (int) ($r['field_id'] ?? 0);
+                    $query->values(implode(',', [(int) $row->id, $db->quote($r['address']), $db->quote($r['kind']),
+                        $fieldId ?: 'NULL']));
+                }
+                $db->setQuery($query)->execute();
+            }
         } catch (\Throwable $e) {
             ErrorLog::error('Email log write failed for submission ' . $submissionId, $e);
         }

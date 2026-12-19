@@ -193,7 +193,10 @@ Every attempt to send a template for an entry (1.31.0) is a row in `#__regforms_
 `EmailService` through `EmailLog::record()` only: when, how (`submit`, `edit`, `resend`, `reminder`), the subject as
 sent, the To addresses (the tournament BCC is not listed), the result (`sent`, `failed` with the message shown and its
 error-log reference, `no_recipient` when no recipient question held a valid address) and the Joomla user when one was
-logged in (a public send has none). A failure to write the log is logged and never turns a sent email into an error.
+logged in (a public send has none). Since 1.36.0 it also keeps the email's **Message-ID** and one row per address the
+email went to, BCC included, with where the address came from (`#__regforms_email_log_recipients`): a bounce quotes the
+Message-ID and names the failed address, so it can be matched to the entry (plan Phase 12; emails sent before 1.36.0
+cannot be matched). A failure to write the log is logged and never turns a sent email into an error.
 The Submissions page shows an entry's log (envelope button) and flags entries whose last email failed; the reminders
 page shows the last reminder. Rows go with the entry (FK cascade). Admin-only.
 
