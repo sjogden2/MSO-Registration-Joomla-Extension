@@ -1180,6 +1180,30 @@ $T('[B8] draft writes: managers with the session token only; entries are test en
     ok(siteApi('form.resendEmail', ['submission_uuid' => $root], $jar, $token), 'manager draft resend');
 });
 
+$T('[P12 log] a sent email keeps its Message-ID and one recipient row per address (field, BCC); a duplicate in another case once', function () use ($f) {
+    resetThrottle();
+    $jar = siteManagerSession();
+    $token = pageToken(http('GET', '/registration/it-draft', null, [], $jar)['body']);
+    [$root, , $payload] = draftTeamPayload($f, 'P12 Team');
+    // The coach's address again in the BCC list, in another case: PHPMailer sends it once, the log lists it once
+    q("UPDATE jos_regforms_tournaments SET bcc_emails = 'draft-bcc@example.org, Draft-Coach@Example.org' WHERE id = {$f['t_draft']}");
+    try {
+        $before = mailFiles();
+        ok(siteApi('form.submit', $payload, $jar, $token), 'submit');
+        $mails = newMail($before);
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET bcc_emails = 'draft-bcc@example.org' WHERE id = {$f['t_draft']}");
+    }
+    check(count($mails) === 1 && preg_match('/^Message-ID:\s*<([^>\r\n]+)>/mi', $mails[0], $m) === 1, 'mail or its Message-ID missing');
+    $rootId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $log = one("SELECT id, status, message_id, recipients FROM jos_regforms_email_log WHERE submission_id = $rootId");
+    check($log['status'] === 'sent' && $log['message_id'] === $m[1], 'message_id: ' . json_encode([$log, $m[1]]));
+    check($log['recipients'] === 'draft-coach@example.org', 'the To list names the BCC: ' . $log['recipients']);
+    $rows = array_map(fn ($r) => [$r['address'], $r['kind'], $r['field_id'] === null ? null : (int) $r['field_id']],
+        iterator_to_array(q("SELECT address, kind, field_id FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
+    check($rows === [['draft-coach@example.org', 'field', $f['f_draft_email']], ['draft-bcc@example.org', 'bcc', null]], 'recipient rows: ' . json_encode($rows));
+});
+
 $T('[B8] linked form submitted under a test entry is a test entry, also after the tournament opens', function () use ($f) {
     resetThrottle();
     $jar = siteManagerSession();
@@ -5281,6 +5305,11 @@ $T('[P7 reminders] every email send is logged: submit, edit, resend, failure, no
     $failed = one("SELECT status, recipients, error FROM jos_regforms_email_log WHERE submission_id = $rootId ORDER BY id DESC LIMIT 1");
     check($failed['status'] === 'failed' && $failed['recipients'] === 'coach2@example.org' && str_contains($failed['error'], 'could not be sent') && str_contains($failed['error'], '(ref '),
         'failure: ' . json_encode($failed));
+    // Plan Phase 12: a failed attempt keeps its recipient rows (per-address state); no address, no rows
+    $failedId = (int) one("SELECT id FROM jos_regforms_email_log WHERE submission_id = $rootId ORDER BY id DESC LIMIT 1")['id'];
+    check(array_column(iterator_to_array(q("SELECT address FROM jos_regforms_email_log_recipients WHERE log_id = $failedId")), 'address') === ['coach2@example.org'],
+        'failed attempt: recipient rows missing');
+    check(rowCount('email_log_recipients', "log_id IN (SELECT id FROM jos_regforms_email_log WHERE submission_id = $studentId)") === 0, 'no_recipient attempt has recipient rows');
 
     [$jar, $token] = adminSession();
     $r = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $rootId], 'GET');
@@ -5288,6 +5317,7 @@ $T('[P7 reminders] every email send is logged: submit, edit, resend, failure, no
         'getEmails: ' . json_encode($r['data']));
     check(($r = adminJson($jar, $token, 'submissions.deleteEntry', ['submission_id' => $rootId]))['success'] ?? false, 'delete: ' . json_encode($r));
     check(rowCount('email_log', "submission_id IN ($rootId, $studentId)") === 0, 'log rows outlived the entry');
+    check(rowCount('email_log_recipients', "log_id = $failedId") === 0, 'recipient rows outlived the log row');
 });
 
 $T('[P7 reminders] the page: missing entries by team, invitations (on submit ticked), addresses, last reminded, test entries, refusals', function () {
