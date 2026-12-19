@@ -2,6 +2,15 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [Unreleased]
+
+Documentation only; no version bump, so no release.
+
+### Documentation
+- **Google Workspace SMTP relay** (`tech_docs/EMAIL_SYSTEM.md`): the IP restriction is now optional, because a host's
+  dashboard IP can differ from the address Google sees. New "Troubleshooting the relay" section: what "MAIL FROM
+  command failed" means, what to check, and how to read the real outgoing IP from a test mail's `Received:` header.
+
 ## [1.35.1] - Unreleased
 
 ### Fixed
