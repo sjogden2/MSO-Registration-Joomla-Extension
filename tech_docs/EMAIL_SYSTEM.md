@@ -107,8 +107,10 @@ SMTP relay messages through Google* and *Send email from a printer, scanner, or 
    **Routing** → **SMTP relay service** → Configure (top-level organisation only):
    - *Allowed senders*: **Only addresses in my domains** (the From may be any address on the primary
      domain, mailbox or not).
-   - *Authentication*: **Require SMTP Authentication**. Add *Only accept mail from the specified IP
-     addresses* too when the web server has a fixed public IP.
+   - *Authentication*: **Require SMTP Authentication**. Leave *Only accept mail from the specified IP
+     addresses* off unless you need it: the app password is the real gate, and a hosting provider's
+     outgoing address can differ from the one its dashboard shows or change on a server move (see
+     [Troubleshooting](#troubleshooting-the-relay) for how to find the real one).
    - *Encryption*: **Require TLS encryption**.
    Save. Changes can take up to 24 hours (usually minutes).
 2. **The sign-in account**: a Workspace user with Gmail, 2-Step Verification on, and an **app password**
@@ -125,6 +127,44 @@ SMTP relay messages through Google* and *Send email from a printer, scanner, or 
 
 Limits: 10,000 messages per user per day, at most 100 recipients per message (To + BCC). Google suggests the
 server present its own name, not `localhost`, in EHLO; a relay refusal that mentions HELO points there.
+
+#### Troubleshooting the relay
+
+- **"MAIL FROM command failed"** (Joomla's test mail shows it without Google's reason) means the connection,
+  TLS and sign-in worked and Google refused the sender or the source. A wrong password fails earlier, with
+  "Could not authenticate". Check, in order:
+  1. **The IP restriction.** Test with it off: if the mail then goes through, the listed IP is not the one
+     Google sees. The address a host's dashboard shows (on SiteGround: *IP and Name Servers*) is the site's
+     *incoming* address; connections out can leave from another address, or over IPv6.
+  2. **Allowed senders.** *Only registered Apps users in my domains* refuses a From that is not a real user
+     (a group or alias); use *Only addresses in my domains*.
+  3. **Authentication** set to *No* in Joomla while the relay requires it.
+  4. **Not saved yet**: Google says up to 24 hours.
+- **Finding the real outgoing IP**: with the restriction off, send a test mail to Gmail → ⋮ → *Show original*
+  → the lowest `Received:` header, `from <host> ([x.x.x.x])`, is the address Google saw (an IPv6 address if it
+  came over IPv6). Enter exactly that one. After a hosting migration the address may change and the same error
+  returns; then repeat this.
+- For the full reply, `swaks --server smtp-relay.gmail.com:587 -tls --auth LOGIN --auth-user <sign-in user>
+  --from <From> --to <your address>` prints Google's `550 5.7.x` text. Do not paste the app password anywhere.
+
+#### Separate inboxes per tournament (replies and bounces)
+
+The component sends each email with the tournament's **From** as both the header From and the envelope sender, and
+sets **Reply-To** only when one is configured. Replies go to Reply-To, or to From when there is none. Bounces (failed
+deliveries) go to the envelope sender, which is From, never to Reply-To. A From address with nothing behind it
+therefore loses both. Give each tournament an address that receives mail:
+
+1. **Admin console** → Directory → Groups → create one group per tournament, e.g.
+   `<tournament>@<domain>`. A group needs no licence.
+2. Group settings: **Access type** *Collaborative inbox* (members read and reply in the Groups UI) or deliver to
+   members' inboxes; **Who can post** *Anyone on the web*. Replies and bounce notices come from outside the
+   domain, and a group that only takes posts from members drops them silently.
+3. In the tournament's email settings set **From** to the group address. Leave Reply-To empty, or set it only when
+   replies should go somewhere other than where bounces go.
+
+The relay's *Only addresses in my domains* accepts a group as From. Tournaments running at once stay separate
+because each has its own group.
+
 
 ---
 
