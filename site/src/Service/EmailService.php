@@ -253,6 +253,17 @@ class EmailService
      */
     private function recipients(object $template, int $submissionId, bool $logProblems = true): array
     {
+        return array_column($this->recipientRows($template, $submissionId, $logProblems), 'address');
+    }
+
+    /**
+     * recipients() with where each address came from, for the email log: one row per address (an address that
+     * repeats in another case once; the mailer sends it once).
+     *
+     * @return list<array{address: string, kind: string, field_id: int}>
+     */
+    private function recipientRows(object $template, int $submissionId, bool $logProblems = true): array
+    {
         $recipientFields = RecipientFields::decode($template->recipient_fields);
         $recipientValues = $this->getChainValuesByFieldId($submissionId, RecipientFields::fieldIds($recipientFields));
         $toAddresses = [];
@@ -273,10 +284,10 @@ class EmailService
                 }
                 continue;
             }
-            $toAddresses[] = $address;
+            $toAddresses[strtolower($address)] ??= ['address' => $address, 'kind' => EmailLog::KIND_FIELD, 'field_id' => $rf['field_id']];
         }
 
-        return array_values(array_unique($toAddresses));
+        return array_values($toAddresses);
     }
 
     /** Body block placeholders, then the simple ones (values HTML-escaped) */
@@ -306,7 +317,8 @@ class EmailService
         $subInfo = $this->subInfo($submissionId);
         $replacements = $this->replacements($submissionId, $subInfo);
         $subject = $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements);
-        $toAddresses = $this->recipients($template, $submissionId);
+        $toRows = $this->recipientRows($template, $submissionId);
+        $toAddresses = array_column($toRows, 'address');
 
         if (empty($toAddresses)) {
             ErrorLog::warning('Template ' . (int) $template->id . ': no recipient address for submission ' . $submissionId . '; email not sent');
@@ -315,6 +327,8 @@ class EmailService
         }
 
         $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
+        $logRows = $toRows;
+        $mailer = null;
 
         try {
             $body = $this->renderBody((string) $template->body, $submissionId, $subInfo, $replacements);
@@ -339,6 +353,7 @@ class EmailService
                 foreach (array_map('trim', explode(',', $bccEmails)) as $bcc) {
                     if ($bcc !== '' && filter_var($bcc, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $bcc)) {
                         $mailer->addBcc($bcc);
+                        $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_BCC];
                     }
                 }
             }
@@ -353,11 +368,12 @@ class EmailService
         } catch (\Throwable $e) {
             $ref = ErrorLog::error('Template ' . (int) $template->id . ' send failed for submission ' . $submissionId, $e);
             $message = $failMessage . ' (ref ' . $ref . ')';
-            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $toAddresses, self::FAILED, $message);
+            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::FAILED, $message,
+                $mailer?->getLastMessageID());
             return ['status' => self::FAILED, 'message' => $message];
         }
 
-        $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $toAddresses, self::SENT);
+        $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::SENT, null, $mailer->getLastMessageID());
         return ['status' => self::SENT, 'message' => ''];
     }
 

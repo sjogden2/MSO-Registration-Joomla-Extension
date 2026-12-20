@@ -1,6 +1,6 @@
 # Database Schema & Field Types
 
-All 7 tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
+All tables use `InnoDB` with `utf8mb4`. Foreign keys enforce referential integrity with `CASCADE` deletes (except `parent_submission_id` which uses `SET NULL`).
 
 ---
 
@@ -147,8 +147,26 @@ Every email send attempt (1.31.0, plan Phase 7 U8; [EMAIL_SYSTEM.md](EMAIL_SYSTE
 | `error` | VARCHAR(500), NULL | `failed`: the message shown, with its error-log reference |
 | `user_id` | INT UNSIGNED, NULL | Joomla user, when one was logged in (no FK) |
 | `sent_at` | DATETIME | UTC |
+| `message_id` | VARCHAR(255), NULL | The email's Message-ID header without `<>` (1.36.0); bounces quote it. Set on `failed` too when the mailer made one (a failure can come after some recipients were accepted); NULL for `no_recipient` and for rows before 1.36.0 |
 
-Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournament_id)`.
+Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournament_id)`, `(message_id)`.
+
+### `#__regforms_email_log_recipients`
+
+One row per address an email went to (1.36.0, plan Phase 12): the To addresses and the tournament BCC. Written with its
+log row by `EmailLog::record()`. An address that repeats in another case is one row (the mailer sends it once; the first
+kept, To before BCC). `no_recipient` attempts have none; rows before 1.36.0 have none either (their To list is only in
+`email_log.recipients`).
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `log_id` | INT UNSIGNED, FK | The `email_log` row. CASCADE delete |
+| `address` | VARCHAR(254) | As sent |
+| `kind` | VARCHAR(10) | `field` (a recipient question), `fixed` (a fixed address of the template; not used yet), `bcc` (the tournament BCC) |
+| `field_id` | INT UNSIGNED, NULL, FK | `field`: the recipient question. SET NULL when the question is deleted |
+
+Indexes `(log_id)`, `(address)`.
 
 ### `#__regforms_solver_pins`
 

@@ -2,9 +2,21 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [Unreleased]
+## [1.36.0] - Unreleased
 
-Documentation only; no version bump, so no release.
+Bounces, step 1: emails sent from this version on can be matched to the bounces they cause (the matching itself comes in
+a later version).
+
+### Added
+- **The email log keeps each email's Message-ID and every address it went to.** A bounce quotes the original
+  Message-ID and names the failed address; with both stored, a later version can tie each bounce to the entry and the
+  address. One row per address, the tournament BCC included, with where it came from (a recipient question, or the
+  BCC): new table `#__regforms_email_log_recipients`, new column `email_log.message_id`. Nothing changes on screen.
+  Emails sent before this version have neither, so their bounces will not be matched.
+
+### Changed
+- An address that two recipient questions hold in different case (`Coach@x.org`, `coach@x.org`) is listed once in the
+  email log and on the Reminders page; the mailer already sent it once.
 
 ### Documentation
 - **Google Workspace SMTP relay** (`tech_docs/EMAIL_SYSTEM.md`): the IP restriction is now optional, because a host's
