@@ -158,6 +158,7 @@ $appliedAt = $d['lastApply'] ? HTMLHelper::_('date', $d['lastApply']['appliedAt'
         </div>
         <dl class="row small mb-2">
             <dt class="col-sm-2">To</dt><dd class="col-sm-10" id="previewTo"></dd>
+            <dt class="col-sm-2">BCC</dt><dd class="col-sm-10" id="previewBcc"></dd>
             <dt class="col-sm-2">Subject</dt><dd class="col-sm-10" id="previewSubject"></dd>
         </dl>
         <div id="previewError"></div>

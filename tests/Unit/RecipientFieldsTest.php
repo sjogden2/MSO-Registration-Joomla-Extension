@@ -18,13 +18,14 @@ class RecipientFieldsTest extends TestCase
 
     public function testDecodeNormalisesEveryStoredShape(): void
     {
-        $rows = RecipientFields::decode('[{"field_id": 5}, {"field_id": 0, "field_name": "gone"}, {"field_name": "old"}, {"entity_type": "x", "field_name": "older", "field_id": "7"}, "junk", {}]');
+        $rows = RecipientFields::decode('[{"field_id": 5}, {"field_id": 0, "field_name": "gone"}, {"field_name": "old"}, {"entity_type": "x", "field_name": "older", "field_id": "7"}, "junk", {}, {"field_id": 8, "bcc": true}]');
 
         $this->assertSame([
-            ['field_id' => 5, 'field_name' => '', 'legacy' => false],
-            ['field_id' => 0, 'field_name' => 'gone', 'legacy' => false],
-            ['field_id' => 0, 'field_name' => 'old', 'legacy' => true],
-            ['field_id' => 7, 'field_name' => 'older', 'legacy' => false],
+            ['field_id' => 5, 'field_name' => '', 'legacy' => false, 'bcc' => false],
+            ['field_id' => 0, 'field_name' => 'gone', 'legacy' => false, 'bcc' => false],
+            ['field_id' => 0, 'field_name' => 'old', 'legacy' => true, 'bcc' => false],
+            ['field_id' => 7, 'field_name' => 'older', 'legacy' => false, 'bcc' => false],
+            ['field_id' => 8, 'field_name' => '', 'legacy' => false, 'bcc' => true],
         ], $rows);
         $this->assertSame([], RecipientFields::decode(null));
         $this->assertSame([], RecipientFields::decode(''));
@@ -38,6 +39,14 @@ class RecipientFieldsTest extends TestCase
             ['field_id' => 0, 'field_name' => 'gone', 'legacy' => false],
         ]));
         $this->assertNull(RecipientFields::encode([]));
+    }
+
+    public function testBccIsStoredOnlyWhenSetAndSurvivesRemap(): void
+    {
+        $json = '[{"field_id":5},{"field_id":6,"bcc":true},{"field_id":0,"field_name":"gone","bcc":true}]';
+        $this->assertSame($json, RecipientFields::encode(RecipientFields::decode($json)));
+        [$rows] = RecipientFields::remap(RecipientFields::decode($json), [5 => 50, 6 => 60]);
+        $this->assertSame('[{"field_id":50},{"field_id":60,"bcc":true},{"field_id":0,"field_name":"gone","bcc":true}]', RecipientFields::encode($rows));
     }
 
     public function testARowNotYetMigratedStaysAsItWas(): void

@@ -160,14 +160,13 @@ class EmailService
      * Who a template would go to for an entry, and its subject, without sending (the reminders list). Keeps its
      * answer cache across calls: use one EmailService per list, not across writes.
      *
-     * @return array{to: string[], subject: string}
+     * @return array{to: string[], bcc: string[], subject: string}
      */
     public function envelope(object $template, int $submissionId): array
     {
         $subInfo = $this->subInfo($submissionId);
 
-        return [
-            'to' => $this->recipients($template, $submissionId, false),
+        return $this->addresses($template, $submissionId) + [
             'subject' => $this->replacePlaceholders((string) $template->subject, $this->replacements($submissionId, $subInfo)),
         ];
     }
@@ -175,7 +174,7 @@ class EmailService
     /**
      * The whole email a template makes for an entry, without sending (the reminders preview).
      *
-     * @return array{to: string[], subject: string, body: string}
+     * @return array{to: string[], bcc: string[], subject: string, body: string}
      */
     public function render(object $template, int $submissionId, string $subjectPrefix = ''): array
     {
@@ -183,8 +182,7 @@ class EmailService
         $subInfo = $this->subInfo($submissionId);
         $replacements = $this->replacements($submissionId, $subInfo);
 
-        return [
-            'to' => $this->recipients($template, $submissionId, false),
+        return $this->addresses($template, $submissionId) + [
             'subject' => $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements),
             'body' => $this->renderBody((string) $template->body, $submissionId, $subInfo, $replacements),
         ];
@@ -247,26 +245,32 @@ class EmailService
     }
 
     /**
-     * The template's recipient addresses for an entry; invalid addresses are dropped, not passed to the mailer.
+     * The template's addresses for an entry, To and BCC (the tournament BCC is not included), without logging problems.
      *
-     * @return string[]
+     * @return array{to: string[], bcc: string[]}
      */
-    private function recipients(object $template, int $submissionId, bool $logProblems = true): array
+    private function addresses(object $template, int $submissionId): array
     {
-        return array_column($this->recipientRows($template, $submissionId, $logProblems), 'address');
+        $rows = $this->recipientRows($template, $submissionId, false);
+
+        return [
+            'to' => array_column(array_filter($rows, fn ($r) => !$r['bcc']), 'address'),
+            'bcc' => array_values(array_column(array_filter($rows, fn ($r) => $r['bcc']), 'address')),
+        ];
     }
 
     /**
-     * recipients() with where each address came from, for the email log: one row per address (an address that
-     * repeats in another case once; the mailer sends it once).
+     * The template's recipients for an entry: the recipient questions' answers and the fixed addresses, each as To or
+     * BCC, To first; invalid addresses are dropped, not passed to the mailer. One row per address (an address that
+     * repeats in another case once, the first kept: in To when it is in both).
      *
-     * @return list<array{address: string, kind: string, field_id: int}>
+     * @return list<array{address: string, kind: string, bcc: bool, field_id: int}>
      */
     private function recipientRows(object $template, int $submissionId, bool $logProblems = true): array
     {
         $recipientFields = RecipientFields::decode($template->recipient_fields);
         $recipientValues = $this->getChainValuesByFieldId($submissionId, RecipientFields::fieldIds($recipientFields));
-        $toAddresses = [];
+        $byHeader = ['to' => [], 'bcc' => []];
         foreach ($recipientFields as $rf) {
             if ($rf['field_id'] === 0) {
                 if ($logProblems) {
@@ -278,20 +282,26 @@ class EmailService
             if ($address === '') {
                 continue;
             }
-            if (!filter_var($address, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $address)) {
+            if (!AddressList::isAddress($address)) {
                 if ($logProblems) {
                     ErrorLog::warning('Template ' . (int) $template->id . ': skipped invalid recipient address on submission ' . $submissionId);
                 }
                 continue;
             }
-            $toAddresses[strtolower($address)] ??= ['address' => $address, 'kind' => EmailLog::KIND_FIELD, 'field_id' => $rf['field_id']];
+            $byHeader[$rf['bcc'] ? 'bcc' : 'to'][] = ['address' => $address, 'kind' => EmailLog::KIND_FIELD, 'bcc' => $rf['bcc'], 'field_id' => $rf['field_id']];
         }
         // The template's fixed addresses (N38), after the questions' answers
-        foreach (AddressList::valid($template->recipient_addresses ?? '') as $address) {
-            $toAddresses[strtolower($address)] ??= ['address' => $address, 'kind' => EmailLog::KIND_FIXED, 'field_id' => 0];
+        foreach (['to' => $template->fixed_to ?? '', 'bcc' => $template->fixed_bcc ?? ''] as $header => $list) {
+            foreach (AddressList::valid($list) as $address) {
+                $byHeader[$header][] = ['address' => $address, 'kind' => EmailLog::KIND_FIXED, 'bcc' => $header === 'bcc', 'field_id' => 0];
+            }
+        }
+        $rows = [];
+        foreach ([...$byHeader['to'], ...$byHeader['bcc']] as $row) {
+            $rows[strtolower($row['address'])] ??= $row;
         }
 
-        return array_values($toAddresses);
+        return array_values($rows);
     }
 
     /** Body block placeholders, then the simple ones (values HTML-escaped) */
@@ -321,17 +331,17 @@ class EmailService
         $subInfo = $this->subInfo($submissionId);
         $replacements = $this->replacements($submissionId, $subInfo);
         $subject = $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements);
-        $toRows = $this->recipientRows($template, $submissionId);
-        $toAddresses = array_column($toRows, 'address');
+        $logRows = $this->recipientRows($template, $submissionId);
+        $toAddresses = array_column(array_filter($logRows, fn ($r) => !$r['bcc']), 'address');
 
+        // Someone must be in To: BCC recipients alone get nothing
         if (empty($toAddresses)) {
-            ErrorLog::warning('Template ' . (int) $template->id . ': no recipient address for submission ' . $submissionId . '; email not sent');
+            ErrorLog::warning('Template ' . (int) $template->id . ': no To address for submission ' . $submissionId . '; email not sent');
             $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, [], self::NO_RECIPIENT);
             return ['status' => self::NO_RECIPIENT, 'message' => ''];
         }
 
         $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
-        $logRows = $toRows;
         $mailer = null;
 
         try {
@@ -352,10 +362,15 @@ class EmailService
                 'replyto' => $app->get('replyto'), 'replytoname' => $app->get('replytoname'),
             ]));
             $mailer->addRecipient($toAddresses);
-
+            foreach ($logRows as $row) {
+                if ($row['bcc']) {
+                    $mailer->addBcc($row['address']);
+                }
+            }
+            // The tournament's BCC list; an address already a recipient is not added again (EmailLog lists it once)
             foreach (AddressList::valid($bccEmails) as $bcc) {
                 $mailer->addBcc($bcc);
-                $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_BCC];
+                $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_TOURNAMENT, 'bcc' => true];
             }
 
             $mailer->setSubject($subject);

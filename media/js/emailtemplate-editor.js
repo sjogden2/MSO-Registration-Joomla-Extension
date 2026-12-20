@@ -20,8 +20,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Placeholder syntax: the same patterns EmailService resolves with (Placeholders.php)
     const pattern = (name, extra) => new RegExp(options.patterns[name].source, options.patterns[name].flags + (extra || ''));
 
-    // A stored recipient is a field id (0 = flagged: its field no longer exists, `fieldName` says what it was)
-    function addRecipientRow(fieldId, fieldName) {
+    // A stored recipient is a field id (0 = flagged: its field no longer exists, `fieldName` says what it was), sent as To or BCC
+    function addRecipientRow(fieldId, fieldName, bcc) {
         const tr = document.createElement('tr');
 
         const tdField = document.createElement('td');
@@ -87,7 +87,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const warnRow = document.createElement('tr');
         warnRow.className = 'recipient-writeback-row';
         const warnCell = document.createElement('td');
-        warnCell.colSpan = 2;
+        warnCell.colSpan = 3;
         const warning = document.createElement('p');
         warning.className = 'small rf-admin-warning-text mb-0 recipient-writeback';
         warnCell.appendChild(warning);
@@ -103,6 +103,19 @@ document.addEventListener('DOMContentLoaded', function() {
         };
         selectField.addEventListener('change', showWarning);
 
+        const tdHeader = document.createElement('td');
+        const header = document.createElement('select');
+        header.className = 'form-select form-select-sm recipient-header';
+        header.setAttribute('aria-label', 'Send as');
+        [['to', 'To'], ['bcc', 'BCC']].forEach(function(pair) {
+            const opt = document.createElement('option');
+            opt.value = pair[0];
+            opt.textContent = pair[1];
+            header.appendChild(opt);
+        });
+        header.value = bcc ? 'bcc' : 'to';
+        tdHeader.appendChild(header);
+
         const tdActions = document.createElement('td');
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
@@ -114,6 +127,7 @@ document.addEventListener('DOMContentLoaded', function() {
         tdActions.appendChild(removeBtn);
 
         tr.appendChild(tdField);
+        tr.appendChild(tdHeader);
         tr.appendChild(tdActions);
         recipientRows.appendChild(tr);
         showWarning();
@@ -128,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const recipients = JSON.parse(existing);
             if (Array.isArray(recipients)) {
                 recipients.forEach(function(r) {
-                    addRecipientRow(Number(r.field_id) || 0, r.field_name || '');
+                    addRecipientRow(Number(r.field_id) || 0, r.field_name || '', !!r.bcc);
                 });
             }
         }
@@ -141,11 +155,12 @@ document.addEventListener('DOMContentLoaded', function() {
         rows.forEach(function(row) {
             const selectField = row.querySelector('.recipient-field');
             const value = selectField.value.trim();
+            const bcc = row.querySelector('.recipient-header').value === 'bcc' ? { bcc: true } : {};
             if (value === MISSING) {
                 // kept as it was (flagged); the server refuses it until it is fixed
-                recipients.push({ field_id: 0, field_name: selectField.options[selectField.selectedIndex].dataset.fieldName });
+                recipients.push(Object.assign({ field_id: 0, field_name: selectField.options[selectField.selectedIndex].dataset.fieldName }, bcc));
             } else if (value) {
-                recipients.push({ field_id: Number(value) });
+                recipients.push(Object.assign({ field_id: Number(value) }, bcc));
             }
         });
         recipientTextarea.value = JSON.stringify(recipients);
@@ -251,11 +266,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         serializeRecipients();
 
-        // Validate at least one recipient (a question or a fixed address; the server checks the addresses), and none whose field is gone
+        // At least one To recipient (a question sent as To or a fixed To address; the server checks the addresses), and
+        // no recipient whose field is gone; BCC is optional. Same wording as EmailtemplateTable::NO_TO_MESSAGE.
         const parsed = JSON.parse(recipientTextarea.value || '[]');
-        const fixedAddresses = (document.getElementById('jform_recipient_addresses')?.value || '').trim();
-        if ((!Array.isArray(parsed) || parsed.length === 0) && fixedAddresses === '') {
-            alert('Add at least one recipient: a recipient question or a fixed address.');
+        const fixedTo = (document.getElementById('jform_fixed_to')?.value || '').trim();
+        if (!parsed.some(function(r) { return !r.bcc; }) && fixedTo === '') {
+            alert('Add at least one To recipient: a recipient question sent as To, or a fixed To address.');
             return;
         }
         const gone = parsed.filter(function(r) { return !r.field_id; });

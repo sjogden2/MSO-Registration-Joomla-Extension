@@ -31,14 +31,14 @@ final class EmailLog
     /** Where a recipient address came from (`#__regforms_email_log_recipients.kind`) */
     public const KIND_FIELD = 'field';
     public const KIND_FIXED = 'fixed';
-    public const KIND_BCC = 'bcc';
+    public const KIND_TOURNAMENT = 'tournament';
 
     /**
      * Record one attempt and one row per address it went to. Never throws: a log failure must not turn a sent email
      * into an error for the family.
      *
-     * @param list<array{address: string, kind: string, field_id?: ?int}> $recipients To and BCC; an address that
-     *        repeats in another case is listed once (the mailer sends it once), the first one kept
+     * @param list<array{address: string, kind: string, bcc: bool, field_id?: ?int}> $recipients To and BCC, To first; an
+     *        address that repeats in another case is listed once (the mailer sends it once), the first one kept
      * @param ?string $messageId the Message-ID header, with or without <>
      */
     public function record(int $tournamentId, int $submissionId, ?int $templateId, string $source, string $subject,
@@ -55,7 +55,7 @@ final class EmailLog
             foreach ($recipients as $r) {
                 $unique[strtolower($r['address'])] ??= $r;
             }
-            $to = array_column(array_filter($unique, fn ($r) => $r['kind'] !== self::KIND_BCC), 'address');
+            $to = array_column(array_filter($unique, fn ($r) => empty($r['bcc'])), 'address');
             $messageId = trim((string) $messageId, " \t<>");
             $row = (object) [
                 'tournament_id' => $tournamentId,
@@ -75,10 +75,10 @@ final class EmailLog
                 $db = $this->db;
                 $query = $db->getQuery(true)
                     ->insert($db->quoteName('#__regforms_email_log_recipients'))
-                    ->columns($db->quoteName(['log_id', 'address', 'kind', 'field_id']));
+                    ->columns($db->quoteName(['log_id', 'address', 'kind', 'bcc', 'field_id']));
                 foreach ($unique as $r) {
                     $fieldId = (int) ($r['field_id'] ?? 0);
-                    $query->values(implode(',', [(int) $row->id, $db->quote($r['address']), $db->quote($r['kind']),
+                    $query->values(implode(',', [(int) $row->id, $db->quote($r['address']), $db->quote($r['kind']), empty($r['bcc']) ? 0 : 1,
                         $fieldId ?: 'NULL']));
                 }
                 $db->setQuery($query)->execute();

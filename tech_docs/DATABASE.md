@@ -153,7 +153,7 @@ Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournam
 
 ### `#__regforms_email_log_recipients`
 
-One row per address an email went to (1.36.0, plan Phase 12): the To addresses and the tournament BCC. Written with its
+One row per address an email went to (1.36.0, plan Phase 12): To and BCC, the tournament BCC included. Written with its
 log row by `EmailLog::record()`. An address that repeats in another case is one row (the mailer sends it once; the first
 kept, To before BCC). `no_recipient` attempts have none; rows before 1.36.0 have none either (their To list is only in
 `email_log.recipients`).
@@ -163,7 +163,8 @@ kept, To before BCC). `no_recipient` attempts have none; rows before 1.36.0 have
 | `id` | INT UNSIGNED, PK | |
 | `log_id` | INT UNSIGNED, FK | The `email_log` row. CASCADE delete |
 | `address` | VARCHAR(254) | As sent |
-| `kind` | VARCHAR(10) | `field` (a recipient question), `fixed` (a fixed address of the template, 1.37.0), `bcc` (the tournament BCC) |
+| `kind` | VARCHAR(10) | `field` (a recipient question), `fixed` (a fixed address of the template, 1.37.0), `tournament` (the tournament BCC; `bcc` in 1.36.0, renamed by the 1.37.0 update) |
+| `bcc` | TINYINT(1) | 1 = sent as BCC (1.37.0) |
 | `field_id` | INT UNSIGNED, NULL, FK | `field`: the recipient question. SET NULL when the question is deleted |
 
 Indexes `(log_id)`, `(address)`.
@@ -211,8 +212,9 @@ Email templates tied to a form definition, triggered by events.
 | `event` | ENUM(`on_submit`, `on_edit`) | When to send |
 | `subject` | VARCHAR(255) | Supports `[[placeholder]]` tokens (no block placeholders) |
 | `body` | TEXT | HTML body with `[[placeholder]]` and `[[#block]]` tokens |
-| `recipient_fields` | JSON | Array of `{"field_id": N}` — EMAIL fields of the form or an ancestor, for To:. `{"field_id": 0, "field_name": "…"}` is a flagged row whose field is gone ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#recipients)) |
-| `recipient_addresses` | TEXT, NULL | Fixed To addresses, comma-separated (1.37.0); NULL = none. Checked on save (`AddressList`) |
+| `recipient_fields` | JSON | Array of `{"field_id": N}` — EMAIL fields of the form or an ancestor, for To (`"bcc": true`: for BCC, 1.37.0). `{"field_id": 0, "field_name": "…"}` is a flagged row whose field is gone ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#recipients)) |
+| `fixed_to` | TEXT, NULL | Fixed To addresses, comma-separated (1.37.0); NULL = none. Checked on save (`AddressList`) |
+| `fixed_bcc` | TEXT, NULL | Fixed BCC addresses, the same way (1.37.0) |
 | `enabled` | TINYINT(1) | |
 | `created` / `modified` | DATETIME | |
 

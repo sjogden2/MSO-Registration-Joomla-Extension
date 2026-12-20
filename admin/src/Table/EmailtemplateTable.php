@@ -55,15 +55,19 @@ class EmailtemplateTable extends Table
         }
 
         // Fixed addresses: every entry must be an address; stored comma-separated (AddressList)
-        $invalid = AddressList::invalid((string) $this->recipient_addresses);
-        if ($invalid) {
-            $this->setError(self::invalidAddressesMessage($invalid));
-            return false;
+        foreach (['fixed_to' => 'To', 'fixed_bcc' => 'BCC'] as $column => $header) {
+            $invalid = AddressList::invalid((string) $this->$column);
+            if ($invalid) {
+                $this->setError(self::invalidAddressesMessage($header, $invalid));
+                return false;
+            }
+            $this->$column = AddressList::normalise((string) $this->$column);
         }
-        $this->recipient_addresses = AddressList::normalise((string) $this->recipient_addresses);
 
-        if (!RecipientFields::decode($this->recipient_fields) && $this->recipient_addresses === null) {
-            $this->setError('Add at least one recipient: a recipient question or a fixed address.');
+        // Someone must be in To; BCC is optional
+        $toQuestions = array_filter(RecipientFields::decode($this->recipient_fields), fn ($r) => !$r['bcc']);
+        if (!$toQuestions && $this->fixed_to === null) {
+            $this->setError(self::NO_TO_MESSAGE);
             return false;
         }
 
@@ -75,10 +79,13 @@ class EmailtemplateTable extends Table
         return true;
     }
 
-    /** The refusal for fixed addresses that are not addresses (the editor and the definition import) */
-    public static function invalidAddressesMessage(array $invalid): string
+    /** The refusal for a template without a To recipient (the editor's own check says the same) */
+    public const NO_TO_MESSAGE = 'Add at least one To recipient: a recipient question sent as To, or a fixed To address.';
+
+    /** The refusal for fixed addresses that are not addresses; $header 'To' or 'BCC' */
+    public static function invalidAddressesMessage(string $header, array $invalid): string
     {
-        return (count($invalid) === 1 ? 'Fixed address "' . $invalid[0] . '" is' : 'Fixed addresses "' . implode('", "', $invalid) . '" are')
+        return (count($invalid) === 1 ? 'Fixed ' . $header . ' address "' . $invalid[0] . '" is' : 'Fixed ' . $header . ' addresses "' . implode('", "', $invalid) . '" are')
             . ' not a valid email address. Separate addresses with commas.';
     }
 

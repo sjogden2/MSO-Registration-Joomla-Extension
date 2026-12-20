@@ -386,7 +386,8 @@ class TournamentModel extends AdminModel
             //     show rules (field_config.showWhen.fieldId, #6), remapped like fieldRefs
             // v5: Fill from (field_config.fillFrom.fieldId, #79), remapped; older files are converted from code matching
             // v6: a root form's team field (team_field_ref: a field's ref; missing = none)
-            // v7: an email template's fixed addresses (recipient_addresses; missing = none)
+            // v7: an email template's fixed addresses (fixed_to, fixed_bcc; missing = none) and BCC recipients
+            //     (recipient_fields rows with "bcc": true; missing = To)
             'version' => '7',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
@@ -466,7 +467,8 @@ class TournamentModel extends AdminModel
                     'subject' => $email->subject,
                     'body' => $email->body,
                     'recipient_fields' => $email->recipient_fields ? json_decode($email->recipient_fields, true) : null,
-                    'recipient_addresses' => (string) ($email->recipient_addresses ?? ''),
+                    'fixed_to' => (string) ($email->fixed_to ?? ''),
+                    'fixed_bcc' => (string) ($email->fixed_bcc ?? ''),
                     'enabled' => (int) $email->enabled,
                 ];
             }
@@ -608,10 +610,14 @@ class TournamentModel extends AdminModel
 
                 foreach (($fdData['email_templates'] ?? []) as $emailData) {
                     // Fixed addresses (v7), checked as the editor checks them: an entry that is not an address is left out
-                    $addresses = is_scalar($emailData['recipient_addresses'] ?? null) ? (string) $emailData['recipient_addresses'] : '';
-                    if ($invalid = AddressList::invalid($addresses)) {
-                        $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": fixed address "' . implode('", "', $invalid)
-                            . '" was not imported: not a valid email address.';
+                    $fixed = [];
+                    foreach (['fixed_to' => 'To', 'fixed_bcc' => 'BCC'] as $column => $header) {
+                        $list = is_scalar($emailData[$column] ?? null) ? (string) $emailData[$column] : '';
+                        if ($invalid = AddressList::invalid($list)) {
+                            $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": fixed ' . $header . ' address "'
+                                . implode('", "', $invalid) . '" was not imported: not a valid email address.';
+                        }
+                        $fixed[$column] = AddressList::normalise($list);
                     }
                     $emailObj = (object) [
                         'form_definition_id' => $newFormDefId,
@@ -619,7 +625,8 @@ class TournamentModel extends AdminModel
                         'subject' => $emailData['subject'] ?? '',
                         'body' => $emailData['body'] ?? '',
                         'recipient_fields' => !empty($emailData['recipient_fields']) ? json_encode($emailData['recipient_fields']) : null,
-                        'recipient_addresses' => AddressList::normalise($addresses),
+                        'fixed_to' => $fixed['fixed_to'],
+                        'fixed_bcc' => $fixed['fixed_bcc'],
                         'enabled' => $emailData['enabled'] ?? 1,
                         'created' => $now,
                         'modified' => $now,

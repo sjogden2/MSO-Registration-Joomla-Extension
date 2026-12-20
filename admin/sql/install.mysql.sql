@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_templates` (
     `subject` VARCHAR(255) NOT NULL DEFAULT '',
     `body` TEXT NOT NULL COMMENT 'HTML body with [[placeholder]] tokens',
     `recipient_fields` JSON DEFAULT NULL COMMENT 'Array of {field_id} (an EMAIL field of the form or an ancestor) for To addresses',
-    `recipient_addresses` TEXT NULL COMMENT 'Fixed To addresses, comma-separated (AddressList); NULL = none',
+    `fixed_to` TEXT NULL COMMENT 'Fixed To addresses, comma-separated (AddressList); NULL = none',
+    `fixed_bcc` TEXT NULL COMMENT 'Fixed BCC addresses, comma-separated (AddressList); NULL = none',
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -197,14 +198,15 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_log` (
 
 --
 -- Table: Email Log Recipients
--- One row per address an email went to (plan Phase 12): To addresses from recipient questions, fixed addresses, the
--- tournament BCC. Bounces are matched on the log row's Message-ID and this address. Removed with the log row.
+-- One row per address an email went to (plan Phase 12): recipient questions, fixed addresses, the tournament BCC; To or
+-- BCC. Bounces are matched on the log row's Message-ID and this address. Removed with the log row.
 --
 CREATE TABLE IF NOT EXISTS `#__regforms_email_log_recipients` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `log_id` INT UNSIGNED NOT NULL,
     `address` VARCHAR(254) NOT NULL,
-    `kind` VARCHAR(10) NOT NULL COMMENT 'field, fixed, bcc',
+    `kind` VARCHAR(10) NOT NULL COMMENT 'field, fixed, tournament (the tournament BCC)',
+    `bcc` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = sent as BCC',
     `field_id` INT UNSIGNED NULL COMMENT 'kind field: the recipient question; NULL once it is deleted',
     PRIMARY KEY (`id`),
     KEY `idx_log` (`log_id`),

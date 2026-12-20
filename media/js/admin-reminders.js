@@ -29,14 +29,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function envOf(tr) {
         const env = (cfg.rows[tr.dataset.entryId] || {}).env || {};
         const to = new Set();
+        const bcc = new Set();
         const subjects = [];
         for (const t of ticked()) {
             const e = env[t];
             if (!e) continue;
             e.to.forEach((a) => to.add(a));
+            // BCC recipients get the email only when someone is in To (as the sender does)
+            if (e.to.length) (e.bcc || []).forEach((a) => bcc.add(a));
             if (e.to.length) subjects.push(prefix() + e.subject);
         }
-        return { to: Array.from(to), subjects };
+        return { to: Array.from(to), bcc: Array.from(bcc).filter((a) => !to.has(a)), subjects };
     }
 
     function render() {
@@ -47,8 +50,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const env = envOf(tr);
             const can = env.to.length > 0 && !sending;
             tr.querySelector('.reminder-to').innerHTML = env.to.length
-                ? env.to.map(esc).join('<br>')
-                : '<span class="badge rf-chip rf-pending" title="None of the recipient questions of the ticked emails has a valid address">No address</span>';
+                ? env.to.map(esc).join('<br>') + env.bcc.map((a) => '<br><span class="text-muted">BCC</span> ' + esc(a)).join('')
+                : '<span class="badge rf-chip rf-pending" title="None of the To recipients of the ticked emails has a valid address">No address</span>';
             tr.querySelector('.reminder-subject').innerHTML = env.subjects.map(esc).join('<br>');
             box.disabled = !can;
             box.checked = env.to.length > 0 && !!wanted[tr.dataset.entryId];
@@ -117,6 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(baseUrl + '&' + qs).then((r) => RegForms.parseJsonResponse(r)).then((json) => {
             if (!json.success) throw new Error(json.message || 'Preview failed');
             document.getElementById('previewTo').textContent = json.data.to.join(', ') || '—';
+            document.getElementById('previewBcc').textContent = (json.data.to.length ? json.data.bcc : []).join(', ') || '—';
             document.getElementById('previewSubject').textContent = json.data.subject;
             document.getElementById('previewFrame').srcdoc = json.data.body;
         }).catch((err) => {

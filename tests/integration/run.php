@@ -534,6 +534,15 @@ if ($filter === '--recipients') {
     exit(0);
 }
 
+if ($filter === '--fixed-recipients') {
+    // Browser tests: a template's Fixed To / Fixed BCC (it-* fixtures only)
+    $id = (int) ($argv[2] ?? 0);
+    check(one("SELECT t.id FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id JOIN jos_regforms_tournaments tr ON tr.id = fd.tournament_id WHERE t.id = $id AND tr.slug LIKE 'it-%'") !== null, 'only templates of it-* fixtures');
+    $v = fn (string $s) => $s === '' ? 'NULL' : "'" . $db->real_escape_string($s) . "'";
+    q('UPDATE jos_regforms_email_templates SET fixed_to = ' . $v($argv[3] ?? '') . ', fixed_bcc = ' . $v($argv[4] ?? '') . " WHERE id = $id");
+    exit(0);
+}
+
 if ($filter === '--ren-fixture') {
     // Browser tests: a fresh code-rename tournament (it-ren-<tag>)
     echo json_encode(renameFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -1199,9 +1208,9 @@ $T('[P12 log] a sent email keeps its Message-ID and one recipient row per addres
     $log = one("SELECT id, status, message_id, recipients FROM jos_regforms_email_log WHERE submission_id = $rootId");
     check($log['status'] === 'sent' && $log['message_id'] === $m[1], 'message_id: ' . json_encode([$log, $m[1]]));
     check($log['recipients'] === 'draft-coach@example.org', 'the To list names the BCC: ' . $log['recipients']);
-    $rows = array_map(fn ($r) => [$r['address'], $r['kind'], $r['field_id'] === null ? null : (int) $r['field_id']],
-        iterator_to_array(q("SELECT address, kind, field_id FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
-    check($rows === [['draft-coach@example.org', 'field', $f['f_draft_email']], ['draft-bcc@example.org', 'bcc', null]], 'recipient rows: ' . json_encode($rows));
+    $rows = array_map(fn ($r) => [$r['address'], $r['kind'], (int) $r['bcc'], $r['field_id'] === null ? null : (int) $r['field_id']],
+        iterator_to_array(q("SELECT address, kind, bcc, field_id FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
+    check($rows === [['draft-coach@example.org', 'field', 0, $f['f_draft_email']], ['draft-bcc@example.org', 'tournament', 1, null]], 'recipient rows: ' . json_encode($rows));
 });
 
 $T('[B8] linked form submitted under a test entry is a test entry, also after the tournament opens', function () use ($f) {
@@ -2026,28 +2035,32 @@ $T('[N19] a recipient that no longer exists sends nothing and fails loudly; the 
     }
 });
 
-$T('[P12 fixed] fixed addresses: editor checks and normalises them, emails go to them (To, logged as fixed), at least one recipient of either kind', function () {
+$T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC boxes; someone must be in To; export, import, duplicate', function () {
     [$jar, $token] = adminSession();
     $x = renameFixture('fixed');
     try {
         $coach = '[{"field_id":' . $x['f_coach_email'] . '}]';
-        $row = fn () => one("SELECT recipient_fields, recipient_addresses FROM jos_regforms_email_templates WHERE id = {$x['tpl_team']}");
-        $save = fn (string $fields, string $addresses) => editorApply($jar, $token, 'emailtemplate', $x['tpl_team'], ['form_definition_id' => $x['team'], 'event' => 'on_submit',
-            'subject' => 'Fixed ' . substr(md5($fields . $addresses), 0, 6), 'body' => '<p>[[team-number]]</p>', 'enabled' => 1, 'recipient_fields' => $fields,
-            'recipient_addresses' => $addresses], '&form_definition_id=' . $x['team']);
+        $coachBcc = '[{"field_id":' . $x['f_coach_email'] . ',"bcc":true}]';
+        $row = fn () => one("SELECT recipient_fields, fixed_to, fixed_bcc FROM jos_regforms_email_templates WHERE id = {$x['tpl_team']}");
+        $save = fn (string $fields, string $to, string $bcc = '') => editorApply($jar, $token, 'emailtemplate', $x['tpl_team'], ['form_definition_id' => $x['team'], 'event' => 'on_submit',
+            'subject' => 'Fixed ' . substr(md5($fields . $to . $bcc), 0, 6), 'body' => '<p>[[team-number]]</p>', 'enabled' => 1, 'recipient_fields' => $fields,
+            'fixed_to' => $to, 'fixed_bcc' => $bcc], '&form_definition_id=' . $x['team']);
+        $stored = ['recipient_fields' => $coach, 'fixed_to' => 'office@example.org, second@example.org', 'fixed_bcc' => 'audit@example.org'];
 
         // Any separator; a case variant once; stored comma-separated
-        $save($coach, "office@example.org; Office@Example.org\nsecond@example.org");
-        check($row() === ['recipient_fields' => $coach, 'recipient_addresses' => 'office@example.org, second@example.org'], 'stored: ' . json_encode($row()));
-        // Refused, nothing stored: an entry that is not an address; no recipient at all
-        $page = $save($coach, 'office@example.org, director');
-        check(str_contains($page, 'is not a valid email address') && str_contains($page, 'director'), 'invalid fixed address not refused');
-        $page = $save('[]', '');
-        check(str_contains($page, 'Add at least one recipient'), 'a template without recipients was not refused');
-        check($row()['recipient_addresses'] === 'office@example.org, second@example.org', 'stored anyway: ' . json_encode($row()));
-        // Fixed addresses only
-        $save('[]', 'office@example.org');
-        check($row() === ['recipient_fields' => null, 'recipient_addresses' => 'office@example.org'], 'fixed only: ' . json_encode($row()));
+        $save($coach, "office@example.org; Office@Example.org\nsecond@example.org", 'audit@example.org');
+        check($row() === $stored, 'stored: ' . json_encode($row()));
+        // Refused, nothing stored: an entry that is not an address (either box); no To recipient (BCC only, or nothing)
+        foreach ([
+            ['a bad To entry', [$coach, 'office@example.org, director'], 'Fixed To address "director" is not a valid email address'],
+            ['a bad BCC entry', [$coach, '', 'nope'], 'Fixed BCC address "nope" is not a valid email address'],
+            ['BCC only', [$coachBcc, '', 'audit@example.org'], 'Add at least one To recipient'],
+            ['nothing', ['[]', ''], 'Add at least one To recipient'],
+        ] as [$what, $args, $message]) {
+            $page = $save(...$args);
+            check(str_contains($page, $message), "$what: no refusal ('$message')");
+            check($row() === $stored, "$what: stored anyway: " . json_encode($row()));
+        }
 
         $submit = function (string $team) use ($x): array {
             resetThrottle();
@@ -2056,43 +2069,61 @@ $T('[P12 fixed] fixed addresses: editor checks and normalises them, emails go to
                 'fields' => answers([$x['f_team_number'] => $team, $x['f_coach_email'] => "coach-$team@example.org"])]]]), "submit $team");
             $id = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
             $log = one("SELECT id, status, recipients FROM jos_regforms_email_log WHERE submission_id = $id");
-            $rows = array_map(fn ($r) => [$r['address'], $r['kind']], iterator_to_array(q("SELECT address, kind FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
+            $rows = array_map(fn ($r) => [$r['address'], $r['kind'], (int) $r['bcc']],
+                iterator_to_array(q("SELECT address, kind, bcc FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
+            $mail = newMail($before)[0] ?? '';
+            preg_match('/^To:(.*)$/mi', $mail, $to);
+            preg_match('/^X-Sink-Rcpt-To:(.*)$/mi', $mail, $rcpt);
 
-            return [newMail($before), $log, $rows];
+            return [$mail, trim($to[1] ?? ''), trim($rcpt[1] ?? ''), $log, $rows];
         };
-        [$mails, $log, $rows] = $submit('7101');
-        check(count($mails) === 1 && preg_match('/^To:.*office@example\.org/mi', $mails[0]) === 1 && !str_contains($mails[0], 'coach-7101'), 'fixed only: mail');
-        check($log['status'] === 'sent' && $rows === [['office@example.org', 'fixed']], 'fixed only: log ' . json_encode([$log, $rows]));
+        // Fixed To only; the question in BCC: To header = fixed To only, BCC addresses only in the envelope
+        $save($coachBcc, 'office@example.org', 'audit@example.org');
+        [$mail, $to, $rcpt, $log, $rows] = $submit('7101');
+        check($to === 'office@example.org' && str_contains($rcpt, 'coach-7101@example.org') && str_contains($rcpt, 'audit@example.org') && !str_contains($mail, 'Bcc:'),
+            'question in BCC: ' . json_encode([$to, $rcpt]));
+        check($log['status'] === 'sent' && $log['recipients'] === 'office@example.org'
+            && $rows === [['office@example.org', 'fixed', 0], ['coach-7101@example.org', 'field', 1], ['audit@example.org', 'fixed', 1]], 'question in BCC: log ' . json_encode([$log, $rows]));
 
-        // Both kinds: one email, To the question's answer and the fixed address; the question's address first
-        $save($coach, 'office@example.org');
-        [$mails, $log, $rows] = $submit('7102');
-        check(count($mails) === 1 && preg_match('/^X-Sink-Rcpt-To:.*coach-7102@example\.org.*office@example\.org/mi', $mails[0]) === 1, 'both: recipients ' . ($mails[0] ?? ''));
-        check($log['recipients'] === 'coach-7102@example.org, office@example.org' && $rows === [['coach-7102@example.org', 'field'], ['office@example.org', 'fixed']],
-            'both: log ' . json_encode([$log, $rows]));
+        // The question in To, an address also in fixed BCC: sent once, as To
+        $save($coach, '', 'COACH-7102@example.org, audit@example.org');
+        [$mail, $to, $rcpt, $log, $rows] = $submit('7102');
+        check($to === 'coach-7102@example.org' && $rows === [['coach-7102@example.org', 'field', 0], ['audit@example.org', 'fixed', 1]], 'to + bcc: ' . json_encode([$to, $rows]));
 
-        // Export v7 carries them; import checks them like the editor (an invalid one left out, with a warning)
+        // No To address for this entry (its answer removed, then a resend): nothing is sent, BCC recipients included
+        $entry = (int) one("SELECT submission_id FROM jos_regforms_email_log WHERE id = {$log['id']}")['submission_id'];
+        q("DELETE FROM jos_regforms_submission_values WHERE submission_id = $entry AND field_id = {$x['f_coach_email']}");
+        resetThrottle();
+        $before = mailFiles();
+        rejected(api('form.resendEmail', ['submission_uuid' => one("SELECT uuid FROM jos_regforms_submissions WHERE id = $entry")['uuid']]), 'no valid recipient');
+        $last = one("SELECT id, status FROM jos_regforms_email_log WHERE submission_id = $entry ORDER BY id DESC LIMIT 1");
+        check(newMail($before) === [] && $last['status'] === 'no_recipient' && rowCount('email_log_recipients', "log_id = {$last['id']}") === 0, 'no To: ' . json_encode($last));
+
+        // Export v7 carries both boxes and the BCC flag; import checks them like the editor
+        $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
         check(($data['version'] ?? '') === '7', 'export version ' . ($data['version'] ?? ''));
-        $teamFd = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0];
-        check(($teamFd['email_templates'][0]['recipient_addresses'] ?? null) === 'office@example.org', 'export: ' . json_encode($teamFd['email_templates'][0]));
+        $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
+        check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
             if ($fd['code'] === 'team') {
-                $fd['email_templates'][0]['recipient_addresses'] = 'office@example.org, director';
+                $fd['email_templates'][0]['fixed_bcc'] = 'audit@example.org, director';
             }
         }
         unset($fd);
         $data['tournament']['slug'] = 'it-ren-fixed-imp';
         $page = importDefinition($jar, $token, json_encode($data));
         $imported = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-fixed-imp%' ORDER BY id DESC LIMIT 1")['id'];
-        $impRow = one("SELECT t.recipient_addresses FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id WHERE fd.tournament_id = $imported AND fd.code = 'team'");
-        check($impRow['recipient_addresses'] === 'office@example.org', 'import: ' . json_encode($impRow));
-        $at = strpos($page, 'fixed address');
+        $imp = one("SELECT t.recipient_fields, t.fixed_to, t.fixed_bcc, ff.name FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id"
+            . " JOIN jos_regforms_form_fields ff ON ff.id = JSON_VALUE(t.recipient_fields, '$[0].field_id') WHERE fd.tournament_id = $imported AND fd.code = 'team'");
+        check($imp['fixed_to'] === 'office@example.org' && $imp['fixed_bcc'] === 'audit@example.org' && $imp['name'] === 'head-coach-email'
+            && json_decode($imp['recipient_fields'], true)[0]['bcc'] === true, 'import: ' . json_encode($imp));
+        $at = strpos($page, 'fixed BCC address');
         check($at !== false && str_contains(substr($page, $at, 200), 'director'), 'import: no warning for the invalid address');
         // A duplicated template keeps them (a tournament duplicate copies every column)
         $r = adminJson($jar, $token, 'emailtemplate.duplicateTemplate', ['template_id' => $x['tpl_team']]);
-        $copy = one("SELECT recipient_addresses FROM jos_regforms_email_templates WHERE form_definition_id = {$x['team']} ORDER BY id DESC LIMIT 1");
-        check(($r['success'] ?? false) && $copy['recipient_addresses'] === 'office@example.org', 'template duplicate: ' . json_encode([$r, $copy]));
+        $copy = one("SELECT recipient_fields, fixed_to, fixed_bcc FROM jos_regforms_email_templates WHERE form_definition_id = {$x['team']} ORDER BY id DESC LIMIT 1");
+        check(($r['success'] ?? false) && $copy === ['recipient_fields' => $coachBcc, 'fixed_to' => 'office@example.org', 'fixed_bcc' => 'audit@example.org'], 'template duplicate: ' . json_encode([$r, $copy]));
     } finally {
         q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-ren-fixed%'");
         q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-fixed%'");
@@ -5405,15 +5436,16 @@ $T('[P7 reminders] the page: missing entries by team, invitations (on submit tic
         check(array_map('intval', array_keys($o['rows'])) === [$x['alpha2'], $x['gamma']], 'rows: ' . json_encode(array_keys($o['rows'])));
         check(strpos($r['body'], '>Alpha</label>') < strpos($r['body'], '>Gamma</label>') && str_contains($r['body'], 'id="testsLeftOut"'), 'groups / test note');
         $env = fn ($id) => $o['rows'][$id]['env'][$x['tpl_welcome']];
-        check($env($x['alpha2']) === ['to' => [], 'subject' => 'Welcome Alpha'] && $env($x['gamma']) === ['to' => ['g-page@example.org'], 'subject' => 'Welcome Gamma'],
+        check($env($x['alpha2']) === ['to' => [], 'bcc' => [], 'subject' => 'Welcome Alpha'] && $env($x['gamma']) === ['to' => ['g-page@example.org'], 'bcc' => [], 'subject' => 'Welcome Gamma'],
             'envelopes: ' . json_encode($o['rows']));
         check($o['rows'][$x['gamma']]['ticked'] === true, 'gamma starts unticked');
-        // The template's fixed addresses (N38) are listed after the answers, for every entry
-        q("UPDATE jos_regforms_email_templates SET recipient_addresses = 'office@example.org' WHERE id = {$x['tpl_welcome']}");
+        // The template's fixed addresses (N38) are listed after the answers, for every entry, To and BCC apart
+        q("UPDATE jos_regforms_email_templates SET fixed_to = 'office@example.org', fixed_bcc = 'audit@example.org' WHERE id = {$x['tpl_welcome']}");
         $o2 = pageOptions(remindersPage($jar, $x, $x['sched'])['body'], 'com_regforms.reminders');
-        q("UPDATE jos_regforms_email_templates SET recipient_addresses = NULL WHERE id = {$x['tpl_welcome']}");
-        check($o2['rows'][$x['alpha2']]['env'][$x['tpl_welcome']]['to'] === ['office@example.org']
-            && $o2['rows'][$x['gamma']]['env'][$x['tpl_welcome']]['to'] === ['g-page@example.org', 'office@example.org'], 'fixed addresses: ' . json_encode($o2['rows']));
+        q("UPDATE jos_regforms_email_templates SET fixed_to = NULL, fixed_bcc = NULL WHERE id = {$x['tpl_welcome']}");
+        $env2 = fn ($id) => $o2['rows'][$id]['env'][$x['tpl_welcome']];
+        check([$env2($x['alpha2'])['to'], $env2($x['alpha2'])['bcc'], $env2($x['gamma'])['to'], $env2($x['gamma'])['bcc']]
+            === [['office@example.org'], ['audit@example.org'], ['g-page@example.org', 'office@example.org'], ['audit@example.org']], 'fixed addresses: ' . json_encode($o2['rows']));
 
         // Reminded in the last day: unticked, with the date; a day ago: ticked again
         $remind = fn (string $at) => ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $x['gamma'], 'template_id' => $x['tpl_welcome'],
