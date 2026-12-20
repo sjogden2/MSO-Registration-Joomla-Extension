@@ -286,6 +286,10 @@ class EmailService
             }
             $toAddresses[strtolower($address)] ??= ['address' => $address, 'kind' => EmailLog::KIND_FIELD, 'field_id' => $rf['field_id']];
         }
+        // The template's fixed addresses (N38), after the questions' answers
+        foreach (AddressList::valid($template->recipient_addresses ?? '') as $address) {
+            $toAddresses[strtolower($address)] ??= ['address' => $address, 'kind' => EmailLog::KIND_FIXED, 'field_id' => 0];
+        }
 
         return array_values($toAddresses);
     }
@@ -349,13 +353,9 @@ class EmailService
             ]));
             $mailer->addRecipient($toAddresses);
 
-            if (!empty($bccEmails)) {
-                foreach (array_map('trim', explode(',', $bccEmails)) as $bcc) {
-                    if ($bcc !== '' && filter_var($bcc, FILTER_VALIDATE_EMAIL) && !preg_match('/[\r\n]/', $bcc)) {
-                        $mailer->addBcc($bcc);
-                        $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_BCC];
-                    }
-                }
+            foreach (AddressList::valid($bccEmails) as $bcc) {
+                $mailer->addBcc($bcc);
+                $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_BCC];
             }
 
             $mailer->setSubject($subject);

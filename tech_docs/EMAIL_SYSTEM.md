@@ -43,6 +43,13 @@ A template's recipients are **EMAIL fields**, chosen in the editor from the fiel
 - **Write back** (#80): when a *Write back* question lets families change an address a template sends to, the
   template editor shows a warning under that recipient, and saving shows it again; the save goes through
   ([SECURITY.md](SECURITY.md#write-back)).
+- **Fixed addresses** (1.37.0, plan Phase 12 N38): addresses typed in the template editor under the recipient
+  questions, which receive every email of the template, in To, after the questions' answers
+  (`email_templates.recipient_addresses`). Separate them with commas, semicolons, spaces or line breaks; they are stored
+  comma-separated, an address repeated in another case once (`site/src/Service/AddressList.php`, which also reads the
+  tournament BCC list). An entry that is not an address is refused on save and left out on import, with a warning. A
+  template needs at least one recipient of either kind. Fixed addresses go out for every entry, so a Reminders send to
+  50 entries sends 50 emails to each fixed address (the Reminders page lists them in each row's To).
 - **Not recipients:** email-body placeholders (`[[…]]`) stay text and are rewritten on a code rename (below).
 
 ---
@@ -70,14 +77,14 @@ Changing a **field code** or a **form code** in the admin rewrites the placehold
 ## Validation
 
 - **Placeholder validation** — On save, subject and body are scanned for `[[...]]` tokens that don't map to any real field code. Invalid placeholders are listed and must be fixed before saving. Validates inside `#each` blocks against child form fields.
-- **Recipient validation** — Templates cannot be saved without at least one recipient field selected, nor with a flagged recipient. The server accepts only ids of EMAIL fields of the template's form or its ancestors.
+- **Recipient validation** — Templates cannot be saved without at least one recipient (a recipient question or a fixed address), nor with a flagged recipient or a fixed address that is not an address. The server accepts only ids of EMAIL fields of the template's form or its ancestors.
 - **Accessible fields only** — The recipient field selector only shows email fields from the current form and its parent chain (fields actually resolvable at send time), not all email fields in the tournament.
 
 ---
 
 ## Email Sending
 
-Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email. Sending failures are logged to `administrator/logs/com_regforms.php` and reported back: a submit/edit still succeeds but its response carries a `warnings` entry (shown to the user); a resend returns an error. Invalid recipient addresses are skipped and logged; a template with no recipient is logged and skipped. Every attempt is recorded in the [email log](#email-log).
+Email logic lives in `site/src/Service/EmailService.php` (extracted from `FormModel`). Emails are sent via Joomla's `MailerFactoryInterface`. BCC addresses from the tournament's `bcc_emails` field are added to every outgoing email (read with `AddressList`: commas, semicolons, spaces or line breaks; an entry that is not an address is skipped). Sending failures are logged to `administrator/logs/com_regforms.php` and reported back: a submit/edit still succeeds but its response carries a `warnings` entry (shown to the user); a resend returns an error. Invalid recipient addresses are skipped and logged; a template with no recipient is logged and skipped. Every attempt is recorded in the [email log](#email-log).
 
 URLs in email templates use the actual frontend SEF URLs (e.g. `yoursite.com/registration/slug?edit=uuid`).
 

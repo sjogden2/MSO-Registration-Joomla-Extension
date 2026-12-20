@@ -690,6 +690,26 @@ function collectErrors(page, sink) {
         await apply();
         await toolbar('emailtemplate.cancel');
 
+        // Fixed addresses (N38): a fixed address alone is enough; with no recipient of either kind, Save is blocked
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.locator('#recipientRows tr').first().locator('button').click();
+        await admin.fill('#jform_subject', 'Updated [[team-number]] fixed');
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        const noRecipient = await admin.evaluate(() => window.__alerts);
+        assert(noRecipient.length === 1 && /at least one recipient/.test(noRecipient[0]), 'no recipient: ' + json(noRecipient));
+        await admin.fill('#jform_recipient_addresses', 'office@example.org; Office@Example.org');
+        await apply();
+        assert(json(await recipients()) === '[]' && await admin.inputValue('#jform_recipient_addresses') === 'office@example.org',
+            'fixed only after save: ' + json([await recipients(), await admin.inputValue('#jform_recipient_addresses')]));
+        await admin.locator('#addRecipientBtn').click();
+        await admin.locator('#recipientRows tr').first().locator('select').selectOption({ label: 'Coach Email (coach-email)' });
+        await admin.fill('#jform_recipient_addresses', '');
+        await admin.fill('#jform_subject', 'Updated [[team-number]]');
+        await apply();
+        assert(json(await recipients()) === '["Coach Email (coach-email)"]' && await admin.inputValue('#jform_recipient_addresses') === '', 'restored');
+        await toolbar('emailtemplate.cancel');
+
         // Recipients are field ids: a stored recipient whose field is gone shows flagged, blocks Save until
         // it is replaced or removed, and the stored value then holds ids only
         const rc = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--ren-fixture', 'rcptui']).toString());

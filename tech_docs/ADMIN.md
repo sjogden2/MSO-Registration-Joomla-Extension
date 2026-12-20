@@ -146,11 +146,11 @@ List of all tournaments with status badges (hover a badge for what the status me
 - Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Root Form**.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 4; the tournament's sender and Record Answer History since 4; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 7; the tournament's sender and Record Answer History since 4, an email template's fixed addresses since 7; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
-- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning. A sender value this site cannot use (a From address outside the allowed sender domains, an invalid Reply-To) is left empty, with a warning.
+- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning. A sender value this site cannot use (a From address outside the allowed sender domains, an invalid Reply-To) is left empty, with a warning; so is a template's fixed address that is not an address.
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
@@ -488,7 +488,10 @@ something else is refused, naming the other change.
 - Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time); the choice is stored by field id. A recipient whose field no longer exists shows as **Field not found** and blocks Save until replaced or removed.
 - Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Buttons are labelled without the form code — the section's legend names the form: a parent field shows `coach-email`, block placeholders show `#list`, `#table`, `#each`. `#linkedFormURL:<code>` keeps its code (several linked forms share one section). The button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body) without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
 - **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
-- **Recipient validation** — cannot save without at least one recipient selected, or with one whose field is not found.
+- **Fixed addresses** (1.37.0) — under the recipient questions: addresses that receive every email of the template, in
+  To ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#recipients)). Separate them with commas; Save refuses an entry that is not an
+  address.
+- **Recipient validation** — cannot save without at least one recipient (a recipient question or a fixed address), or with one whose field is not found.
 - Enable/disable toggle.
 
 ### Submissions View (`view=submissions`)

@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.37.0] - Unreleased
+
+Fixed addresses on email templates (plan Phase 12, N38).
+
+### Added
+- **Fixed addresses.** The email template editor has a *Fixed addresses* box under the recipient questions: addresses
+  that receive every email of the template, in To, next to the questions' answers (e.g. the organisers' inbox). A
+  template may have only fixed addresses. Save refuses an entry that is not an email address and normalises the rest
+  (comma-separated, an address repeated in another case once). The email log lists them as *fixed* recipients. They go
+  out for every entry, Reminders included: the Reminders page lists them in each row's To. New column
+  `email_templates.recipient_addresses`.
+- Export JSON format **version 7** carries them; Import JSON leaves out an entry that is not an address, with a warning.
+  Duplicating a template or a tournament keeps them.
+
+### Changed
+- **A template without any recipient is refused by the server too** (the editor already refused it): *Add at least one
+  recipient: a recipient question or a fixed address.* All existing templates on the real 2026 definition have one.
+- **The tournament BCC list also accepts semicolons, spaces and line breaks between addresses** (it read commas only; an
+  entry like `a@x.org b@x.org` was skipped as one invalid address). Same reader as the fixed addresses.
+
 ## [1.36.0] - Unreleased
 
 Bounces, step 1: emails sent from this version on can be matched to the bounces they cause (the matching itself comes in

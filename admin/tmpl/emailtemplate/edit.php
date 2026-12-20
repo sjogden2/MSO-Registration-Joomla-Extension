@@ -51,7 +51,8 @@ if (!empty($this->item->recipient_fields)) {
             <fieldset class="options-form mt-3">
                 <legend>Recipients</legend>
                 <p class="small text-muted">
-                    Select which email/phone fields should receive this email.
+                    Who receives this email: the answers to recipient questions (email questions of this form or the
+                    forms above it), and any fixed addresses. At least one of either.
                 </p>
 
                 <div class="mb-3" id="recipientEditor">
@@ -70,6 +71,7 @@ if (!empty($this->item->recipient_fields)) {
                         <span class="icon-plus" aria-hidden="true"></span> Add Recipient
                     </button>
                 </div>
+                <?php echo $this->form->renderField('recipient_addresses'); ?>
 
                 <!-- Hidden field for serialized JSON -->
                 <textarea name="jform[recipient_fields]" id="jform_recipient_fields" class="d-none"><?php echo $this->escape($existingRecipients); ?></textarea>

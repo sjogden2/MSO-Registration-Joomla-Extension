@@ -949,11 +949,11 @@ $T('[B4] concurrent submits cannot exceed an option limit', function () use ($f)
     check($stored === 1, "limit 1 but $stored stored ($wins successful responses)");
 });
 
-$T('[B5] tournament export v5 / import / duplicate remap schedule field refs and recipients', function () use ($f) {
+$T('[B5] tournament export / import / duplicate remap schedule field refs and recipients', function () use ($f) {
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '6', 'export not v6');
+    check(($data['version'] ?? '') === '7', 'export not v7');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -2026,13 +2026,86 @@ $T('[N19] a recipient that no longer exists sends nothing and fails loudly; the 
     }
 });
 
+$T('[P12 fixed] fixed addresses: editor checks and normalises them, emails go to them (To, logged as fixed), at least one recipient of either kind', function () {
+    [$jar, $token] = adminSession();
+    $x = renameFixture('fixed');
+    try {
+        $coach = '[{"field_id":' . $x['f_coach_email'] . '}]';
+        $row = fn () => one("SELECT recipient_fields, recipient_addresses FROM jos_regforms_email_templates WHERE id = {$x['tpl_team']}");
+        $save = fn (string $fields, string $addresses) => editorApply($jar, $token, 'emailtemplate', $x['tpl_team'], ['form_definition_id' => $x['team'], 'event' => 'on_submit',
+            'subject' => 'Fixed ' . substr(md5($fields . $addresses), 0, 6), 'body' => '<p>[[team-number]]</p>', 'enabled' => 1, 'recipient_fields' => $fields,
+            'recipient_addresses' => $addresses], '&form_definition_id=' . $x['team']);
+
+        // Any separator; a case variant once; stored comma-separated
+        $save($coach, "office@example.org; Office@Example.org\nsecond@example.org");
+        check($row() === ['recipient_fields' => $coach, 'recipient_addresses' => 'office@example.org, second@example.org'], 'stored: ' . json_encode($row()));
+        // Refused, nothing stored: an entry that is not an address; no recipient at all
+        $page = $save($coach, 'office@example.org, director');
+        check(str_contains($page, 'is not a valid email address') && str_contains($page, 'director'), 'invalid fixed address not refused');
+        $page = $save('[]', '');
+        check(str_contains($page, 'Add at least one recipient'), 'a template without recipients was not refused');
+        check($row()['recipient_addresses'] === 'office@example.org, second@example.org', 'stored anyway: ' . json_encode($row()));
+        // Fixed addresses only
+        $save('[]', 'office@example.org');
+        check($row() === ['recipient_fields' => null, 'recipient_addresses' => 'office@example.org'], 'fixed only: ' . json_encode($row()));
+
+        $submit = function (string $team) use ($x): array {
+            resetThrottle();
+            $before = mailFiles();
+            ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['team'], 'uuid' => $root = uuid(), 'parent_uuid' => null,
+                'fields' => answers([$x['f_team_number'] => $team, $x['f_coach_email'] => "coach-$team@example.org"])]]]), "submit $team");
+            $id = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+            $log = one("SELECT id, status, recipients FROM jos_regforms_email_log WHERE submission_id = $id");
+            $rows = array_map(fn ($r) => [$r['address'], $r['kind']], iterator_to_array(q("SELECT address, kind FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} ORDER BY id")));
+
+            return [newMail($before), $log, $rows];
+        };
+        [$mails, $log, $rows] = $submit('7101');
+        check(count($mails) === 1 && preg_match('/^To:.*office@example\.org/mi', $mails[0]) === 1 && !str_contains($mails[0], 'coach-7101'), 'fixed only: mail');
+        check($log['status'] === 'sent' && $rows === [['office@example.org', 'fixed']], 'fixed only: log ' . json_encode([$log, $rows]));
+
+        // Both kinds: one email, To the question's answer and the fixed address; the question's address first
+        $save($coach, 'office@example.org');
+        [$mails, $log, $rows] = $submit('7102');
+        check(count($mails) === 1 && preg_match('/^X-Sink-Rcpt-To:.*coach-7102@example\.org.*office@example\.org/mi', $mails[0]) === 1, 'both: recipients ' . ($mails[0] ?? ''));
+        check($log['recipients'] === 'coach-7102@example.org, office@example.org' && $rows === [['coach-7102@example.org', 'field'], ['office@example.org', 'fixed']],
+            'both: log ' . json_encode([$log, $rows]));
+
+        // Export v7 carries them; import checks them like the editor (an invalid one left out, with a warning)
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '7', 'export version ' . ($data['version'] ?? ''));
+        $teamFd = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0];
+        check(($teamFd['email_templates'][0]['recipient_addresses'] ?? null) === 'office@example.org', 'export: ' . json_encode($teamFd['email_templates'][0]));
+        foreach ($data['form_definitions'] as &$fd) {
+            if ($fd['code'] === 'team') {
+                $fd['email_templates'][0]['recipient_addresses'] = 'office@example.org, director';
+            }
+        }
+        unset($fd);
+        $data['tournament']['slug'] = 'it-ren-fixed-imp';
+        $page = importDefinition($jar, $token, json_encode($data));
+        $imported = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-fixed-imp%' ORDER BY id DESC LIMIT 1")['id'];
+        $impRow = one("SELECT t.recipient_addresses FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions fd ON fd.id = t.form_definition_id WHERE fd.tournament_id = $imported AND fd.code = 'team'");
+        check($impRow['recipient_addresses'] === 'office@example.org', 'import: ' . json_encode($impRow));
+        $at = strpos($page, 'fixed address');
+        check($at !== false && str_contains(substr($page, $at, 200), 'director'), 'import: no warning for the invalid address');
+        // A duplicated template keeps them (a tournament duplicate copies every column)
+        $r = adminJson($jar, $token, 'emailtemplate.duplicateTemplate', ['template_id' => $x['tpl_team']]);
+        $copy = one("SELECT recipient_addresses FROM jos_regforms_email_templates WHERE form_definition_id = {$x['team']} ORDER BY id DESC LIMIT 1");
+        check(($r['success'] ?? false) && $copy['recipient_addresses'] === 'office@example.org', 'template duplicate: ' . json_encode([$r, $copy]));
+    } finally {
+        q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-ren-fixed%'");
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-fixed%'");
+    }
+});
+
 $T('[N19] a v2 export (recipients by code) imports with the codes resolved to ids; a code that matches nothing is flagged and reported', function () {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '6', 'export not v6');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '7', 'export not v7');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -3114,7 +3187,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '6' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '7' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -4118,7 +4191,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '6', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '7', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -5335,6 +5408,12 @@ $T('[P7 reminders] the page: missing entries by team, invitations (on submit tic
         check($env($x['alpha2']) === ['to' => [], 'subject' => 'Welcome Alpha'] && $env($x['gamma']) === ['to' => ['g-page@example.org'], 'subject' => 'Welcome Gamma'],
             'envelopes: ' . json_encode($o['rows']));
         check($o['rows'][$x['gamma']]['ticked'] === true, 'gamma starts unticked');
+        // The template's fixed addresses (N38) are listed after the answers, for every entry
+        q("UPDATE jos_regforms_email_templates SET recipient_addresses = 'office@example.org' WHERE id = {$x['tpl_welcome']}");
+        $o2 = pageOptions(remindersPage($jar, $x, $x['sched'])['body'], 'com_regforms.reminders');
+        q("UPDATE jos_regforms_email_templates SET recipient_addresses = NULL WHERE id = {$x['tpl_welcome']}");
+        check($o2['rows'][$x['alpha2']]['env'][$x['tpl_welcome']]['to'] === ['office@example.org']
+            && $o2['rows'][$x['gamma']]['env'][$x['tpl_welcome']]['to'] === ['g-page@example.org', 'office@example.org'], 'fixed addresses: ' . json_encode($o2['rows']));
 
         // Reminded in the last day: unticked, with the date; a day ago: ticked again
         $remind = fn (string $at) => ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $x['gamma'], 'template_id' => $x['tpl_welcome'],

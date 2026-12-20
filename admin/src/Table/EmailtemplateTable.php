@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -53,12 +54,32 @@ class EmailtemplateTable extends Table
             return false;
         }
 
+        // Fixed addresses: every entry must be an address; stored comma-separated (AddressList)
+        $invalid = AddressList::invalid((string) $this->recipient_addresses);
+        if ($invalid) {
+            $this->setError(self::invalidAddressesMessage($invalid));
+            return false;
+        }
+        $this->recipient_addresses = AddressList::normalise((string) $this->recipient_addresses);
+
+        if (!RecipientFields::decode($this->recipient_fields) && $this->recipient_addresses === null) {
+            $this->setError('Add at least one recipient: a recipient question or a fixed address.');
+            return false;
+        }
+
         // Validate placeholder usage
         if (!$this->validatePlaceholders()) {
             return false;
         }
 
         return true;
+    }
+
+    /** The refusal for fixed addresses that are not addresses (the editor and the definition import) */
+    public static function invalidAddressesMessage(array $invalid): string
+    {
+        return (count($invalid) === 1 ? 'Fixed address "' . $invalid[0] . '" is' : 'Fixed addresses "' . implode('", "', $invalid) . '" are')
+            . ' not a valid email address. Separate addresses with commas.';
     }
 
     /**

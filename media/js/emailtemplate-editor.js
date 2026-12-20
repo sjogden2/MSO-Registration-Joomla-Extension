@@ -251,10 +251,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         serializeRecipients();
 
-        // Validate at least one recipient, and none whose field is gone
+        // Validate at least one recipient (a question or a fixed address; the server checks the addresses), and none whose field is gone
         const parsed = JSON.parse(recipientTextarea.value || '[]');
-        if (!Array.isArray(parsed) || parsed.length === 0) {
-            alert('Please add at least one recipient before saving.');
+        const fixedAddresses = (document.getElementById('jform_recipient_addresses')?.value || '').trim();
+        if ((!Array.isArray(parsed) || parsed.length === 0) && fixedAddresses === '') {
+            alert('Add at least one recipient: a recipient question or a fixed address.');
             return;
         }
         const gone = parsed.filter(function(r) { return !r.field_id; });
