@@ -228,6 +228,22 @@ section was added; the mailbox and the flags follow).
 - Tests: `tests/Unit/BounceReportTest.php` on `tests/Unit/fixtures/bounces/`, one of which is a real Google bounce with
   its addresses replaced.
 
+**Reading the mailbox** (`site/src/Service/ImapClient.php`, pure PHP over TLS; the host has no `imap` extension, and
+PHP 8.4 dropped it from core):
+
+- **Read-only.** It sends LOGIN, EXAMINE (the folder opens read-only), UID SEARCH, UID FETCH with `BODY.PEEK` (nothing
+  is marked read) and LOGOUT, nothing else: no message is ever deleted, moved or flagged. A unit test fails if a writing
+  command appears in the source.
+- **The server's certificate is always verified** (the system CA bundle); a caller cannot turn it off.
+- **Position:** each message has a UID that only grows within the folder's UIDVALIDITY, so the reader can remember the
+  last UID it handled and ask only for newer ones (`uidsFrom`), or start from a day (`uidsSince`). It reads headers
+  first (`headers`: header block and size) and downloads a whole message (`message`) only when the headers say it is a
+  report.
+- **Sign-in:** the user and password are sent with IMAP LOGIN over the TLS connection; both must be plain ASCII (a Google
+  app password is). Errors name the host and the server's reply, never the password; a refused sign-in reminds the admin
+  that Gmail needs an app password and IMAP turned on.
+- Tested against a scripted server (`tests/README.md`), and checked against `imap.gmail.com` (TLS, greeting, logout).
+
 ## Email log
 
 Every attempt to send a template for an entry (1.31.0) is a row in `#__regforms_email_log`, written by
