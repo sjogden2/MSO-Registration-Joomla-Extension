@@ -1,0 +1,2 @@
+# Bounce fixtures keep their exact bytes (CRLF and LF on purpose): tests/Unit/BounceReportTest.php
+tests/Unit/fixtures/bounces/*.eml -text

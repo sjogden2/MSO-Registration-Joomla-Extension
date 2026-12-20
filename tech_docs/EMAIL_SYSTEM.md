@@ -200,6 +200,34 @@ because each has its own group.
   linked form's parent form whose body has `[[#linkedFormURL:<code>]]`, found with the sender's own pattern
   (`Placeholders::LINKED_URL`), so renaming the code (which rewrites the token) keeps it an invitation.
 
+## Bounces
+
+A bounce is a delivery report sent back to the envelope sender, the tournament's From (see
+[Separate inboxes per tournament](#separate-inboxes-per-tournament-replies-and-bounces)). The component will read them
+from a bounce mailbox and tie each to the email and address it is about (plan Phase 12; the steps land over several
+versions: the Message-ID and per-address rows in the [email log](#email-log) since 1.36.0, the report reader since this
+section was added; the mailbox and the flags follow).
+
+**Reading a report** (`site/src/Service/BounceReport.php`, no mail extension needed):
+
+- **Which messages:** a `multipart/report`, a message with `X-Failed-Recipients`, or mail from a mail system
+  (*mailer-daemon*, *postmaster*, *Mail Delivery Subsystem*), judged from the headers alone. Replies and out-of-office
+  answers are left alone.
+- **Google's relay** sends its own format: the delivery-status part is empty; the failed addresses are in
+  `X-Failed-Recipients`, the reason is the heading (*Address not found*) plus Google's text after *The response was:*,
+  and the original email's headers (Message-ID, subject) come in a `text/rfc822-headers` part.
+- **Other servers** (a report sent after they accepted the email) use RFC 3464 status blocks: one per recipient with
+  `Final-Recipient`, `Action`, `Status` and `Diagnostic-Code`. Where both exist the blocks win; the reason is Google's
+  text when it names that address, else the diagnostic.
+- **The email it is about:** the original Message-ID (from the returned headers, else `In-Reply-To`, else the last
+  `References` entry), matched later against `email_log.message_id`.
+- **Kinds:** *failure* (at least one recipient failed), *delay* (only delayed ones: ignored, Google sends a failure if it
+  gives up), *unreadable* (from a mail system but no recipient could be read: kept for the admin to see, never dropped).
+- A reason is one line of at most 500 characters. Quoted-printable and base64 text, other charsets, encoded subjects and
+  either line ending are read.
+- Tests: `tests/Unit/BounceReportTest.php` on `tests/Unit/fixtures/bounces/`, one of which is a real Google bounce with
+  its addresses replaced.
+
 ## Email log
 
 Every attempt to send a template for an entry (1.31.0) is a row in `#__regforms_email_log`, written by

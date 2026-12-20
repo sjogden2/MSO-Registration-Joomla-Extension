@@ -1,0 +1,83 @@
+Delivered-To: bounces@example.org
+Return-Path: <>
+Received: from mail-sor-f69.google.com (mail-sor-f69.google.com. [209.85.220.69])
+        by mx.google.com with SMTPS id test-smtp-id-1
+        for <tournament@example.org>; Thu, 16 Apr 2026 17:51:45 -0700 (PDT)
+Content-Type: multipart/report; boundary="0000000000005a5bd6064f9d5ae5"; report-type=delivery-status
+To: tournament@example.org
+Return-Path: <>
+Auto-Submitted: auto-replied
+Message-ID: <report0000.example.GMR@mx.google.com>
+Date: Thu, 16 Apr 2026 17:51:44 -0700 (PDT)
+From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
+Subject: Delivery Status Notification (Failure)
+References: <bounceTest0riginal1d0000000000000000000000@example.org>
+In-Reply-To: <bounceTest0riginal1d0000000000000000000000@example.org>
+X-Failed-Recipients: family@example.invalid
+
+--0000000000005a5bd6064f9d5ae5
+Content-Type: multipart/related; boundary="0000000000005a682e064f9d5ae6"
+
+--0000000000005a682e064f9d5ae6
+Content-Type: multipart/alternative; boundary="0000000000005a6835064f9d5ae7"
+
+--0000000000005a6835064f9d5ae7
+Content-Type: text/plain; charset="UTF-8"
+
+
+** Address not found **
+
+Your message wasn't delivered to family@example.invalid because the domain example.invalid couldn't be found. Check for typos or unnecessary spaces and try again.
+
+Learn more here: https://support.google.com/mail/?p=BadRcptDomain
+
+The response was:
+
+DNS Error: DNS type 'mx' lookup of example.invalid responded with code NXDOMAIN
+Domain name not found: example.invalid For more information, go to https://support.google.com/mail/?p=BadRcptDomain
+
+--0000000000005a6835064f9d5ae7
+Content-Type: text/html; charset="UTF-8"
+
+
+<html>
+<body>
+<h2>Address not found</h2>
+<p>Your message wasn't delivered to <b>family@example.invalid</b> because the domain example.invalid couldn't be found.</p>
+The response was:<br/>
+<p>DNS Error: DNS type 'mx' lookup of example.invalid responded with code NXDOMAIN</p>
+</body>
+</html>
+
+--0000000000005a6835064f9d5ae7--
+--0000000000005a682e064f9d5ae6
+Content-Type: image/png; name="icon.png"
+Content-Disposition: attachment; filename="icon.png"
+Content-Transfer-Encoding: base64
+Content-ID: <icon.png>
+
+
+--0000000000005a682e064f9d5ae6--
+--0000000000005a5bd6064f9d5ae5
+Content-Type: message/delivery-status
+
+
+--0000000000005a5bd6064f9d5ae5
+Content-Type: text/rfc822-headers
+
+Return-Path: <tournament@example.org>
+Received: from example.org (relay.example.net. [192.0.2.10])
+        by smtp.gmail.com with ESMTPSA id test-smtp-id-2
+        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);
+        Thu, 16 Apr 2026 17:51:43 -0700 (PDT)
+Date: Fri, 17 Apr 2026 00:51:42 +0000
+To: <family@example.invalid>
+From: Example Registration <tournament@example.org>
+Subject: Science Olympiad Registration for Ann Example
+Message-ID: <bounceTest0riginal1d0000000000000000000000@example.org>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+
+--0000000000005a5bd6064f9d5ae5--

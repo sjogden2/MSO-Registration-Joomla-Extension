@@ -1,0 +1,55 @@
+Return-Path: <>
+Content-Type: multipart/report; boundary="b1"; report-type=delivery-status
+To: tournament@example.org
+Auto-Submitted: auto-replied
+From: Mail Delivery Subsystem <mailer-daemon@googlemail.com>
+Subject: Delivery Status Notification (Failure)
+In-Reply-To: <two-rcpt-1@example.org>
+X-Failed-Recipients: Coach@Example.com,
+ nobody@example.net
+
+--b1
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+** Address not found **
+
+Your message wasn't delivered to Coach@Example.com because the address couldn=
+'t be found, or is unable to receive mail.
+
+The response was:
+
+The email account that you tried to reach does not exist. Please try double-=
+checking the recipient's email address for typos.
+
+--b1
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; googlemail.com
+Arrival-Date: Thu, 16 Apr 2026 17:51:44 -0700 (PDT)
+
+Final-Recipient: rfc822; Coach@Example.com
+Action: failed
+Status: 5.1.1
+Remote-MTA: dns; mx.example.com. (192.0.2.1, the server for the domain example.com.)
+Diagnostic-Code: smtp; 550-5.1.1 The email account that you tried to reach does
+ not exist. 550 5.1.1 https://support.google.com/mail/?p=NoSuchUser
+Last-Attempt-Date: Thu, 16 Apr 2026 17:51:45 -0700 (PDT)
+
+Final-Recipient: rfc822; nobody@example.net
+Action: failed
+Status: 5.2.1
+Diagnostic-Code: smtp; 550 5.2.1 The email account that you tried to reach is disabled.
+
+--b1
+Content-Type: message/rfc822
+
+Message-ID: <two-rcpt-1@example.org>
+From: Tournament <tournament@example.org>
+To: Coach@Example.com, nobody@example.net
+Subject: =?UTF-8?B?UmVnaXN0cmF0aW9uIGZvciBUw6lhbSA3?=
+Content-Type: text/html; charset=utf-8
+
+<p>Body</p>
+
+--b1--
