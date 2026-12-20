@@ -681,6 +681,8 @@ function collectErrors(page, sink) {
         assert(json(await recipients()) === '["Coach Email (coach-email)"]', 'recipients on load: ' + json(await recipients()));
         await admin.locator('#addRecipientBtn').click();
         assert((await recipients()).length === 2, 'Add Recipient did not add a row');
+        const sendAs = await admin.$$eval('#recipientRows .recipient-header', (ss) => ss.map((s) => s.value));
+        assert(json(sendAs) === '["to","to"]', 'a new recipient row does not default to To: ' + json(sendAs));
         await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
         await admin.fill('#jform_subject', 'Updated [[no-such-field]]');
         await admin.evaluate(() => Joomla.submitbutton('emailtemplate.apply'));
