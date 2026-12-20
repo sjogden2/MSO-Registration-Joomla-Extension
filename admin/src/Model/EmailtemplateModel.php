@@ -237,6 +237,8 @@ class EmailtemplateModel extends AdminModel
         $table->subject = $original->subject . ' (Copy)';
         $table->body = $original->body;
         $table->recipient_fields = $original->recipient_fields;
+        $table->fixed_to = $original->fixed_to;
+        $table->fixed_bcc = $original->fixed_bcc;
         $table->enabled = 0; // Disabled by default
         $table->created = null;
         $table->modified = null;

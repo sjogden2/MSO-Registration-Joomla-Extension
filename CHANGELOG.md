@@ -2,6 +2,32 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.37.0] - Unreleased
+
+To or BCC for every recipient, and fixed addresses on email templates (plan Phase 12, N38).
+
+### Added
+- **Send as To or BCC.** Each recipient question of an email template has a *Send as* choice: **To** (as before) or
+  **BCC**. Existing recipients stay To.
+- **Fixed addresses.** Two boxes under the recipient questions, **Fixed To** and **Fixed BCC**: addresses that receive
+  every email of the template (e.g. the organisers' inbox). Save refuses an entry that is not an email address and
+  normalises the rest (comma-separated, an address repeated in another case once). New columns
+  `email_templates.fixed_to` and `fixed_bcc`.
+- The email log records whether each address was To or BCC (`email_log_recipients.bcc`); the tournament BCC's rows are
+  now `kind = tournament` (they were `bcc`; the update renames them).
+- The Reminders page shows each row's BCC recipients under To (marked *BCC*), and the preview has a BCC line.
+- Export JSON format **version 7** carries the fixed addresses and the BCC choice; Import JSON leaves out an entry that
+  is not an address, with a warning. Duplicating a template or a tournament keeps them.
+
+### Changed
+- **A template needs at least one To recipient** (a question sent as To, or a fixed To address); BCC is optional. The
+  server refuses it too now (the editor already refused a template without recipients). All existing templates on the
+  real 2026 definition have one.
+- **An entry with no To address gets no email** — its BCC recipients and the tournament BCC included — as before for an
+  entry without a recipient address (`no_recipient` in the email log).
+- **The tournament BCC list also accepts semicolons, spaces and line breaks between addresses** (it read commas only; an
+  entry like `a@x.org b@x.org` was skipped as one invalid address). Same reader as the fixed addresses.
+
 ## [1.36.0] - Unreleased
 
 Bounces, step 1: emails sent from this version on can be matched to the bounces they cause (the matching itself comes in

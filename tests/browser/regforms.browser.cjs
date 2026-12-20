@@ -414,8 +414,12 @@ function collectErrors(page, sink) {
                     [async (p) => { const b = p.frameLocator('#jform_body_ifr').locator('body'); await b.click(); await p.keyboard.press('End'); await p.keyboard.type(' more'); },
                         async (p) => { for (let i = 0; i < 5; i++) await p.keyboard.press('Backspace'); }],
                     // an empty recipient row is not a change; choosing its field is
-                    [async (p) => { await p.locator('#addRecipientBtn').click(); await expect('emailtemplate', 'clean', 'empty recipient row'); await p.locator('#recipientRows tr').last().locator('select').selectOption({ index: 1 }); },
+                    [async (p) => { await p.locator('#addRecipientBtn').click(); await expect('emailtemplate', 'clean', 'empty recipient row'); await p.locator('#recipientRows tr').last().locator('select.recipient-field').selectOption({ index: 1 }); },
                         (p) => p.locator('#recipientRows tr').last().locator('button').click()],
+                    // To / BCC and the fixed boxes are changes too
+                    [(p) => p.locator('#recipientRows .recipient-header').first().selectOption('bcc'), (p) => p.locator('#recipientRows .recipient-header').first().selectOption('to')],
+                    [(p) => p.fill('#jform_fixed_to', 'office@example.org'), (p) => p.fill('#jform_fixed_to', '')],
+                    [(p) => p.fill('#jform_fixed_bcc', 'audit@example.org'), (p) => p.fill('#jform_fixed_bcc', '')],
                     [(p) => p.locator('label[for="jform_enabled0"]').click(), (p) => p.locator('label[for="jform_enabled1"]').click()],
                 ] },
             ];
@@ -677,6 +681,8 @@ function collectErrors(page, sink) {
         assert(json(await recipients()) === '["Coach Email (coach-email)"]', 'recipients on load: ' + json(await recipients()));
         await admin.locator('#addRecipientBtn').click();
         assert((await recipients()).length === 2, 'Add Recipient did not add a row');
+        const sendAs = await admin.$$eval('#recipientRows .recipient-header', (ss) => ss.map((s) => s.value));
+        assert(json(sendAs) === '["to","to"]', 'a new recipient row does not default to To: ' + json(sendAs));
         await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
         await admin.fill('#jform_subject', 'Updated [[no-such-field]]');
         await admin.evaluate(() => Joomla.submitbutton('emailtemplate.apply'));
@@ -688,6 +694,29 @@ function collectErrors(page, sink) {
         assert(await admin.inputValue('#jform_subject') === 'Updated [[team:team-number]]', 'subject not saved');
         await admin.fill('#jform_subject', 'Updated [[team-number]]');
         await apply();
+        await toolbar('emailtemplate.cancel');
+
+        // To or BCC (N38): per recipient question, and the Fixed To / Fixed BCC boxes. Someone must be in To: a question
+        // sent as BCC alone blocks Save; a fixed To address alone is enough. The choices survive a save.
+        const headers = () => admin.$$eval('#recipientRows .recipient-header', (ss) => ss.map((s) => s.value));
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        assert(json(await headers()) === '["to"]', 'stored recipient not To: ' + json(await headers()));
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.locator('#recipientRows .recipient-header').first().selectOption('bcc');
+        await admin.fill('#jform_fixed_bcc', 'audit@example.org');
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        const noTo = await admin.evaluate(() => window.__alerts);
+        assert(noTo.length === 1 && /at least one To recipient/.test(noTo[0]), 'BCC only: ' + json(noTo));
+        await admin.fill('#jform_fixed_to', 'office@example.org; Office@Example.org');
+        await apply();
+        assert(json(await headers()) === '["bcc"]' && await admin.inputValue('#jform_fixed_to') === 'office@example.org'
+            && await admin.inputValue('#jform_fixed_bcc') === 'audit@example.org',
+            'after save: ' + json([await headers(), await admin.inputValue('#jform_fixed_to'), await admin.inputValue('#jform_fixed_bcc')]));
+        await admin.locator('#recipientRows .recipient-header').first().selectOption('to');
+        await admin.fill('#jform_fixed_to', '');
+        await admin.fill('#jform_fixed_bcc', '');
+        await apply();
+        assert(json(await headers()) === '["to"]' && await admin.inputValue('#jform_fixed_to') === '', 'restored');
         await toolbar('emailtemplate.cancel');
 
         // Recipients are field ids: a stored recipient whose field is gone shows flagged, blocks Save until
@@ -705,7 +734,7 @@ function collectErrors(page, sink) {
         const flaggedAlert = await admin.evaluate(() => window.__alerts);
         assert(flaggedAlert.length === 1 && /gone/.test(flaggedAlert[0]) && /#999999/.test(flaggedAlert[0]) && admin.url() === urlBefore, 'flagged recipients did not block Save: ' + json(flaggedAlert));
         // Replace one by choosing a field, remove the other
-        await admin.locator('#recipientRows tr').nth(1).locator('select').selectOption({ label: 'Head Coach Email (head-coach-email)' });
+        await admin.locator('#recipientRows tr').nth(1).locator('select.recipient-field').selectOption({ label: 'Head Coach Email (head-coach-email)' });
         await admin.locator('#recipientRows tr').nth(2).locator('button').click();
         assert(await admin.locator('#recipientRows .recipient-missing').count() === 0, 'replaced or removed rows still flagged');
         await apply();
@@ -2243,6 +2272,8 @@ function collectErrors(page, sink) {
     await test('admin: reminders - from the stats card, ticks follow the emails and addresses, preview, send with results, then the Emails dialog', async () => {
         const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--reminder-fixture', 'browser-rem', ...args]).toString();
         const x = JSON.parse(cli());
+        // A fixed BCC on the invitation (N38): listed under To where someone is in To, not on a row without a To address
+        execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--fixed-recipients', String(x.tpl_welcome), '', 'audit-rem@example.org']);
         try {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
             await Promise.all([admin.waitForNavigation(), admin.locator(`#submissionStats [data-linked-form="${x.sched}"] .send-reminders-btn`).click()]);
@@ -2254,6 +2285,9 @@ function collectErrors(page, sink) {
             assert(await row(x.alpha2).locator('.row-tick').isDisabled() && /No address/.test(await row(x.alpha2).innerText()), 'no-address row');
             assert(await row(x.gamma).locator('.row-tick').isChecked() && (await row(x.gamma).locator('.reminder-subject').innerText()).trim() === 'Welcome Gamma', 'gamma row');
             assert(await count() === '1 entry ticked · 1 email', 'count: ' + await count());
+            const toText = async (id) => (await row(id).locator('.reminder-to').innerText()).trim().replace(/\s+/g, ' ');
+            assert(await toText(x.gamma) === 'g-browser-rem@example.org BCC audit-rem@example.org' && !/audit-rem/.test(await toText(x.alpha2)),
+                'To / BCC cells: ' + JSON.stringify([await toText(x.gamma), await toText(x.alpha2)]));
             await admin.check(`#tpl${x.tpl_changed}`);
             await admin.check('#reminderPrefix');
             assert((await row(x.gamma).locator('.reminder-subject').innerText()).trim() === 'Reminder: Welcome Gamma\nReminder: Changed Gamma', 'two emails, prefixed');
@@ -2267,6 +2301,7 @@ function collectErrors(page, sink) {
 
             await admin.click('#previewBtn');
             await admin.locator('#previewSubject', { hasText: 'Reminder: Welcome Gamma' }).waitFor({ timeout: 10000 });
+            assert((await admin.locator('#previewBcc').innerText()).trim() === 'audit-rem@example.org', 'preview BCC: ' + await admin.locator('#previewBcc').innerText());
             const srcdoc = await admin.locator('#previewFrame').getAttribute('srcdoc');
             assert(srcdoc.includes('linked_to=') && srcdoc.includes(`form=${x.sched}`), 'preview body: ' + srcdoc);
             assert((await admin.locator('#previewFrame').getAttribute('sandbox')) === '', 'preview frame not sandboxed');

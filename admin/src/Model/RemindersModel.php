@@ -70,7 +70,7 @@ class RemindersModel extends BaseDatabaseModel
             ->where($db->quoteName('id') . ' = ' . (int) $linked->parent_form_id))->loadObject();
         $changed = $who === self::CHANGED;
         $templates = $db->setQuery($db->getQuery(true)
-            ->select($db->quoteName(['id', 'event', 'subject', 'body', 'enabled', 'recipient_fields']))
+            ->select($db->quoteName(['id', 'event', 'subject', 'body', 'enabled', 'recipient_fields', 'fixed_to', 'fixed_bcc']))
             ->from($db->quoteName('#__regforms_email_templates'))
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) ($changed ? $linked->id : $parent->id))
             ->order($db->quoteName('id') . ' ASC'))->loadObjectList('id') ?: [];

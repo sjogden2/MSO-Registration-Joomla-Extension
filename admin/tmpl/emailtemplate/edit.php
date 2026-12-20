@@ -51,7 +51,9 @@ if (!empty($this->item->recipient_fields)) {
             <fieldset class="options-form mt-3">
                 <legend>Recipients</legend>
                 <p class="small text-muted">
-                    Select which email/phone fields should receive this email.
+                    Who receives this email: the answers to recipient questions (email questions of this form or the
+                    forms above it) and any fixed addresses, each in To or BCC. At least one To recipient is needed;
+                    an entry with no To address gets no email.
                 </p>
 
                 <div class="mb-3" id="recipientEditor">
@@ -59,6 +61,7 @@ if (!empty($this->item->recipient_fields)) {
                         <thead>
                             <tr>
                                 <th>Field</th>
+                                <th>Send as</th>
                                 <th class="rf-actions-col">Actions</th>
                             </tr>
                         </thead>
@@ -70,6 +73,8 @@ if (!empty($this->item->recipient_fields)) {
                         <span class="icon-plus" aria-hidden="true"></span> Add Recipient
                     </button>
                 </div>
+                <?php echo $this->form->renderField('fixed_to'); ?>
+                <?php echo $this->form->renderField('fixed_bcc'); ?>
 
                 <!-- Hidden field for serialized JSON -->
                 <textarea name="jform[recipient_fields]" id="jform_recipient_fields" class="d-none"><?php echo $this->escape($existingRecipients); ?></textarea>

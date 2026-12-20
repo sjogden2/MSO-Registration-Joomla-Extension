@@ -12,14 +12,15 @@ use Joomla\Database\DatabaseInterface;
  * never changes who is emailed.
  *
  * Stored JSON (`email_templates.recipient_fields`):
- *   {"field_id": 12}                         a field of the template's form or one of its ancestors
+ *   {"field_id": 12}                         a field of the template's form or one of its ancestors, sent as To
+ *   {"field_id": 12, "bcc": true}            the same, sent as BCC (1.37.0)
  *   {"field_id": 0, "field_name": "code"}    flagged: the field it pointed at no longer exists
  *   {"field_name": "code"}                   before 1.16.0 — resolved by migrate*() and then never stored again
- * decode() gives each row as ['field_id' => int, 'field_name' => string, 'legacy' => bool].
+ * decode() gives each row as ['field_id' => int, 'field_name' => string, 'legacy' => bool, 'bcc' => bool].
  */
 final class RecipientFields
 {
-    /** @return array<int, array{field_id: int, field_name: string, legacy: bool}> */
+    /** @return array<int, array{field_id: int, field_name: string, legacy: bool, bcc: bool}> */
     public static function decode(?string $json): array
     {
         $decoded = json_decode((string) $json, true);
@@ -34,23 +35,24 @@ final class RecipientFields
             if ($id === 0 && $name === '') {
                 continue;
             }
-            $rows[] = ['field_id' => $id, 'field_name' => $name, 'legacy' => $legacy];
+            $rows[] = ['field_id' => $id, 'field_name' => $name, 'legacy' => $legacy, 'bcc' => !empty($row['bcc'])];
         }
 
         return $rows;
     }
 
-    /** The JSON to store, or null when there are no recipients. A resolved row keeps its id only; a not yet migrated row stays as it was. */
+    /** The JSON to store, or null when there are no recipients. A resolved row keeps its id (and `bcc` when set); a not yet migrated row stays as it was. */
     public static function encode(array $rows): ?string
     {
         $out = [];
         foreach ($rows as $row) {
             $id = (int) ($row['field_id'] ?? 0);
             $name = (string) ($row['field_name'] ?? '');
+            $bcc = !empty($row['bcc']) ? ['bcc' => true] : [];
             if ($id > 0) {
-                $out[] = ['field_id' => $id];
+                $out[] = ['field_id' => $id] + $bcc;
             } elseif ($name !== '') {
-                $out[] = !empty($row['legacy']) ? ['field_name' => $name] : ['field_id' => 0, 'field_name' => $name];
+                $out[] = (!empty($row['legacy']) ? ['field_name' => $name] : ['field_id' => 0, 'field_name' => $name]) + $bcc;
             }
         }
 

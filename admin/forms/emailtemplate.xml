@@ -42,6 +42,22 @@
             rows="3"
         />
         <field
+            name="fixed_to"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_FIXED_TO"
+            description="COM_REGFORMS_EMAIL_FIXED_TO_DESC"
+            rows="2"
+            filter="raw"
+        />
+        <field
+            name="fixed_bcc"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_FIXED_BCC"
+            description="COM_REGFORMS_EMAIL_FIXED_BCC_DESC"
+            rows="2"
+            filter="raw"
+        />
+        <field
             name="enabled"
             type="radio"
             label="COM_REGFORMS_EMAIL_ENABLED"
