@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [Unreleased]
+
+Bounces, step 2 (plan Phase 12): the report reader. Nothing uses it yet, so nothing changes on a site; no version bump.
+
+### Added
+- `BounceReport` reads a delivery report (bounce): which address failed, why, and which email it was about (its
+  Message-ID). It reads Google's relay format (empty status part, `X-Failed-Recipients`, the reason in the text) and the
+  standard RFC 3464 one, ignores delay notices, and keeps reports it cannot read for the admin to see. How it decides:
+  `tech_docs/EMAIL_SYSTEM.md` "Bounces".
+
 ## [1.37.0] - Unreleased
 
 To or BCC for every recipient, and fixed addresses on email templates (plan Phase 12, N38).

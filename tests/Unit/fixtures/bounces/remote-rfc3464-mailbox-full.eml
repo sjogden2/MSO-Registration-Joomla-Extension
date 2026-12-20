@@ -1,0 +1,42 @@
+Return-Path: <>
+From: postmaster@example.com
+To: tournament@example.org
+Subject: Undeliverable: Welcome
+Content-Type: multipart/report; report-type="delivery-status";
+	boundary="r-1"
+MIME-Version: 1.0
+
+This is a MIME-encapsulated message.
+
+--r-1
+Content-Type: text/plain; charset=us-ascii
+Content-Transfer-Encoding: base64
+
+RGVsaXZlcnkgaGFzIGZhaWxlZCB0byB0aGVzZSByZWNpcGllbnRzIG9yIGdyb3Vwcy4K
+
+--r-1
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns;mail.example.com
+Received-From-MTA: dns;mail-relay.google.com
+
+Original-Recipient: rfc822;full@example.com
+Final-Recipient: rfc822;full@example.com
+Action: failed
+Status: 5.2.2
+Diagnostic-Code: smtp;552 5.2.2 Mailbox full
+
+Final-Recipient: rfc822;later@example.com
+Action: delayed
+Status: 4.4.7
+
+--r-1
+Content-Type: message/rfc822
+
+Message-ID: <remote-1@example.org>
+Subject: Welcome
+To: full@example.com, later@example.com
+
+<p>x</p>
+
+--r-1--
