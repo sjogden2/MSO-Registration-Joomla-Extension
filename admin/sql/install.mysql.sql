@@ -86,6 +86,12 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_templates` (
     `fixed_to` TEXT NULL COMMENT 'Fixed To addresses, comma-separated (AddressList); NULL = none',
     `fixed_bcc` TEXT NULL COMMENT 'Fixed BCC addresses, comma-separated (AddressList); NULL = none',
     `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+    `failure_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Failures and bounces section: send a notice',
+    `failure_subject` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'The notice subject',
+    `failure_body` TEXT NULL COMMENT 'The notice body (HTML, [[placeholders]])',
+    `failure_recipient_fields` TEXT NULL COMMENT 'Notice recipients: as recipient_fields',
+    `failure_fixed_to` TEXT NULL COMMENT 'Notice fixed To addresses (AddressList)',
+    `failure_fixed_bcc` TEXT NULL COMMENT 'Notice fixed BCC addresses (AddressList)',
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -185,6 +191,8 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_log` (
     `user_id` INT UNSIGNED NULL COMMENT 'Joomla user, when one was logged in',
     `sent_at` DATETIME NOT NULL COMMENT 'UTC',
     `message_id` VARCHAR(255) NULL COMMENT 'The Message-ID header without <>; NULL when none was made',
+    `notice` VARCHAR(12) NULL COMMENT 'status failed: what became of its notice (FailureNotice)',
+    `notice_for` INT UNSIGNED NULL COMMENT 'source notice: the send it is about',
     PRIMARY KEY (`id`),
     KEY `idx_submission` (`submission_id`, `id`),
     KEY `idx_sent_at` (`sent_at`, `status`),
@@ -193,7 +201,9 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_log` (
     CONSTRAINT `fk_emaillog_submission` FOREIGN KEY (`submission_id`)
         REFERENCES `#__regforms_submissions` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_emaillog_template` FOREIGN KEY (`template_id`)
-        REFERENCES `#__regforms_email_templates` (`id`) ON DELETE SET NULL
+        REFERENCES `#__regforms_email_templates` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_emaillog_notice_for` FOREIGN KEY (`notice_for`)
+        REFERENCES `#__regforms_email_log` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
@@ -230,6 +240,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_bounces` (
     `kind` VARCHAR(12) NOT NULL COMMENT 'failure, unreadable',
     `status` VARCHAR(12) NULL COMMENT 'Enhanced status code (e.g. 5.1.1) when the report gives one',
     `reason` VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'One line from the report',
+    `notice` VARCHAR(12) NULL COMMENT 'What became of its notice (FailureNotice); NULL: not one to notify',
     `report_key` CHAR(64) NOT NULL COMMENT 'sha256 of the report Message-ID (else of the report): each report is stored once',
     `arrived_at` DATETIME NULL COMMENT 'UTC: when the mailbox received the report (IMAP INTERNALDATE); NULL when the server gave none (never notified)',
     `created` DATETIME NOT NULL COMMENT 'UTC: when it was read',

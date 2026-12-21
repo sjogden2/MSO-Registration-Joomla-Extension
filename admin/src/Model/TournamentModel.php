@@ -174,7 +174,7 @@ class TournamentModel extends AdminModel
             $formDefs = $this->getFormDefinitions($tournamentId);
             $idMap = [];      // old form def ID => new form def ID
             $fieldIdMap = []; // old field ID => new field ID
-            $newTemplates = []; // new email template ID => its stored recipient_fields (still the source's field ids)
+            $newTemplates = []; // new email template ID => [column => stored recipient rows] (still the source's field ids)
 
             foreach ($formDefs as $formDef) {
                 $oldFormDefId = $formDef->id;
@@ -214,7 +214,8 @@ class TournamentModel extends AdminModel
                     $email->id = null;
                     $email->form_definition_id = $newFormDefId;
                     $db->insertObject('#__regforms_email_templates', $email);
-                    $newTemplates[(int) $db->insertid()] = (string) $email->recipient_fields;
+                    $newTemplates[(int) $db->insertid()] = ['recipient_fields' => (string) $email->recipient_fields,
+                        'failure_recipient_fields' => (string) ($email->failure_recipient_fields ?? '')];
                 }
             }
 
@@ -334,9 +335,9 @@ class TournamentModel extends AdminModel
     }
 
     /**
-     * Point the recipients of copied email templates at the copied fields.
+     * Point the recipients of copied email templates (theirs and their failure notice's) at the copied fields.
      *
-     * @param array<int, string> $templates new template id => stored recipient_fields (field ids of the source tournament)
+     * @param array<int, array<string, string>> $templates new template id => [column => stored recipient rows] (field ids of the source tournament)
      * @param array<int, int>    $fieldIdMap source field id => new field id
      * @return array<int, int> new template id => number of recipients whose field has no copy (kept, flagged)
      */
@@ -344,20 +345,22 @@ class TournamentModel extends AdminModel
     {
         $db = $this->getDatabase();
         $unmapped = [];
-        foreach ($templates as $templateId => $json) {
-            $rows = RecipientFields::decode($json);
-            if (!$rows) {
-                continue;
+        foreach ($templates as $templateId => $columns) {
+            foreach ($columns as $column => $json) {
+                $rows = RecipientFields::decode($json);
+                if (!$rows) {
+                    continue;
+                }
+                [$rows, $lost] = RecipientFields::remap($rows, $fieldIdMap);
+                if ($lost) {
+                    $unmapped[$templateId] = ($unmapped[$templateId] ?? 0) + $lost;
+                }
+                $stored = RecipientFields::encode($rows);
+                $db->setQuery($db->getQuery(true)
+                    ->update($db->quoteName('#__regforms_email_templates'))
+                    ->set($db->quoteName($column) . ' = ' . ($stored === null ? 'NULL' : $db->quote($stored)))
+                    ->where($db->quoteName('id') . ' = ' . (int) $templateId))->execute();
             }
-            [$rows, $lost] = RecipientFields::remap($rows, $fieldIdMap);
-            if ($lost) {
-                $unmapped[$templateId] = $lost;
-            }
-            $stored = RecipientFields::encode($rows);
-            $db->setQuery($db->getQuery(true)
-                ->update($db->quoteName('#__regforms_email_templates'))
-                ->set($db->quoteName('recipient_fields') . ' = ' . ($stored === null ? 'NULL' : $db->quote($stored)))
-                ->where($db->quoteName('id') . ' = ' . (int) $templateId))->execute();
         }
 
         return $unmapped;
@@ -388,7 +391,9 @@ class TournamentModel extends AdminModel
             // v6: a root form's team field (team_field_ref: a field's ref; missing = none)
             // v7: an email template's fixed addresses (fixed_to, fixed_bcc; missing = none) and BCC recipients
             //     (recipient_fields rows with "bcc": true; missing = To)
-            'version' => '7',
+            // v8: an email template's Failures and bounces section (failure_enabled, failure_subject, failure_body,
+            //     failure_recipient_fields like recipient_fields, failure_fixed_to, failure_fixed_bcc; missing = off, empty)
+            'version' => '8',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -470,6 +475,12 @@ class TournamentModel extends AdminModel
                     'fixed_to' => (string) ($email->fixed_to ?? ''),
                     'fixed_bcc' => (string) ($email->fixed_bcc ?? ''),
                     'enabled' => (int) $email->enabled,
+                    'failure_enabled' => (int) ($email->failure_enabled ?? 0),
+                    'failure_subject' => (string) ($email->failure_subject ?? ''),
+                    'failure_body' => (string) ($email->failure_body ?? ''),
+                    'failure_recipient_fields' => !empty($email->failure_recipient_fields) ? json_decode($email->failure_recipient_fields, true) : null,
+                    'failure_fixed_to' => (string) ($email->failure_fixed_to ?? ''),
+                    'failure_fixed_bcc' => (string) ($email->failure_fixed_bcc ?? ''),
                 ];
             }
 
@@ -561,7 +572,7 @@ class TournamentModel extends AdminModel
             $indexToNewId = [];
             $fieldIdMap = []; // exported field ref => new field ID
             $newFieldIds = [];
-            $newTemplates = []; // new email template ID => recipient_fields as in the file
+            $newTemplates = []; // new email template ID => [column => recipient rows as in the file]
             $newFieldForm = []; // new field ID => [index of its form in the file, field type]
 
             foreach ($data['form_definitions'] as $index => $fdData) {
@@ -611,13 +622,25 @@ class TournamentModel extends AdminModel
                 foreach (($fdData['email_templates'] ?? []) as $emailData) {
                     // Fixed addresses (v7), checked as the editor checks them: an entry that is not an address is left out
                     $fixed = [];
-                    foreach (['fixed_to' => 'To', 'fixed_bcc' => 'BCC'] as $column => $header) {
+                    foreach (['fixed_to' => 'fixed To', 'fixed_bcc' => 'fixed BCC', 'failure_fixed_to' => 'failure notice fixed To',
+                        'failure_fixed_bcc' => 'failure notice fixed BCC'] as $column => $header) {
                         $list = is_scalar($emailData[$column] ?? null) ? (string) $emailData[$column] : '';
                         if ($invalid = AddressList::invalid($list)) {
-                            $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": fixed ' . $header . ' address "'
+                            $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": ' . $header . ' address "'
                                 . implode('", "', $invalid) . '" was not imported: not a valid email address.';
                         }
                         $fixed[$column] = AddressList::normalise($list);
+                    }
+                    // Failures and bounces (v8; older files: off). On only when it can be sent: subject, body and a To
+                    $failureRecipients = !empty($emailData['failure_recipient_fields']) && is_array($emailData['failure_recipient_fields'])
+                        ? json_encode($emailData['failure_recipient_fields']) : null;
+                    $failureOn = !empty($emailData['failure_enabled']);
+                    $failureComplete = trim((string) ($emailData['failure_subject'] ?? '')) !== '' && trim((string) ($emailData['failure_body'] ?? '')) !== ''
+                        && ($fixed['failure_fixed_to'] !== null || array_filter(RecipientFields::decode($failureRecipients), fn ($r) => !$r['bcc']));
+                    if ($failureOn && !$failureComplete) {
+                        $failureOn = false;
+                        $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": its failure notice was turned off: '
+                            . 'it needs a subject, a body and a To recipient. Complete it in the template editor.';
                     }
                     $emailObj = (object) [
                         'form_definition_id' => $newFormDefId,
@@ -628,12 +651,19 @@ class TournamentModel extends AdminModel
                         'fixed_to' => $fixed['fixed_to'],
                         'fixed_bcc' => $fixed['fixed_bcc'],
                         'enabled' => $emailData['enabled'] ?? 1,
+                        'failure_enabled' => (int) $failureOn,
+                        'failure_subject' => mb_substr((string) ($emailData['failure_subject'] ?? ''), 0, 255),
+                        'failure_body' => (string) ($emailData['failure_body'] ?? ''),
+                        'failure_recipient_fields' => $failureRecipients,
+                        'failure_fixed_to' => $fixed['failure_fixed_to'],
+                        'failure_fixed_bcc' => $fixed['failure_fixed_bcc'],
                         'created' => $now,
                         'modified' => $now,
                     ];
 
                     $db->insertObject('#__regforms_email_templates', $emailObj);
-                    $newTemplates[(int) $db->insertid()] = (string) $emailObj->recipient_fields;
+                    $newTemplates[(int) $db->insertid()] = ['recipient_fields' => (string) $emailObj->recipient_fields,
+                        'failure_recipient_fields' => (string) $emailObj->failure_recipient_fields];
                 }
             }
 

@@ -25,12 +25,34 @@ $button = function (string $placeholder, string $label, string $description): vo
     <?php
 };
 
-// Decode existing recipient fields for display
-$existingRecipients = '';
-if (!empty($this->item->recipient_fields)) {
-    $decoded = is_string($this->item->recipient_fields) ? $this->item->recipient_fields : json_encode($this->item->recipient_fields, JSON_PRETTY_PRINT);
-    $existingRecipients = $decoded;
-}
+// Stored recipient rows (JSON) for the scripts: the template's and its failure notice's
+$stored = function (string $column): string {
+    $value = $this->form->getValue($column) ?? ($this->item->$column ?? '');
+    return is_string($value) ? $value : (string) json_encode($value);
+};
+$existingRecipients = $stored('recipient_fields');
+$existingFailureRecipients = $stored('failure_recipient_fields');
+
+// A recipients table (the template's, or its failure notice's)
+$recipientTable = function (string $prefix, string $button) {
+    ?>
+    <table class="table table-sm rf-dense-table recipient-table" id="<?php echo $prefix; ?>RecipientTable">
+        <thead>
+            <tr>
+                <th>Field</th>
+                <th>Send as</th>
+                <th class="rf-actions-col">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="<?php echo $prefix === 'recipient' ? 'recipientRows' : $prefix . 'RecipientRows'; ?>">
+            <!-- Populated by JS -->
+        </tbody>
+    </table>
+    <button type="button" class="btn btn-sm btn-primary" id="<?php echo $button; ?>">
+        <span class="icon-plus" aria-hidden="true"></span> Add Recipient
+    </button>
+    <?php
+};
 ?>
 
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) ($this->item->id ?? 0)); ?>"
@@ -57,27 +79,36 @@ if (!empty($this->item->recipient_fields)) {
                 </p>
 
                 <div class="mb-3" id="recipientEditor">
-                    <table class="table table-sm rf-dense-table" id="recipientTable">
-                        <thead>
-                            <tr>
-                                <th>Field</th>
-                                <th>Send as</th>
-                                <th class="rf-actions-col">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="recipientRows">
-                            <!-- Populated by JS -->
-                        </tbody>
-                    </table>
-                    <button type="button" class="btn btn-sm btn-primary" id="addRecipientBtn">
-                        <span class="icon-plus" aria-hidden="true"></span> Add Recipient
-                    </button>
+                    <?php $recipientTable('recipient', 'addRecipientBtn'); ?>
                 </div>
                 <?php echo $this->form->renderField('fixed_to'); ?>
                 <?php echo $this->form->renderField('fixed_bcc'); ?>
 
                 <!-- Hidden field for serialized JSON -->
                 <textarea name="jform[recipient_fields]" id="jform_recipient_fields" class="d-none"><?php echo $this->escape($existingRecipients); ?></textarea>
+            </fieldset>
+
+            <fieldset class="options-form mt-3" id="failureSection">
+                <legend>Failures and bounces</legend>
+                <p class="small text-muted">
+                    When an email of this template cannot be sent, or an address from a recipient question bounces, the
+                    entry is flagged on the Submissions page. With <strong>Send a Notice</strong> on, a notice also goes
+                    to the recipients below (the address that failed is always left out; the tournament's BCC list gets a
+                    copy). A bounce is only notified when it is read within <?php echo (int) \Joomla\Component\Regforms\Site\Service\FailureNotice::MAX_AGE_HOURS; ?>
+                    hours of arriving; older ones are only flagged.
+                </p>
+                <?php echo $this->form->renderField('failure_enabled'); ?>
+                <div id="failureFields">
+                    <?php echo $this->form->renderField('failure_subject'); ?>
+                    <?php echo $this->form->renderField('failure_body'); ?>
+                    <h3 class="h6 mt-3">Notice recipients</h3>
+                    <div class="mb-3" id="failureRecipientEditor">
+                        <?php $recipientTable('failure', 'addFailureRecipientBtn'); ?>
+                    </div>
+                    <?php echo $this->form->renderField('failure_fixed_to'); ?>
+                    <?php echo $this->form->renderField('failure_fixed_bcc'); ?>
+                </div>
+                <textarea name="jform[failure_recipient_fields]" id="jform_failure_recipient_fields" class="d-none"><?php echo $this->escape($existingFailureRecipients); ?></textarea>
             </fieldset>
         </div>
 
@@ -161,6 +192,16 @@ if (!empty($this->item->recipient_fields)) {
                     <?php endif; ?>
                 </fieldset>
             <?php endforeach; ?>
+
+            <fieldset class="options-form mt-2" id="failurePlaceholders">
+                <legend>Failures and bounces</legend>
+                <p class="small text-muted mb-2">Only in the notice's subject and body.</p>
+                <div class="mb-2">
+                    <?php foreach (\Joomla\Component\Regforms\Site\Service\FailureNotice::PLACEHOLDERS as $name => $description) {
+                        $button('[[' . $name . ']]', $name, $description);
+                    } ?>
+                </div>
+            </fieldset>
 
             <fieldset class="options-form mt-3">
                 <legend>Event Types</legend>

@@ -493,6 +493,11 @@ something else is refused, naming the other change.
   addresses with commas; Save refuses an entry that is not an address.
 - **Recipient validation** — cannot save without at least one To recipient (a question sent as To, or a fixed To address), or with a recipient whose field is not found.
 - Enable/disable toggle.
+- **Failures and bounces** (1.39.0) — a section under the recipients: **Send a Notice** (off by default; the fields show
+  while it is on), notice subject and body (a second editor, starting from a default text), notice recipients (questions
+  as To or BCC, Fixed To, Fixed BCC). Its four placeholders (`failedAddress`, `failureReason`, `failedSubject`,
+  `failedAt`) have their own panel in the sidebar and are refused in the email's own subject and body. While it is on,
+  Save needs its subject, body and a To recipient. When notices go out: [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#failures-and-bounces).
 
 ### Submissions View (`view=submissions`)
 

@@ -99,6 +99,8 @@ class HtmlView extends BaseHtmlView
             'validBlock'     => array_values(array_unique($validBlock)),
             'eachChildCodes' => (object) $eachChildCodes,
             'patterns'       => Placeholders::forScript(),
+            // Only in the Failures and bounces section (FailureNotice)
+            'failurePlaceholders' => array_keys(\Joomla\Component\Regforms\Site\Service\FailureNotice::PLACEHOLDERS),
             // Recipients families can change through a Write back question (#80): warned, not refused
             'writeBack'      => (object) $this->writeBackWarnings(),
         ];

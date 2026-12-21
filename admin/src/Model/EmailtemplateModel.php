@@ -9,6 +9,7 @@ use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
+use Joomla\Component\Regforms\Site\Service\FailureNotice;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 
 class EmailtemplateModel extends AdminModel
@@ -39,13 +40,15 @@ class EmailtemplateModel extends AdminModel
         }
         $db = $this->getDatabase();
         $tpl = $db->setQuery($db->getQuery(true)
-            ->select($db->quoteName(['form_definition_id', 'recipient_fields']))
+            ->select($db->quoteName(['form_definition_id', 'recipient_fields', 'failure_recipient_fields']))
             ->from($db->quoteName('#__regforms_email_templates'))
             ->where($db->quoteName('id') . ' = ' . (int) $this->getState($this->getName() . '.id')))->loadObject();
         $tournamentId = $tpl ? DefinitionSnapshot::tournamentOfForm($db, (int) $tpl->form_definition_id) : 0;
         if ($tournamentId) {
             $warnings = (new WriteBackWarnings($db, $tournamentId))->recipients();
-            foreach (array_unique(RecipientFields::fieldIds(RecipientFields::decode($tpl->recipient_fields))) as $fieldId) {
+            $ids = array_merge(RecipientFields::fieldIds(RecipientFields::decode($tpl->recipient_fields)),
+                RecipientFields::fieldIds(RecipientFields::decode($tpl->failure_recipient_fields)));
+            foreach (array_unique($ids) as $fieldId) {
                 if (isset($warnings[$fieldId])) {
                     Factory::getApplication()->enqueueMessage($warnings[$fieldId], 'warning');
                 }
@@ -61,6 +64,15 @@ class EmailtemplateModel extends AdminModel
 
         if (empty($data)) {
             $data = $this->getItem();
+        }
+
+        // The Failures and bounces section starts from the default text (FailureNotice) while it has none
+        foreach (['failure_subject' => FailureNotice::DEFAULT_SUBJECT, 'failure_body' => FailureNotice::DEFAULT_BODY] as $key => $default) {
+            if (is_object($data) && trim((string) ($data->$key ?? '')) === '') {
+                $data->$key = $default;
+            } elseif (is_array($data) && trim((string) ($data[$key] ?? '')) === '') {
+                $data[$key] = $default;
+            }
         }
 
         // For new items, pull form_definition_id from the URL
@@ -239,6 +251,9 @@ class EmailtemplateModel extends AdminModel
         $table->recipient_fields = $original->recipient_fields;
         $table->fixed_to = $original->fixed_to;
         $table->fixed_bcc = $original->fixed_bcc;
+        foreach (['failure_enabled', 'failure_subject', 'failure_body', 'failure_recipient_fields', 'failure_fixed_to', 'failure_fixed_bcc'] as $column) {
+            $table->$column = $original->$column;
+        }
         $table->enabled = 0; // Disabled by default
         $table->created = null;
         $table->modified = null;

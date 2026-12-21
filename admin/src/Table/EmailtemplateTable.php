@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Service\AddressList;
+use Joomla\Component\Regforms\Site\Service\FailureNotice;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -35,44 +36,43 @@ class EmailtemplateTable extends Table
             return false;
         }
 
-        // Normalize JSON field
-        $val = $this->recipient_fields;
-        if (is_array($val)) {
-            $this->recipient_fields = json_encode($val);
-        } elseif (is_string($val)) {
-            $trimmed = trim($val);
-            if ($trimmed === '' || json_decode($trimmed) === null && $trimmed !== 'null') {
-                $this->recipient_fields = null;
-            } else {
-                $this->recipient_fields = $trimmed;
-            }
-        } else {
-            $this->recipient_fields = null;
-        }
-
-        if (!$this->validateRecipients()) {
-            return false;
-        }
-
-        // Fixed addresses: every entry must be an address; stored comma-separated (AddressList)
-        foreach (['fixed_to' => 'To', 'fixed_bcc' => 'BCC'] as $column => $header) {
-            $invalid = AddressList::invalid((string) $this->$column);
-            if ($invalid) {
-                $this->setError(self::invalidAddressesMessage($header, $invalid));
+        // The template's recipients, and those of its Failures and bounces section ('failure_' columns)
+        foreach (['', 'failure_'] as $section) {
+            if (!$this->checkRecipients($section)) {
                 return false;
             }
-            $this->$column = AddressList::normalise((string) $this->$column);
         }
 
         // Someone must be in To; BCC is optional
-        $toQuestions = array_filter(RecipientFields::decode($this->recipient_fields), fn ($r) => !$r['bcc']);
-        if (!$toQuestions && $this->fixed_to === null) {
+        if (!$this->hasTo('')) {
             $this->setError(self::NO_TO_MESSAGE);
             return false;
         }
 
-        // Validate placeholder usage
-        if (!$this->validatePlaceholders()) {
+        // Validate placeholder usage; the section's own placeholders only in the section
+        if ($used = FailureNotice::used($this->subject . "\n" . $this->body)) {
+            $this->setError(FailureNotice::outsideMessage($used));
+            return false;
+        }
+        if (!$this->validatePlaceholders((string) $this->subject, (string) $this->body)) {
+            return false;
+        }
+
+        // Failures and bounces section (plan Phase 12, 4b): checked whenever it has text; complete only when it is on
+        $this->failure_enabled = (int) !empty($this->failure_enabled);
+        $this->failure_subject = trim((string) ($this->failure_subject ?? ''));
+        $this->failure_body = (string) ($this->failure_body ?? '');
+        if ($this->failure_enabled) {
+            if ($this->failure_subject === '' || trim(strip_tags($this->failure_body)) === '') {
+                $this->setError(self::FAILURE_PREFIX . 'a notice needs a subject and a body.');
+                return false;
+            }
+            if (!$this->hasTo('failure_')) {
+                $this->setError(self::FAILURE_PREFIX . lcfirst(self::NO_TO_MESSAGE));
+                return false;
+            }
+        }
+        if (!$this->validatePlaceholders($this->failure_subject, $this->failure_body, self::FAILURE_PREFIX)) {
             return false;
         }
 
@@ -81,6 +81,47 @@ class EmailtemplateTable extends Table
 
     /** The refusal for a template without a To recipient (the editor's own check says the same) */
     public const NO_TO_MESSAGE = 'Add at least one To recipient: a recipient question sent as To, or a fixed To address.';
+
+    /** Refusals about the Failures and bounces section start with this */
+    public const FAILURE_PREFIX = 'Failures and bounces: ';
+
+    /** Normalise and check one section's recipient questions and fixed addresses ($section '' or 'failure_') */
+    private function checkRecipients(string $section): bool
+    {
+        $column = $section . 'recipient_fields';
+        $val = $this->$column ?? null;
+        if (is_array($val)) {
+            $this->$column = json_encode($val);
+        } elseif (is_string($val)) {
+            $trimmed = trim($val);
+            $this->$column = $trimmed === '' || json_decode($trimmed) === null && $trimmed !== 'null' ? null : $trimmed;
+        } else {
+            $this->$column = null;
+        }
+        if (!$this->validateRecipients($column, $section !== '' ? self::FAILURE_PREFIX : '')) {
+            return false;
+        }
+
+        // Fixed addresses: every entry must be an address; stored comma-separated (AddressList)
+        foreach (['fixed_to' => 'To', 'fixed_bcc' => 'BCC'] as $fixed => $header) {
+            $fixed = $section . $fixed;
+            $invalid = AddressList::invalid((string) ($this->$fixed ?? ''));
+            if ($invalid) {
+                $this->setError(($section !== '' ? self::FAILURE_PREFIX : '') . self::invalidAddressesMessage($header, $invalid));
+                return false;
+            }
+            $this->$fixed = AddressList::normalise((string) ($this->$fixed ?? ''));
+        }
+
+        return true;
+    }
+
+    /** Whether a section has a To recipient: a recipient question sent as To, or a fixed To address */
+    private function hasTo(string $section): bool
+    {
+        return array_filter(RecipientFields::decode($this->{$section . 'recipient_fields'}), fn ($r) => !$r['bcc'])
+            || $this->{$section . 'fixed_to'} !== null;
+    }
 
     /** The refusal for fixed addresses that are not addresses; $header 'To' or 'BCC' */
     public static function invalidAddressesMessage(string $header, array $invalid): string
@@ -94,11 +135,11 @@ class EmailtemplateTable extends Table
      * A flagged row (its field is gone) or a code instead of an id is refused, so a bad recipient is
      * fixed in the editor rather than skipped silently when the email is sent.
      */
-    private function validateRecipients(): bool
+    private function validateRecipients(string $column = 'recipient_fields', string $prefix = ''): bool
     {
-        $rows = RecipientFields::decode($this->recipient_fields);
+        $rows = RecipientFields::decode($this->$column);
         if (!$rows) {
-            $this->recipient_fields = null;
+            $this->$column = null;
 
             return true;
         }
@@ -120,30 +161,37 @@ class EmailtemplateTable extends Table
 
         foreach ($rows as $row) {
             if ($row['field_id'] === 0) {
-                $this->setError('The recipient "' . $row['field_name'] . '" is not a field any more. Choose a field from the list, or remove the row.');
+                $this->setError($prefix . 'The recipient "' . $row['field_name'] . '" is not a field any more. Choose a field from the list, or remove the row.');
 
                 return false;
             }
             if (!in_array($row['field_id'], $allowed, true)) {
-                $this->setError('Recipient field #' . $row['field_id'] . ' is not an email field of this form or its parent forms.');
+                $this->setError($prefix . 'Recipient field #' . $row['field_id'] . ' is not an email field of this form or its parent forms.');
 
                 return false;
             }
         }
-        $this->recipient_fields = RecipientFields::encode($rows);
+        $this->$column = RecipientFields::encode($rows);
 
         return true;
     }
 
     /**
-     * Validate placeholder syntax in subject and body.
+     * Validate placeholder syntax in a subject and body (the template's, or its failure notice's with $prefix).
      */
-    private function validatePlaceholders(): bool
+    private function validatePlaceholders(string $subject, string $body, string $prefix = ''): bool
     {
         $db = $this->getDbo();
-        $subject = $this->subject ?? '';
-        $body = $this->body ?? '';
+        if (!$this->checkPlaceholders($db, $subject, $body)) {
+            $this->setError($prefix . $this->getError());
+            return false;
+        }
 
+        return true;
+    }
+
+    private function checkPlaceholders($db, string $subject, string $body): bool
+    {
         // Block syntax not allowed in subject
         $blockPatterns = ['#each', '#table', '#list', '#linkedFormURL', '#baseURL', '#editURL'];
         foreach ($blockPatterns as $pattern) {
@@ -275,7 +323,7 @@ class EmailtemplateTable extends Table
         if (!empty($fieldMatches[1])) {
             foreach ($fieldMatches[1] as $fieldCode) {
                 $fieldCode = trim($fieldCode);
-                if ($fieldCode === 'baseURL' || $fieldCode === 'editURL') continue;
+                if ($fieldCode === 'baseURL' || $fieldCode === 'editURL' || isset(FailureNotice::PLACEHOLDERS[$fieldCode])) continue;
                 if (in_array($fieldCode, $ownAndParentFields)) continue;
 
                 if (isset($allChildFieldCodes[$fieldCode])) {

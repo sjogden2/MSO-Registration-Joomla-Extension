@@ -718,6 +718,12 @@ if ($filter === '--seed') {
     $f['fill'] = fillFixture('fill-gate');
     $f['oneCopy'] = oneCopyFixture('one-copy-gate');
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['fill']['f_photo_name'], 'mode' => 'start']]) . "' WHERE id = {$f['fill']['p_team']}");
+    // A disabled template with its Failures and bounces section on (step 4b): the admin UI gate checks the open section
+    $now = date('Y-m-d H:i:s');
+    $f['tpl_notice'] = ins('regforms_email_templates', ['form_definition_id' => $f['draft_team'], 'event' => 'on_edit', 'subject' => 'Notice gate', 'body' => '<p>[[name]]</p>',
+        'recipient_fields' => [['field_id' => $f['f_draft_email']]], 'enabled' => 0, 'failure_enabled' => 1, 'failure_subject' => 'Not delivered: [[failedSubject]]',
+        'failure_body' => '<p>[[failedAddress]]: [[failureReason]]</p>', 'failure_recipient_fields' => [['field_id' => $f['f_draft_email'], 'bcc' => true]],
+        'failure_fixed_to' => 'organisers@example.org', 'created' => $now, 'modified' => $now]);
     echo json_encode($f), "\n";
     exit(0);
 }
@@ -962,7 +968,7 @@ $T('[B5] tournament export / import / duplicate remap schedule field refs and re
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '7', 'export not v7');
+    check(($data['version'] ?? '') === '8', 'export not v8');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -2102,7 +2108,7 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         // Export v7 carries both boxes and the BCC flag; import checks them like the editor
         $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '7', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '8', 'export version ' . ($data['version'] ?? ''));
         $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
         check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
@@ -2136,7 +2142,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '7', 'export not v7');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '8', 'export not v8');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -3218,7 +3224,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '7' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '8' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -4222,7 +4228,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '7', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '8', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -6298,6 +6304,321 @@ $T('[BX4] bounce check: a refused sign-in fails loudly without the password; Opt
     } finally {
         resetThrottle();
         bounceStop($box);
+    }
+});
+
+// ───────────────────────────── failure notices (plan Phase 12, step 4b) ─────────────────────────────
+
+/** A template of the team form (on submit) with its Failures and bounces section on; deleted by the caller */
+function noticeTemplate(array $f, array $set = []): int
+{
+    return ins('regforms_email_templates', $set + [
+        'form_definition_id' => $f['team'], 'event' => 'on_submit', 'subject' => 'Notice test [[team-number]]', 'body' => '<p>Team [[team-number]]</p>',
+        'recipient_fields' => recipients($f['team'], ['coach-email']), 'enabled' => 1,
+        'failure_enabled' => 1, 'failure_subject' => 'Email not delivered: [[failedSubject]]',
+        'failure_body' => '<p>[[failedAddress]] | [[failureReason]] | [[failedAt]] | team [[team-number]]</p>',
+        'failure_recipient_fields' => recipients($f['team'], ['coach-email']), 'failure_fixed_to' => 'organisers@example.org',
+        'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+}
+
+$T('[BN1] failure section: saved through the editor, refused when incomplete or misplaced', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $tpl = noticeTemplate($f, ['enabled' => 0, 'failure_enabled' => 0]);
+    try {
+        $base = ['form_definition_id' => $f['team'], 'event' => 'on_submit', 'subject' => 'Notice test', 'body' => '<p>Team</p>', 'enabled' => 0,
+            'recipient_fields' => json_encode(recipients($f['team'], ['coach-email'])), 'failure_enabled' => 1, 'failure_subject' => 'Bounced: [[failedSubject]]',
+            'failure_body' => '<p>[[failedAddress]] [[team-number]]</p>', 'failure_recipient_fields' => '[]', 'failure_fixed_to' => '', 'failure_fixed_bcc' => ''];
+        $save = fn (array $jform) => html_entity_decode(editorApply($jar, $token, 'emailtemplate', $tpl, $jform + $base, '&form_definition_id=' . $f['team']), ENT_QUOTES);
+        $stored = fn () => one("SELECT * FROM jos_regforms_email_templates WHERE id = $tpl");
+        // Joomla puts messages in JSON script options: compare with quotes and slashes unescaped
+        $plain = fn (string $page) => str_replace(['\\"', '\\/'], ['"', '/'], $page);
+
+        foreach ([
+            ['no To', [], 'Failures and bounces: add at least one To recipient'],
+            ['no subject', ['failure_subject' => '', 'failure_fixed_to' => 'org@example.org'], 'Failures and bounces: a notice needs a subject and a body.'],
+            ['bad fixed address', ['failure_fixed_to' => 'not-an-address'], 'Failures and bounces: Fixed To address "not-an-address" is not a valid email address.'],
+            ['notice placeholder in the email', ['failure_fixed_to' => 'org@example.org', 'body' => '<p>[[failureReason]]</p>'], '[[failureReason]] is only for the Failures and bounces section.'],
+            ['a child field outside #each in the notice', ['failure_fixed_to' => 'org@example.org', 'failure_body' => '<p>[[student-name]]</p>'], 'Failures and bounces: The field'],
+        ] as [$what, $jform, $message]) {
+            $page = $save($jform);
+            preg_match('/"joomla\.messages":(\[.*?\]\])/s', $page, $msg);
+            check(str_contains($plain($page), $message), "$what: refusal not shown: " . substr($msg[1] ?? 'no messages', 0, 400));
+            check((int) $stored()['failure_enabled'] === 0, "$what: saved anyway");
+        }
+
+        // Saved: addresses normalised, recipients as ids (To or BCC)
+        $save(['failure_fixed_to' => 'Org@Example.org ; second@example.org', 'failure_fixed_bcc' => 'hidden@example.org',
+            'failure_recipient_fields' => '[{"field_id":' . $f['f_coach_email'] . ',"bcc":true}]']);
+        $row = $stored();
+        check((int) $row['failure_enabled'] === 1 && $row['failure_subject'] === 'Bounced: [[failedSubject]]', 'not saved: ' . json_encode($row));
+        check($row['failure_fixed_to'] === 'Org@Example.org, second@example.org' && $row['failure_fixed_bcc'] === 'hidden@example.org', 'addresses: ' . $row['failure_fixed_to']);
+        check($row['failure_recipient_fields'] === '[{"field_id":' . $f['f_coach_email'] . ',"bcc":true}]', 'recipients: ' . $row['failure_recipient_fields']);
+
+        // Off: an incomplete section is kept as it is, and the template saves
+        $save(['failure_enabled' => 0, 'failure_fixed_to' => '', 'failure_fixed_bcc' => '', 'failure_recipient_fields' => '[]', 'subject' => 'Saved while off']);
+        check($stored()['subject'] === 'Saved while off' && (int) $stored()['failure_enabled'] === 0, 'off: the template did not save');
+
+        // A new template's editor starts from the default text
+        http('GET', '/administrator/index.php?option=com_regforms&task=emailtemplate.add&form_definition_id=' . $f['team'], null, [], $jar);
+        $page = html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=emailtemplate&layout=edit&form_definition_id=' . $f['team'], null, [], $jar)['body'], ENT_QUOTES);
+        check(str_contains($page, 'Email not delivered: [[failedSubject]]') && str_contains($page, 'Reason:</strong> [[failureReason]]'), 'default text missing');
+        http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'emailtemplate.cancel', 'jform' => ['id' => 0], $token => 1], [], $jar);
+    } finally {
+        q("DELETE FROM jos_regforms_email_templates WHERE id = $tpl");
+    }
+});
+
+$T('[BN2] a send that fails is followed by its notice; the notice of a failed notice is never sent', function () use ($f) {
+    $stop = getenv('SMTP_STOP_CMD');
+    $start = getenv('SMTP_START_CMD');
+    check($stop && $start, 'SMTP_STOP_CMD/SMTP_START_CMD not set');
+    $tpl = noticeTemplate($f);
+    resetThrottle();
+    exec($stop);
+    try {
+        [$root, , $r] = submitTeam($f, '731');
+    } finally {
+        exec($start);
+        q("DELETE FROM jos_regforms_email_templates WHERE id = $tpl");
+    }
+    ok($r, 'submit');
+    $sid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $rows = q("SELECT id, template_id, source, status, notice, notice_for FROM jos_regforms_email_log WHERE submission_id = $sid ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    $by = [];
+    foreach ($rows as $row) {
+        $by[$row['source'] === 'notice' ? 'notice' : ($row['template_id'] == $tpl ? 'with' : 'without')][] = $row;
+    }
+    // The template with the section: failed, its notice tried and failed (the server is down), and nothing after that.
+    // The template id is SET NULL once the test template is deleted, so the "with" row is found by its notice.
+    $notice = $by['notice'] ?? [];
+    check(count($notice) === 1 && $notice[0]['status'] === 'failed' && $notice[0]['notice'] === null, 'one notice, failed, nothing after it: ' . json_encode($rows));
+    $about = one("SELECT status, notice FROM jos_regforms_email_log WHERE id = " . (int) $notice[0]['notice_for']);
+    check(($about['status'] ?? '') === 'failed' && ($about['notice'] ?? '') === 'failed', 'the failed send records its notice: ' . json_encode($about));
+    // A template whose section is off: flagged only
+    $off = array_values(array_filter($rows, fn ($r) => $r['source'] !== 'notice' && $r['id'] !== $notice[0]['notice_for']));
+    check($off && $off[0]['status'] === 'failed' && $off[0]['notice'] === 'off', 'section off: ' . json_encode($rows));
+});
+
+$T('[BN3] bounce notices: fresh only, never to the bounced address, once, never for a notice, values escaped', function () use ($f) {
+    $box = bounceBox();
+    $tpl = noticeTemplate($f, ['fixed_to' => 'fixed-to@example.invalid']);
+    $bcc = one("SELECT bcc_emails FROM jos_regforms_tournaments WHERE id = {$f['t']}")['bcc_emails'];
+    // The bounced address is in the BCC list too: the notice leaves it out there as well
+    q("UPDATE jos_regforms_tournaments SET bcc_emails = 'tournament-bcc@example.org, family@example.invalid' WHERE id = {$f['t']}");
+    // A question whose code is one of the notice's placeholders: the notice's own value wins
+    $clash = ins('regforms_form_fields', ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Clash', 'name' => 'failedSubject', 'help_text' => '',
+        'required' => 0, 'sort_order' => 99, 'show_in_results' => 0, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+    $sendOf = function (int $sid) use ($tpl) {
+        $log = one("SELECT id, message_id FROM jos_regforms_email_log WHERE submission_id = $sid AND template_id = $tpl AND source <> 'notice' ORDER BY id DESC LIMIT 1");
+        check(!empty($log['message_id']), 'no logged send of the notice template');
+        return $log;
+    };
+    $noticeOf = fn (int $logId, string $address = 'family@example.invalid') => one("SELECT notice FROM jos_regforms_email_bounces WHERE log_id = $logId AND address = '$address' ORDER BY id DESC LIMIT 1")['notice'] ?? 'NO ROW';
+    try {
+        bounceCron(); // the first read sets the position
+        $a = bouncedSend($f, '741', 'family@example.invalid');
+        $la = $sendOf($a['sid']);
+        $before = mailFiles();
+        // A reason a mail server wrote: markup and a placeholder must arrive as text
+        bounceAdd($box, str_replace("DNS Error: DNS type 'mx' lookup of example.invalid responded with code NXDOMAIN", '<b>no</b> [[coach-email]] here',
+            googleBounce($la['message_id'], 'family@example.invalid', 'it-n-1@mx.google.com')));
+        $c = bounceCron()['json']['data']['counts'] ?? [];
+        check(($c['stored'] ?? 0) === 1 && ($c['notified'] ?? 0) === 1, 'counts: ' . json_encode($c));
+        check($noticeOf((int) $la['id']) === 'sent', 'bounce notice: ' . $noticeOf((int) $la['id']));
+        $mails = newMail($before);
+        check(count($mails) === 1, 'expected 1 notice, got ' . count($mails));
+        $m = $mails[0];
+        preg_match_all('/^X-Sink-Rcpt-To:\s*(.+)$/mi', $m, $rcpt);
+        $to = strtolower(implode(' ', $rcpt[1]));
+        check(str_contains($to, 'organisers@example.org') && str_contains($to, 'tournament-bcc@example.org') && !str_contains($to, 'family@example.invalid'),
+            'notice recipients: ' . $to);
+        check(str_contains($m, 'Subject: Email not delivered: Notice test 741'), 'notice subject');
+        check(str_contains($m, 'family@example.invalid | Address not found: &lt;b&gt;no&lt;/b&gt; &#91;&#91;coach-email&#93;&#93; here') && str_contains($m, 'team 741'),
+            'notice body (values escaped, the entry\'s placeholders filled): ' . substr($m, strpos($m, '<p>') ?: 0, 400));
+        $notice = one("SELECT id, source, notice_for, status, message_id FROM jos_regforms_email_log WHERE notice_for = {$la['id']}");
+        check($notice !== null && $notice['source'] === 'notice' && $notice['status'] === 'sent', 'notice log row: ' . json_encode($notice));
+
+        // Another report of the same failure: stored, not notified again
+        $before = mailFiles();
+        bounceAdd($box, googleBounce($la['message_id'], 'family@example.invalid', 'it-n-2@mx.google.com'));
+        bounceCron();
+        check($noticeOf((int) $la['id']) === 'duplicate' && newMail($before) === [], 'second report notified again');
+
+        // The notice itself bounces, at a recipient question's address: stored, never notified (no loop). A notice of a
+        // failed send goes to the entry's own addresses, so such a row is made here as that send would log it.
+        $nid = ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $a['sid'], 'template_id' => $tpl, 'source' => 'notice',
+            'subject' => 'Email not delivered', 'recipients' => 'coach-notice@example.invalid', 'status' => 'sent', 'sent_at' => gmdate('Y-m-d H:i:s'),
+            'message_id' => 'it-notice-' . $a['sid'] . '@example.org', 'notice_for' => $la['id']]);
+        ins('regforms_email_log_recipients', ['log_id' => $nid, 'address' => 'coach-notice@example.invalid', 'kind' => 'field', 'bcc' => 0, 'field_id' => $f['f_coach_email']]);
+        $before = mailFiles();
+        bounceAdd($box, googleBounce('it-notice-' . $a['sid'] . '@example.org', 'coach-notice@example.invalid', 'it-n-3@mx.google.com'));
+        bounceCron();
+        $row = one("SELECT recipient_id, notice FROM jos_regforms_email_bounces WHERE log_id = $nid");
+        check($row !== null && $row['recipient_id'] !== null && $row['notice'] === null && newMail($before) === [], 'a notice\'s bounce: ' . json_encode($row));
+
+        // A fixed address of the template is the tournament's: never notified
+        $before = mailFiles();
+        bounceAdd($box, googleBounce($la['message_id'], 'fixed-to@example.invalid', 'it-n-4@mx.google.com'));
+        bounceCron();
+        $row = one("SELECT notice FROM jos_regforms_email_bounces WHERE log_id = {$la['id']} AND address = 'fixed-to@example.invalid'");
+        check($row !== null && $row['notice'] === null && newMail($before) === [], 'fixed address: ' . json_encode($row));
+
+        // Too old: read more than 48 hours after it arrived (a backlog after a pause, an outage, a first read)
+        $b = bouncedSend($f, '742', 'family@example.invalid');
+        $lb = $sendOf($b['sid']);
+        $before = mailFiles();
+        bounceAdd($box, googleBounce($lb['message_id'], 'family@example.invalid', 'it-n-5@mx.google.com'), null,
+            gmdate('j-M-Y H:i:s', time() - 49 * 3600) . ' +0000');
+        $c = bounceCron()['json']['data']['counts'] ?? [];
+        check($noticeOf((int) $lb['id']) === 'too_old' && ($c['tooOld'] ?? 0) === 1 && newMail($before) === [], 'too old: ' . json_encode($c));
+        // Just inside 48 hours: notified
+        $c2 = bouncedSend($f, '743', 'family@example.invalid');
+        $lc = $sendOf($c2['sid']);
+        bounceAdd($box, googleBounce($lc['message_id'], 'family@example.invalid', 'it-n-6@mx.google.com'), null,
+            gmdate('j-M-Y H:i:s', time() - 47 * 3600) . ' +0000');
+        bounceCron();
+        check($noticeOf((int) $lc['id']) === 'sent', '47 hours: ' . $noticeOf((int) $lc['id']));
+
+        // Section off: flagged only
+        q("UPDATE jos_regforms_email_templates SET failure_enabled = 0 WHERE id = $tpl");
+        $d = bouncedSend($f, '744', 'family@example.invalid');
+        $ld = $sendOf($d['sid']);
+        $before = mailFiles();
+        bounceAdd($box, googleBounce($ld['message_id'], 'family@example.invalid', 'it-n-7@mx.google.com'));
+        bounceCron();
+        check($noticeOf((int) $ld['id']) === 'off' && newMail($before) === [], 'section off: ' . $noticeOf((int) $ld['id']));
+
+        // The template deleted since: flagged only
+        q("UPDATE jos_regforms_email_templates SET failure_enabled = 1 WHERE id = $tpl");
+        $e = bouncedSend($f, '745', 'family@example.invalid');
+        $le = $sendOf($e['sid']);
+        q("DELETE FROM jos_regforms_email_templates WHERE id = $tpl");
+        bounceAdd($box, googleBounce($le['message_id'], 'family@example.invalid', 'it-n-8@mx.google.com'));
+        bounceCron();
+        check($noticeOf((int) $le['id']) === 'no_template', 'template deleted: ' . $noticeOf((int) $le['id']));
+    } finally {
+        q("DELETE FROM jos_regforms_email_templates WHERE id = $tpl");
+        q("DELETE FROM jos_regforms_form_fields WHERE id = $clash");
+        q("UPDATE jos_regforms_tournaments SET bcc_emails = '" . $GLOBALS['db']->real_escape_string((string) $bcc) . "' WHERE id = {$f['t']}");
+        bounceStop($box);
+    }
+});
+
+$T('[BN5] a notice is listed with the entry\'s emails but is never its last email', function () use ($f) {
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, '751');
+    ok($r, 'submit');
+    $sid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $sent = (int) one("SELECT id FROM jos_regforms_email_log WHERE submission_id = $sid ORDER BY id DESC LIMIT 1")['id'];
+    // The email went out; its bounce notice (later) failed: the entry is not "Email failed", and the notice is counted
+    ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $sid, 'source' => 'notice', 'subject' => 'Email not delivered',
+        'recipients' => 'org@example.org', 'status' => 'failed', 'sent_at' => gmdate('Y-m-d H:i:s'), 'notice_for' => $sent]);
+    $count = (int) one("SELECT COUNT(*) n FROM jos_regforms_email_log WHERE submission_id = $sid")['n'];
+    [$jar] = adminSession();
+    $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}&list[limit]=0", null, [], $jar)['body'];
+    check(preg_match('/<tr[^>]*data-submission-id="' . $sid . '"[^>]*>/', $page, $tr) === 1, 'entry row not found');
+    check(!str_contains($tr[0], 'data-email="failed"'), 'a failed notice marked the entry "Email failed": ' . $tr[0]);
+    check($count >= 2 && str_contains($page, 'data-submission-id="' . $sid . '" title="Emails (' . $count . ')"'), 'the Emails count includes the notice (expected ' . $count . ')');
+
+    // The same for an entry below the team row (its flag comes from its own last email): a student's
+    $student = (int) one("SELECT id FROM jos_regforms_submissions WHERE parent_submission_id = $sid ORDER BY id LIMIT 1")['id'];
+    $own = ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $student, 'source' => 'submit', 'subject' => 'Student registered',
+        'recipients' => 'student@example.org', 'status' => 'sent', 'sent_at' => gmdate('Y-m-d H:i:s')]);
+    ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $student, 'source' => 'notice', 'subject' => 'Email not delivered',
+        'recipients' => 'org@example.org', 'status' => 'failed', 'sent_at' => gmdate('Y-m-d H:i:s'), 'notice_for' => $own]);
+    preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $tok);
+    $children = json_decode(http('GET', "/administrator/index.php?option=com_regforms&format=json&task=submissions.getChildren&submission_id=$sid&{$tok[1]}=1", null, [], $jar)['body'], true);
+    $entry = null;
+    foreach ($children['data']['subFormGroups'] ?? [] as $group) {
+        foreach ($group['entries'] ?? [] as $e) {
+            if ((int) ($e['id'] ?? 0) === $student) {
+                $entry = $e;
+            }
+        }
+    }
+    check($entry !== null && $entry['emailFailed'] === false && (int) $entry['emailCount'] >= 2, 'student entry: ' . json_encode($entry ?? $children));
+});
+
+$T('[BN4] failure section: export, import, duplicate and code renames carry it', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $tpl = (int) $f['tpl_team_edit'];
+    $orig = one("SELECT * FROM jos_regforms_email_templates WHERE id = $tpl");
+    q("UPDATE jos_regforms_email_templates SET failure_enabled = 1, failure_subject = 'Bounce [[team-number]]', failure_body = '<p>[[failedAddress]] [[team:team-number]]</p>',
+        failure_recipient_fields = '" . json_encode(recipients($f['team'], ['coach-email'])) . "', failure_fixed_to = 'org@example.org', failure_fixed_bcc = 'copy@example.org' WHERE id = $tpl");
+    $made = [];
+    try {
+        $sectionOf = function (int $tid) {
+            $row = one("SELECT t.failure_enabled, t.failure_subject, t.failure_body, t.failure_recipient_fields, t.failure_fixed_to, t.failure_fixed_bcc
+                FROM jos_regforms_email_templates t JOIN jos_regforms_form_definitions d ON d.id = t.form_definition_id
+                WHERE d.tournament_id = $tid AND t.subject = 'Updated [[team-number]]'");
+            check($row !== null, "tournament $tid: no copy of the template");
+            $ids = array_column(json_decode((string) $row['failure_recipient_fields'], true) ?: [], 'field_id');
+            $row['failure_recipient_fields'] = array_map(fn ($id) => one("SELECT f.name, d.tournament_id tid FROM jos_regforms_form_fields f
+                JOIN jos_regforms_form_definitions d ON d.id = f.form_definition_id WHERE f.id = " . (int) $id), $ids);
+            return $row;
+        };
+        $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
+        $data = json_decode($export['body'], true);
+        $inFile = [];
+        foreach ($data['form_definitions'] as $fd) {
+            foreach ($fd['email_templates'] ?? [] as $et) {
+                if ($et['subject'] === 'Updated [[team-number]]') {
+                    $inFile = $et;
+                }
+            }
+        }
+        check(($inFile['failure_enabled'] ?? 0) === 1 && $inFile['failure_fixed_bcc'] === 'copy@example.org' && count($inFile['failure_recipient_fields'] ?? []) === 1,
+            'export: ' . json_encode($inFile));
+        importDefinition($jar, $token, $export['body']);
+        $imported = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-%' ORDER BY id DESC LIMIT 1")['id'];
+        $made[] = $imported;
+        http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $f['t'], [$token => 1, 'jform' => ['id' => $f['t']]], [], $jar);
+        $dup = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-copy-%' ORDER BY id DESC LIMIT 1")['id'];
+        $made[] = $dup;
+        foreach (['import' => $imported, 'duplicate' => $dup] as $what => $tid) {
+            $s = $sectionOf($tid);
+            check($s['failure_enabled'] === '1' && $s['failure_subject'] === 'Bounce [[team-number]]' && $s['failure_fixed_to'] === 'org@example.org'
+                && $s['failure_fixed_bcc'] === 'copy@example.org', "$what: section " . json_encode($s));
+            check(count($s['failure_recipient_fields']) === 1 && ($s['failure_recipient_fields'][0]['name'] ?? '') === 'coach-email'
+                && (int) $s['failure_recipient_fields'][0]['tid'] === $tid, "$what: notice recipients not remapped: " . json_encode($s['failure_recipient_fields']));
+        }
+
+        // A file whose notice cannot be sent (no To) is imported with the notice off, and says so
+        foreach ($data['form_definitions'] as &$fd) {
+            foreach ($fd['email_templates'] as &$et) {
+                if ($et['subject'] === 'Updated [[team-number]]') {
+                    $et['failure_recipient_fields'] = null;
+                    $et['failure_fixed_to'] = '';
+                }
+            }
+        }
+        unset($fd, $et);
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
+        $second = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-open-%' ORDER BY id DESC LIMIT 1")['id'];
+        $made[] = $second;
+        check($sectionOf($second)['failure_enabled'] === '0' && str_contains($page, 'its failure notice was turned off'), 'incomplete notice imported on');
+
+        // Deleting a field lists the notice's placeholders among what would break (its answers keep it from being deleted)
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $f['f_team_number']]);
+        $refs = array_map(fn ($ref) => $ref['where'] . ' | ' . $ref['what'], $r['data']['references'] ?? []);
+        check((bool) array_filter($refs, fn ($ref) => str_contains($ref, 'Updated [[team-number]]') && str_contains($ref, '[[team:team-number]]'))
+            && rowCount('form_fields', 'id = ' . $f['f_team_number']) === 1, 'delete preview: ' . json_encode($refs));
+
+        // Renaming a field code rewrites the notice's placeholders too
+        $r = saveFieldCode($jar, $token, (int) $f['f_team_number'], (int) $f['team'], 'team-no');
+        check(($r['success'] ?? false) === true, 'rename refused: ' . json_encode($r));
+        $row = one("SELECT failure_subject, failure_body FROM jos_regforms_email_templates WHERE id = $tpl");
+        saveFieldCode($jar, $token, (int) $f['f_team_number'], (int) $f['team'], 'team-number');
+        check($row['failure_subject'] === 'Bounce [[team-no]]' && $row['failure_body'] === '<p>[[failedAddress]] [[team:team-no]]</p>', 'rename: ' . json_encode($row));
+    } finally {
+        $set = [];
+        foreach (['failure_enabled', 'failure_subject', 'failure_body', 'failure_recipient_fields', 'failure_fixed_to', 'failure_fixed_bcc', 'subject', 'body'] as $c) {
+            $set[] = "$c = " . ($orig[$c] === null ? 'NULL' : "'" . $GLOBALS['db']->real_escape_string((string) $orig[$c]) . "'");
+        }
+        q("UPDATE jos_regforms_email_templates SET " . implode(', ', $set) . " WHERE id = $tpl");
+        foreach ($made as $id) {
+            q("UPDATE jos_regforms_tournaments SET slug = CONCAT('it-x-', id) WHERE id = $id");
+        }
     }
 });
 
