@@ -8,7 +8,9 @@ use Joomla\CMS\MVC\Model\ListModel;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\Answers;
+use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
+use Joomla\Component\Regforms\Site\Service\EmailState;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\QueryInterface;
@@ -200,19 +202,21 @@ class SubmissionsModel extends ListModel
         $valuesMap = $this->bulkLoadFieldValues($submissionIds);
         $historyCounts = $this->historyCounts($submissionIds);
 
-        // Email log (U8): attempts per entry; root rows flag a failed last email of the entry or one below it
-        $emailLog = new EmailLog($db);
-        $emails = $emailLog->summary($submissionIds);
-        $failedBelow = [];
-        $failedEntries = 0;
+        // Email log (U8): attempts per entry. Failed and bounced addresses (EmailState): a root row carries those of its
+        // entry and of every entry below it
+        $emails = (new EmailLog($db))->summary($submissionIds);
+        $emailState = (new EmailState($db))->ofTournament($tournamentId);
+        $emailItems = [];
+        $flaggedEntries = 0;
         $isRow = array_flip($submissionIds);
-        foreach ($emailLog->lastFailed($tournamentId) as $failedId) {
-            [$rootId] = $overview->rootOf($failedId);
+        foreach ($emailState['entries'] as $entryId => $items) {
+            [$rootId] = $overview->rootOf($entryId);
             if (isset($isRow[$rootId])) {
-                $failedBelow[$rootId] = true;
-                $failedEntries++;
+                $emailItems[$rootId] = array_merge($emailItems[$rootId] ?? [], $items);
+                $flaggedEntries++;
             }
         }
+        $emailRows = ['failed' => 0, 'bounced' => 0, 'not-notified' => 0, 'notified' => 0];
 
         // Schedule conflicts (U10): a team row carries those of the entries below it
         $conflictsBelow = [];
@@ -242,9 +246,12 @@ class SubmissionsModel extends ListModel
                 'linked' => $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
-                'emailFailed' => isset($failedBelow[(int) $sub->id]),
+                'emailFlag' => $flag = EmailState::flag($emailItems[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
             ];
+            foreach ($flag['tokens'] ?? [] as $token) {
+                $emailRows[$token]++;
+            }
         }
 
         // Team field: its options are the expected teams (TeamField; a stale setting is reported, not used)
@@ -273,7 +280,8 @@ class SubmissionsModel extends ListModel
             'rows' => $rows,
             'team' => $team,
             'stats' => $overview->stats($rootFormDefId, $countTests, ($team && $team['problem'] === null) ? $rows : null)
-                + ['emailsFailed' => $failedEntries, 'emailsFailedRows' => count($failedBelow)],
+                + ['emails' => ['entries' => $flaggedEntries, 'rows' => count($emailItems), 'byFilter' => $emailRows,
+                    'tournament' => array_map(fn ($i) => $i + ['whenText' => self::emailTime($i['when'])], $emailState['tournament'])]],
         ];
     }
 
@@ -627,6 +635,7 @@ class SubmissionsModel extends ListModel
         $valuesMap = $this->bulkLoadFieldValues($childIds);
         $historyCounts = $this->historyCounts($childIds);
         $emails = (new EmailLog($db))->summary($childIds);
+        $emailState = (new EmailState($db))->ofEntries($childIds);
         $conflicts = (new ScheduleValidator($db))->conflictsOfEntries($childIds);
 
         $entries = [];
@@ -648,7 +657,7 @@ class SubmissionsModel extends ListModel
                 'linked' => (object) $overview->linkedCounts((int) $sub->id),
                 'historyCount' => $historyCounts[(int) $sub->id] ?? 0,
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
-                'emailFailed' => ($emails[(int) $sub->id]['last'] ?? '') === 'failed',
+                'emailFlag' => EmailState::flag($emailState[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflicts[(int) $sub->id] ?? []),
             ];
         }
@@ -677,6 +686,7 @@ class SubmissionsModel extends ListModel
             ->setLimit(1);
         $linked = $db->setQuery($query)->loadObject();
         $emails = $linked ? (new EmailLog($db))->summary([(int) $linked->id]) : [];
+        $emailState = $linked ? (new EmailState($db))->ofEntries([(int) $linked->id]) : [];
         $conflicts = $linked ? (new ScheduleValidator($db))->conflictsOfEntries([(int) $linked->id]) : [];
 
         return [
@@ -691,9 +701,15 @@ class SubmissionsModel extends ListModel
             'modified' => $linked ? $linked->modified : null,
             'historyCount' => $linked ? ($this->historyCounts([(int) $linked->id])[(int) $linked->id] ?? 0) : 0,
             'emailCount' => $linked ? ($emails[(int) $linked->id]['count'] ?? 0) : 0,
-            'emailFailed' => $linked && ($emails[(int) $linked->id]['last'] ?? '') === 'failed',
+            'emailFlag' => $linked ? EmailState::flag($emailState[(int) $linked->id] ?? [], self::emailTime(...)) : null,
             'scheduleConflict' => $linked ? self::conflictFlag($conflicts[(int) $linked->id] ?? []) : null,
         ];
+    }
+
+    /** A UTC time of the email log in the admin's time zone, for chip titles */
+    private static function emailTime(string $utc): string
+    {
+        return HTMLHelper::_('date', $utc, 'j M Y, H:i');
     }
 
     /**

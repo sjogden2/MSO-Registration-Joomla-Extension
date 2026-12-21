@@ -71,7 +71,8 @@ Chips are pill-shaped and filled, never clickable; buttons are rectangles. Class
 | `rf-hidden` (hollow) | Hidden tournament | Hidden |
 | `rf-tag` (light grey) | a label with no state | Root / Sub-form / Linked, field type, Required, Max N, email event, form codes, counts |
 
-Messages use Atum's alerts (`alert-info`, `-warning`, `-danger`, `-success`); muted text uses `text-muted`.
+Messages use Atum's alerts (`alert-info`, `-warning`, `-danger`, `-success`); muted text uses `text-muted`; a short failure
+line inside muted text uses `rf-text-error` (`--rf-admin-danger`, e.g. the last bounce check failed).
 
 ### Schedule Solver, and screens still to come
 
@@ -90,7 +91,8 @@ primaries of their screens, Import CSV on the Submissions page is secondary (Exp
 The Submissions page (1.30.0) uses: Status *Registered* `rf-done`, *Duplicate* `rf-error`, *Not registered* and *Not on
 the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or a complete count) `rf-done`, *Missing*
 (or an incomplete count) `rf-pending`; stats cards are `rf-panel`; stat buttons and Clear filters are secondary
-(`rf-btn`), Export CSV stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`,
+(`rf-btn`), Export CSV stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`; failures and bounces (1.40.0): *Email failed*,
+*Bounced*, *Notification failed* `rf-error` (nobody told), *… · notified* `rf-pending`, Check now secondary,
 *No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
 as in a mail client). Schedule conflicts (1.32.0): *Conflict accepted* `rf-pending` (Submissions and the solver grid),
@@ -541,11 +543,17 @@ something else is refused, naming the other change.
   ([Schedule conflicts](#schedule-conflicts)).
 - **Emails** (1.31.0) — an envelope button (*Emails (n)*) on every root row, sub-form entry and submitted linked form
   that has emails in the [email log](EMAIL_SYSTEM.md#email-log). It lists them, newest first: When · How (*Submitted*,
-  *Edited*, *Resend (summary page)*, *Reminder*) · Subject · To · Result (*Sent*, *Failed* with the message and its
-  error-log reference, *No address*) · By (the Joomla user, for reminders). An entry whose **last** email failed carries
-  a red **Email failed** chip; a root row carries it when the entry or one below it does. With any such row, the stats
-  get an **Emails failed** card (*n entries*, a button for the rows) and the filters an **Emails** filter (*Last email
-  failed*). A later successful email clears the flag.
+  *Edited*, *Resend (summary page)*, *Reminder*, *Failure notice* with the email it is about) · Subject · To (1.40.0:
+  one line per address, *BCC* / *fixed address* / *tournament BCC*, a **Bounced** chip with the reason and what became
+  of its notice; reports that name no address of the email) · Result (*Sent*, *Failed* with the message, its error-log
+  reference and its notice, *No address*) · By (the Joomla user, for reminders).
+- **Failures and bounces** (1.40.0; [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#what-the-admin-sees)) — per entry and address:
+  red **Email failed**, **Bounced** or **Notification failed** while nobody was told, amber **… · notified** once the
+  notice went out; a root row carries the chips of the entries below it, and the tooltip lists every address. A later
+  email to the same address that gets through, or a corrected answer, clears it. The **Failures and bounces** stats card
+  counts the entries, lists the tournament's own addresses that bounced, says when bounces were last read (or why the
+  last check failed), has a button per state and **Check now** (Edit permission; reads the bounce mailbox at once; not
+  on a hidden tournament). The **Emails** filter: *Failed*, *Bounced*, *Not notified*, *Notified*.
 - **Send reminders** (1.31.0; Edit permission; not in a hidden tournament) — on a linked form's stats card while some
   are missing: opens [Reminders](#reminders-viewreminders) for that linked form.
 - **Delete** (`core.delete`) — a trash button on every root row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.

@@ -2362,7 +2362,66 @@ function collectErrors(page, sink) {
             await admin.locator(`#rootSubmissionsTable tr[data-submission-id="${x.gamma}"] .emails-btn`).click();
             await admin.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
             const cells = (await admin.locator('#emailsDialogBody tbody tr').first().locator('td').allInnerTexts()).map((t) => t.trim());
-            assert(cells[1] === 'Reminder' && cells[2] === 'Reminder: Welcome Gamma' && cells[3] === 'g-browser-rem@example.org' && cells[4] === 'Sent', 'dialog: ' + cells.join(' | '));
+            // To: one line per address, with how it was sent (step 5)
+            assert(cells[1] === 'Reminder' && cells[2] === 'Reminder: Welcome Gamma' && cells[3].replace(/\s+/g, ' ') === 'g-browser-rem@example.org audit-rem@example.org (BCC, fixed address)'
+                && cells[4] === 'Sent', 'dialog: ' + cells.join(' | '));
+            await admin.click('#emailsDialogCloseBtn');
+        } finally {
+            cli('delete');
+        }
+    });
+
+    await test('admin: Failures and bounces - chips by state (also on expanded rows), the Emails filter and card buttons, the per-address Emails dialog, values as text', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--reminder-fixture', 'browser-bv', ...args]).toString();
+        const x = JSON.parse(cli('flags'));
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            const chip = async (id) => (await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${id}"] .regforms-email-flag`).innerText()).trim();
+            const chipClass = async (id) => admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${id}"] .regforms-email-flag`).getAttribute('class');
+            // Alpha: a failed email below it; Beta: failed, its notice failed too; Gamma: bounced, notified (amber)
+            assert(await chip(x.alpha) === 'Email failed' && /rf-error/.test(await chipClass(x.alpha)), 'alpha: ' + await chip(x.alpha));
+            assert(await chip(x.beta) === 'Notification failed' && /rf-error/.test(await chipClass(x.beta)), 'beta: ' + await chip(x.beta));
+            assert(await chip(x.gamma) === 'Bounced · notified' && /rf-pending/.test(await chipClass(x.gamma)), 'gamma: ' + await chip(x.gamma));
+            const title = await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.gamma}"] .regforms-email-flag`).getAttribute('title');
+            assert(title.includes('g-browser-bv@example.org: bounced') && title.includes('<img src=x onerror="window.__xss=1">') && !title.includes('org-browser-bv'),
+                'gamma title: ' + title);
+
+            // The card: entries, the tournament's own address, the filter buttons
+            const card = (await admin.locator('#emailProblemsStat').innerText()).replace(/\s+/g, ' ');
+            assert(/^Failures and bounces 3 entries/.test(card) && /org-browser-bv@example\.invalid/.test(card), 'card: ' + card);
+            const visible = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row:not(.regforms-hidden)').evaluateAll((trs) => trs.map((tr) => Number(tr.dataset.submissionId)))).sort();
+            await admin.locator('#emailProblemsStat .stat-filter-btn', { hasText: 'Notified (1)' }).click();
+            assert(JSON.stringify(await visible()) === JSON.stringify([x.gamma]) && await admin.inputValue('#filterEmail') === 'notified', 'Notified button: ' + JSON.stringify(await visible()));
+            await admin.selectOption('#filterEmail', 'not-notified');
+            assert(JSON.stringify(await visible()) === JSON.stringify([x.alpha, x.beta].sort()), 'Not notified: ' + JSON.stringify(await visible()));
+            await admin.selectOption('#filterEmail', 'failed');
+            assert(JSON.stringify(await visible()) === JSON.stringify([x.alpha, x.beta].sort()), 'Failed: ' + JSON.stringify(await visible()));
+            await admin.selectOption('#filterEmail', 'bounced');
+            assert(JSON.stringify(await visible()) === JSON.stringify([x.gamma]) && new URL(admin.url()).hash.includes('email=bounced'), 'Bounced: ' + admin.url());
+            await admin.click('#filterClear');
+
+            // An expanded row: the student's own chip comes from the page script
+            await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.alpha}"] .toggle-expand`).click();
+            const kid = admin.locator(`tr[data-submission-id="${x.alpha_kid2}"] .regforms-email-flag`);
+            await kid.waitFor({ timeout: 10000 });
+            assert((await kid.innerText()).trim() === 'Email failed' && /rf-error/.test(await kid.getAttribute('class')), 'expanded row chip');
+
+            // The Emails dialog: per address, how it was sent, its bounce and notice; the notice names its email; text stays text
+            await admin.evaluate(() => { window.__xss = 0; });
+            await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.gamma}"] .emails-btn`).click();
+            await admin.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
+            const rows = await admin.locator('#emailsDialogBody tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.cells, (td) => td.innerText.replace(/\s+/g, ' ').trim())));
+            const notice = rows.find((r) => r[1] === 'Failure notice');
+            assert(notice && notice[2] === 'Email not delivered: Thanks browser-bv About: Thanks browser-bv' && notice[3] === 'org-browser-bv@example.org (fixed address)', 'notice row: ' + JSON.stringify(notice));
+            const sent = rows.find((r) => r[1] === 'Submitted');
+            assert(sent && sent[3].startsWith('g-browser-bv@example.org Bounced · notified') && sent[3].includes('<img src=x onerror="window.__xss=1"> "550 5.1.1" no such user · notice sent')
+                && sent[3].includes('org-browser-bv@example.invalid (fixed address) Bounced') && sent[3].includes('not notified: a tournament address'), 'sent row: ' + JSON.stringify(sent));
+            assert(await admin.evaluate(() => window.__xss) === 0 && await admin.locator('#emailsDialogBody img').count() === 0, 'markup in a bounce reason ran');
+            await admin.click('#emailsDialogCloseBtn');
+            await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.beta}"] .emails-btn`).click();
+            await admin.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
+            const failed = (await admin.locator('#emailsDialogBody tbody tr').first().locator('td').nth(4).innerText()).replace(/\s+/g, ' ').trim();
+            assert(failed === 'Failed The email could not be sent. (ref 0001) The notice could not be sent', 'failed row: ' + failed);
             await admin.click('#emailsDialogCloseBtn');
         } finally {
             cli('delete');

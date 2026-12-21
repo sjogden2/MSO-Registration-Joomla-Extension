@@ -22,6 +22,8 @@ class HtmlView extends BaseHtmlView
     protected $formTree;
     protected $slug;
     protected $siteRoot;
+    /** @var array{enabled: bool, last: ?object} the bounce check (Options → Bounce Mailbox) and its last run */
+    protected $bounces = ['enabled' => false, 'last' => null];
 
     public function display($tpl = null): void
     {
@@ -89,6 +91,9 @@ class HtmlView extends BaseHtmlView
                 $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::DRAFT)
             : ['fields' => [], 'submissions' => [], 'linkedForms' => [], 'rows' => [], 'team' => null, 'stats' => null];
         $this->formTree = $model->getFormTree($this->tournamentId);
+        $params = \Joomla\CMS\Component\ComponentHelper::getParams('com_regforms');
+        $this->bounces = ['enabled' => (bool) (int) $params->get('bounce_enabled', 0),
+            'last' => (new \Joomla\Component\Regforms\Site\Service\BounceCheck(Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class), $params))->lastRun()];
 
         // Register assets
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();

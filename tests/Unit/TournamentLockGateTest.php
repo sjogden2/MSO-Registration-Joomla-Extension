@@ -20,6 +20,7 @@ class TournamentLockGateTest extends TestCase
         'teamRegistrations', // reads answers for the block-event counts
         'importCancel', // forgets the admin's staged CSV import (session only)
         'getEmails',   // an entry's email log
+        'checkBounces', // site-wide bounce check (Check now): BounceCheck stores and notifies nothing of a hidden tournament
         'preview',     // renders a reminder without sending
     ];
 

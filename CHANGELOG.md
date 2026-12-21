@@ -2,6 +2,34 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.40.0] - Unreleased
+
+Bounces, step 5 (plan Phase 12): failures and bounces on the Submissions page, and **Check now**. How it works:
+`tech_docs/EMAIL_SYSTEM.md` "What the admin sees". No database change.
+
+### Added
+- **Per address, not per entry:** the latest email of an entry to an address decides. A failed send or a bounce flags
+  that address until a later email of the entry to it gets through, or the answer that gave it changes (corrected, or
+  the question deleted). An email to another address no longer clears it. Notices never set or clear a flag.
+- **Chips:** red **Email failed**, **Bounced** or **Notification failed** while nobody was told; amber **… · notified**
+  once the notice went out. On the entry, on expanded rows and on its root row; the tooltip lists every address with
+  when, why and what became of its notice.
+- **Failures and bounces** stats card: entries flagged, the tournament's own addresses that bounced (a template's fixed
+  address or the BCC list: listed once, never on an entry), when bounces were last read or why the last check failed,
+  a button per state, and **Check now** (Edit permission; not on a hidden tournament) to read the bounce mailbox at
+  once.
+- **Emails** filter: *Failed*, *Bounced*, *Not notified*, *Notified*.
+- **Emails dialog:** each email lists its addresses (To or BCC, fixed or tournament BCC) with a **Bounced** chip, the
+  reason and what became of its notice; reports that name no address of the email; a failed send's notice; a notice
+  names the email it is about.
+
+### Changed
+- The **Emails failed** card and the *Last email failed* filter are replaced by the above. Emails logged before 1.36.0
+  (no per-address record) still flag the entry as a whole until any later email of it is sent.
+
+### Fixed
+- `tech_docs/SECURITY.md` said the bounce check sends nothing; since 1.39.0 it sends the templates' failure notices.
+
 ## [1.39.0] - Unreleased
 
 Bounces, step 4b (plan Phase 12): the email template's **Failures and bounces** section and its notice.

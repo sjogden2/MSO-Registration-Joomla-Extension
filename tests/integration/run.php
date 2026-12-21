@@ -620,14 +620,51 @@ if ($filter === '--reminder-fixture') {
     }
     $x = reminderFixture($tag);
     if (($argv[3] ?? '') === 'flags') {
-        // The UI gate: a failed last email below Alpha, a sent one for Gamma
+        // The UI gate and the browser test: a failed last email below Alpha, a sent one for Gamma
         foreach ([[$x['alpha_kid2'], 'failed'], [$x['gamma'], 'sent']] as [$id, $status]) {
             ins('regforms_email_log', ['tournament_id' => $x['t'], 'submission_id' => $id, 'template_id' => $x['tpl_welcome'], 'source' => 'reminder',
                 'subject' => 'Welcome', 'recipients' => 'someone@example.org', 'status' => $status,
                 'error' => $status === 'failed' ? 'The email "Welcome" could not be sent. Please contact the organisers. (ref 0000)' : null, 'sent_at' => gmdate('Y-m-d H:i:s')]);
         }
+        // Failures and bounces (step 5): Gamma's coach address bounced and was notified, its fixed address bounced (the
+        // tournament's), and the notice went out; Beta's email failed and so did its notice
+        $at = gmdate('Y-m-d H:i:s');
+        $send = function (int $id, string $status, array $to, array $extra = []) use ($x, $at, $tag) {
+            $log = ins('regforms_email_log', $extra + ['tournament_id' => $x['t'], 'submission_id' => $id, 'template_id' => $x['tpl_thanks'], 'source' => 'submit',
+                'subject' => "Thanks $tag", 'recipients' => implode(', ', array_keys($to)), 'status' => $status, 'sent_at' => $at,
+                'message_id' => "it-$tag-" . bin2hex(random_bytes(4)) . '@example.org']);
+            $rcpt = [];
+            foreach ($to as $address => $field) {
+                $rcpt[$address] = ins('regforms_email_log_recipients', ['log_id' => $log, 'address' => $address, 'kind' => $field ? 'field' : 'fixed', 'bcc' => 0, 'field_id' => $field]);
+            }
+            return [$log, $rcpt];
+        };
+        [$log, $rcpt] = $send($x['gamma'], 'sent', ["g-$tag@example.org" => $x['f_coach'], "org-$tag@example.invalid" => null]);
+        foreach ([["g-$tag@example.org", 'sent', 'The response was: <img src=x onerror="window.__xss=1"> "550 5.1.1" no such user'],
+            ["org-$tag@example.invalid", null, "DNS Error: example.invalid responded with code NXDOMAIN"]] as $i => [$address, $notice, $reason]) {
+            ins('regforms_email_bounces', ['log_id' => $log, 'recipient_id' => $rcpt[$address], 'address' => $address, 'kind' => 'failure', 'status' => '5.1.1',
+                'reason' => $reason, 'notice' => $notice, 'report_key' => hash('sha256', "$tag-$i"), 'arrived_at' => $at, 'created' => $at]);
+        }
+        $send($x['gamma'], 'sent', ["org-$tag@example.org" => null], ['source' => 'notice', 'subject' => "Email not delivered: Thanks $tag", 'notice_for' => $log, 'template_id' => null]);
+        $send($x['beta'], 'failed', ["b-$tag@example.org" => $x['f_coach']], ['error' => 'The email could not be sent. (ref 0001)', 'notice' => 'failed']);
+        $x['bounce_log'] = $log;
     }
     echo json_encode($x), "\n";
+    exit(0);
+}
+
+if ($filter === '--bounce-state') {
+    // The UI gate: bounce reading on with a failed last check ("failed"), or off again ("off"); other Options kept
+    $params = json_decode((string) (one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'] ?? '{}'), true) ?: [];
+    $params = array_filter($params, fn ($k) => !str_starts_with($k, 'bounce_'), ARRAY_FILTER_USE_KEY);
+    q('DELETE FROM jos_regforms_bounce_mailbox');
+    if (($argv[2] ?? '') === 'failed') {
+        $params['bounce_enabled'] = 1;
+        q("INSERT INTO jos_regforms_bounce_mailbox (id, mailbox, last_run, last_error) VALUES (1, '', '" . gmdate('Y-m-d H:i:s')
+            . "', 'imap.gmail.com refused the sign-in: check the user and its app password (Options → Bounce Mailbox).')");
+    }
+    q("UPDATE jos_extensions SET params = '" . $GLOBALS['db']->real_escape_string(json_encode((object) $params)) . "' WHERE element = 'com_regforms' AND type = 'component'");
+    echo "{}\n";
     exit(0);
 }
 
@@ -5553,18 +5590,18 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
             'error' => $status === 'failed' ? 'The email "Permission for Bob" could not be sent. (ref X1)' : null, 'sent_at' => gmdate('Y-m-d H:i:s')]);
         $url = "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}";
         $page = http('GET', $url, null, [], $jar)['body'];
-        check(!str_contains($page, 'id="filterEmail"') && !str_contains($page, 'emailsFailedStat') && !str_contains($page, 'emails-btn'), 'flags without a log');
+        check(!str_contains($page, 'id="filterEmail"') && !str_contains($page, 'emailProblemsStat') && !str_contains($page, 'emails-btn'), 'flags without a log');
         check(substr_count($page, 'send-reminders-btn') === 2, 'Send reminders on both linked forms with missing entries');
 
         $log($x['alpha_kid2'], 'failed');
         $page = http('GET', $url, null, [], $jar)['body'];
-        $flagged = array_values(array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] === 'failed'));
+        $flagged = array_values(array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] === 'failed not-notified'));
         check(array_column($flagged, 'id') === [(string) $x['alpha']], 'flagged rows: ' . json_encode(array_column($flagged, 'id')));
-        check(str_contains($page, 'id="filterEmail"') && (bool) array_filter(overviewStats($page), fn ($s) => str_starts_with($s, 'Emails failed 1 entry')),
+        check(str_contains($page, 'id="filterEmail"') && (bool) array_filter(overviewStats($page), fn ($s) => str_starts_with($s, 'Failures and bounces 1 entry')),
             'stats/filter: ' . json_encode(overviewStats($page)));
         $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['alpha']], 'GET')['data']['subFormGroups'][0]['entries'];
         $kid = array_values(array_filter($kids, fn ($e) => $e['id'] === $x['alpha_kid2']))[0];
-        check($kid['emailFailed'] === true && $kid['emailCount'] === 1, 'nested: ' . json_encode($kid));
+        check(($kid['emailFlag']['label'] ?? '') === 'Email failed' && $kid['emailCount'] === 1, 'nested: ' . json_encode($kid));
         $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $x['alpha_kid2']], 'GET')['data'];
         check(count($emails) === 1 && $emails[0]['how'] === 'Reminder' && $emails[0]['status'] === 'failed' && str_contains($emails[0]['error'], 'ref X1'), 'dialog: ' . json_encode($emails));
 
@@ -5572,7 +5609,7 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
         $log($x['alpha_kid2'], 'sent');
         $log($x['gamma'], 'sent');
         $page = http('GET', $url, null, [], $jar)['body'];
-        check(!array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] === 'failed') && !str_contains($page, 'id="filterEmail"'), 'flag not cleared');
+        check(!array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] !== '') && !str_contains($page, 'id="filterEmail"'), 'flag not cleared');
         check(str_contains($page, 'emails-btn" data-submission-id="' . $x['gamma'] . '"'), 'no Emails button on the root row');
         // Reminders need Edit
         withRestrictedManager(['core.edit'], function ($jar) use ($url) {
@@ -6517,7 +6554,7 @@ $T('[BN5] a notice is listed with the entry\'s emails but is never its last emai
     [$jar] = adminSession();
     $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}&list[limit]=0", null, [], $jar)['body'];
     check(preg_match('/<tr[^>]*data-submission-id="' . $sid . '"[^>]*>/', $page, $tr) === 1, 'entry row not found');
-    check(!str_contains($tr[0], 'data-email="failed"'), 'a failed notice marked the entry "Email failed": ' . $tr[0]);
+    check(!str_contains($tr[0], 'data-email='), 'a failed notice flagged the entry: ' . $tr[0]);
     check($count >= 2 && str_contains($page, 'data-submission-id="' . $sid . '" title="Emails (' . $count . ')"'), 'the Emails count includes the notice (expected ' . $count . ')');
 
     // The same for an entry below the team row (its flag comes from its own last email): a student's
@@ -6536,7 +6573,7 @@ $T('[BN5] a notice is listed with the entry\'s emails but is never its last emai
             }
         }
     }
-    check($entry !== null && $entry['emailFailed'] === false && (int) $entry['emailCount'] >= 2, 'student entry: ' . json_encode($entry ?? $children));
+    check($entry !== null && $entry['emailFlag'] === null && (int) $entry['emailCount'] >= 2, 'student entry: ' . json_encode($entry ?? $children));
 });
 
 $T('[BN4] failure section: export, import, duplicate and code renames carry it', function () use ($f) {
@@ -6619,6 +6656,198 @@ $T('[BN4] failure section: export, import, duplicate and code renames carry it',
         foreach ($made as $id) {
             q("UPDATE jos_regforms_tournaments SET slug = CONCAT('it-x-', id) WHERE id = $id");
         }
+    }
+});
+
+// ───────────────────────────── failures and bounces on the Submissions page (plan Phase 12, step 5) ─────────────────────────────
+
+/** The Submissions page of the main fixture tournament, every row on it */
+function bvPage($jar, array $f): string
+{
+    return http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}&list[limit]=0", null, [], $jar)['body'];
+}
+
+/** A root row of the page by entry id (overviewTable), or null */
+function bvRow(string $page, int $sid): ?array
+{
+    return array_values(array_filter(overviewTable($page)['rows'], fn ($r) => (int) $r['id'] === $sid))[0] ?? null;
+}
+
+/** The Failures and bounces card's text, or null */
+function bvCard(string $page): ?string
+{
+    return array_values(array_filter(overviewStats($page), fn ($s) => str_starts_with($s, 'Failures and bounces')))[0] ?? null;
+}
+
+/** A later email of entry $sid to $address that went out (as a resend would log it); its log id */
+function bvDelivered(array $f, int $sid, string $address, string $kind = 'field'): int
+{
+    $log = ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $sid, 'source' => 'resend', 'subject' => 'Resent',
+        'recipients' => $address, 'status' => 'sent', 'sent_at' => gmdate('Y-m-d H:i:s'), 'message_id' => 'it-bv-' . bin2hex(random_bytes(4)) . '@example.org']);
+    ins('regforms_email_log_recipients', ['log_id' => $log, 'address' => $address, 'kind' => $kind, 'bcc' => 0, 'field_id' => $kind === 'field' ? $f['f_coach_email'] : null]);
+
+    return $log;
+}
+
+$T('[BV1] Failures and bounces: a bounced address flags its row until an email to it gets through or the answer changes; tournament addresses on the card', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $box = bounceBox();
+    $tpl = noticeTemplate($f, ['fixed_to' => 'fixed-to@example.invalid']);
+    $sendOf = function (int $sid) use ($tpl) {
+        $log = one("SELECT id, message_id FROM jos_regforms_email_log WHERE submission_id = $sid AND template_id = $tpl AND source <> 'notice' ORDER BY id DESC LIMIT 1");
+        check(!empty($log['message_id']), 'no logged send of the notice template');
+        return $log;
+    };
+    try {
+        bounceCron(); // the first read sets the position
+        $a = bouncedSend($f, '761', 'family@example.invalid');
+        $la = $sendOf($a['sid']);
+        $page = bvPage($jar, $f);
+        check(bvRow($page, $a['sid'])['email'] === '', 'flagged before any bounce: ' . json_encode(bvRow($page, $a['sid'])));
+
+        // The address bounces: its notice goes out; the row says so, the card counts it, the filter matches it
+        bounceAdd($box, googleBounce($la['message_id'], 'family@example.invalid', 'it-bv-1@mx.google.com'));
+        bounceCron();
+        $page = bvPage($jar, $f);
+        $row = bvRow($page, $a['sid']);
+        check($row['email'] === 'bounced notified', 'row tokens: ' . json_encode($row));
+        check(preg_match('/data-submission-id="' . $a['sid'] . '"[^>]*>.*?<span class="badge rf-chip rf-pending regforms-email-flag" title="([^"]*)">Bounced · notified<\/span>/s', $page, $chip) === 1,
+            'chip not found');
+        check(str_contains(html_entity_decode($chip[1], ENT_QUOTES), "family@example.invalid: bounced") && str_contains($chip[1], 'notice sent'), 'chip title: ' . $chip[1]);
+        $card = bvCard($page);
+        check($card !== null && preg_match('/^Failures and bounces (\d+) entr/', $card, $n) && (int) $n[1] >= 1 && str_contains($card, 'Bounced (')
+            && str_contains($card, 'Notified (') && str_contains($card, 'Bounces last read'), 'card: ' . $card);
+        foreach (['failed', 'bounced', 'not-notified', 'notified'] as $v) {
+            check(str_contains($page, '<option value="' . $v . '">'), "filter option $v");
+        }
+        check(str_contains($page, 'data-filter="email=bounced"') && str_contains($page, 'data-filter="email=notified"'), 'card filter buttons');
+
+        // The Emails dialog: per address, with its bounce; the notice says what it is about
+        $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $a['sid']], 'GET')['data'];
+        $sent = array_values(array_filter($emails, fn ($e) => $e['subject'] === 'Notice test 761'))[0] ?? null;
+        $fam = array_values(array_filter($sent['addresses'] ?? [], fn ($x) => $x['address'] === 'family@example.invalid'))[0] ?? null;
+        check($fam !== null && $fam['kind'] === 'field' && $fam['bounce']['notified'] === true && $fam['bounce']['notice'] === 'notice sent'
+            && str_contains($fam['bounce']['reason'], 'Address not found'), 'dialog address: ' . json_encode($sent));
+        $fixed = array_values(array_filter($sent['addresses'], fn ($x) => $x['address'] === 'fixed-to@example.invalid'))[0] ?? null;
+        check($fixed !== null && $fixed['kind'] === 'fixed' && $fixed['bounce'] === null, 'fixed address in the dialog: ' . json_encode($fixed));
+        $notice = array_values(array_filter($emails, fn ($e) => $e['how'] === 'Failure notice'))[0] ?? null;
+        check($notice !== null && $notice['about'] === 'Notice test 761' && $notice['notice'] === null, 'notice row: ' . json_encode($notice));
+
+        // A fixed address of the template bounces: the tournament's (on the card), not the entry's
+        bounceAdd($box, googleBounce($la['message_id'], 'fixed-to@example.invalid', 'it-bv-2@mx.google.com'));
+        bounceCron();
+        $page = bvPage($jar, $f);
+        check(preg_match('/<div class="rf-stat-note" id="tournamentBounces">(.*?)<\/div>/s', $page, $tb) === 1 && str_contains($tb[1], 'fixed-to@example.invalid'),
+            'tournament address not on the card');
+        check(bvRow($page, $a['sid'])['email'] === 'bounced notified' && !str_contains(html_entity_decode($chip[1]), 'fixed-to'), 'a fixed address flagged the entry');
+
+        // A report the component cannot read, about this entry's email: the entry's, listed in the dialog
+        bounceAdd($box, str_replace('<odd-1@example.org>', '<' . $la['message_id'] . '>',
+            file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/unknown-format-mailer-daemon.eml')));
+        bounceCron();
+        $page = bvPage($jar, $f);
+        check(bvRow($page, $a['sid'])['email'] === 'bounced notified not-notified', 'unreadable report: ' . json_encode(bvRow($page, $a['sid'])));
+        $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $a['sid']], 'GET')['data'];
+        $sent = array_values(array_filter($emails, fn ($e) => $e['subject'] === 'Notice test 761'))[0];
+        check(count($sent['reports']) === 1 && $sent['reports'][0]['address'] === '' && str_contains($sent['reports'][0]['reason'], 'could not read'),
+            'dialog reports: ' . json_encode($sent['reports']));
+
+        // A later email to the address that gets through (and no report of it): cleared
+        bvDelivered($f, $a['sid'], 'family@example.invalid');
+        check(bvRow(bvPage($jar, $f), $a['sid'])['email'] === '', 'not cleared by a later delivered email');
+        // ... and a later one to the fixed address clears the tournament's
+        bvDelivered($f, $a['sid'], 'fixed-to@example.invalid', 'fixed');
+        check(!str_contains(bvPage($jar, $f), 'id="tournamentBounces"'), 'the tournament address was not cleared');
+
+        // Another entry bounces; then the family corrects the address: cleared, read through the answers
+        $b = bouncedSend($f, '762', 'family2@example.invalid');
+        $lb = $sendOf($b['sid']);
+        bounceAdd($box, googleBounce($lb['message_id'], 'family2@example.invalid', 'it-bv-3@mx.google.com'));
+        bounceCron();
+        check(bvRow(bvPage($jar, $f), $b['sid'])['email'] === 'bounced notified', 'second entry not flagged');
+        q("UPDATE jos_regforms_submission_values SET value = 'corrected@example.org' WHERE submission_id = {$b['sid']} AND field_id = {$f['f_coach_email']}");
+        check(bvRow(bvPage($jar, $f), $b['sid'])['email'] === '', 'not cleared by the corrected answer');
+
+        // A send that failed, notice off: red Email failed, Failed / Not notified
+        q("UPDATE jos_regforms_email_templates SET failure_enabled = 0 WHERE id = $tpl");
+        $c = bouncedSend($f, '763', 'family3@example.invalid');
+        $lc = $sendOf($c['sid']);
+        q("UPDATE jos_regforms_email_log SET status = 'failed', error = 'could not be sent (ref BV)', notice = 'off' WHERE id = {$lc['id']}");
+        $page = bvPage($jar, $f);
+        check(bvRow($page, $c['sid'])['email'] === 'failed not-notified'
+            && preg_match('/data-submission-id="' . $c['sid'] . '"[^>]*>.*?<span class="badge rf-chip rf-error regforms-email-flag" title="[^"]*">Email failed<\/span>/s', $page) === 1,
+            'failed send: ' . json_encode(bvRow($page, $c['sid'])));
+        $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $c['sid']], 'GET')['data'];
+        $failed = array_values(array_filter($emails, fn ($e) => $e['status'] === 'failed'))[0] ?? null;
+        check($failed !== null && $failed['notice'] === 'not notified: the template’s notice is off', 'failed send in the dialog: ' . json_encode($failed));
+    } finally {
+        q("DELETE FROM jos_regforms_email_templates WHERE id = $tpl");
+        bounceStop($box);
+    }
+});
+
+$T('[BV2] Check now: reads the mailbox from the Submissions page, needs Edit and the token; the card says how the last check went', function () use ($f) {
+    [$jar, $token] = adminSession();
+    $checkNow = fn ($jar, ?string $token, int $tid) => http('POST', '/administrator/index.php?option=com_regforms',
+        ['task' => 'submissions.checkBounces', 'tournament_id' => $tid] + ($token ? [$token => 1] : []), [], $jar);
+    $stateOf = fn (string $page) => preg_match('/<div class="rf-stat-note" id="bounceCheckState">(.*?)<\/div>/s', $page, $m) ? trim(preg_replace('/\s+/', ' ', strip_tags($m[1]))) : null;
+
+    // Off: the card (when there is one) says bounces are not read; no Check now
+    q("UPDATE jos_extensions SET params = '{}' WHERE element = 'com_regforms' AND type = 'component'");
+    $page = bvPage($jar, $f);
+    check(!str_contains($page, 'id="checkBouncesBtn"'), 'Check now while reading is off');
+    $state = $stateOf($page);
+    check($state === null || str_starts_with($state, 'Bounces are not read'), 'off: ' . $state);
+
+    $box = bounceBox();
+    try {
+        $page = bvPage($jar, $f);
+        check(str_contains($page, 'id="checkBouncesBtn"') && $stateOf($page) === 'The bounce mailbox has not been read yet.', 'on, never read: ' . $stateOf($page));
+
+        // Without the token: refused, nothing read
+        $checkNow($jar, null, $f['t']);
+        check(one('SELECT COUNT(*) n FROM jos_regforms_bounce_mailbox')['n'] === '0', 'read without the token');
+
+        // Without Edit: no button, refused, nothing read
+        withRestrictedManager(['core.edit'], function ($jar, $token) use ($f, $checkNow) {
+            check(!str_contains(bvPage($jar, $f), 'id="checkBouncesBtn"'), 'Check now without Edit');
+            $checkNow($jar, $token, $f['t']);
+            check(str_contains(bvPage($jar, $f), 'Edit not permitted.'), 'no refusal without Edit');
+        });
+        check(one('SELECT COUNT(*) n FROM jos_regforms_bounce_mailbox')['n'] === '0', 'read without Edit');
+
+        // Check now: back on the page with what it found
+        $r = $checkNow($jar, $token, $f['t']);
+        check(in_array($r['status'], [303, 302], true) && preg_match('/^location:.*tournament_id=' . $f['t'] . '\b/mi', $r['headers']) === 1,
+            'redirect: ' . $r['status'] . ' ' . $r['headers']);
+        $page = bvPage($jar, $f);
+        check(str_contains($page, 'Read 0 messages (0 delivery reports): 0 bounces stored. First read of this mailbox folder.'), 'first run message');
+        check(str_starts_with((string) $stateOf($page), 'Bounces last read '), 'state after a read: ' . $stateOf($page));
+
+        $sent = bouncedSend($f, '771', 'family@example.invalid');
+        bounceAdd($box, googleBounce($sent['mid'], 'family@example.invalid', 'it-bv-4@mx.google.com'));
+        $checkNow($jar, $token, $f['t']);
+        check(str_contains(bvPage($jar, $f), 'Read 1 message (1 delivery report): 1 bounce stored'), 'second run message');
+        check(count(bouncesOf($sent['log'])) === 1, 'the bounce was not stored');
+
+        // A wrong password: said on the page and on the card, never the password
+        bounceOptions(['bounce_password' => 'it-wrong-secret']);
+        $checkNow($jar, $token, $f['t']);
+        $page = bvPage($jar, $f);
+        check(str_starts_with((string) $stateOf($page), 'The last bounce check failed'), 'failed state: ' . $stateOf($page));
+        check(!str_contains($page, 'it-wrong-secret') && !str_contains($page, 'it-imap-secret'), 'a password is in the page');
+
+        // A hidden tournament: its bounces are not read; no Check now
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$f['t']}");
+        try {
+            $page = bvPage($jar, $f);
+            check(!str_contains($page, 'id="checkBouncesBtn"') && $stateOf($page) === 'This tournament is hidden: bounces of its emails are not read.',
+                'hidden: ' . $stateOf($page));
+        } finally {
+            q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$f['t']}");
+        }
+    } finally {
+        bounceStop($box);
     }
 });
 

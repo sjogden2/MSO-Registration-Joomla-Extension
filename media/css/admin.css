@@ -3,6 +3,12 @@
  * Rules and the colour-meaning map: tech_docs/ADMIN.md "Colours and actions".
  */
 
+/* ---- text ---------------------------------------------------------------
+   A short failure line inside muted text (e.g. the last bounce check failed). */
+.rf-text-error {
+    color: var(--rf-admin-danger);
+}
+
 /* ---- buttons ------------------------------------------------------------
    Area primary: Atum .btn.btn-sm.btn-primary (one per functional area).
    Secondary: .rf-btn. Destructive: .rf-btn-danger. Content buttons are .btn-sm;

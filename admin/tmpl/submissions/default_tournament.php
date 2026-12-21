@@ -64,7 +64,9 @@ $canImport = $user->authorise('core.create', 'com_regforms') && $user->authorise
 // Reminders (U8): Edit, and not in a hidden tournament (the controller checks both again)
 $canRemind = $user->authorise('core.edit', 'com_regforms')
     && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
-$emailFailedChip = '<span class="badge rf-chip rf-error regforms-email-failed" title="The last email to this entry, or to an entry below it, could not be sent">Email failed</span>';
+// Failed and bounced emails of the entry or one below it (EmailState::flag); the title lists every address
+$emailChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-' . $flag['tone'] . ' regforms-email-flag" title="'
+    . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($flag['label'], ENT_QUOTES, 'UTF-8') . '</span>';
 // Schedule conflicts (U10) of the entry or one below it; the title lists them
 $conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
     ? '<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Conflict accepted</span>'
@@ -169,13 +171,60 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                             </div>
                         </div>
                     <?php endforeach; ?>
-                    <?php if (!empty($stats['emailsFailed'])) : ?>
-                        <div class="rf-stat rf-panel" id="emailsFailedStat">
-                            <div class="rf-stat-label">Emails failed</div>
-                            <div class="rf-stat-value"><?php echo $n($stats['emailsFailed']); ?> <span class="rf-stat-of"><?php echo $stats['emailsFailed'] === 1 ? 'entry' : 'entries'; ?></span></div>
-                            <div class="rf-stat-note">The last email to <?php echo $stats['emailsFailed'] === 1 ? 'it' : 'each'; ?> could not be sent: see the envelope button of the entry.</div>
+                    <?php
+                    // Failures and bounces (plan Phase 12 step 5): entries with an address whose latest email failed or
+                    // bounced, the tournament's own addresses that bounced, and the bounce check
+                    $emails = $stats['emails'];
+                    $bounces = $this->bounces;
+                    $hidden = $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
+                    $last = $bounces['last'];
+                    $at = fn (?string $utc) => $utc ? HTMLHelper::_('date', $utc, 'j M Y, H:i') : '';
+                    ?>
+                    <?php if ($emails['rows'] || $emails['tournament'] || $bounces['enabled']) : ?>
+                        <div class="rf-stat rf-panel" id="emailProblemsStat">
+                            <div class="rf-stat-label">Failures and bounces</div>
+                            <div class="rf-stat-value"><?php echo $n($emails['entries']); ?> <span class="rf-stat-of"><?php echo $emails['entries'] === 1 ? 'entry' : 'entries'; ?></span></div>
+                            <?php if ($emails['entries']) : ?>
+                                <div class="rf-stat-note">Not delivered, and nothing has got through to that address since: see the entry’s envelope button.</div>
+                            <?php endif; ?>
+                            <?php if ($emails['tournament']) : ?>
+                                <div class="rf-stat-note" id="tournamentBounces">
+                                    The tournament’s own addresses that bounced (a template’s fixed address or the BCC list):
+                                    <ul class="rf-stat-list">
+                                        <?php foreach ($emails['tournament'] as $b) : ?>
+                                            <li><strong><?php echo $this->escape($b['address']); ?></strong> · <?php echo $this->escape($at($b['when'])); ?><?php if ($b['reason'] !== '') : ?> · <?php echo $this->escape($b['reason']); ?><?php endif; ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                </div>
+                            <?php endif; ?>
+                            <div class="rf-stat-note" id="bounceCheckState">
+                                <?php if (!$bounces['enabled']) : ?>
+                                    Bounces are not read: switch it on in <a href="<?php echo Route::_('index.php?option=com_config&view=component&component=com_regforms'); ?>">Options → Bounce Mailbox</a>.
+                                <?php elseif ($hidden) : ?>
+                                    This tournament is hidden: bounces of its emails are not read.
+                                <?php elseif (!$last || !$last->last_run) : ?>
+                                    The bounce mailbox has not been read yet.
+                                <?php elseif ($last->last_error !== null) : ?>
+                                    <span class="rf-text-error">The last bounce check failed (<?php echo $this->escape($at($last->last_run)); ?>): <?php echo $this->escape($last->last_error); ?></span>
+                                <?php else : ?>
+                                    Bounces last read <?php echo $this->escape($at($last->last_ok)); ?>.
+                                <?php endif; ?>
+                            </div>
                             <div class="rf-stat-actions">
-                                <?php echo $filterBtn('email=failed', ($hasTeams ? 'Teams' : 'Entries') . ' (' . $n($stats['emailsFailedRows']) . ')'); ?>
+                                <?php foreach (['failed' => 'Failed', 'bounced' => 'Bounced', 'not-notified' => 'Not notified', 'notified' => 'Notified'] as $key => $label) : ?>
+                                    <?php if ($emails['byFilter'][$key]) echo $filterBtn('email=' . $key, $label . ' (' . $n($emails['byFilter'][$key]) . ')'); ?>
+                                <?php endforeach; ?>
+                                <?php if ($bounces['enabled'] && $canRemind) : ?>
+                                    <form method="post" action="<?php echo Route::_('index.php?option=com_regforms'); ?>" id="checkBouncesForm">
+                                        <input type="hidden" name="task" value="submissions.checkBounces">
+                                        <input type="hidden" name="tournament_id" value="<?php echo (int) $tournamentId; ?>">
+                                        <input type="hidden" name="root_form_id" value="<?php echo (int) $this->rootFormId; ?>">
+                                        <?php echo HTMLHelper::_('form.token'); ?>
+                                        <button type="submit" class="btn btn-sm rf-btn" id="checkBouncesBtn" title="Read the bounce mailbox now (it is also read by the cron URL)">
+                                            <span class="icon-refresh" aria-hidden="true"></span> Check now
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endif; ?>
@@ -232,12 +281,15 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                         </div>
                     </div>
                 <?php endif; ?>
-                <?php if (!empty($stats['emailsFailedRows'])) : ?>
+                <?php if (!empty($stats['emails']['rows'])) : ?>
                     <div>
                         <label class="form-label small mb-0" for="filterEmail">Emails</label>
                         <select class="form-select form-select-sm" id="filterEmail" data-filter-key="email">
                             <option value="">Any</option>
-                            <option value="failed">Last email failed</option>
+                            <option value="failed">Failed</option>
+                            <option value="bounced">Bounced</option>
+                            <option value="not-notified">Not notified</option>
+                            <option value="notified">Notified</option>
                         </select>
                     </div>
                 <?php endif; ?>
@@ -292,13 +344,13 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                 <?php continue; ?>
                             <?php endif; ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
-                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFailed'] ? ' data-email="failed"' : ''; ?>>
+                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?>>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
                                     <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
-                                    <?php if ($sub['emailFailed']) : ?><?php echo $emailFailedChip; ?><?php endif; ?>
+                                    <?php echo $emailChip($sub['emailFlag']); ?>
                                     <?php echo $conflictChip($sub['scheduleConflict']); ?>
                                 </td>
                                 <?php if ($hasTeams) : ?>
