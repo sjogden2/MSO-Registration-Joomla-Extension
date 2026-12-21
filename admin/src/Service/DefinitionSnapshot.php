@@ -26,7 +26,7 @@ class DefinitionSnapshot
     /** @var array<int, array<int, object>> fields by form id, then field id (id, form_definition_id, name, label, field_type) */
     public array $fields = [];
 
-    /** @var object[] email templates (id, form_definition_id, event, subject, body, recipient_fields) */
+    /** @var object[] email templates (id, form_definition_id, event, subject, body, recipient_fields and the failure_ ones) */
     public array $templates = [];
 
     public function __construct(DatabaseInterface $db, public readonly int $tournamentId)
@@ -55,7 +55,7 @@ class DefinitionSnapshot
             $this->fields[$field->form_definition_id][$field->id] = $field;
         }
         $this->templates = $db->setQuery($db->getQuery(true)
-            ->select(['id', 'form_definition_id', 'event', 'subject', 'body', 'recipient_fields'])
+            ->select(['id', 'form_definition_id', 'event', 'subject', 'body', 'recipient_fields', 'failure_subject', 'failure_body', 'failure_recipient_fields'])
             ->from($db->quoteName('#__regforms_email_templates'))
             ->where($db->quoteName('form_definition_id') . " IN ($ids)")
             ->order('id'))->loadObjectList() ?: [];
@@ -161,11 +161,14 @@ class DefinitionSnapshot
         return 0;
     }
 
-    /** Tokens of a template's subject and body: [['part' => 'subject'|'body'] + Placeholders::tokens() entry, …]. */
+    /** The text parts of a template that hold placeholders: its own and its failure notice's subject and body */
+    public const TEXT_PARTS = ['subject', 'body', 'failure_subject', 'failure_body'];
+
+    /** Tokens of a template's text parts: [['part' => one of TEXT_PARTS] + Placeholders::tokens() entry, …]. */
     public function templateTokens(object $tpl): array
     {
         $tokens = [];
-        foreach (['subject', 'body'] as $part) {
+        foreach (self::TEXT_PARTS as $part) {
             foreach (Placeholders::tokens((string) ($tpl->{$part} ?? '')) as $token) {
                 $tokens[] = ['part' => $part] + $token;
             }
@@ -174,10 +177,10 @@ class DefinitionSnapshot
         return $tokens;
     }
 
-    /** A template's recipient rows (RecipientFields::decode: field_id, field_name, legacy). */
+    /** A template's recipient rows, its own and its failure notice's (RecipientFields::decode: field_id, field_name, legacy). */
     public function recipients(object $tpl): array
     {
-        return RecipientFields::decode($tpl->recipient_fields);
+        return array_merge(RecipientFields::decode($tpl->recipient_fields), RecipientFields::decode($tpl->failure_recipient_fields ?? null));
     }
 
     /** "the email template "Subject" of "Form"" */

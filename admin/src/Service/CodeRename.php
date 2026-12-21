@@ -27,7 +27,7 @@ class CodeRename
 
     /**
      * What renaming field $fieldId to $newCode does:
-     * ['refusals' => [string], 'templates' => [id => ['subject', 'body', 'changes' => [[old, new]…]]],
+     * ['refusals' => [string], 'templates' => [id => ['parts' => [column => text], 'changes' => [[old, new]…]]],
      *  'ambiguous' => [string], 'from' => old code, 'to' => new code]
      */
     public function fieldRename(int $fieldId, string $newCode): array
@@ -86,10 +86,7 @@ class CodeRename
                 }
                 return $how === 'here' ? $newCode : null;
             };
-            [$subject, $c1] = Placeholders::rewrite((string) $tpl->subject, $rewrite);
-            [$body, $c2] = Placeholders::rewrite((string) $tpl->body, $rewrite);
-
-            $this->collect($plan, $tpl, $subject, $c1, $body, $c2);
+            $this->collect($plan, $tpl, $rewrite);
             foreach (array_keys($ambiguous) as $what) {
                 $plan['ambiguous'][] = $what . ' in the ' . $label . ' (another form on its path also has a field "' . $old . '")';
             }
@@ -127,10 +124,7 @@ class CodeRename
                 }
                 return $t['kind'] === 'block' && $t['code'] === $old ? $newCode : null;
             };
-            [$subject, $c1] = Placeholders::rewrite((string) $tpl->subject, $rewrite);
-            [$body, $c2] = Placeholders::rewrite((string) $tpl->body, $rewrite);
-
-            $this->collect($plan, $tpl, $subject, $c1, $body, $c2);
+            $this->collect($plan, $tpl, $rewrite);
         }
 
         return $plan;
@@ -140,10 +134,10 @@ class CodeRename
     public static function apply(DatabaseInterface $db, array $plan): void
     {
         foreach ($plan['templates'] as $id => $tpl) {
-            $set = [
-                $db->quoteName('subject') . ' = ' . $db->quote($tpl['subject']),
-                $db->quoteName('body') . ' = ' . $db->quote($tpl['body']),
-            ];
+            $set = [];
+            foreach ($tpl['parts'] as $column => $text) {
+                $set[] = $db->quoteName($column) . ' = ' . $db->quote($text);
+            }
             $db->setQuery($db->getQuery(true)
                 ->update($db->quoteName('#__regforms_email_templates'))
                 ->set($set)
@@ -173,16 +167,25 @@ class CodeRename
         return $groups;
     }
 
-    private function collect(array &$plan, object $tpl, string $subject, array $c1, string $body, array $c2): void
+    /** Rewrite every text part of a template (its own and its failure notice's) and keep the ones that changed */
+    private function collect(array &$plan, object $tpl, callable $rewrite): void
     {
-        if (!$c1 && !$c2) {
+        $parts = [];
+        $changes = [];
+        foreach (DefinitionSnapshot::TEXT_PARTS as $part) {
+            [$text, $c] = Placeholders::rewrite((string) ($tpl->{$part} ?? ''), $rewrite);
+            if ($c) {
+                $parts[$part] = $text;
+                array_push($changes, ...$c);
+            }
+        }
+        if (!$changes) {
             return;
         }
         $plan['templates'][$tpl->id] = [
-            'label'            => $this->def->templateLabel($tpl),
-            'subject'          => $subject,
-            'body'             => $body,
-            'changes'          => array_merge($c1, $c2),
+            'label'   => $this->def->templateLabel($tpl),
+            'parts'   => $parts,
+            'changes' => $changes,
         ];
     }
 }

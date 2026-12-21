@@ -206,8 +206,9 @@ A bounce is a delivery report sent back to the envelope sender, the tournament's
 [Separate inboxes per tournament](#separate-inboxes-per-tournament-replies-and-bounces)). The component reads them
 from a bounce mailbox and ties each to the email and address it is about (plan Phase 12): the Message-ID and per-address
 rows in the [email log](#email-log) since 1.36.0, reading and storing bounces since 1.38.0 ([Setting up
-bounces](#setting-up-bounces)). Showing them on the Submissions page, the *Check now* button and the template's
-*Failures and bounces* notification follow in later versions; until then they are stored, not shown.
+bounces](#setting-up-bounces)), the template's notice since 1.39.0 ([Failures and bounces](#failures-and-bounces)).
+Showing them on the Submissions page and the *Check now* button follow in a later version; until then they are stored
+and noticed, not shown.
 
 **Reading a report** (`site/src/Service/BounceReport.php`, no mail extension needed):
 
@@ -264,8 +265,8 @@ PHP 8.4 dropped it from core):
   was reset.
 - **When it arrived.** Each bounce keeps the time the bounce mailbox received the report: the IMAP server's own
   INTERNALDATE, not the report's Date header (written by the bouncing server, so not to be trusted).
-- **Only fresh bounces notify** (decided 2026-12-21; the notification itself comes with the template's *Failures and
-  bounces* section). A bounce is notified only when it was read within **48 hours** of arriving. Older ones (read after
+- **Only fresh bounces notify** (decided 2026-12-21; [Failures and bounces](#failures-and-bounces)). A bounce is
+  notified only when it was read within **48 hours** of arriving. Older ones (read after
   every tournament was hidden for a while, after a cron outage, on the first read of the mailbox, or a report that came
   days late) are stored and shown to the admin as *too old to notify*, and never emailed to anyone: a family must not get
   a notice about an email from months ago. A bounce without an arrival time is never notified. While every tournament is
@@ -273,6 +274,38 @@ PHP 8.4 dropped it from core):
 - **Limits.** One check at a time (a named database lock; a second one stops at once); about 20 seconds per run, the rest
   read by the next run. A run that cannot read the mailbox keeps the position and records why
   (`#__regforms_bounce_mailbox.last_error`); the cron URL answers HTTP 500 with the reason.
+
+### Failures and bounces
+
+Each email template has a **Failures and bounces** section (1.39.0, plan Phase 12 step 4b;
+`site/src/Service/FailureNotice.php`). Off (the default): a failure is only recorded, for the Submissions page. On
+(**Send a Notice**): a **notice** goes out, written like the template itself.
+
+- **Its own subject, body and recipients:** recipient questions (To or BCC, like the email's), **Fixed To** and
+  **Fixed BCC**. It needs a subject, a body and a To recipient while it is on (Save refuses it otherwise, naming the
+  section); while it is off its text is kept and not required. A new template's section starts from a default text.
+- **Placeholders:** everything the email can use (the entry's answers, `[[editURL]]`, blocks), plus four of its own,
+  allowed only in the section: `[[failedAddress]]`, `[[failureReason]]`, `[[failedSubject]]` and `[[failedAt]]` (site
+  time zone). Where a question has one of these codes, the notice's own value wins; such a question cannot be used in
+  the email itself.
+- **When:**
+  - **The send fails** (the mail server refused it, the connection failed): the notice follows at once.
+    `[[failedAddress]]` is the email's To addresses, `[[failureReason]]` names the error-log reference, nobody is left out.
+  - **An address bounces** (read by the [bounce check](#bounces)): only an address that came from a **recipient
+    question** (the entry's own); a fixed or BCC address is the tournament's and is only flagged. The bounced address
+    is left out of every recipient list, the tournament BCC list included.
+- **Never:**
+  - for a bounce read more than **48 hours** after it arrived (`FailureNotice::MAX_AGE_HOURS`; *too old*);
+  - twice for the same failure (another report of the same address and email: *duplicate*);
+  - for a notice that failed or bounced (no notice of a notice);
+  - when the template was deleted since (*no template*).
+- **The tournament's BCC list** gets a copy, as with every email; the sender is the tournament's.
+- **Recorded:** the notice is its own email-log row (`source` *notice*, `notice_for` = the email it is about), listed in
+  the entry's emails. What became of it is kept with the failure: `email_log.notice` for a failed send,
+  `email_bounces.notice` for a bounce (*sent*, *failed*, *no_recipient*, *off*, *too_old*, *duplicate*, *no_template*).
+  A notice never counts as the entry's last email (it does not set or clear *Email failed*).
+- A notice is sent while its section is on, whether or not the template itself is enabled (the email can have been
+  turned off since).
 
 ### Setting up bounces
 
@@ -310,7 +343,8 @@ tournament](#separate-inboxes-per-tournament-replies-and-bounces)).
 ## Email log
 
 Every attempt to send a template for an entry (1.31.0) is a row in `#__regforms_email_log`, written by
-`EmailService` through `EmailLog::record()` only: when, how (`submit`, `edit`, `resend`, `reminder`), the subject as
+`EmailService` through `EmailLog::record()` only: when, how (`submit`, `edit`, `resend`, `reminder`, `notice` for a
+[failure notice](#failures-and-bounces), 1.39.0), the subject as
 sent, the To addresses (the tournament BCC is not listed), the result (`sent`, `failed` with the message shown and its
 error-log reference, `no_recipient` when no recipient question held a valid address) and the Joomla user when one was
 logged in (a public send has none). Since 1.36.0 it also keeps the email's **Message-ID** and one row per address the

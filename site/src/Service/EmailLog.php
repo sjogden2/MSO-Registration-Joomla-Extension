@@ -14,7 +14,10 @@ use Joomla\Database\DatabaseInterface;
  */
 final class EmailLog
 {
-    public const SOURCES = ['submit', 'edit', 'resend', 'reminder'];
+    public const SOURCES = ['submit', 'edit', 'resend', 'reminder', 'notice'];
+
+    /** A failure notice (FailureNotice): counted, but never the entry's last email (summary(), lastFailed()) */
+    public const NOTICE = 'notice';
 
     /** How each source reads in the Emails dialog */
     public const SOURCE_LABELS = [
@@ -22,6 +25,7 @@ final class EmailLog
         'edit' => 'Edited',
         'resend' => 'Resend (summary page)',
         'reminder' => 'Reminder',
+        'notice' => 'Failure notice',
     ];
 
     public function __construct(private DatabaseInterface $db)
@@ -40,9 +44,11 @@ final class EmailLog
      * @param list<array{address: string, kind: string, bcc: bool, field_id?: ?int}> $recipients To and BCC, To first; an
      *        address that repeats in another case is listed once (the mailer sends it once), the first one kept
      * @param ?string $messageId the Message-ID header, with or without <>
+     * @param ?int $noticeFor a failure notice: the log row of the send it is about
+     * @return int the log row's id; 0 when it could not be written
      */
     public function record(int $tournamentId, int $submissionId, ?int $templateId, string $source, string $subject,
-        array $recipients, string $status, ?string $error = null, ?string $messageId = null): void
+        array $recipients, string $status, ?string $error = null, ?string $messageId = null, ?int $noticeFor = null): int
     {
         try {
             $userId = 0;
@@ -69,6 +75,7 @@ final class EmailLog
                 'user_id' => $userId ?: null,
                 'sent_at' => gmdate('Y-m-d H:i:s'),
                 'message_id' => $messageId !== '' ? mb_substr($messageId, 0, 255) : null,
+                'notice_for' => $noticeFor ?: null,
             ];
             $this->db->insertObject('#__regforms_email_log', $row, 'id');
             if ($unique) {
@@ -83,13 +90,31 @@ final class EmailLog
                 }
                 $db->setQuery($query)->execute();
             }
+
+            return (int) $row->id;
         } catch (\Throwable $e) {
             ErrorLog::error('Email log write failed for submission ' . $submissionId, $e);
+
+            return 0;
+        }
+    }
+
+    /** What became of a failed send's notice (FailureNotice); never throws */
+    public function setNotice(int $logId, string $notice): void
+    {
+        try {
+            $db = $this->db;
+            $db->setQuery($db->getQuery(true)
+                ->update($db->quoteName('#__regforms_email_log'))
+                ->set($db->quoteName('notice') . ' = ' . $db->quote($notice))
+                ->where($db->quoteName('id') . ' = ' . $logId))->execute();
+        } catch (\Throwable $e) {
+            ErrorLog::error('Email log: could not record the notice of row ' . $logId, $e);
         }
     }
 
     /**
-     * Per entry: number of logged attempts and the status of the last one.
+     * Per entry: number of logged attempts (failure notices included) and the status of its last own email (notices left out).
      *
      * @param int[] $submissionIds
      * @return array<int, array{count: int, last: string}>
@@ -104,10 +129,11 @@ final class EmailLog
         $out = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             $list = implode(',', $chunk);
+            // Every row counts (the Emails dialog lists notices too); the last status is the entry's own last email
             $rows = $db->setQuery(
                 'SELECT l.submission_id, c.n, l.status FROM #__regforms_email_log l'
-                . ' JOIN (SELECT submission_id, COUNT(*) AS n, MAX(id) AS last_id FROM #__regforms_email_log'
-                . ' WHERE submission_id IN (' . $list . ') GROUP BY submission_id) c ON c.last_id = l.id'
+                . ' JOIN (SELECT submission_id, COUNT(*) AS n, MAX(CASE WHEN source <> ' . $db->quote(self::NOTICE) . ' THEN id END) AS last_id'
+                . ' FROM #__regforms_email_log WHERE submission_id IN (' . $list . ') GROUP BY submission_id) c ON c.last_id = l.id'
             )->loadObjectList() ?: [];
             foreach ($rows as $r) {
                 $out[(int) $r->submission_id] = ['count' => (int) $r->n, 'last' => (string) $r->status];
@@ -127,6 +153,7 @@ final class EmailLog
         return array_map('intval', $this->db->setQuery(
             'SELECT l.submission_id FROM #__regforms_email_log l'
             . ' JOIN (SELECT MAX(id) AS last_id FROM #__regforms_email_log WHERE tournament_id = ' . $tournamentId
+            . ' AND source <> ' . $this->db->quote(self::NOTICE)
             . ' GROUP BY submission_id) c ON c.last_id = l.id WHERE l.status = ' . $this->db->quote('failed')
         )->loadColumn() ?: []);
     }

@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.39.0] - Unreleased
+
+Bounces, step 4b (plan Phase 12): the email template's **Failures and bounces** section and its notice.
+How it works: `tech_docs/EMAIL_SYSTEM.md` "Failures and bounces".
+
+### Added
+- **Failures and bounces** section in every email template (off by default): **Send a Notice**, a notice subject and
+  body (starting from a default text), and its own recipients (questions as To or BCC, Fixed To, Fixed BCC). Four
+  placeholders only it can use: `[[failedAddress]]`, `[[failureReason]]`, `[[failedSubject]]`, `[[failedAt]]`; the
+  entry's own placeholders work as in the email.
+- **When a send fails**, the notice follows at once. **When an address from a recipient question bounces**, the notice
+  goes out when the bounce check reads it, leaving the bounced address out (also of the tournament's BCC list). A
+  bounce read more than 48 hours after it arrived is never notified (a backlog, a cron outage, the first read), nor a
+  second report of the same failure, nor a fixed or BCC address (the tournament's), nor a notice's own failure.
+- What became of each notice is recorded with the failure (sent, failed, no recipient, off, too old, duplicate, no
+  template), for the Submissions page in the next version. A notice is listed with the entry's emails and never counts
+  as its last email.
+- Export format **v8** carries the section; import turns off a notice that has no subject, body or To recipient and
+  says so. Duplicate (tournament and template), field and form code renames and delete warnings include it.
+
 ## [1.38.0] - Unreleased
 
 Bounces, step 4a (plan Phase 12): the component reads the bounce mailbox and stores the bounces of its own emails. They

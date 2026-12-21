@@ -12,7 +12,8 @@ use Joomla\Registry\Registry;
  * Reads the bounce mailbox (Options → Bounce mailbox) and stores the bounces of this site's emails (plan Phase 12):
  * new messages since the last run, by IMAP UID; only delivery reports are downloaded, and a report is stored only when
  * it is about a logged send of a tournament that is not hidden (BounceMatch). Runs only while some tournament is not
- * hidden. The mailbox is never changed (ImapClient). tech_docs/EMAIL_SYSTEM.md "Bounces".
+ * hidden. A fresh bounce of an entry's address gets its template's failure notice (notify()). The mailbox is never changed
+ * (ImapClient). tech_docs/EMAIL_SYSTEM.md "Bounces".
  */
 final class BounceCheck
 {
@@ -82,7 +83,7 @@ final class BounceCheck
     {
         $deadline = microtime(true) + $this->budgetSeconds;
         $counts = ['read' => 0, 'reports' => 0, 'stored' => 0, 'already' => 0, 'delays' => 0, 'notOurs' => 0, 'hidden' => 0,
-            'tooLarge' => 0, 'firstRead' => false, 'more' => false];
+            'tooLarge' => 0, 'notified' => 0, 'noticeFailed' => 0, 'tooOld' => 0, 'firstRead' => false, 'more' => false];
 
         $client = new ImapClient($s['host'], $s['port'], 20);
         $client->connect();
@@ -179,8 +180,45 @@ final class BounceCheck
                     $row['status'] !== null ? $db->quote($row['status']) : 'NULL', $db->quote(mb_substr($row['reason'], 0, 500)),
                     $db->quote($key), $arrived !== null ? $db->quote($arrived) : 'NULL', $db->quote($now),
                 ]) . ')')->execute();
-            $db->getAffectedRows() > 0 ? $counts['stored']++ : $counts['already']++;
+            if ($db->getAffectedRows() > 0) {
+                $counts['stored']++;
+                $this->notify((int) $db->insertid(), $row, $send, $arrived, $now, $counts);
+            } else {
+                $counts['already']++;
+            }
         }
+    }
+
+    /**
+     * A stored bounce's failure notice (the template's Failures and bounces section), and what became of it on the
+     * bounce row. Only for an address a recipient question gave (the entry's), only when the bounce is fresh
+     * (FailureNotice::fresh: read within 48 hours of arriving), never for a notice's own bounce, once per address of
+     * a send. Fixed and tournament BCC addresses are the tournament's: never notified.
+     */
+    private function notify(int $bounceId, array $row, array $send, ?string $arrived, string $now, array &$counts): void
+    {
+        $kind = $row['recipient_id'] !== null ? ($send['kinds'][(int) $row['recipient_id']] ?? '') : '';
+        if ($row['kind'] !== 'failure' || $kind !== EmailLog::KIND_FIELD || $send['source'] === EmailLog::NOTICE) {
+            return;
+        }
+        $db = $this->db;
+        if (!FailureNotice::fresh($arrived, $now)) {
+            $notice = FailureNotice::TOO_OLD;
+            $counts['tooOld']++;
+        } elseif ((int) $db->setQuery($db->getQuery(true)
+            ->select('COUNT(*)')
+            ->from($db->quoteName('#__regforms_email_bounces'))
+            ->where($db->quoteName('recipient_id') . ' = ' . (int) $row['recipient_id'])
+            ->where($db->quoteName('id') . ' <> ' . $bounceId))->loadResult() > 0) {
+            $notice = FailureNotice::DUPLICATE;
+        } else {
+            $notice = (new EmailService($db))->noticeForBounce((int) $row['log_id'], $row['address'], $row['reason'], (string) $arrived);
+            $notice === FailureNotice::SENT ? $counts['notified']++ : ($notice === FailureNotice::FAILED ? $counts['noticeFailed']++ : null);
+        }
+        $db->setQuery($db->getQuery(true)
+            ->update($db->quoteName('#__regforms_email_bounces'))
+            ->set($db->quoteName('notice') . ' = ' . $db->quote($notice))
+            ->where($db->quoteName('id') . ' = ' . $bounceId))->execute();
     }
 
     /** The logged send a Message-ID names (the latest, should two share it), with its recipients; null when none */
@@ -188,7 +226,7 @@ final class BounceCheck
     {
         $db = $this->db;
         $log = $db->setQuery($db->getQuery(true)
-            ->select(['l.id', 't.status'])
+            ->select(['l.id', 'l.source', 't.status'])
             ->from($db->quoteName('#__regforms_email_log', 'l'))
             ->join('INNER', $db->quoteName('#__regforms_tournaments', 't') . ' ON ' . $db->quoteName('t.id') . ' = ' . $db->quoteName('l.tournament_id'))
             ->where($db->quoteName('l.message_id') . ' = ' . $db->quote($messageId))
@@ -197,13 +235,14 @@ final class BounceCheck
             return null;
         }
         $recipients = $db->setQuery($db->getQuery(true)
-            ->select(['id', 'address'])
+            ->select(['id', 'address', 'kind'])
             ->from($db->quoteName('#__regforms_email_log_recipients'))
             ->where($db->quoteName('log_id') . ' = ' . (int) $log->id)
             ->order($db->quoteName('id')))->loadAssocList() ?: [];
 
-        return ['log_id' => (int) $log->id, 'hidden' => $log->status === 'hidden', 'recipients' => array_map(
-            fn ($r) => ['id' => (int) $r['id'], 'address' => (string) $r['address']], $recipients)];
+        return ['log_id' => (int) $log->id, 'hidden' => $log->status === 'hidden', 'source' => (string) $log->source,
+            'kinds' => array_column($recipients, 'kind', 'id'),
+            'recipients' => array_map(fn ($r) => ['id' => (int) $r['id'], 'address' => (string) $r['address']], $recipients)];
     }
 
     private function anyTournamentShown(): bool
@@ -298,6 +337,15 @@ final class BounceCheck
         }
         if ($c['hidden']) {
             $parts[] = $n($c['hidden'], 'report about a hidden tournament', 'reports about hidden tournaments');
+        }
+        if ($c['notified'] ?? 0) {
+            $parts[] = $n($c['notified'], 'notice sent', 'notices sent');
+        }
+        if ($c['noticeFailed'] ?? 0) {
+            $parts[] = $n($c['noticeFailed'], 'notice could not be sent', 'notices could not be sent');
+        }
+        if ($c['tooOld'] ?? 0) {
+            $parts[] = $n($c['tooOld'], 'bounce too old to notify', 'bounces too old to notify');
         }
         if ($c['tooLarge']) {
             $parts[] = $n($c['tooLarge'], 'message too large to read', 'messages too large to read');

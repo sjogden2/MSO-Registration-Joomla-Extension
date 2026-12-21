@@ -140,7 +140,7 @@ Every email send attempt (1.31.0, plan Phase 7 U8; [EMAIL_SYSTEM.md](EMAIL_SYSTE
 | `tournament_id` | INT UNSIGNED | For the failed-email flags of a tournament (no FK: the entry's cascade covers it) |
 | `submission_id` | INT UNSIGNED, FK | The entry the email was made for. CASCADE delete |
 | `template_id` | INT UNSIGNED, NULL, FK | SET NULL when the template is deleted (the row keeps its subject) |
-| `source` | VARCHAR(20) | `submit`, `edit`, `resend` (summary page), `reminder` (admin) |
+| `source` | VARCHAR(20) | `submit`, `edit`, `resend` (summary page), `reminder` (admin), `notice` (a failure notice, 1.39.0: never the entry's last email) |
 | `subject` | VARCHAR(500) | As sent (placeholders filled, Reminder prefix included) |
 | `recipients` | TEXT | To addresses, comma-separated; empty for `no_recipient`. The tournament BCC is not listed |
 | `status` | VARCHAR(20) | `sent`, `failed`, `no_recipient` |
@@ -148,6 +148,8 @@ Every email send attempt (1.31.0, plan Phase 7 U8; [EMAIL_SYSTEM.md](EMAIL_SYSTE
 | `user_id` | INT UNSIGNED, NULL | Joomla user, when one was logged in (no FK) |
 | `sent_at` | DATETIME | UTC |
 | `message_id` | VARCHAR(255), NULL | The email's Message-ID header without `<>` (1.36.0); bounces quote it. Set on `failed` too when the mailer made one (a failure can come after some recipients were accepted); NULL for `no_recipient` and for rows before 1.36.0 |
+| `notice` | VARCHAR(12), NULL | `failed` rows (1.39.0): what became of the template's failure notice: `sent`, `failed`, `no_recipient`, `off` ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#failures-and-bounces)) |
+| `notice_for` | INT UNSIGNED, NULL, FK | `notice` rows (1.39.0): the email the notice is about. CASCADE delete |
 
 Indexes `(submission_id, id)`, `(sent_at, status)` (the hourly limit), `(tournament_id)`, `(message_id)`.
 
@@ -183,6 +185,7 @@ Bounces read from the bounce mailbox (1.38.0, plan Phase 12; [EMAIL_SYSTEM.md](E
 | `kind` | VARCHAR(12) | `failure`, `unreadable` (a report of that send the component could not read) |
 | `status` | VARCHAR(12), NULL | Enhanced status code, e.g. `5.1.1`, when the report gives one (Google's own reports do not) |
 | `reason` | VARCHAR(500) | One line from the report |
+| `notice` | VARCHAR(12), NULL | What became of its failure notice (1.39.0): `sent`, `failed`, `no_recipient`, `off`, `too_old`, `duplicate`, `no_template`; NULL when the address is not one to notify (a fixed or BCC address, an address the email did not go to, an unreadable report, a notice's own bounce) |
 | `report_key` | CHAR(64) | sha256 of the report's Message-ID (else of the report): with `address` unique, so a report is stored once |
 | `arrived_at` | DATETIME, NULL | UTC: when the bounce mailbox received the report (the IMAP server's INTERNALDATE, not the report's own Date header, which the bouncing server writes). NULL when the server gave none: such a bounce is never notified. The notification's 48-hour window starts here |
 | `created` | DATETIME | UTC: when it was read |
@@ -251,6 +254,10 @@ Email templates tied to a form definition, triggered by events.
 | `fixed_to` | TEXT, NULL | Fixed To addresses, comma-separated (1.37.0); NULL = none. Checked on save (`AddressList`) |
 | `fixed_bcc` | TEXT, NULL | Fixed BCC addresses, the same way (1.37.0) |
 | `enabled` | TINYINT(1) | |
+| `failure_enabled` | TINYINT(1) | Failures and bounces section on: send a notice (1.39.0; [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#failures-and-bounces)) |
+| `failure_subject` / `failure_body` | VARCHAR(255) / TEXT, NULL | The notice, with the email's placeholders plus its four own |
+| `failure_recipient_fields` | TEXT, NULL | The notice's recipient questions, like `recipient_fields` |
+| `failure_fixed_to` / `failure_fixed_bcc` | TEXT, NULL | The notice's fixed addresses, like `fixed_to` / `fixed_bcc` |
 | `created` / `modified` | DATETIME | |
 
 ### `#__regforms_throttle`

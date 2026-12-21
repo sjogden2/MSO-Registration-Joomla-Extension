@@ -72,6 +72,7 @@ const SCREENS = (site, f) => {
         }],
         ['email template', `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`],
         ['email template (a recipient whose field is gone)', `${A}&task=emailtemplate.edit&id=${f.tpl_flagged}&form_definition_id=${f.draft_team}`],
+        ['email template (Failures and bounces section on)', `${A}&task=emailtemplate.edit&id=${f.tpl_notice}&form_definition_id=${f.draft_team}`],
         ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
             await p.waitForTimeout(600);
             await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes

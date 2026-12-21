@@ -719,6 +719,46 @@ function collectErrors(page, sink) {
         assert(json(await headers()) === '["to"]' && await admin.inputValue('#jform_fixed_to') === '', 'restored');
         await toolbar('emailtemplate.cancel');
 
+        // Failures and bounces (step 4b): the section opens with its switch and starts from the default text; Save
+        // checks it as the server does (a To recipient while on; its placeholders only in it); a notice recipient row,
+        // a placeholder inserted into the notice subject and the fixed BCC survive a save
+        await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
+        assert(!(await admin.locator('#failureFields').isVisible()), 'notice fields shown while Send a Notice is off');
+        assert(await admin.inputValue('#jform_failure_subject') === 'Email not delivered: [[failedSubject]]', 'default notice subject: ' + await admin.inputValue('#jform_failure_subject'));
+        await admin.locator('label[for="jform_failure_enabled1"]').click();
+        assert(await admin.locator('#failureFields').isVisible(), 'notice fields hidden after turning it on');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        const noticeAlerts = async () => { const a = await admin.evaluate(() => window.__alerts); await admin.evaluate(() => { window.__alerts = []; }); return a; };
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        let a = await noticeAlerts();
+        assert(a.length === 1 && a[0].startsWith('Failures and bounces: add at least one To recipient'), 'notice without To: ' + json(a));
+        await admin.locator('#addFailureRecipientBtn').click();
+        await admin.locator('#failureRecipientRows .recipient-field').first().selectOption({ label: 'Coach Email (coach-email)' });
+        assert(await admin.locator('#failureRecipientRows .recipient-header').first().inputValue() === 'to', 'a new notice recipient row does not default to To');
+        await admin.fill('#jform_subject', 'Updated [[failedAt]]');
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        a = await noticeAlerts();
+        assert(a.length === 1 && a[0] === '[[failedAt]] is only for the Failures and bounces section. Use it in that section\'s subject or body.', 'notice placeholder in the email: ' + json(a));
+        await admin.fill('#jform_subject', 'Updated [[team-number]]');
+        await admin.fill('#jform_failure_subject', 'Bounced ');
+        await admin.locator('#jform_failure_subject').focus();
+        await admin.evaluate(() => { const i = document.getElementById('jform_failure_subject'); i.selectionStart = i.selectionEnd = i.value.length; });
+        await admin.locator('#failurePlaceholders .placeholder-btn', { hasText: 'failedAt' }).click();
+        assert(await admin.inputValue('#jform_failure_subject') === 'Bounced [[failedAt]]', 'placeholder into the notice subject: ' + await admin.inputValue('#jform_failure_subject'));
+        await admin.fill('#jform_failure_fixed_bcc', 'audit@example.org');
+        await apply();
+        assert(await admin.locator('#failureFields').isVisible() && await admin.inputValue('#jform_failure_subject') === 'Bounced [[failedAt]]'
+            && await admin.inputValue('#jform_failure_fixed_bcc') === 'audit@example.org', 'notice not saved');
+        assert(json(await admin.$$eval('#failureRecipientRows .recipient-field', (ss) => ss.map((s) => s.options[s.selectedIndex].textContent))) === '["Coach Email (coach-email)"]',
+            'notice recipients after save');
+        assert(json(await recipients()) === '["Coach Email (coach-email)"]', 'the email\'s own recipients changed');
+        // Off again: the fields hide, the text is kept, and the template saves without a notice recipient
+        await admin.locator('#failureRecipientRows tr').first().locator('button').click();
+        await admin.locator('label[for="jform_failure_enabled0"]').click();
+        await apply();
+        assert(!(await admin.locator('#failureFields').isVisible()) && await admin.inputValue('#jform_failure_subject') === 'Bounced [[failedAt]]', 'turned off');
+        await toolbar('emailtemplate.cancel');
+
         // Recipients are field ids: a stored recipient whose field is gone shows flagged, blocks Save until
         // it is replaced or removed, and the stored value then holds ids only
         const rc = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--ren-fixture', 'rcptui']).toString());

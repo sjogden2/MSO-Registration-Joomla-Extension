@@ -58,6 +58,53 @@
             filter="raw"
         />
         <field
+            name="failure_enabled"
+            type="radio"
+            layout="joomla.form.field.radio.switcher"
+            label="COM_REGFORMS_EMAIL_FAILURE_ENABLED"
+            default="0"
+            filter="integer"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
+            name="failure_subject"
+            type="text"
+            label="COM_REGFORMS_EMAIL_FAILURE_SUBJECT"
+            size="80"
+        />
+        <field
+            name="failure_body"
+            type="editor"
+            label="COM_REGFORMS_EMAIL_FAILURE_BODY"
+            description="COM_REGFORMS_EMAIL_FAILURE_BODY_DESC"
+            filter="safehtml"
+            buttons="false"
+        />
+        <field
+            name="failure_recipient_fields"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_RECIPIENTS"
+            rows="3"
+        />
+        <field
+            name="failure_fixed_to"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_FIXED_TO"
+            description="COM_REGFORMS_EMAIL_FAILURE_FIXED_TO_DESC"
+            rows="2"
+            filter="raw"
+        />
+        <field
+            name="failure_fixed_bcc"
+            type="textarea"
+            label="COM_REGFORMS_EMAIL_FIXED_BCC"
+            description="COM_REGFORMS_EMAIL_FAILURE_FIXED_BCC_DESC"
+            rows="2"
+            filter="raw"
+        />
+        <field
             name="enabled"
             type="radio"
             label="COM_REGFORMS_EMAIL_ENABLED"

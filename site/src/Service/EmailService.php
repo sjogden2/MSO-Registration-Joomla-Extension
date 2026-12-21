@@ -262,13 +262,14 @@ class EmailService
     /**
      * The template's recipients for an entry: the recipient questions' answers and the fixed addresses, each as To or
      * BCC, To first; invalid addresses are dropped, not passed to the mailer. One row per address (an address that
-     * repeats in another case once, the first kept: in To when it is in both).
+     * repeats in another case once, the first kept: in To when it is in both). $section '' is the template's own
+     * recipients, 'failure_' those of its Failures and bounces section.
      *
      * @return list<array{address: string, kind: string, bcc: bool, field_id: int}>
      */
-    private function recipientRows(object $template, int $submissionId, bool $logProblems = true): array
+    private function recipientRows(object $template, int $submissionId, bool $logProblems = true, string $section = ''): array
     {
-        $recipientFields = RecipientFields::decode($template->recipient_fields);
+        $recipientFields = RecipientFields::decode($template->{$section . 'recipient_fields'} ?? null);
         $recipientValues = $this->getChainValuesByFieldId($submissionId, RecipientFields::fieldIds($recipientFields));
         $byHeader = ['to' => [], 'bcc' => []];
         foreach ($recipientFields as $rf) {
@@ -291,7 +292,7 @@ class EmailService
             $byHeader[$rf['bcc'] ? 'bcc' : 'to'][] = ['address' => $address, 'kind' => EmailLog::KIND_FIELD, 'bcc' => $rf['bcc'], 'field_id' => $rf['field_id']];
         }
         // The template's fixed addresses (N38), after the questions' answers
-        foreach (['to' => $template->fixed_to ?? '', 'bcc' => $template->fixed_bcc ?? ''] as $header => $list) {
+        foreach (['to' => $template->{$section . 'fixed_to'} ?? '', 'bcc' => $template->{$section . 'fixed_bcc'} ?? ''] as $header => $list) {
             foreach (AddressList::valid($list) as $address) {
                 $byHeader[$header][] = ['address' => $address, 'kind' => EmailLog::KIND_FIXED, 'bcc' => $header === 'bcc', 'field_id' => 0];
             }
@@ -317,35 +318,125 @@ class EmailService
 
     /**
      * Send a single email from a template, replacing [[placeholder]] tokens with submission data, and log the
-     * attempt (EmailLog) with how it was triggered ($source: EmailLog::SOURCES).
+     * attempt (EmailLog) with how it was triggered ($source: EmailLog::SOURCES). A send that fails is followed by the
+     * template's failure notice (Failures and bounces section), and what became of it is logged with the failure.
      *
      * @return array{status: string, message: string}
      */
     private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = ''): array
     {
+        $result = $this->deliver($template, '', $submissionId, $tournamentId, $source, $subjectPrefix);
+        if ($result['status'] === self::FAILED && $result['logId']) {
+            // The send failed as a whole, not one address: nobody is left out of the notice (tech_docs/EMAIL_SYSTEM.md)
+            $notice = $this->notice($template, $submissionId, $tournamentId, $result['logId'], [
+                'failedAddress' => implode(', ', $result['to']),
+                'failureReason' => 'The site could not send it (reference ' . $result['ref'] . ' in the site\'s error log).',
+                'failedSubject' => $result['subject'],
+                'failedAt' => gmdate('Y-m-d H:i:s'),
+            ], []);
+            (new EmailLog($this->db))->setNotice($result['logId'], $notice);
+        }
+
+        return ['status' => $result['status'], 'message' => $result['message']];
+    }
+
+    /**
+     * The failure notice for a bounce of a logged send (BounceCheck decides whether one is due): sent with the send's
+     * template's Failures and bounces section, for the send's entry, never to the bounced address.
+     *
+     * @param string $arrivedAt when the bounce arrived (UTC): [[failedAt]]
+     * @return string what became of it (FailureNotice: sent, failed, no_recipient, off, no_template)
+     */
+    public function noticeForBounce(int $logId, string $address, string $reason, string $arrivedAt): string
+    {
+        $db = $this->db;
+        $log = $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName(['tournament_id', 'submission_id', 'template_id', 'subject']))
+            ->from($db->quoteName('#__regforms_email_log'))
+            ->where($db->quoteName('id') . ' = ' . $logId))->loadObject();
+        $template = $log && $log->template_id ? $db->setQuery($db->getQuery(true)
+            ->select('*')
+            ->from($db->quoteName('#__regforms_email_templates'))
+            ->where($db->quoteName('id') . ' = ' . (int) $log->template_id))->loadObject() : null;
+        if (!$template) {
+            return FailureNotice::NO_TEMPLATE;
+        }
+
+        return $this->notice($template, (int) $log->submission_id, (int) $log->tournament_id, $logId, [
+            'failedAddress' => $address, 'failureReason' => $reason, 'failedSubject' => (string) $log->subject, 'failedAt' => $arrivedAt,
+        ], [$address]);
+    }
+
+    /**
+     * Send the template's failure notice for an entry. $failure: the four extra placeholders, failedAt in UTC;
+     * $exclude: addresses that get nothing (the one that bounced).
+     *
+     * @return string FailureNotice::SENT, FAILED, NO_RECIPIENT or OFF
+     */
+    private function notice(object $template, int $submissionId, int $tournamentId, int $aboutLogId, array $failure, array $exclude): string
+    {
+        if (!(int) ($template->failure_enabled ?? 0)) {
+            return FailureNotice::OFF;
+        }
+        $failure['failedAt'] = self::siteTime((string) $failure['failedAt']);
+        $result = $this->deliver($template, 'failure_', $submissionId, $tournamentId, EmailLog::NOTICE, '', $failure, $exclude, $aboutLogId);
+
+        return match ($result['status']) {
+            self::SENT => FailureNotice::SENT,
+            self::NO_RECIPIENT => FailureNotice::NO_RECIPIENT,
+            default => FailureNotice::FAILED,
+        };
+    }
+
+    /** A UTC time in the site's time zone (Global Configuration → Server → Website Time Zone), for [[failedAt]] */
+    private static function siteTime(string $utc): string
+    {
+        try {
+            $zone = new \DateTimeZone((string) (Factory::getApplication()->get('offset') ?: 'UTC'));
+        } catch (\Throwable) {
+            $zone = new \DateTimeZone('UTC');
+        }
+        $time = date_create_immutable($utc . ' UTC');
+
+        return $time ? $time->setTimezone($zone)->format('l, F j, Y g:i A T') : $utc;
+    }
+
+    /**
+     * Render and send one email of a template section ('' = the template itself, 'failure_' = its failure notice) for
+     * an entry, and log it. $extra: placeholders that win over the entry's (values escaped like answers); $exclude:
+     * addresses left out of every recipient list, the tournament BCC included.
+     *
+     * @return array{status: string, message: string, logId: int, to: string[], subject: string, ref: string}
+     */
+    private function deliver(object $template, string $section, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = '',
+        array $extra = [], array $exclude = [], ?int $noticeFor = null): array
+    {
         $db = $this->db;
         $log = new EmailLog($db);
+        $excluded = array_flip(array_map('strtolower', $exclude));
 
         // Fresh answers for every email: a send follows a write
         $this->fresh();
         $subInfo = $this->subInfo($submissionId);
-        $replacements = $this->replacements($submissionId, $subInfo);
-        $subject = $subjectPrefix . $this->replacePlaceholders((string) $template->subject, $replacements);
-        $logRows = $this->recipientRows($template, $submissionId);
+        $replacements = $extra + $this->replacements($submissionId, $subInfo);
+        $subject = $subjectPrefix . $this->replacePlaceholders((string) ($template->{$section . 'subject'} ?? ''), $replacements);
+        $logRows = array_values(array_filter($this->recipientRows($template, $submissionId, true, $section),
+            fn ($r) => !isset($excluded[strtolower($r['address'])])));
         $toAddresses = array_column(array_filter($logRows, fn ($r) => !$r['bcc']), 'address');
+        $out = ['logId' => 0, 'to' => $toAddresses, 'subject' => $subject, 'ref' => ''];
 
         // Someone must be in To: BCC recipients alone get nothing
         if (empty($toAddresses)) {
-            ErrorLog::warning('Template ' . (int) $template->id . ': no To address for submission ' . $submissionId . '; email not sent');
-            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, [], self::NO_RECIPIENT);
-            return ['status' => self::NO_RECIPIENT, 'message' => ''];
+            ErrorLog::warning('Template ' . (int) $template->id . ($section ? ' (failure notice)' : '') . ': no To address for submission ' . $submissionId . '; email not sent');
+            $out['logId'] = $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, [], self::NO_RECIPIENT, null, null, $noticeFor);
+            return ['status' => self::NO_RECIPIENT, 'message' => ''] + $out;
         }
 
         $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
         $mailer = null;
 
         try {
-            $body = $this->renderBody((string) $template->body, $submissionId, $subInfo, $replacements);
+            $body = $this->renderBody((string) ($template->{$section . 'body'} ?? ''), $submissionId, $subInfo, $replacements);
 
             // The tournament's BCC list and sender (#30; empty sender fields = the site's mail settings)
             $query = $db->getQuery(true)
@@ -369,6 +460,9 @@ class EmailService
             }
             // The tournament's BCC list; an address already a recipient is not added again (EmailLog lists it once)
             foreach (AddressList::valid($bccEmails) as $bcc) {
+                if (isset($excluded[strtolower($bcc)])) {
+                    continue;
+                }
                 $mailer->addBcc($bcc);
                 $logRows[] = ['address' => $bcc, 'kind' => EmailLog::KIND_TOURNAMENT, 'bcc' => true];
             }
@@ -381,15 +475,16 @@ class EmailService
                 throw new \RuntimeException('Mailer returned failure');
             }
         } catch (\Throwable $e) {
-            $ref = ErrorLog::error('Template ' . (int) $template->id . ' send failed for submission ' . $submissionId, $e);
+            $ref = ErrorLog::error('Template ' . (int) $template->id . ($section ? ' failure notice' : '') . ' send failed for submission ' . $submissionId, $e);
             $message = $failMessage . ' (ref ' . $ref . ')';
-            $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::FAILED, $message,
-                $mailer?->getLastMessageID());
-            return ['status' => self::FAILED, 'message' => $message];
+            $out['logId'] = $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::FAILED, $message,
+                $mailer?->getLastMessageID(), $noticeFor);
+            return ['status' => self::FAILED, 'message' => $message, 'ref' => $ref] + $out;
         }
 
-        $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::SENT, null, $mailer->getLastMessageID());
-        return ['status' => self::SENT, 'message' => ''];
+        $out['logId'] = $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::SENT, null,
+            $mailer->getLastMessageID(), $noticeFor);
+        return ['status' => self::SENT, 'message' => ''] + $out;
     }
 
     /** What the family sees of the entries: placeholders, #each, #table and #list (one per email, it caches) */
