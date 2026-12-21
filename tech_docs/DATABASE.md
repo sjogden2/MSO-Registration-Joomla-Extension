@@ -169,6 +169,41 @@ kept, To before BCC). `no_recipient` attempts have none; rows before 1.36.0 have
 
 Indexes `(log_id)`, `(address)`.
 
+### `#__regforms_email_bounces`
+
+Bounces read from the bounce mailbox (1.38.0, plan Phase 12; [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#bounces)). Written only by
+`BounceCheck`, one row per failed address of a report about a logged send. Goes with the send (and so with the entry).
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | INT UNSIGNED, PK | |
+| `log_id` | INT UNSIGNED, FK | The `email_log` row the report is about. CASCADE delete |
+| `recipient_id` | INT UNSIGNED, NULL, FK | The `email_log_recipients` row with that address; NULL when the send did not go to it, or the report could not be read. CASCADE delete |
+| `address` | VARCHAR(254) | As the report gives it; empty for `unreadable` |
+| `kind` | VARCHAR(12) | `failure`, `unreadable` (a report of that send the component could not read) |
+| `status` | VARCHAR(12), NULL | Enhanced status code, e.g. `5.1.1`, when the report gives one (Google's own reports do not) |
+| `reason` | VARCHAR(500) | One line from the report |
+| `report_key` | CHAR(64) | sha256 of the report's Message-ID (else of the report): with `address` unique, so a report is stored once |
+| `arrived_at` | DATETIME, NULL | UTC: when the bounce mailbox received the report (the IMAP server's INTERNALDATE, not the report's own Date header, which the bouncing server writes). NULL when the server gave none: such a bounce is never notified. The notification's 48-hour window starts here |
+| `created` | DATETIME | UTC: when it was read |
+
+Indexes `UNIQUE (report_key, address)`, `(log_id)`, `(recipient_id)`.
+
+### `#__regforms_bounce_mailbox`
+
+Where reading the bounce mailbox got to (1.38.0). One row, `id` 1, written only by `BounceCheck`.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | TINYINT UNSIGNED, PK | Always 1 |
+| `mailbox` | VARCHAR(400) | `user@host:port/folder` the position belongs to; another mailbox setting reads as for the first time |
+| `uid_validity` | BIGINT UNSIGNED, NULL | The folder's UIDVALIDITY the position belongs to |
+| `last_uid` | BIGINT UNSIGNED, NULL | Every message up to this UID has been handled |
+| `last_run` | DATETIME, NULL | UTC |
+| `last_ok` | DATETIME, NULL | UTC: the last run that read the mailbox |
+| `last_result` | TEXT, NULL | JSON counts of the last run that read it |
+| `last_error` | VARCHAR(500), NULL | Why the last run failed; NULL when it did not |
+
 ### `#__regforms_solver_pins`
 
 Times the admin fixed in the Schedule Solver's proposal (1.34.0, plan Phase 7 U11; [ADMIN.md](ADMIN.md#schedule-solver-viewschedulesolver)).

@@ -17,6 +17,30 @@ class Throttle
     }
 
     /**
+     * Whether ($bucket, $key) is over $limit in its current window, without counting a hit.
+     *
+     * @return int Seconds until the window resets when it is, 0 when it is not.
+     */
+    public function blocked(string $bucket, string $key, int $limit, int $windowSeconds): int
+    {
+        $db = $this->db;
+        $window = (int) $windowSeconds;
+        $row = $db->setQuery(
+            $db->getQuery(true)
+                ->select([
+                    $db->quoteName('hits'),
+                    'TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), ' . $db->quoteName('window_start') . ' + INTERVAL ' . $window . ' SECOND) AS retry_after',
+                ])
+                ->from($db->quoteName('#__regforms_throttle'))
+                ->where($db->quoteName('bucket') . ' = ' . $db->quote($bucket))
+                ->where($db->quoteName('ident') . ' = ' . $db->quote(hash('sha256', $key)))
+                ->where($db->quoteName('window_start') . ' > UTC_TIMESTAMP() - INTERVAL ' . $window . ' SECOND')
+        )->loadObject();
+
+        return $row && (int) $row->hits > $limit ? max(1, (int) $row->retry_after) : 0;
+    }
+
+    /**
      * Count one hit for ($bucket, $key).
      *
      * @return int Seconds until the window resets if the limit is exceeded, 0 if the hit is allowed.

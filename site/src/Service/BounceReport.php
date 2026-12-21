@@ -35,6 +35,12 @@ final class BounceReport
         return (bool) preg_match('/\b(mailer-daemon|postmaster|mail delivery (subsystem|system))\b/i', $h['from'] ?? '');
     }
 
+    /** The report's own Message-ID (without <>), or null: the same report read twice has the same one (stored once) */
+    public static function reportId(string $headerBlock): ?string
+    {
+        return self::messageId(self::headers($headerBlock)['message-id'] ?? '');
+    }
+
     /**
      * @return ?array{kind: string, messageId: ?string, subject: ?string,
      *         recipients: list<array{address: string, action: string, status: ?string, reason: string}>}

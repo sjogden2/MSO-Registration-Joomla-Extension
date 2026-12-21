@@ -34,6 +34,9 @@ php tests/integration/run.php --seed     # seed only, print fixture IDs as JSON
 Site prerequisites: a menu item with alias `registration` for the component (see `tech_docs/FRONTEND.md`),
 Joomla mail pointed at an SMTP sink that writes one `.eml` per message into `MAIL_DIR`, and the
 `SMTP_STOP_CMD` / `SMTP_START_CMD` commands to stop/start that sink (email-failure test).
+The bounce check tests (`[BX…]`) start `tests/fake-imap/server.php` with the certificate in `REGFORMS_FAKE_IMAP_CERT`
+(certificate + key, CN `localhost`), which the site's PHP must trust (`openssl.cafile` = the system CAs plus that
+certificate). The dev environment's `devenv/run-integration.sh` makes both.
 The tests write to the database directly and clear `#__regforms_throttle` between tests.
 
 ## Browser

@@ -5,9 +5,10 @@
  *
  *   php server.php <spec.json>
  *
- * spec: {cert, user, password, folders: {name: {uidValidity, messages: [{uid, file, date}]}}, log, portFile, mode}
+ * spec: {cert, user, password, folders: {name: {uidValidity, messages: [{uid, file, date, internalDate?}]}}, log, portFile, mode}
  * Writes the port it listens on to portFile, appends every command line to log (LOGIN's password replaced), and
- * after each command writes the \Seen flags of every message to log + '.seen' (a FETCH of BODY[] without PEEK sets
+ * The spec is read again for each connection (cert and portFile only at start), so a test can add messages between
+ * runs. After each command it writes the \Seen flags of every message to log + '.seen' (a FETCH of BODY[] without PEEK sets
  * it, as a real server does). mode "stall" answers the greeting and then nothing; "pop" greets as a POP3 server
  * (Gmail's port 995); "unsorted" answers SEARCH in descending order. Serves connections one at a time until killed.
  */
@@ -33,6 +34,7 @@ while (true) {
     if (!$conn) {
         continue;
     }
+    $spec = json_decode(file_get_contents($argv[1]), true) + $spec;
     $send = fn (string $s) => fwrite($conn, $s);
     $send(($spec['mode'] ?? '') === 'pop' ? "+OK Gpop ready\r\n" : "* OK [CAPABILITY IMAP4rev1] Fake IMAP ready\r\n");
     if (($spec['mode'] ?? '') === 'stall') {
@@ -133,6 +135,10 @@ while (true) {
                 }
                 $raw = file_get_contents($msg['file']);
                 $parts = ['UID ' . $msg['uid']];
+                if (stripos($items, 'INTERNALDATE') !== false) {
+                    // internalDate: the raw IMAP value (tests of other zones), else the day's midnight UTC
+                    $parts[] = 'INTERNALDATE "' . ($msg['internalDate'] ?? gmdate('d-M-Y H:i:s', strtotime($msg['date'] . ' UTC')) . ' +0000') . '"';
+                }
                 if (stripos($items, 'RFC822.SIZE') !== false) {
                     $parts[] = 'RFC822.SIZE ' . strlen($raw);
                 }

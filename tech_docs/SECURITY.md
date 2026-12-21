@@ -264,6 +264,26 @@ else. The preview renders the template's HTML (admin-written, answers HTML-escap
 `<iframe sandbox>` with no permissions: no scripts, no same-origin access. Sends after a submit or edit are never held
 back by the hourly limit; reminders stop at it.
 
+## Bounce check
+
+The bounce check (1.38.0, [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#bounces)) is the one site task that is not a public form
+action: `index.php?option=com_regforms&task=bounces.check&format=json` (`site/src/Controller/BouncesController.php`).
+
+- **Key.** It runs only with the Options' **Cron Key** in an `X-RegForms-Key` header (compared with `hash_equals`). A key
+  shorter than 24 characters is treated as no key: the task does nothing. The key is never accepted in the URL (access
+  logs keep URLs).
+- **Guessing.** 10 wrong keys from one client IP within an hour block that IP for the rest of the hour, the right key
+  included (checked before the key is compared; `#__regforms_throttle`, bucket `bounce_key`).
+- **What it can do** with the key: read the bounce mailbox and store bounces. It sends nothing, changes no entry and
+  returns only counts and a one-line message, no addresses.
+- **The mailbox is only read** (`ImapClient`: EXAMINE, `BODY.PEEK`; a unit gate fails on any writing command), over TLS
+  with the certificate always verified.
+- **Secrets.** The bounce user's app password and the Cron Key are stored in the component's params (as Joomla stores
+  every extension setting). The Options page never carries them (a write-only field: blank keeps the saved value),
+  error messages and `last_error` never contain the password, and neither is in any export.
+- **Bounces stored** are tied to a logged send; they go with it, and so with the entry (FK cascade). Reports about other
+  mail and about hidden tournaments' sends are not stored.
+
 ## Capacity on edit
 
 Option limits and timeslot capacity are checked only for selections an edit **adds**. A selection the
