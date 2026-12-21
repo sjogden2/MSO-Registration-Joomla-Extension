@@ -4,8 +4,10 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Router\Route;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Session\Session;
@@ -13,6 +15,8 @@ use Joomla\Component\Regforms\Administrator\Model\SubmissionimportModel;
 use Joomla\Component\Regforms\Administrator\Service\CsvCells;
 use Joomla\Component\Regforms\Administrator\Service\CsvImportFile;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\BounceCheck;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
@@ -109,6 +113,36 @@ class SubmissionsController extends AdminController
             echo new JsonResponse(null, $e->getMessage(), true);
         }
         $app->close();
+    }
+
+    /**
+     * Check now (plan Phase 12 step 5): read the bounce mailbox once, as the cron URL does, then back to the page with
+     * what it found. Needs Edit (a bounce can send its template's notice). Site-wide, like the cron URL: BounceCheck
+     * leaves the mail of hidden tournaments alone.
+     */
+    public function checkBounces(): void
+    {
+        $this->checkToken();
+        $app = Factory::getApplication();
+        $input = $app->getInput();
+        $rootFormId = $input->getInt('root_form_id', 0);
+        $back = Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . $input->getInt('tournament_id', 0)
+            . ($rootFormId ? '&root_form_id=' . $rootFormId : ''), false);
+        if (!$app->getIdentity()->authorise('core.edit', 'com_regforms')) {
+            $this->setRedirect($back, Text::_('JLIB_APPLICATION_ERROR_EDIT_NOT_PERMITTED'), 'error');
+
+            return;
+        }
+        try {
+            $result = (new BounceCheck(Factory::getContainer()->get(DatabaseInterface::class), ComponentHelper::getParams('com_regforms')))->run();
+        } catch (\Throwable $e) {
+            $result = ['status' => BounceCheck::ERROR, 'message' => 'The bounce check failed (ref ' . ErrorLog::error('Check now failed', $e) . ').'];
+        }
+        $this->setRedirect($back, $result['message'], match ($result['status']) {
+            BounceCheck::OK => 'message',
+            BounceCheck::ERROR => 'error',
+            default => 'warning',
+        });
     }
 
     /**

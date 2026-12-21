@@ -70,8 +70,12 @@ document.addEventListener('DOMContentLoaded', function () {
             : `<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="${title}">Schedule conflict</span>`;
     }
 
-    // Email log (U8): shown when the entry has any; a chip when its last email failed
-    const EMAIL_FAILED_CHIP = '<span class="badge rf-chip rf-error regforms-email-failed" title="The last email to this entry could not be sent">Email failed</span>';
+    // Email log (U8): shown when the entry has any. Failed and bounced addresses (EmailState::flag, built on the server):
+    // red until someone was told, amber when notified; the title lists every address
+    function emailFlagChip(flag) {
+        if (!flag) return '';
+        return `<span class="badge rf-chip rf-${flag.tone === 'pending' ? 'pending' : 'error'} regforms-email-flag" title="${escapeHtml(flag.title)}">${escapeHtml(flag.label)}</span>`;
+    }
     function emailsButton(id, count) {
         if (!count) return '';
         const label = `Emails (${count})`;
@@ -121,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const dateHtml = lf.submitted
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
-                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFailed ? ' ' + EMAIL_FAILED_CHIP : '')
+                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFlag ? ' ' + emailFlagChip(lf.emailFlag) : '')
                     + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '');
                 const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
@@ -158,7 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
                         ${entry.isTest ? TEST_BADGE : ''}
-                        ${entry.emailFailed ? EMAIL_FAILED_CHIP : ''}
+                        ${emailFlagChip(entry.emailFlag)}
                         ${conflictChip(entry.scheduleConflict)}
                     </td>`);
                     for (const lf of (group.linkedForms || [])) {
@@ -357,7 +361,8 @@ document.addEventListener('DOMContentLoaded', function () {
     // ── Filters (root table, client-side; plan Phase 7, U4/U6) ──
     // Every row is on the page, so a filter hides rows. Keys (also in the hash): q (text anywhere in the row),
     // status (team status), linked-<form id> (done | missing: rows without anything to submit match neither),
-    // field + answer (a choice question's answer; Checkboxes hold several), test (hide | only).
+    // field + answer (a choice question's answer; Checkboxes hold several), test (hide | only), email (failed | bounced |
+    // not-notified | notified: the row's data-email lists those of its addresses).
 
     function initFilters(table) {
         const bar = document.getElementById('submissionFilters');
@@ -391,7 +396,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.status && tr.dataset.status !== v.status) return false;
             if (v.test === 'hide' && tr.dataset.test) return false;
             if (v.test === 'only' && !tr.dataset.test) return false;
-            if (v.email === 'failed' && tr.dataset.email !== 'failed') return false;
+            if (v.email && !(tr.dataset.email || '').split(' ').includes(v.email)) return false;
             for (const [key, want] of Object.entries(v)) {
                 if (key.startsWith('linked-')) {
                     const td = tr.cells[colOf[key]];
@@ -600,6 +605,18 @@ document.addEventListener('DOMContentLoaded', function () {
         failed: '<span class="badge rf-chip rf-error">Failed</span>',
         no_recipient: '<span class="badge rf-chip rf-pending" title="No valid address in the recipient questions">No address</span>',
     };
+    const ADDRESS_KIND = { field: '', fixed: 'fixed address', tournament: 'tournament BCC' };
+
+    /** One address of an email: To/BCC, where it came from, and its bounce (red until someone was told, amber when notified) */
+    function renderAddress(a) {
+        const how = [a.bcc ? 'BCC' : '', ADDRESS_KIND[a.kind] || ''].filter(Boolean).join(', ');
+        let html = `<span class="d-block rf-email-address">${escapeHtml(a.address)}${how ? ` <span class="text-muted">(${escapeHtml(how)})</span>` : ''}`;
+        if (a.bounce) {
+            html += ` <span class="badge rf-chip rf-${a.bounce.notified ? 'pending' : 'error'} regforms-bounce">Bounced${a.bounce.notified ? ' · notified' : ''}</span>`
+                + `<span class="d-block small">${escapeHtml(formatDate(a.bounce.when))}${a.bounce.reason ? ' · ' + escapeHtml(a.bounce.reason) : ''} · ${escapeHtml(a.bounce.notice)}</span>`;
+        }
+        return html + '</span>';
+    }
 
     /** Newest first: When · How · Subject · To · Result · By */
     function renderEmails(rows) {
@@ -607,9 +624,18 @@ document.addEventListener('DOMContentLoaded', function () {
             + '<thead><tr><th>When</th><th>How</th><th>Subject</th><th>To</th><th>Result</th><th>By</th></tr></thead><tbody>';
         for (const r of rows) {
             const result = (EMAIL_RESULT[r.status] || escapeHtml(r.status))
-                + (r.error ? `<span class="d-block small">${escapeHtml(r.error)}</span>` : '');
+                + (r.error ? `<span class="d-block small">${escapeHtml(r.error)}</span>` : '')
+                + (r.notice ? `<span class="d-block small regforms-email-notice">${escapeHtml(r.notice.charAt(0).toUpperCase() + r.notice.slice(1))}</span>` : '');
+            // Per address from 1.36.0; older rows have the To line only
+            let to = (r.addresses || []).length ? r.addresses.map(renderAddress).join('')
+                : (r.to ? escapeHtml(r.to) : '<span class="text-muted">\u2014</span>');
+            for (const rep of (r.reports || [])) {
+                to += `<span class="d-block"><span class="badge rf-chip rf-error regforms-bounce">Bounce report</span>`
+                    + `<span class="d-block small">${escapeHtml(formatDate(rep.when))} · ${escapeHtml(rep.address ? rep.address + ' is not an address this email went to' + (rep.reason ? ': ' + rep.reason : '') : rep.reason)}</span></span>`;
+            }
+            const subject = escapeHtml(r.subject) + (r.about ? `<span class="d-block small text-muted">About: ${escapeHtml(r.about)}</span>` : '');
             html += `<tr><td class="small submissions-date">${escapeHtml(formatDate(r.when))}</td><td class="small">${escapeHtml(r.how)}</td>`
-                + `<td>${escapeHtml(r.subject)}</td><td class="small">${r.to ? escapeHtml(r.to) : '<span class="text-muted">\u2014</span>'}</td>`
+                + `<td>${subject}</td><td class="small">${to}</td>`
                 + `<td>${result}</td><td class="small">${escapeHtml(r.by || '')}</td></tr>`;
         }
         return html + '</tbody></table></div>';

@@ -152,6 +152,19 @@
 .rf-stat-actions:empty {
     display: none;
 }
+.rf-stat-list {
+    margin: 0.25rem 0 0;
+    padding-left: 1.1rem;
+    overflow-wrap: anywhere;
+}
+/* The Emails dialog's How column: whole words (the shared history-table rule breaks anywhere) */
+.rf-emails-table td:nth-child(2) {
+    overflow-wrap: normal;
+}
+/* Check now sits among the stat buttons */
+#checkBouncesForm {
+    display: contents;
+}
 
 /* Filter bar above the root table (U4) */
 .rf-filter-bar .form-control,

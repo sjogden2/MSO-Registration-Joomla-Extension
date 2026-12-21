@@ -206,9 +206,8 @@ A bounce is a delivery report sent back to the envelope sender, the tournament's
 [Separate inboxes per tournament](#separate-inboxes-per-tournament-replies-and-bounces)). The component reads them
 from a bounce mailbox and ties each to the email and address it is about (plan Phase 12): the Message-ID and per-address
 rows in the [email log](#email-log) since 1.36.0, reading and storing bounces since 1.38.0 ([Setting up
-bounces](#setting-up-bounces)), the template's notice since 1.39.0 ([Failures and bounces](#failures-and-bounces)).
-Showing them on the Submissions page and the *Check now* button follow in a later version; until then they are stored
-and noticed, not shown.
+bounces](#setting-up-bounces)), the template's notice since 1.39.0 ([Failures and bounces](#failures-and-bounces)), and
+on the Submissions page with **Check now** since 1.40.0 ([What the admin sees](#what-the-admin-sees)).
 
 **Reading a report** (`site/src/Service/BounceReport.php`, no mail extension needed):
 
@@ -274,6 +273,8 @@ PHP 8.4 dropped it from core):
 - **Limits.** One check at a time (a named database lock; a second one stops at once); about 20 seconds per run, the rest
   read by the next run. A run that cannot read the mailbox keeps the position and records why
   (`#__regforms_bounce_mailbox.last_error`); the cron URL answers HTTP 500 with the reason.
+- **Check now** (1.40.0): the same check from the Submissions page, for an admin with Edit permission; the page then shows
+  its one-line result. Site-wide like the cron URL (hidden tournaments' mail stays unread).
 
 ### Failures and bounces
 
@@ -303,9 +304,43 @@ Each email template has a **Failures and bounces** section (1.39.0, plan Phase 1
 - **Recorded:** the notice is its own email-log row (`source` *notice*, `notice_for` = the email it is about), listed in
   the entry's emails. What became of it is kept with the failure: `email_log.notice` for a failed send,
   `email_bounces.notice` for a bounce (*sent*, *failed*, *no_recipient*, *off*, *too_old*, *duplicate*, *no_template*).
-  A notice never counts as the entry's last email (it does not set or clear *Email failed*).
+  A notice never sets or clears an entry's flag ([What the admin sees](#what-the-admin-sees)).
 - A notice is sent while its section is on, whether or not the template itself is enabled (the email can have been
   turned off since).
+
+### What the admin sees
+
+The Submissions page (1.40.0, plan Phase 12 step 5; `site/src/Service/EmailState.php`) shows failures and bounces **per
+entry and address**, not per entry:
+
+- **The latest email of an entry to an address decides.** A send that failed, or that bounced at that address, flags it.
+  It stays flagged until a later email of the same entry to the same address goes out without a bounce, or until the
+  answer that gave the address no longer holds it (the family corrected it, or the question was deleted; read now
+  through the answers). An email to **another** address (another template, another person) never clears it.
+- **Notices never decide.** A delivered notice does not clear the failure it is about; a failed notice flags nothing
+  by itself (its outcome shows on the failure it was for).
+- **The tournament's own addresses** (a template's Fixed To/BCC, the tournament BCC list) that bounced are listed once on
+  the stats card, flag no entry and are never notified; a later email to one that does not bounce clears it. A send that
+  failed as a whole flags its fixed addresses with the entry (the whole email failed).
+- **A report the component could not read**, or one naming an address the email did not go to, flags the entry
+  (*Bounced*) until a later email of that entry goes out without any report; the Emails dialog lists it (open it in the
+  bounce mailbox).
+- Emails logged before 1.36.0 (no per-address rows) flag the entry as a whole until any later email of it is sent.
+
+Where it shows:
+
+- **Chips** on the entry (and its root row, for the entries below it): red **Email failed**, **Bounced** or
+  **Notification failed** while nobody was told; amber **Email failed · notified** / **Bounced · notified** once the
+  notice went out. The worst one names the chip; its tooltip lists every address with when, why and what became of the
+  notice (*notice sent*, *not notified: the template's notice is off*, *… read more than 48 hours after it arrived*, *a
+  tournament address* …).
+- **Failures and bounces** card: the entries flagged; the tournament's own addresses that bounced; when bounces were
+  last read, or why the last check failed; buttons for the rows by state; **Check now**. Shown while any row is flagged,
+  a tournament address bounced, or reading bounces is on.
+- **Emails** filter: *Failed*, *Bounced*, *Not notified*, *Notified* (a row matches when any of its addresses does).
+- **Emails dialog:** each email lists its addresses (To or BCC, a fixed or tournament address) with a **Bounced** chip,
+  the reason and what became of its notice; a failed send says what became of its notice; a notice names the email it
+  is about.
 
 ### Setting up bounces
 
@@ -337,8 +372,8 @@ tournament](#separate-inboxes-per-tournament-replies-and-bounces)).
    could not be read (`--fail-with-body` then makes the job fail and show why), 403 for a missing or wrong key, 429 after
    10 wrong keys from one address within an hour.
 7. **Try it:** in a draft tournament, submit a test entry whose email address is at a domain that does not exist (a typo
-   of a real one). Google bounces it within a minute; after the next cron run the bounce is in
-   `#__regforms_email_bounces` (the Submissions page shows bounces in a later version).
+   of a real one). Google bounces it within a minute; **Check now** on the Submissions page (or the next cron run)
+   reads it, and the entry shows **Bounced**.
 
 ## Email log
 
@@ -352,8 +387,8 @@ email went to, BCC included, with where the address came from and (1.37.0) wheth
 (`#__regforms_email_log_recipients`): a bounce quotes the
 Message-ID and names the failed address, so it can be matched to the entry (plan Phase 12; emails sent before 1.36.0
 cannot be matched). A failure to write the log is logged and never turns a sent email into an error.
-The Submissions page shows an entry's log (envelope button) and flags entries whose last email failed; the reminders
-page shows the last reminder. Rows go with the entry (FK cascade). Admin-only.
+The Submissions page shows an entry's log (envelope button) and flags failed and bounced addresses ([What the admin
+sees](#what-the-admin-sees)); the reminders page shows the last reminder. Rows go with the entry (FK cascade). Admin-only.
 
 The **hourly limit** (Options → Email → Max Emails per Hour; 0 = none) counts `sent` rows of the last hour, site-wide,
 and holds back reminders only.

@@ -274,8 +274,12 @@ action: `index.php?option=com_regforms&task=bounces.check&format=json` (`site/sr
   logs keep URLs).
 - **Guessing.** 10 wrong keys from one client IP within an hour block that IP for the rest of the hour, the right key
   included (checked before the key is compared; `#__regforms_throttle`, bucket `bounce_key`).
-- **What it can do** with the key: read the bounce mailbox and store bounces. It sends nothing, changes no entry and
+- **What it can do** with the key: read the bounce mailbox, store bounces and send the templates' failure notices for
+  fresh bounces (1.39.0: to the addresses the template's section names, never the bounced one). It changes no entry and
   returns only counts and a one-line message, no addresses.
+- **Check now** (1.40.0) runs the same check from the Submissions page: `submissions.checkBounces`, a POST with the form
+  token, `core.edit` (it can send notices). Not offered on a hidden tournament; the check itself skips hidden
+  tournaments' mail either way. The page shows the one-line result and the last error, never the password.
 - **The mailbox is only read** (`ImapClient`: EXAMINE, `BODY.PEEK`; a unit gate fails on any writing command), over TLS
   with the certificate always verified.
 - **Secrets.** The bounce user's app password and the Cron Key are stored in the component's params (as Joomla stores

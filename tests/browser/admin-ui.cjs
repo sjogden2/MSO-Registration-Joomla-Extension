@@ -150,7 +150,7 @@ const SCREENS = (site, f) => {
         // Schedule report (plan Phase 7, U7): every flag at once, the Flags table, Not submitted
         ['schedule report (every flag, Flags table, Not submitted)', `${A}&view=schedulereport&id=${f.report.t}`],
         ['form field (schedule: Allow conflicts)', `${A}&task=formfield.edit&id=${f.conflicts.f_oral}&form_definition_id=${f.conflicts.sched}`],
-        ['submissions (email failed: flag, card, filter, Emails dialog)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
+        ['submissions (failures and bounces: chips, card, filter, Emails dialog)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
             await p.locator(`#rootSubmissionsTable tr[data-submission-id="${f.reminders.gamma}"] .emails-btn`).click();
             await p.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
         }],
@@ -176,6 +176,13 @@ const SCREENS = (site, f) => {
         ['submissions (change history dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             await p.locator('#rootSubmissionsTable .history-btn').first().click();
             await p.locator('#historyDialog[open] .rf-history-table').waitFor({ timeout: 10000 });
+        }],
+        // Last: bounce reading on and its last check failed (the card's error line, Check now); run() turns it off after
+        ['submissions (bounce check failed, Check now)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
+            execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--bounce-state', 'failed']);
+            await p.reload();
+            await p.locator('#bounceCheckState .rf-text-error').waitFor({ timeout: 10000 });
+            await p.locator('#checkBouncesBtn').waitFor({ timeout: 10000 });
         }],
     ];
 };
@@ -311,6 +318,7 @@ async function run(browser, { site, fixture, test, assert, watch }) {
             });
         }
     } finally {
+        execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--bounce-state', 'off']);
         for (const { ctx } of Object.values(pages)) await ctx.close();
     }
 }

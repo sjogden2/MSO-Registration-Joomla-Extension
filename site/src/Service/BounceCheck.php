@@ -269,6 +269,12 @@ final class BounceCheck
         return $oldest ? (string) $oldest : null;
     }
 
+    /** The last run (bounce_mailbox row: last_run, last_ok, last_error, last_result), or null before the first */
+    public function lastRun(): ?object
+    {
+        return $this->state();
+    }
+
     private function state(): ?object
     {
         $db = $this->db;

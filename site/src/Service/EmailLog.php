@@ -16,7 +16,7 @@ final class EmailLog
 {
     public const SOURCES = ['submit', 'edit', 'resend', 'reminder', 'notice'];
 
-    /** A failure notice (FailureNotice): counted, but never the entry's last email (summary(), lastFailed()) */
+    /** A failure notice (FailureNotice): counted, but never the entry's last email (summary(), EmailState) */
     public const NOTICE = 'notice';
 
     /** How each source reads in the Emails dialog */
@@ -144,21 +144,6 @@ final class EmailLog
     }
 
     /**
-     * Entries of a tournament whose last logged attempt failed.
-     *
-     * @return int[]
-     */
-    public function lastFailed(int $tournamentId): array
-    {
-        return array_map('intval', $this->db->setQuery(
-            'SELECT l.submission_id FROM #__regforms_email_log l'
-            . ' JOIN (SELECT MAX(id) AS last_id FROM #__regforms_email_log WHERE tournament_id = ' . $tournamentId
-            . ' AND source <> ' . $this->db->quote(self::NOTICE)
-            . ' GROUP BY submission_id) c ON c.last_id = l.id WHERE l.status = ' . $this->db->quote('failed')
-        )->loadColumn() ?: []);
-    }
-
-    /**
      * When each entry was last sent a reminder (status sent), UTC.
      *
      * @param int[] $submissionIds
@@ -196,25 +181,54 @@ final class EmailLog
     }
 
     /**
-     * An entry's log, newest first: when, how, subject, to, result, error, by.
+     * An entry's log, newest first: when, how, subject, to, result, error, by; per address (1.36.0 on) To or BCC, where
+     * it came from and its bounce; a failed send's notice; reports that name no address of the email; for a notice,
+     * the email it is about.
      */
     public function forEntry(int $submissionId): array
     {
         $db = $this->db;
         $rows = $db->setQuery($db->getQuery(true)
-            ->select('l.sent_at, l.source, l.subject, l.recipients, l.status, l.error, l.user_id, u.name AS user_name')
+            ->select('l.id, l.sent_at, l.source, l.subject, l.recipients, l.status, l.error, l.notice, l.user_id, u.name AS user_name, a.subject AS about')
             ->from($db->quoteName('#__regforms_email_log', 'l'))
             ->join('LEFT', $db->quoteName('#__users', 'u') . ' ON ' . $db->quoteName('u.id') . ' = ' . $db->quoteName('l.user_id'))
+            ->join('LEFT', $db->quoteName('#__regforms_email_log', 'a') . ' ON ' . $db->quoteName('a.id') . ' = ' . $db->quoteName('l.notice_for'))
             ->where($db->quoteName('l.submission_id') . ' = ' . $submissionId)
             ->order($db->quoteName('l.id') . ' DESC'))->loadObjectList() ?: [];
+        $addresses = [];
+        $reports = [];
+        if ($rows) {
+            $in = implode(',', array_map(fn ($r) => (int) $r->id, $rows));
+            $bounceOf = [];
+            foreach ($db->setQuery('SELECT recipient_id, log_id, address, kind, status, reason, notice, COALESCE(arrived_at, created) AS ' . $db->quoteName('when')
+                . ' FROM #__regforms_email_bounces WHERE log_id IN (' . $in . ') ORDER BY id')->loadObjectList() ?: [] as $b) {
+                if ($b->recipient_id === null) {
+                    $reports[(int) $b->log_id][] = ['address' => (string) $b->address, 'reason' => (string) $b->reason, 'when' => (string) $b->when];
+                } else {
+                    // The first report of an address holds its notice
+                    $bounceOf[(int) $b->recipient_id] ??= $b;
+                }
+            }
+            foreach ($db->setQuery('SELECT id, log_id, address, kind, bcc FROM #__regforms_email_log_recipients WHERE log_id IN (' . $in . ') ORDER BY id')
+                ->loadObjectList() ?: [] as $a) {
+                $b = $bounceOf[(int) $a->id] ?? null;
+                $addresses[(int) $a->log_id][] = ['address' => (string) $a->address, 'bcc' => (bool) $a->bcc, 'kind' => (string) $a->kind,
+                    'bounce' => $b === null ? null : ['reason' => (string) $b->reason, 'status' => $b->status, 'when' => (string) $b->when,
+                        'notice' => EmailState::noticeText($b->notice, (string) $a->kind), 'notified' => $b->notice === FailureNotice::SENT]];
+            }
+        }
 
         return array_map(fn ($r) => [
             'when' => $r->sent_at,
             'how' => self::SOURCE_LABELS[$r->source] ?? $r->source,
             'subject' => $r->subject,
+            'about' => $r->source === self::NOTICE ? $r->about : null,
             'to' => $r->recipients,
+            'addresses' => $addresses[(int) $r->id] ?? [],
+            'reports' => $reports[(int) $r->id] ?? [],
             'status' => $r->status,
             'error' => $r->error,
+            'notice' => $r->status === 'failed' && $r->source !== self::NOTICE ? EmailState::noticeText($r->notice) : null,
             'by' => $r->user_id ? ($r->user_name ?? 'User #' . (int) $r->user_id) : null,
         ], $rows);
     }
