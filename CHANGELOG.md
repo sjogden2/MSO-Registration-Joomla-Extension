@@ -2,20 +2,28 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [Unreleased]
+## [1.38.0] - Unreleased
 
-Bounces, steps 2 and 3 (plan Phase 12): the report reader and the mailbox reader. Nothing uses them yet, so nothing
-changes on a site; no version bump.
+Bounces, step 4a (plan Phase 12): the component reads the bounce mailbox and stores the bounces of its own emails. They
+are not shown yet: the Submissions page, *Check now* and the template's *Failures and bounces* notification come next.
+Setup: `tech_docs/EMAIL_SYSTEM.md` "Setting up bounces".
 
 ### Added
+- **Options → Bounce Mailbox:** *Read Bounces*, IMAP server, port, user, **App Password**, folder and **Cron Key**. The
+  app password and the key are write-only: the page never shows them; leave the box blank to keep them.
+- **Cron URL** `index.php?option=com_regforms&task=bounces.check&format=json` with the Cron Key in an `X-RegForms-Key`
+  header (every 15 minutes from SiteGround's Cron Jobs). It reads new messages since the last run, downloads only
+  delivery reports, and stores a report only when it is about an email this site logged, of a tournament that is not
+  hidden: one row per failed address, tied to the address the email went to (or to none, listed anyway). It does
+  nothing while every tournament is hidden. The mailbox is never changed. 10 wrong keys from one address within an hour
+  block it for the rest of the hour. Security: `tech_docs/SECURITY.md` "Bounce check".
 - `BounceReport` reads a delivery report (bounce): which address failed, why, and which email it was about (its
   Message-ID). It reads Google's relay format (empty status part, `X-Failed-Recipients`, the reason in the text) and the
-  standard RFC 3464 one, ignores delay notices, and keeps reports it cannot read for the admin to see. How it decides:
-  `tech_docs/EMAIL_SYSTEM.md` "Bounces".
+  standard RFC 3464 one, ignores delay notices, and keeps reports it cannot read for the admin to see.
 - `ImapClient` reads a mailbox over TLS without PHP's `imap` extension (the host has none, and PHP 8.4 dropped it):
   sign in, open a folder read-only, list new messages by UID or date, fetch headers and messages without marking them
-  read. It never deletes, moves or flags anything, and always verifies the server's certificate. Step 3 of the bounce
-  work; nothing uses it yet.
+  read. It never deletes, moves or flags anything, and always verifies the server's certificate.
+- New tables `#__regforms_email_bounces` and `#__regforms_bounce_mailbox` (`tech_docs/DATABASE.md`).
 
 ## [1.37.0] - Unreleased
 

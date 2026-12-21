@@ -35,6 +35,76 @@
             filter="integer"
         />
     </fieldset>
+    <fieldset name="bounces" label="COM_REGFORMS_CONFIG_BOUNCES_LABEL" description="COM_REGFORMS_CONFIG_BOUNCES_DESC"
+        addfieldprefix="Joomla\Component\Regforms\Administrator\Field">
+        <field
+            name="bounce_enabled"
+            type="radio"
+            layout="joomla.form.field.radio.switcher"
+            label="COM_REGFORMS_CONFIG_BOUNCE_ENABLED_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_ENABLED_DESC"
+            default="0"
+            filter="integer"
+            >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
+            name="bounce_host"
+            type="text"
+            label="COM_REGFORMS_CONFIG_BOUNCE_HOST_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_HOST_DESC"
+            default="imap.gmail.com"
+            filter="string"
+            showon="bounce_enabled:1"
+        />
+        <field
+            name="bounce_port"
+            type="number"
+            label="COM_REGFORMS_CONFIG_BOUNCE_PORT_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_PORT_DESC"
+            default="993"
+            min="1"
+            max="65535"
+            filter="integer"
+            showon="bounce_enabled:1"
+        />
+        <field
+            name="bounce_user"
+            type="text"
+            label="COM_REGFORMS_CONFIG_BOUNCE_USER_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_USER_DESC"
+            default=""
+            filter="string"
+            autocomplete="off"
+            showon="bounce_enabled:1"
+        />
+        <field
+            name="bounce_password"
+            type="secret"
+            label="COM_REGFORMS_CONFIG_BOUNCE_PASSWORD_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_PASSWORD_DESC"
+            autocomplete="new-password"
+            showon="bounce_enabled:1"
+        />
+        <field
+            name="bounce_folder"
+            type="text"
+            label="COM_REGFORMS_CONFIG_BOUNCE_FOLDER_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_FOLDER_DESC"
+            default="INBOX"
+            filter="string"
+            showon="bounce_enabled:1"
+        />
+        <field
+            name="bounce_cron_key"
+            type="secret"
+            label="COM_REGFORMS_CONFIG_BOUNCE_CRON_KEY_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_CRON_KEY_DESC"
+            autocomplete="new-password"
+            showon="bounce_enabled:1"
+        />
+    </fieldset>
     <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
         <field
             name="rules"

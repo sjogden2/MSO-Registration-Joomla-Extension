@@ -36,6 +36,24 @@ final class BounceReport
     }
 
     /**
+     * The report's own identity, from its headers: its Message-ID (without <>) and Date (UTC, Y-m-d H:i:s), each null
+     * when missing or unreadable. The same report read twice has the same Message-ID (BounceCheck stores it once).
+     *
+     * @return array{id: ?string, date: ?string}
+     */
+    public static function identity(string $headerBlock): array
+    {
+        $h = self::headers($headerBlock);
+        $date = null;
+        if (isset($h['date'])) {
+            $time = strtotime(preg_replace('/\s*\([^)]*\)\s*$/', '', $h['date']));
+            $date = $time !== false ? gmdate('Y-m-d H:i:s', $time) : null;
+        }
+
+        return ['id' => self::messageId($h['message-id'] ?? ''), 'date' => $date];
+    }
+
+    /**
      * @return ?array{kind: string, messageId: ?string, subject: ?string,
      *         recipients: list<array{address: string, action: string, status: ?string, reason: string}>}
      *         null when the message is not a delivery report. kind: `failure` (at least one recipient failed),

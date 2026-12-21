@@ -203,10 +203,11 @@ because each has its own group.
 ## Bounces
 
 A bounce is a delivery report sent back to the envelope sender, the tournament's From (see
-[Separate inboxes per tournament](#separate-inboxes-per-tournament-replies-and-bounces)). The component will read them
-from a bounce mailbox and tie each to the email and address it is about (plan Phase 12; the steps land over several
-versions: the Message-ID and per-address rows in the [email log](#email-log) since 1.36.0, the report reader since this
-section was added; the mailbox and the flags follow).
+[Separate inboxes per tournament](#separate-inboxes-per-tournament-replies-and-bounces)). The component reads them
+from a bounce mailbox and ties each to the email and address it is about (plan Phase 12): the Message-ID and per-address
+rows in the [email log](#email-log) since 1.36.0, reading and storing bounces since 1.38.0 ([Setting up
+bounces](#setting-up-bounces)). Showing them on the Submissions page, the *Check now* button and the template's
+*Failures and bounces* notification follow in later versions; until then they are stored, not shown.
 
 **Reading a report** (`site/src/Service/BounceReport.php`, no mail extension needed):
 
@@ -243,6 +244,60 @@ PHP 8.4 dropped it from core):
   app password is). Errors name the host and the server's reply, never the password; a refused sign-in reminds the admin
   that Gmail needs an app password and IMAP turned on.
 - Tested against a scripted server (`tests/README.md`), and checked against `imap.gmail.com` (TLS, greeting, logout).
+
+**A check** (`site/src/Service/BounceCheck.php`, 1.38.0; run by the cron URL):
+
+- **Only while some tournament is not hidden.** With every tournament hidden it does not connect, and the position does
+  not move.
+- **Where it starts.** The mailbox position is the last UID handled, kept with the folder's UIDVALIDITY and the mailbox
+  it belongs to (`user@host:port/folder`). The first read (or after the mailbox setting or the UIDVALIDITY changes)
+  starts one day before the oldest logged send that a report could still be about: one with a Message-ID, of a
+  tournament that is not hidden. Older mail is never read. With nothing to read it starts after the newest message.
+- **What it downloads.** Headers first, in batches of 100; a whole message only when its headers say it is a delivery
+  report (`BounceReport::isCandidate()`) and it is under 5 MB.
+- **Which reports are stored** (`BounceMatch`, Joomla-free): one whose Message-ID names a logged send of a tournament that
+  is not hidden. Each failed address becomes a row, tied to that send's recipient row with the same address (any
+  case), or to none when the send did not go to it (listed, never dropped). An unreadable report of a logged send is one
+  row without an address. Delay notices, reports about other mail (the bounce user also gets the groups' own mail) and
+  reports about hidden tournaments' sends are counted, not stored.
+- **Once.** A report is stored once (its own Message-ID, else a hash of it), also when it is read again after the position
+  was reset.
+- **Limits.** One check at a time (a named database lock; a second one stops at once); about 20 seconds per run, the rest
+  read by the next run. A run that cannot read the mailbox keeps the position and records why
+  (`#__regforms_bounce_mailbox.last_error`); the cron URL answers HTTP 500 with the reason.
+
+### Setting up bounces
+
+Needs 1.38.0 and the tournaments' From addresses set up as groups ([Separate inboxes per
+tournament](#separate-inboxes-per-tournament-replies-and-bounces)).
+
+1. **A bounce user** (Admin console → Directory → Users → Add new user), e.g. `bounces@<domain>`. It needs a licence with
+   Gmail. Sign in as it once, turn on **2-Step Verification**, then create an **app password** (Google Account → Security
+   → App passwords). Copy it now: Google shows it once.
+2. **IMAP on** for it: Admin console → Apps → Google Workspace → Gmail → **End User Access** → *POP and IMAP access*:
+   enable IMAP for the bounce user's organisational unit.
+3. **Member of every tournament group**, with **Subscription** *Each email* (Admin console → Directory → Groups → the
+   group → Members → Add members). Bounces come to the group's address; the group delivers them to its members. **A
+   new tournament's group needs the bounce user added too**, or its bounces are never read.
+4. **Options** (Components → Registration Forms → Options → **Bounce Mailbox**): *Read Bounces* Yes; *IMAP Server*
+   `imap.gmail.com`, *Port* 993, *User* the bounce user's address, *App Password* the app password, *Folder* `INBOX`.
+   The app password and the Cron Key are never shown again once saved: leave the box blank to keep them, type a new
+   value to replace one.
+5. **Cron Key** (same tab): a random value of at least 24 characters, e.g. from a password manager. Changing it stops
+   the cron job until the job has the new key.
+6. **Cron job** (SiteGround: Site Tools → Devs → **Cron Jobs**), every 15 minutes:
+
+   ```
+   curl -sS --fail-with-body -H 'X-RegForms-Key: <the Cron Key>' 'https://<site>/index.php?option=com_regforms&task=bounces.check&format=json'
+   ```
+
+   The key goes in a header, so it stays out of the web server's access log. The answer is JSON: `success`, a one-line
+   `message` (e.g. *Read 12 messages (1 delivery report): 1 bounce stored.*) and the counts. HTTP 500 when the mailbox
+   could not be read (`--fail-with-body` then makes the job fail and show why), 403 for a missing or wrong key, 429 after
+   10 wrong keys from one address within an hour.
+7. **Try it:** in a draft tournament, submit a test entry whose email address is at a domain that does not exist (a typo
+   of a real one). Google bounces it within a minute; after the next cron run the bounce is in
+   `#__regforms_email_bounces` (the Submissions page shows bounces in a later version).
 
 ## Email log
 

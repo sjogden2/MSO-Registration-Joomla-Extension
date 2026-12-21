@@ -6041,6 +6041,263 @@ $T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the
     }
 });
 
+// ───────────────────────────── bounces (plan Phase 12, step 4a) ─────────────────────────────
+
+const BOUNCE_KEY = 'it-cron-key-0123456789abcdefghij';
+const BOUNCE_PASS = 'it-imap-secret "q\\x';
+
+/** A fake bounce mailbox (tests/fake-imap/server.php, certificate trusted by the dev site) and the Options pointing at it */
+function bounceBox(): array
+{
+    $dir = sys_get_temp_dir() . '/it-bounces-' . getmypid() . '-' . bin2hex(random_bytes(3));
+    mkdir($dir);
+    $cert = getenv('REGFORMS_FAKE_IMAP_CERT');
+    check(is_string($cert) && is_file($cert), 'REGFORMS_FAKE_IMAP_CERT not set: run through devenv/run-integration.sh');
+    $box = ['dir' => $dir, 'spec' => "$dir/spec.json", 'log' => "$dir/imap.log", 'messages' => [], 'uidValidity' => 77];
+    bounceSpec($box);
+    $box['proc'] = proc_open([PHP_BINARY, dirname(__DIR__) . '/fake-imap/server.php', $box['spec']],
+        [1 => ['file', '/dev/null', 'w'], 2 => ['file', "$dir/err", 'w']], $pipes);
+    for ($i = 0; $i < 100 && !is_file("$dir/port"); $i++) {
+        usleep(50000);
+    }
+    $box['port'] = (int) @file_get_contents("$dir/port");
+    check($box['port'] > 0, 'fake IMAP server did not start: ' . @file_get_contents("$dir/err"));
+    bounceOptions(['bounce_port' => $box['port']]);
+    q('DELETE FROM jos_regforms_bounce_mailbox');
+
+    return $box;
+}
+
+function bounceSpec(array $box): void
+{
+    file_put_contents($box['spec'], json_encode(['cert' => getenv('REGFORMS_FAKE_IMAP_CERT'), 'user' => 'bounces@example.org',
+        'password' => BOUNCE_PASS, 'log' => $box['log'], 'portFile' => $box['dir'] . '/port', 'mode' => '',
+        'folders' => ['INBOX' => ['uidValidity' => $box['uidValidity'], 'messages' => $box['messages']]]]));
+}
+
+/** Add a message to the fake mailbox (a later connection sees it) */
+function bounceAdd(array &$box, string $raw, ?string $date = null): int
+{
+    $uid = ($box['messages'] ? max(array_column($box['messages'], 'uid')) : 40) + 1;
+    file_put_contents($file = $box['dir'] . "/$uid.eml", $raw);
+    $box['messages'][] = ['uid' => $uid, 'file' => $file, 'date' => $date ?? gmdate('Y-m-d')];
+    bounceSpec($box);
+
+    return $uid;
+}
+
+function bounceStop(array $box): void
+{
+    proc_terminate($box['proc']);
+    proc_close($box['proc']);
+    array_map('unlink', glob($box['dir'] . '/*') ?: []);
+    @rmdir($box['dir']);
+    q("UPDATE jos_extensions SET params = '{}' WHERE element = 'com_regforms' AND type = 'component'");
+    q('DELETE FROM jos_regforms_bounce_mailbox');
+}
+
+/** Set Options (component params) directly; the rest of the bounce settings point at the fake mailbox */
+function bounceOptions(array $set): void
+{
+    global $db;
+    $params = json_decode((string) (one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'] ?? '{}'), true) ?: [];
+    $params = $set + $params + ['bounce_enabled' => 1, 'bounce_host' => 'localhost', 'bounce_user' => 'bounces@example.org',
+        'bounce_password' => BOUNCE_PASS, 'bounce_folder' => 'INBOX', 'bounce_cron_key' => BOUNCE_KEY];
+    q("UPDATE jos_extensions SET params = '" . $db->real_escape_string(json_encode($params)) . "' WHERE element = 'com_regforms' AND type = 'component'");
+}
+
+/** Call the cron URL */
+function bounceCron(?string $key = BOUNCE_KEY): array
+{
+    return http('GET', '/index.php?option=com_regforms&task=bounces.check&format=json', null, $key === null ? [] : ['X-RegForms-Key' => $key]);
+}
+
+/** Google's bounce (the unit fixture) for a Message-ID and address; $reportId makes it a distinct report */
+function googleBounce(string $messageId, string $address, string $reportId): string
+{
+    return str_replace(['bounceTest0riginal1d0000000000000000000000@example.org', 'family@example.invalid', 'report0000.example.GMR@mx.google.com'],
+        [$messageId, $address, $reportId], file_get_contents(dirname(__DIR__) . '/Unit/fixtures/bounces/google-failure-nxdomain.eml'));
+}
+
+/** A team entry whose confirmation went to $email: its submission id, the logged send and the recipient row */
+function bouncedSend(array $f, string $team, string $email): array
+{
+    resetThrottle();
+    [$root, , $r] = submitTeam($f, $team, [], 1, $email);
+    ok($r, 'submit');
+    $sid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+    $log = one("SELECT id, message_id FROM jos_regforms_email_log WHERE submission_id = $sid ORDER BY id DESC LIMIT 1");
+    check(!empty($log['message_id']), 'the send has no Message-ID');
+    $rcpt = one("SELECT id FROM jos_regforms_email_log_recipients WHERE log_id = {$log['id']} AND address = '$email'");
+    check($rcpt !== null, 'no recipient row for ' . $email);
+
+    return ['sid' => $sid, 'log' => (int) $log['id'], 'mid' => $log['message_id'], 'rcpt' => (int) $rcpt['id']];
+}
+
+function bouncesOf(int $logId): array
+{
+    return q("SELECT recipient_id, address, kind, status, reason FROM jos_regforms_email_bounces WHERE log_id = $logId ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+}
+
+$T('[BX1] cron URL: key required, wrong keys limited, nothing to do while off', function () use ($f) {
+    resetThrottle();
+    try {
+        q("UPDATE jos_extensions SET params = '{}' WHERE element = 'com_regforms' AND type = 'component'");
+        $r = bounceCron();
+        check($r['status'] === 403 && str_contains($r['json']['message'] ?? '', 'needs a Cron Key of at least 24 characters'), 'no key set: ' . $r['body']);
+        bounceOptions(['bounce_cron_key' => 'short-key-0123456789']);
+        check(bounceCron('short-key-0123456789')['status'] === 403, 'a key shorter than 24 characters is refused even when sent');
+
+        bounceOptions(['bounce_cron_key' => BOUNCE_KEY, 'bounce_enabled' => 0]);
+        check(bounceCron(null)['status'] === 403, 'no header');
+        $r = bounceCron('wrong-key-0123456789abcdefghij');
+        check($r['status'] === 403 && ($r['json']['message'] ?? '') === 'Missing or wrong X-RegForms-Key header.', 'wrong key: ' . $r['body']);
+        $r = http('GET', '/index.php?option=com_regforms&task=bounces.check&format=json&key=' . BOUNCE_KEY);
+        check($r['status'] === 403, 'the key in the URL is not accepted');
+
+        $r = bounceCron();
+        check($r['status'] === 200 && ($r['json']['data']['status'] ?? '') === 'off', 'right key, reading off: ' . $r['body']);
+
+        for ($i = 0; $i < 9; $i++) {
+            bounceCron('wrong-key-0123456789abcdefghij');
+        }
+        $r = bounceCron('wrong-key-0123456789abcdefghij');
+        check($r['status'] === 429, 'the 11th wrong key within the hour is limited: ' . $r['status']);
+        check(bounceCron()['status'] === 429, 'then the right key from that address waits too');
+    } finally {
+        resetThrottle();
+        q("UPDATE jos_extensions SET params = '{}' WHERE element = 'com_regforms' AND type = 'component'");
+    }
+});
+
+$T('[BX2] bounce check: reports of logged sends stored per address, read once, mailbox untouched', function () use ($f) {
+    $box = bounceBox();
+    try {
+        $a = bouncedSend($f, '701', 'family@example.invalid');
+        $b = bouncedSend($f, '702', 'other@example.invalid');
+        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-1@mx.google.com'));
+        bounceAdd($box, googleBounce('not-ours-1@elsewhere.example', 'someone@example.invalid', 'it-report-2@mx.google.com'));
+        bounceAdd($box, str_replace('<delayed-1@example.org>', '<' . $b['mid'] . '>', file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/google-delay.eml')));
+        bounceAdd($box, file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/not-a-report-reply.eml'));
+        bounceAdd($box, str_replace('odd-1@example.org', $b['mid'], file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/unknown-format-mailer-daemon.eml')));
+
+        $r = bounceCron();
+        check($r['status'] === 200 && ($r['json']['data']['status'] ?? '') === 'ok', 'run: ' . $r['body']);
+        $c = $r['json']['data']['counts'];
+        check([$c['read'], $c['reports'], $c['stored'], $c['notOurs'], $c['delays'], $c['firstRead']] === [5, 4, 2, 1, 1, true], 'counts: ' . json_encode($c));
+        check(str_starts_with($r['json']['message'], 'Read 5 messages (4 delivery reports): 2 bounces stored, 1 delay notice ignored, 1 report about other mail.'), $r['json']['message']);
+
+        $rows = bouncesOf($a['log']);
+        check(count($rows) === 1 && (int) $rows[0]['recipient_id'] === $a['rcpt'] && $rows[0]['kind'] === 'failure'
+            && str_starts_with($rows[0]['reason'], 'Address not found: DNS Error'), 'stored against the recipient: ' . json_encode($rows));
+        $rows = bouncesOf($b['log']);
+        check(count($rows) === 1 && $rows[0]['kind'] === 'unreadable' && $rows[0]['recipient_id'] === null, 'unreadable kept: ' . json_encode($rows));
+        check((int) one("SELECT COUNT(*) n FROM jos_regforms_email_bounces WHERE address = 'someone@example.invalid'")['n'] === 0, 'other mail not stored');
+
+        // Nothing new: nothing read; the mailbox position and the commands show it is only read
+        $r = bounceCron();
+        check(($r['json']['data']['counts']['read'] ?? -1) === 0 && !$r['json']['data']['counts']['firstRead'], 'second run reads nothing: ' . $r['body']);
+        $state = one('SELECT mailbox, uid_validity, last_uid, last_error FROM jos_regforms_bounce_mailbox WHERE id = 1');
+        check($state['last_uid'] === '45' && $state['uid_validity'] === '77' && $state['last_error'] === null
+            && $state['mailbox'] === 'bounces@example.org@localhost:' . $box['port'] . '/INBOX', 'state: ' . json_encode($state));
+        $log = file_get_contents($box['log']);
+        check(!preg_match('/\b(SELECT|STORE|EXPUNGE|COPY|MOVE|DELETE|APPEND)\b|BODY\[/', $log) && str_contains($log, 'EXAMINE "INBOX"')
+            && file_get_contents($box['log'] . '.seen') === '[]', 'the mailbox was changed: ' . $log);
+        check(!str_contains($log, 'it-imap-secret'), 'the password is in the server log');
+        check(substr_count($log, 'BODY.PEEK[]') === 4, 'only the 4 reports were downloaded, not the reply: ' . $log);
+
+        // A new message: read alone; the same report again (another UID) is not stored twice
+        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-1@mx.google.com'));
+        $r = bounceCron();
+        $c = $r['json']['data']['counts'];
+        check([$c['read'], $c['stored'], $c['already']] === [1, 0, 1], 'the same report again: ' . json_encode($c));
+        check(count(bouncesOf($a['log'])) === 1, 'stored twice');
+
+        // A new UIDVALIDITY (the folder was recreated): read as for the first time, nothing stored twice
+        $box['uidValidity'] = 78;
+        bounceSpec($box);
+        $c = bounceCron()['json']['data']['counts'];
+        check($c['firstRead'] && $c['read'] === 6 && $c['stored'] === 0 && $c['already'] === 3, 'new UIDVALIDITY: ' . json_encode($c));
+
+        // Bounces go with the entry
+        q("DELETE FROM jos_regforms_submissions WHERE id = {$a['sid']}");
+        check(bouncesOf($a['log']) === [], 'bounces kept after the entry was deleted');
+    } finally {
+        bounceStop($box);
+    }
+});
+
+$T('[BX3] bounce check: hidden tournaments are left alone; all hidden = mailbox not read', function () use ($f) {
+    $box = bounceBox();
+    $statuses = q('SELECT id, status FROM jos_regforms_tournaments')->fetch_all(MYSQLI_ASSOC);
+    try {
+        $a = bouncedSend($f, '711', 'family@example.invalid');
+        check(bounceCron()['json']['data']['counts']['firstRead'] ?? false, 'first run (empty mailbox) sets the position');
+        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-h1@mx.google.com'));
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden' WHERE id = {$f['t']}");
+        $c = bounceCron()['json']['data']['counts'] ?? [];
+        check(($c['read'] ?? 0) === 1 && ($c['hidden'] ?? 0) === 1 && ($c['stored'] ?? -1) === 0 && bouncesOf($a['log']) === [],
+            'a hidden tournament\'s bounce: ' . json_encode($c));
+
+        q("UPDATE jos_regforms_tournaments SET status = 'hidden'");
+        $before = one('SELECT last_uid FROM jos_regforms_bounce_mailbox WHERE id = 1');
+        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-h2@mx.google.com'));
+        $logBefore = file_exists($box['log']) ? file_get_contents($box['log']) : '';
+        $r = bounceCron();
+        check($r['status'] === 200 && ($r['json']['data']['status'] ?? '') === 'idle', 'all hidden: ' . $r['body']);
+        check((file_exists($box['log']) ? file_get_contents($box['log']) : '') === $logBefore, 'the mailbox was opened while every tournament is hidden');
+        check(one('SELECT last_uid FROM jos_regforms_bounce_mailbox WHERE id = 1') == $before, 'the position moved while all hidden');
+    } finally {
+        foreach ($statuses as $s) {
+            q("UPDATE jos_regforms_tournaments SET status = '{$s['status']}' WHERE id = {$s['id']}");
+        }
+        bounceStop($box);
+    }
+});
+
+$T('[BX4] bounce check: a refused sign-in fails loudly without the password; Options never show it', function () use ($f) {
+    $box = bounceBox();
+    try {
+        bounceOptions(['bounce_password' => 'wrong-pass-4711']);
+        $r = bounceCron();
+        check($r['status'] === 500 && str_contains($r['json']['message'] ?? '', 'Sign-in refused by localhost') && !str_contains($r['body'], 'wrong-pass-4711'),
+            'refused sign-in: ' . $r['status'] . ' ' . $r['body']);
+        $state = one('SELECT last_error, last_ok FROM jos_regforms_bounce_mailbox WHERE id = 1');
+        check(str_contains((string) $state['last_error'], 'Sign-in refused') && $state['last_ok'] === null && !str_contains((string) $state['last_error'], 'wrong-pass'),
+            'state: ' . json_encode($state));
+
+        bounceOptions(['bounce_password' => BOUNCE_PASS, 'bounce_user' => '']);
+        $r = bounceCron();
+        check($r['status'] === 500 && str_contains($r['json']['message'] ?? '', 'needs the server, the user and its app password'), 'not set up: ' . $r['body']);
+        bounceOptions(['bounce_user' => 'bounces@example.org']);
+
+        // The Options page never carries the saved secrets; saving with the boxes blank keeps them, typing replaces
+        [$jar] = adminSession();
+        $page = http('GET', '/administrator/index.php?option=com_config&view=component&component=com_regforms', null, [], $jar)['body'];
+        check(str_contains($page, 'jform_bounce_password') && str_contains($page, 'jform_bounce_cron_key'), 'secret fields not on the Options page');
+        check(!str_contains($page, 'it-imap-secret') && !str_contains($page, 'it-cron-key'), 'a secret is in the Options page');
+        check(str_contains($page, 'Saved (not shown)'), 'the saved hint is missing');
+        preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $m);
+        preg_match('/<input type="hidden" name="id" value="(\d+)"/', $page, $id);
+        $post = ['id' => $id[1] ?? 0, 'task' => 'component.apply', 'option' => 'com_config', 'component' => 'com_regforms', $m[1] => 1,
+            'jform' => ['captcha' => '', 'sender_domains' => 'saved.example', 'email_max_per_hour' => 0, 'bounce_enabled' => 1, 'bounce_host' => 'localhost',
+                'bounce_port' => $box['port'], 'bounce_user' => 'bounces@example.org', 'bounce_password' => '', 'bounce_folder' => 'INBOX', 'bounce_cron_key' => '']];
+        http('POST', '/administrator/index.php?option=com_config', $post, [], $jar);
+        $params = json_decode(one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'], true);
+        check(($params['sender_domains'] ?? '') === 'saved.example', 'the Options save did not happen');
+        check(($params['bounce_password'] ?? null) === BOUNCE_PASS && ($params['bounce_cron_key'] ?? null) === BOUNCE_KEY, 'blank boxes did not keep the secrets: ' . json_encode(array_keys($params)));
+        check(bounceCron()['status'] === 200, 'still works after the save');
+        $post['jform']['bounce_cron_key'] = 'a-new-cron-key-0123456789abcdef';
+        http('POST', '/administrator/index.php?option=com_config', $post, [], $jar);
+        $params = json_decode(one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'], true);
+        check(($params['bounce_cron_key'] ?? null) === 'a-new-cron-key-0123456789abcdef' && $params['bounce_password'] === BOUNCE_PASS, 'typing a new key replaces it');
+        check(bounceCron()['status'] === 403 && bounceCron('a-new-cron-key-0123456789abcdef')['status'] === 200, 'the old key stops working');
+    } finally {
+        resetThrottle();
+        bounceStop($box);
+    }
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;
