@@ -4,13 +4,18 @@ All notable changes to com_regforms will be documented in this file.
 
 ## [Unreleased]
 
-Bounces, step 2 (plan Phase 12): the report reader. Nothing uses it yet, so nothing changes on a site; no version bump.
+Bounces, steps 2 and 3 (plan Phase 12): the report reader and the mailbox reader. Nothing uses them yet, so nothing
+changes on a site; no version bump.
 
 ### Added
 - `BounceReport` reads a delivery report (bounce): which address failed, why, and which email it was about (its
   Message-ID). It reads Google's relay format (empty status part, `X-Failed-Recipients`, the reason in the text) and the
   standard RFC 3464 one, ignores delay notices, and keeps reports it cannot read for the admin to see. How it decides:
   `tech_docs/EMAIL_SYSTEM.md` "Bounces".
+- `ImapClient` reads a mailbox over TLS without PHP's `imap` extension (the host has none, and PHP 8.4 dropped it):
+  sign in, open a folder read-only, list new messages by UID or date, fetch headers and messages without marking them
+  read. It never deletes, moves or flags anything, and always verifies the server's certificate. Step 3 of the bounce
+  work; nothing uses it yet.
 
 ## [1.37.0] - Unreleased
 

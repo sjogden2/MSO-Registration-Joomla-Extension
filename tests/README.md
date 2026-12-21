@@ -16,6 +16,10 @@ curl -sSLo tools/phpunit.phar https://phar.phpunit.de/phpunit-11.phar
 JOOMLA_ROOT=/path/to/joomla5 php tools/phpunit.phar
 ```
 
+`ImapClientTest` starts a scripted IMAP server over TLS (`tests/fake-imap/server.php`) as a subprocess on a free port,
+with a certificate made for the run: it needs PHP's `openssl` extension and `proc_open`, nothing else. The server logs
+every command and tracks `\Seen` flags, so the test shows the client never changes the mailbox.
+
 ## Integration
 
 ```bash
