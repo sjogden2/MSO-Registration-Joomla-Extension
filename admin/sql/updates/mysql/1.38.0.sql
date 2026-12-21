@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_email_bounces` (
     `status` VARCHAR(12) NULL COMMENT 'Enhanced status code (e.g. 5.1.1) when the report gives one',
     `reason` VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'One line from the report',
     `report_key` CHAR(64) NOT NULL COMMENT 'sha256 of the report Message-ID (else of the report): each report is stored once',
-    `reported_at` DATETIME NOT NULL COMMENT 'UTC: the report Date header, else when it was read',
+    `arrived_at` DATETIME NULL COMMENT 'UTC: when the mailbox received the report (IMAP INTERNALDATE); NULL when the server gave none (never notified)',
     `created` DATETIME NOT NULL COMMENT 'UTC: when it was read',
     PRIMARY KEY (`id`),
     UNIQUE KEY `idx_report` (`report_key`, `address`),

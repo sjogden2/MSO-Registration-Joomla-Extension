@@ -6075,12 +6075,12 @@ function bounceSpec(array $box): void
         'folders' => ['INBOX' => ['uidValidity' => $box['uidValidity'], 'messages' => $box['messages']]]]));
 }
 
-/** Add a message to the fake mailbox (a later connection sees it) */
-function bounceAdd(array &$box, string $raw, ?string $date = null): int
+/** Add a message to the fake mailbox (a later connection sees it); $internalDate: the server's arrival time, IMAP format */
+function bounceAdd(array &$box, string $raw, ?string $date = null, ?string $internalDate = null): int
 {
     $uid = ($box['messages'] ? max(array_column($box['messages'], 'uid')) : 40) + 1;
     file_put_contents($file = $box['dir'] . "/$uid.eml", $raw);
-    $box['messages'][] = ['uid' => $uid, 'file' => $file, 'date' => $date ?? gmdate('Y-m-d')];
+    $box['messages'][] = ['uid' => $uid, 'file' => $file, 'date' => $date ?? gmdate('Y-m-d')] + ($internalDate !== null ? ['internalDate' => $internalDate] : []);
     bounceSpec($box);
 
     return $uid;
@@ -6175,7 +6175,7 @@ $T('[BX2] bounce check: reports of logged sends stored per address, read once, m
     try {
         $a = bouncedSend($f, '701', 'family@example.invalid');
         $b = bouncedSend($f, '702', 'other@example.invalid');
-        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-1@mx.google.com'));
+        bounceAdd($box, googleBounce($a['mid'], 'family@example.invalid', 'it-report-1@mx.google.com'), null, gmdate('j-M-Y') . ' 03:04:05 -0500');
         bounceAdd($box, googleBounce('not-ours-1@elsewhere.example', 'someone@example.invalid', 'it-report-2@mx.google.com'));
         bounceAdd($box, str_replace('<delayed-1@example.org>', '<' . $b['mid'] . '>', file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/google-delay.eml')));
         bounceAdd($box, file_get_contents(__DIR__ . '/../Unit/fixtures/bounces/not-a-report-reply.eml'));
@@ -6190,6 +6190,9 @@ $T('[BX2] bounce check: reports of logged sends stored per address, read once, m
         $rows = bouncesOf($a['log']);
         check(count($rows) === 1 && (int) $rows[0]['recipient_id'] === $a['rcpt'] && $rows[0]['kind'] === 'failure'
             && str_starts_with($rows[0]['reason'], 'Address not found: DNS Error'), 'stored against the recipient: ' . json_encode($rows));
+        // The arrival time is the mailbox's own (INTERNALDATE, in UTC), not the report's Date header (16 Apr 2026)
+        $arrived = one("SELECT arrived_at FROM jos_regforms_email_bounces WHERE log_id = {$a['log']}")['arrived_at'];
+        check($arrived === gmdate('Y-m-d') . ' 08:04:05', 'arrived_at: ' . var_export($arrived, true));
         $rows = bouncesOf($b['log']);
         check(count($rows) === 1 && $rows[0]['kind'] === 'unreadable' && $rows[0]['recipient_id'] === null, 'unreadable kept: ' . json_encode($rows));
         check((int) one("SELECT COUNT(*) n FROM jos_regforms_email_bounces WHERE address = 'someone@example.invalid'")['n'] === 0, 'other mail not stored');

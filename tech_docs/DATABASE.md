@@ -184,7 +184,7 @@ Bounces read from the bounce mailbox (1.38.0, plan Phase 12; [EMAIL_SYSTEM.md](E
 | `status` | VARCHAR(12), NULL | Enhanced status code, e.g. `5.1.1`, when the report gives one (Google's own reports do not) |
 | `reason` | VARCHAR(500) | One line from the report |
 | `report_key` | CHAR(64) | sha256 of the report's Message-ID (else of the report): with `address` unique, so a report is stored once |
-| `reported_at` | DATETIME | UTC: the report's Date, else when it was read |
+| `arrived_at` | DATETIME, NULL | UTC: when the bounce mailbox received the report (the IMAP server's INTERNALDATE, not the report's own Date header, which the bouncing server writes). NULL when the server gave none: such a bounce is never notified. The notification's 48-hour window starts here |
 | `created` | DATETIME | UTC: when it was read |
 
 Indexes `UNIQUE (report_key, address)`, `(log_id)`, `(recipient_id)`.

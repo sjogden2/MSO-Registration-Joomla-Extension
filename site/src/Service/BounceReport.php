@@ -35,22 +35,10 @@ final class BounceReport
         return (bool) preg_match('/\b(mailer-daemon|postmaster|mail delivery (subsystem|system))\b/i', $h['from'] ?? '');
     }
 
-    /**
-     * The report's own identity, from its headers: its Message-ID (without <>) and Date (UTC, Y-m-d H:i:s), each null
-     * when missing or unreadable. The same report read twice has the same Message-ID (BounceCheck stores it once).
-     *
-     * @return array{id: ?string, date: ?string}
-     */
-    public static function identity(string $headerBlock): array
+    /** The report's own Message-ID (without <>), or null: the same report read twice has the same one (stored once) */
+    public static function reportId(string $headerBlock): ?string
     {
-        $h = self::headers($headerBlock);
-        $date = null;
-        if (isset($h['date'])) {
-            $time = strtotime(preg_replace('/\s*\([^)]*\)\s*$/', '', $h['date']));
-            $date = $time !== false ? gmdate('Y-m-d H:i:s', $time) : null;
-        }
-
-        return ['id' => self::messageId($h['message-id'] ?? ''), 'date' => $date];
+        return self::messageId(self::headers($headerBlock)['message-id'] ?? '');
     }
 
     /**

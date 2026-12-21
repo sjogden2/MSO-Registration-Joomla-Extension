@@ -126,7 +126,7 @@ final class BounceCheck
                     if ($h['size'] > self::MAX_SIZE) {
                         $counts['tooLarge']++;
                     } elseif (($raw = $client->message($uid)) !== null) {
-                        $this->handle($raw, $counts);
+                        $this->handle($raw, $h['arrived'], $counts);
                     }
                 }
                 $counts['read']++;
@@ -143,8 +143,11 @@ final class BounceCheck
         return self::result(self::OK, $message, $counts);
     }
 
-    /** One downloaded report: matched and stored (BounceMatch), or counted */
-    private function handle(string $raw, array &$counts): void
+    /**
+     * One downloaded report: matched and stored (BounceMatch), or counted. $arrived: when the mailbox received it (UTC),
+     * the time the notification's 48-hour window starts from (tech_docs/EMAIL_SYSTEM.md "Bounces").
+     */
+    private function handle(string $raw, ?string $arrived, array &$counts): void
     {
         $report = BounceReport::parse($raw);
         if ($report === null) {
@@ -163,19 +166,18 @@ final class BounceCheck
             return;
         }
 
-        $identity = BounceReport::identity(preg_split('/\r?\n\r?\n/', $raw, 2)[0]);
-        $key = hash('sha256', $identity['id'] ?? $raw);
+        $key = hash('sha256', BounceReport::reportId(preg_split('/\r?\n\r?\n/', $raw, 2)[0]) ?? $raw);
         $now = gmdate('Y-m-d H:i:s');
         $db = $this->db;
         foreach ($plan['rows'] as $row) {
             // INSERT IGNORE: a report read again (first read after a UIDVALIDITY change) is not stored twice
             $db->setQuery('INSERT IGNORE INTO ' . $db->quoteName('#__regforms_email_bounces')
-                . ' (' . implode(', ', $db->quoteName(['log_id', 'recipient_id', 'address', 'kind', 'status', 'reason', 'report_key', 'reported_at', 'created'])) . ')'
+                . ' (' . implode(', ', $db->quoteName(['log_id', 'recipient_id', 'address', 'kind', 'status', 'reason', 'report_key', 'arrived_at', 'created'])) . ')'
                 . ' VALUES (' . implode(', ', [
                     (int) $row['log_id'], $row['recipient_id'] !== null ? (int) $row['recipient_id'] : 'NULL',
                     $db->quote(mb_substr($row['address'], 0, 254)), $db->quote($row['kind']),
                     $row['status'] !== null ? $db->quote($row['status']) : 'NULL', $db->quote(mb_substr($row['reason'], 0, 500)),
-                    $db->quote($key), $db->quote($identity['date'] ?? $now), $db->quote($now),
+                    $db->quote($key), $arrived !== null ? $db->quote($arrived) : 'NULL', $db->quote($now),
                 ]) . ')')->execute();
             $db->getAffectedRows() > 0 ? $counts['stored']++ : $counts['already']++;
         }

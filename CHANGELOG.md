@@ -17,6 +17,9 @@ Setup: `tech_docs/EMAIL_SYSTEM.md` "Setting up bounces".
   hidden: one row per failed address, tied to the address the email went to (or to none, listed anyway). It does
   nothing while every tournament is hidden. The mailbox is never changed. 10 wrong keys from one address within an hour
   block it for the rest of the hour. Security: `tech_docs/SECURITY.md` "Bounce check".
+- Each bounce keeps when the mailbox received it (the IMAP server's own time). The notification that comes next is sent
+  only for bounces read within 48 hours of that; older ones (a backlog after every tournament was hidden, a cron
+  outage, the first read) will be admin flags only, never emails to families.
 - `BounceReport` reads a delivery report (bounce): which address failed, why, and which email it was about (its
   Message-ID). It reads Google's relay format (empty status part, `X-Failed-Recipients`, the reason in the text) and the
   standard RFC 3464 one, ignores delay notices, and keeps reports it cannot read for the admin to see.

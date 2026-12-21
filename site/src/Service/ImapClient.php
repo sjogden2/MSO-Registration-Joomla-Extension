@@ -125,17 +125,18 @@ final class ImapClient
     }
 
     /**
-     * The header block and size of each message, without marking them read.
+     * The header block, size and arrival time of each message, without marking them read. The arrival time is the
+     * server's own (INTERNALDATE: when the mailbox received it), in UTC as Y-m-d H:i:s; null when the server gives none.
      *
      * @param int[] $uids
-     * @return array<int, array{header: string, size: int}> by UID
+     * @return array<int, array{header: string, size: int, arrived: ?string}> by UID
      */
     public function headers(array $uids): array
     {
         $out = [];
         foreach (array_chunk(array_values(array_unique(array_map('intval', $uids))), self::BATCH) as $chunk) {
-            foreach ($this->fetch($chunk, 'RFC822.SIZE BODY.PEEK[HEADER]') as $uid => $item) {
-                $out[$uid] = ['header' => $item['literal'], 'size' => $item['size']];
+            foreach ($this->fetch($chunk, 'INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER]') as $uid => $item) {
+                $out[$uid] = ['header' => $item['literal'], 'size' => $item['size'], 'arrived' => $item['arrived']];
             }
         }
 
@@ -200,7 +201,8 @@ final class ImapClient
         $out = [];
         foreach ($untagged as [$line, $literals]) {
             if (preg_match('/^\* \d+ FETCH \(/i', $line) && preg_match('/\bUID (\d+)/i', $line, $m)) {
-                $out[(int) $m[1]] = ['literal' => $literals[0] ?? '', 'size' => preg_match('/RFC822\.SIZE (\d+)/i', $line, $s) ? (int) $s[1] : 0];
+                $out[(int) $m[1]] = ['literal' => $literals[0] ?? '', 'size' => preg_match('/RFC822\.SIZE (\d+)/i', $line, $s) ? (int) $s[1] : 0,
+                    'arrived' => preg_match('/INTERNALDATE "([^"]+)"/i', $line, $d) ? self::utc($d[1]) : null];
             }
         }
 
@@ -278,6 +280,14 @@ final class ImapClient
             @fclose($this->stream);
         }
         $this->stream = null;
+    }
+
+    /** An IMAP date-time (" 7-Jul-2026 02:44:25 -0700") in UTC as Y-m-d H:i:s, or null */
+    private static function utc(string $imapDate): ?string
+    {
+        $time = \DateTimeImmutable::createFromFormat('j-M-Y H:i:s O', trim($imapDate));
+
+        return $time ? $time->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s') : null;
     }
 
     private static function quote(string $value): string

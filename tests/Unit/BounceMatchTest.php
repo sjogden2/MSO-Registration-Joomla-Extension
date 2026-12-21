@@ -71,11 +71,10 @@ class BounceMatchTest extends TestCase
         $this->assertSame('hidden', BounceMatch::rows(self::report('unknown-format-mailer-daemon.eml'), self::send([], true))['outcome']);
     }
 
-    public function testTheReportIdentityComesFromItsOwnHeaders(): void
+    public function testTheReportIdComesFromItsOwnHeaders(): void
     {
         $raw = file_get_contents(__DIR__ . '/fixtures/bounces/google-failure-nxdomain.eml');
-        $this->assertSame(['id' => 'report0000.example.GMR@mx.google.com', 'date' => '2026-04-17 00:51:44'],
-            BounceReport::identity(preg_split('/\r?\n\r?\n/', $raw, 2)[0]));
-        $this->assertSame(['id' => null, 'date' => null], BounceReport::identity("From: a@example.org\r\nDate: not a date"));
+        $this->assertSame('report0000.example.GMR@mx.google.com', BounceReport::reportId(preg_split('/\r?\n\r?\n/', $raw, 2)[0]));
+        $this->assertNull(BounceReport::reportId("From: a@example.org\r\nIn-Reply-To: <x@example.org>"));
     }
 }

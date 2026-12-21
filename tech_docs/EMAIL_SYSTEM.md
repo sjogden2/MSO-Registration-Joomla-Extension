@@ -262,6 +262,14 @@ PHP 8.4 dropped it from core):
   reports about hidden tournaments' sends are counted, not stored.
 - **Once.** A report is stored once (its own Message-ID, else a hash of it), also when it is read again after the position
   was reset.
+- **When it arrived.** Each bounce keeps the time the bounce mailbox received the report: the IMAP server's own
+  INTERNALDATE, not the report's Date header (written by the bouncing server, so not to be trusted).
+- **Only fresh bounces notify** (decided 2026-12-21; the notification itself comes with the template's *Failures and
+  bounces* section). A bounce is notified only when it was read within **48 hours** of arriving. Older ones (read after
+  every tournament was hidden for a while, after a cron outage, on the first read of the mailbox, or a report that came
+  days late) are stored and shown to the admin as *too old to notify*, and never emailed to anyone: a family must not get
+  a notice about an email from months ago. A bounce without an arrival time is never notified. While every tournament is
+  hidden the position does not move, so the backlog is read when one is shown again: admin flags only.
 - **Limits.** One check at a time (a named database lock; a second one stops at once); about 20 seconds per run, the rest
   read by the next run. A run that cannot read the mailbox keeps the position and records why
   (`#__regforms_bounce_mailbox.last_error`); the cron URL answers HTTP 500 with the reason.

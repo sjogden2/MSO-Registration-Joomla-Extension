@@ -5,7 +5,7 @@
  *
  *   php server.php <spec.json>
  *
- * spec: {cert, user, password, folders: {name: {uidValidity, messages: [{uid, file, date}]}}, log, portFile, mode}
+ * spec: {cert, user, password, folders: {name: {uidValidity, messages: [{uid, file, date, internalDate?}]}}, log, portFile, mode}
  * Writes the port it listens on to portFile, appends every command line to log (LOGIN's password replaced), and
  * The spec is read again for each connection (cert and portFile only at start), so a test can add messages between
  * runs. After each command it writes the \Seen flags of every message to log + '.seen' (a FETCH of BODY[] without PEEK sets
@@ -135,6 +135,10 @@ while (true) {
                 }
                 $raw = file_get_contents($msg['file']);
                 $parts = ['UID ' . $msg['uid']];
+                if (stripos($items, 'INTERNALDATE') !== false) {
+                    // internalDate: the raw IMAP value (tests of other zones), else the day's midnight UTC
+                    $parts[] = 'INTERNALDATE "' . ($msg['internalDate'] ?? gmdate('d-M-Y H:i:s', strtotime($msg['date'] . ' UTC')) . ' +0000') . '"';
+                }
                 if (stripos($items, 'RFC822.SIZE') !== false) {
                     $parts[] = 'RFC822.SIZE ' . strlen($raw);
                 }

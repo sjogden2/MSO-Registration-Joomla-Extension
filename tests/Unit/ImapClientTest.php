@@ -51,7 +51,7 @@ class ImapClientTest extends TestCase
             'log' => self::$dir . "/$name.log", 'portFile' => self::$dir . "/$name.port",
             'folders' => ['INBOX' => ['uidValidity' => 640, 'messages' => [
                 ['uid' => 3, 'file' => $fixtures . 'not-a-report-reply.eml', 'date' => '2026-12-01'],
-                ['uid' => 7, 'file' => $fixtures . 'google-failure-nxdomain.eml', 'date' => '2026-12-10'],
+                ['uid' => 7, 'file' => $fixtures . 'google-failure-nxdomain.eml', 'date' => '2026-12-10', 'internalDate' => ' 9-Dec-2026 19:30:05 -0500'],
                 ['uid' => 12, 'file' => $fixtures . 'remote-rfc3464-mailbox-full.eml', 'date' => '2026-12-18'],
             ]], 'Empty' => ['uidValidity' => 9, 'messages' => []]],
         ];
@@ -97,6 +97,9 @@ class ImapClientTest extends TestCase
         $this->assertStringContainsString('X-Failed-Recipients: family@example.invalid', $headers[7]['header']);
         $this->assertStringNotContainsString('** Address not found **', $headers[7]['header']);
         $this->assertSame(filesize(__DIR__ . '/fixtures/bounces/google-failure-nxdomain.eml'), $headers[7]['size']);
+        // When the mailbox received it (the server's INTERNALDATE), in UTC
+        $this->assertSame('2026-12-10 00:30:05', $headers[7]['arrived']);
+        $this->assertSame('2026-12-18 00:00:00', $headers[12]['arrived']);
         // The whole message, byte for byte (a literal with CRLFs inside)
         $this->assertSame(file_get_contents(__DIR__ . '/fixtures/bounces/google-failure-nxdomain.eml'), $c->message(7));
         $this->assertNull($c->message(99));
@@ -104,7 +107,7 @@ class ImapClientTest extends TestCase
 
         $commands = self::commands($s);
         $this->assertSame(['LOGIN <hidden>', 'EXAMINE "INBOX"', 'UID SEARCH UID 1:*', 'UID SEARCH UID 4:*', 'UID SEARCH UID 13:*', 'UID SEARCH SINCE 10-Dec-2026',
-            'UID FETCH 7,12,99 (RFC822.SIZE BODY.PEEK[HEADER])', 'UID FETCH 7 (BODY.PEEK[])', 'UID FETCH 99 (BODY.PEEK[])', 'LOGOUT'], $commands);
+            'UID FETCH 7,12,99 (INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER])', 'UID FETCH 7 (BODY.PEEK[])', 'UID FETCH 99 (BODY.PEEK[])', 'LOGOUT'], $commands);
         $this->assertSame('[]', file_get_contents($s['log'] . '.seen'), 'a message was marked read');
     }
 
