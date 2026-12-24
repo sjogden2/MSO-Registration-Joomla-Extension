@@ -3601,6 +3601,11 @@ function rulesFixture(string $tag): array
     $x['f_side'] = $ff($x['student'], 'MULTIPLE_CHOICE', 'Seat side', 'seat-side', 5, false, ['Window', 'Aisle'], $when($x['f_bus'], 'is', 'Yes, by bus'));
     $x['f_window'] = $ff($x['student'], 'TEXT', 'Window note', 'window-note', 6, false, null, $when($x['f_side'], 'is', 'Window'));
     $x['f_window_ok'] = $ff($x['perm'], 'TEXT', 'Window permission', 'window-ok', 4, false, null, $when($x['f_side'], 'is', 'Window'));
+    if (str_starts_with($tag, 'later')) {
+        // N26: a question before the one it depends on: Driver (3) shown when Shuttle? (4) is Yes; Shuttle? shown for a bus team
+        $x['f_shuttle'] = $ff($x['team'], 'MULTIPLE_CHOICE', 'Shuttle?', 'shuttle', 4, false, ['Yes', 'No'], $when($x['f_bus'], 'is', 'Yes, by bus'));
+        $x['f_driver'] = $ff($x['team'], 'TEXT', 'Driver', 'driver', 3, true, null, $when($x['f_shuttle'], 'is', 'Yes'));
+    }
     return $x;
 }
 
@@ -3708,6 +3713,34 @@ $T('[#6] show rules on edit: hiding a question removes its stored answer (histor
         // A failed edit removes nothing (the photo name stays when the edit is refused)
         rejected(api('form.update', ['submission_uuid' => $perm, 'fields' => answers([$x['f_photo'] => 'Maybe'])]), '', 'bad choice');
         check((storedOf($perm)[$x['f_photo_name']] ?? null) === 'Annie', 'a refused edit removed an answer');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N26] a show rule on a later question of the same form: submit and edit decide it after its source, and a hidden later source counts as unanswered', function () {
+    $x = rulesFixture('later');
+    try {
+        // The page: Driver (before Shuttle?) goes to the browser with its rule
+        $tag = questionTag(http('GET', "/registration/{$x['slug']}")['body'], $x['f_driver']);
+        check(preg_match('/data-show-when="([^"]+)"/', $tag, $m) === 1
+            && (json_decode(html_entity_decode($m[1], ENT_QUOTES), true)['fieldId'] ?? 0) === $x['f_shuttle'], 'Driver rule not on the page: ' . $tag);
+        // Bus, Shuttle Yes: Driver shown and required
+        [, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team A', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Blue Bird', $x['f_shuttle'] => 'Yes'], []);
+        rejected($r, '"Driver" is required', 'Driver shown by a later answer');
+        [$root, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team A', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Blue Bird', $x['f_shuttle'] => 'Yes', $x['f_driver'] => 'Zed'], []);
+        ok($r, 'submit');
+        check((storedOf($root)[$x['f_driver']] ?? null) === 'Zed' && (storedOf($root)[$x['f_shuttle']] ?? null) === 'Yes', 'stored: ' . json_encode(storedOf($root)));
+        // No bus: Shuttle? hidden, so Driver is hidden too though Shuttle? still says Yes; neither answer stored
+        [$root2, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team B', $x['f_bus'] => 'No bus', $x['f_shuttle'] => 'Yes', $x['f_driver'] => 'Sneaky'], []);
+        ok($r, 'No bus submit (Driver not required)');
+        check(!isset(storedOf($root2)[$x['f_driver']]) && !isset(storedOf($root2)[$x['f_shuttle']]), 'hidden answers stored: ' . json_encode(storedOf($root2)));
+        // Edit to No bus: both answers removed (history "rule")
+        $id = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'];
+        ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team A', $x['f_bus'] => 'No bus', $x['f_shuttle'] => 'Yes', $x['f_driver'] => 'Zed'])]), 'edit');
+        check(!isset(storedOf($root)[$x['f_driver']]) && !isset(storedOf($root)[$x['f_shuttle']]), 'after the edit: ' . json_encode(storedOf($root)));
+        check((one("SELECT source FROM jos_regforms_value_history WHERE submission_id = $id AND field_id = {$x['f_driver']} AND new_value IS NULL")['source'] ?? null) === 'rule', 'Driver removal not recorded as a rule change');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
@@ -3911,7 +3944,7 @@ $T('[#6] show rules on the page: same-page sources go to the browser as rules; a
     }
 });
 
-$T('[#6] show rules in the admin: the field save refuses a broken rule and a change that breaks one; reorder, field and form delete are refused with the questions named', function () {
+$T('[#6] show rules in the admin: the field save refuses a broken rule and a change that breaks one; field and form delete are refused with the questions named', function () {
     [$jar, $token] = adminSession();
     $x = rulesFixture('admin');
     $A = '/administrator/index.php?option=com_regforms';
@@ -3925,16 +3958,26 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
     };
     $rule = fn (int $source, string $op, string $value) => json_encode(['showWhen' => ['fieldId' => $source, 'op' => $op, 'value' => $value]]);
     try {
-        // The editor offers this form's earlier choice questions and those of the forms above, grouped
-        http('GET', "$A&task=formfield.edit&id={$x['f_partner_ok']}&form_definition_id={$x['perm']}", null, [], $jar);
-        $page = http('GET', "$A&view=formfield&layout=edit&id={$x['f_partner_ok']}&form_definition_id={$x['perm']}", null, [], $jar)['body'];
-        http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $x['f_partner_ok']], $token => 1], [], $jar);
-        check(preg_match('/"showRule":(\{.*?"blocked":[^}]*\})/', $page, $m) === 1, 'no showRule options');
-        $data = json_decode($m[1], true);
+        // The editor offers this form's choice questions and those of the forms above, grouped
+        $sources = function (int $fieldId, int $formId) use ($jar, $token, $A): array {
+            http('GET', "$A&task=formfield.edit&id=$fieldId&form_definition_id=$formId", null, [], $jar);
+            $page = http('GET', "$A&view=formfield&layout=edit&id=$fieldId&form_definition_id=$formId", null, [], $jar)['body'];
+            http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $fieldId], $token => 1], [], $jar);
+            check(preg_match('/"showRule":(\{.*?"blocked":[^}]*\})/', $page, $m) === 1, 'no showRule options');
+            return json_decode($m[1], true);
+        };
+        $data = $sources($x['f_partner_ok'], $x['perm']);
         $ids = array_column($data['sources'], 'id');
         check(in_array($x['f_photo'], $ids) && in_array($x['f_events'], $ids) && in_array($x['f_bus'], $ids), 'sources: ' . json_encode($ids));
-        check(!in_array($x['f_photo_name'], $ids) && !in_array($x['f_name'], $ids) && !in_array($x['f_student'], $ids), 'text or later questions offered: ' . json_encode($ids));
+        check(!in_array($x['f_photo_name'], $ids) && !in_array($x['f_name'], $ids) && !in_array($x['f_student'], $ids), 'text questions offered: ' . json_encode($ids));
         check(($data['rule']['fieldId'] ?? 0) === $x['f_events'], 'stored rule not handed to the editor');
+        // N26: a later choice question of the same form is offered; one whose rule depends on this question is not (a cycle)
+        $ids = array_column($sources($x['f_events'], $x['student'])['sources'], 'id');
+        check(in_array($x['f_side'], $ids) && in_array($x['f_bus'], $ids), 'later question Seat side not offered: ' . json_encode($ids));
+        $ids = array_column($sources($x['f_bus'], $x['team'])['sources'], 'id');
+        check($ids === [], 'Bus offered a question below it or itself: ' . json_encode($ids));
+        $ids = array_column($sources($x['f_side'], $x['student'])['sources'], 'id');
+        check(!in_array($x['f_side'], $ids) && in_array($x['f_events'], $ids), 'Seat side: ' . json_encode($ids));
 
         // Own rule: choice that does not exist, wrong condition, a later question, a text question, schedule field
         $out = $save($x['f_photo_name'], ['field_config' => $rule($x['f_photo'], 'is', 'Maybe')]);
@@ -3947,8 +3990,24 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         check(str_contains($out, '"Relay" is not a choice of "Events"'), 'matches exactly with a missing choice saved');
         $save($x['f_pair_only'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']]])]);
         check($cfg($x['f_pair_only'])['showWhen'] === ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']], 'set rule not saved: ' . json_encode($cfg($x['f_pair_only'])));
-        $out = $save($x['f_photo'], ['field_config' => $rule($x['f_bus_ok'], 'is', 'x')]);
-        check(str_contains($out, '"Bus permission" must be earlier in the same form or on a form above it'), 'later source saved');
+        $out = $save($x['f_photo'], ['field_config' => $rule($x['f_window_ok'], 'is', 'x')]);
+        check(str_contains($out, '"Window permission" is not a multiple choice'), 'text source saved');
+        // N26: a later question of the same form is a valid source; a form below is not; a cycle is refused once, naming it
+        $save($x['f_events'], ['field_config' => $rule($x['f_side'], 'is', 'Window')]);
+        check(($cfg($x['f_events'])['showWhen']['fieldId'] ?? 0) === $x['f_side'], 'rule on a later question not saved: ' . json_encode($cfg($x['f_events'])));
+        q("UPDATE jos_regforms_form_fields SET field_config = NULL WHERE id = {$x['f_events']}");
+        $out = $save($x['f_bus'], ['field_config' => $rule($x['f_side'], 'is', 'Window')]);
+        check(str_contains($out, 'The show rule of "Coming by bus?" (Rules Team): "Seat side" must be on the same form or a form above it.'), 'a source below saved: ' . substr(strip_tags($out), 0, 300));
+        q("UPDATE jos_regforms_form_fields SET options = '" . json_encode(['Yes', 'No']) . "', field_type = 'MULTIPLE_CHOICE', field_config = '"
+            . json_encode(['showWhen' => ['fieldId' => $x['f_side'], 'op' => 'is', 'value' => 'Window']]) . "' WHERE id = {$x['f_window']}");
+        $ids = array_column($sources($x['f_side'], $x['student'])['sources'], 'id');
+        check(!in_array($x['f_window'], $ids) && in_array($x['f_events'], $ids), 'the editor offers Window note, whose rule depends on Seat side: ' . json_encode($ids));
+        $out = $save($x['f_side'], ['field_config' => $rule($x['f_window'], 'is', 'Yes')]);
+        check(str_contains($out, 'The show rule of "Seat side" (Rules Student): it depends on itself through "Window note"; choose a question that does not depend on this one.'),
+            'cycle saved: ' . substr(strip_tags($out), 0, 400));
+        check(!str_contains($out, 'The show rule of "Window note"'), 'the cycle named twice');
+        check(($cfg($x['f_side'])['showWhen']['fieldId'] ?? 0) === $x['f_bus'], 'the cycle was stored');
+        q("UPDATE jos_regforms_form_fields SET options = NULL, field_type = 'TEXT' WHERE id = {$x['f_window']}");
         $out = $save($x['f_bus_ok'], ['field_config' => $rule($x['f_photo_name'], 'is', 'x')]);
         check(str_contains($out, '"Name for photos" is not a multiple choice, dropdown or checkbox question'), 'text source saved');
         check($cfg($x['f_photo_name'])['showWhen']['value'] === 'Photos OK' && $cfg($x['f_bus_ok'])['showWhen']['fieldId'] === $x['f_bus'], 'a refused rule was stored');
@@ -3972,13 +4031,11 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         $out = $save($x['f_photo'], ['options' => json_encode(['Photos OK', 'No photos', 'Ask first'])]);
         check(json_decode($field($x['f_photo'])['options'], true) === ['Photos OK', 'No photos', 'Ask first'], 'unrelated choice change refused: ' . substr(strip_tags($out), 0, 300));
 
-        // Reorder: Partner above Events refused, the order unchanged; a harmless order applies
-        $order = fn () => array_column(q("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['student']} ORDER BY sort_order, id")->fetch_all(MYSQLI_ASSOC), 'id');
-        $before = $order();
-        $r = adminJson($jar, $token, 'formfields.reorder', ['field_ids' => [$x['f_partner'], $x['f_student'], $x['f_events'], $x['f_seat']]]);
-        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Events" must be earlier'), 'reorder not refused: ' . json_encode($r));
-        check($order() === $before, 'refused order stored');
-        ok(['json' => adminJson($jar, $token, 'formfields.reorder', ['field_ids' => [$x['f_student'], $x['f_events'], $x['f_seat'], $x['f_partner']]]), 'status' => 200, 'body' => ''], 'harmless reorder');
+        // Reorder (N26): Partner above Events, the question it depends on, is a valid order
+        $order = fn () => array_map('intval', array_column(q("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['student']} ORDER BY sort_order, id")->fetch_all(MYSQLI_ASSOC), 'id'));
+        $new = [$x['f_partner'], $x['f_student'], $x['f_events'], $x['f_seat'], $x['f_pair_only'], $x['f_side'], $x['f_window']];
+        ok(['json' => adminJson($jar, $token, 'formfields.reorder', ['field_ids' => $new]), 'status' => 200, 'body' => ''], 'reorder past the source');
+        check($order() === $new, 'order not stored: ' . json_encode($order()));
 
         // Deleting a source question is refused (even confirmed), naming the questions that depend on it
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_events'], 'confirm_data_loss' => 1]);
@@ -4224,7 +4281,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         $out = $formSave(['relationship_type' => 'sub_form']);
         check(str_contains($out, 'The form was not saved. Fill from of "Student (from the coach)" (Rules Permission): "Student Name" ' . $msg), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $formSave(['parent_form_id' => $x['team']]);
-        check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be earlier in the same form or on a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be on the same form or a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
         $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
         check($now === ['parent_form_id' => (string) $x['student'], 'relationship_type' => 'linked'], 'a refused form change was stored: ' . json_encode($now));
         $formSave(['title' => 'Rules Permission Form']);

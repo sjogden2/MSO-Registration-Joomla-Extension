@@ -19,16 +19,22 @@ Each question can have one **Show only when** rule:
 > Show only when **[source question]** **[is / is not / includes / does not include]** **[option]**
 
 - **Source question** (decision 7): a question with a fixed option list — multiple choice or dropdown
-  (`is`, `is not`) or checkboxes (`includes`, `does not include`) — that is either **earlier in the
-  same form** or on **any parent form** (the form tree above this one). The option is picked from the
+  (`is`, `is not`) or checkboxes (`includes`, `does not include`) — that is either **in the same form**,
+  before or after the question (N26, 1.41.0; until then it had to be earlier), or on **any parent form** (the
+  form tree above this one). Never on a form below: that entry is filled after this one. The option is picked from the
   source's options — never typed (references are pickers, plan N19).
 - **Stored** in the question's `field_config`:
   `"showWhen": {"fieldId": 42, "op": "is", "value": "5th grade"}`. The option is stored as its text
   (options have no ids); a stored option that is no longer in the list shows flagged in the editor and
   blocks save.
 - **Chains** work: B depends on A, C on B. A hidden question counts as unanswered, so C hides with B.
-  A same-form source must be earlier in the form, and a parent form is always above, so a rule can
-  never loop.
+  Rules are evaluated in **rule order**, not form order: each question after the question it depends on
+  (`ShowRules::evaluationOrder()` and its JS twin), so a later source is decided before the question that
+  uses it.
+- **No cycles:** a rule may not depend on itself through others (A on B, B on A; or longer). The field
+  save and its preview refuse it, naming the chain: *it depends on itself through "B" → "C"*. A cycle that
+  arrives another way (an edited definition file on import, a change outside the admin) is flagged **Rule
+  broken** like any other broken rule, and fails open on the public form: the questions on it are shown.
 - **Where the parent's answer comes from:**
   - *Registration page* (sub-form entries under the team form, all unsaved): the team's answer is on
     the same page, so each student entry follows it live. The server evaluates the rule from the team
@@ -70,12 +76,14 @@ the browser suite, so they cannot drift apart — the pattern `TeamList` / `team
 ### In the admin
 
 - **Field editor:** a "Show only when" section (collapsed when no rule is set): source question,
-  condition, option. Offers the earlier choice questions of this form and the choice questions of its
-  parent forms, grouped by form like the schedule field references.
+  condition, option. Offers the choice questions of this form (before or after it) and of its parent forms,
+  grouped by form like the schedule field references — except any whose own rule depends on this question
+  (choosing it would close a cycle).
 - **Form definition editor:** the question's row shows a **Conditional** chip; its tooltip states the
   rule ("Shown when Student Grade is 5th grade").
 - **Guards, all refused with the names involved:**
-  - moving a question above a same-form source (field reorder);
+  - a rule that would close a cycle (N26; until 1.41.0 moving a question above a same-form source was
+    refused instead, and any field order is now fine);
   - removing or renaming a source option that a rule uses — change the rule first. Checked in the
     field editor's save preview (`SaveImpact::field()`, which since 1.18.0 already detects removed and
     renamed choices for schedule event names). Schedule names are only *listed* there; a show rule is
@@ -161,7 +169,8 @@ answer is in the entry's history.
     rule must fit; any other edit is refused only if it breaks a rule that worked. A rule already broken (an
     import) does not block unrelated saves.
   - Field editor: *Always shown* in the Question picker removes the rule (no separate button).
-  - A refused drag-and-drop reorder says why and reloads the stored order.
+  - A refused drag-and-drop reorder says why and reloads the stored order. (Since 1.41.0, N26, no show rule
+    refuses an order; a hidden tournament's lock still does.)
   - Schedule questions were refused a rule until step 3b (1.24.0).
   - Added on review (Stephen, 2026-12-11): checkbox conditions **matches exactly** / **does not match exactly**,
     whose value is a set of choices (`value` is a list; order does not matter).

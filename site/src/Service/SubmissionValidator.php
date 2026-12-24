@@ -171,17 +171,17 @@ class SubmissionValidator
 
     /**
      * The show rules of a form in field order: [[field id, rule|null], ...] (#6). A rule counts only when its
-     * source is an earlier question of the form or a question of a form above it; any other rule (stale, or
-     * broken by an import) shows its question, and the admin editors flag it.
+     * source is a question of the form (before or after it, N26) or of a form above it; any other rule (stale, or
+     * broken by an import) shows its question, and the admin editors flag it. ShowRules evaluates them in rule order.
      */
     public function formRules(object $formDef): array
     {
-        $allowed = array_flip($this->ancestorFieldIds($formDef));
+        $fields = $this->getFields((int) $formDef->id);
+        $allowed = array_flip(array_merge($this->ancestorFieldIds($formDef), array_keys($fields)));
         $rules = [];
-        foreach ($this->getFields((int) $formDef->id) as $id => $field) {
+        foreach ($fields as $id => $field) {
             $rule = ShowRules::rule($field->config);
             $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $rule : null];
-            $allowed[$id] = true;   // later questions may use this one
         }
 
         return $rules;

@@ -76,9 +76,21 @@
         const sections = [primary, ...document.querySelectorAll('.sub-form-list .sub-form-entry')];
         sections.forEach(section => {
             if (!section) return;
-            section.querySelectorAll('.question').forEach(qEl => {
-                const rule = qEl.dataset.showWhen ? RegForms.ShowRules.rule({ showWhen: JSON.parse(qEl.dataset.showWhen) }) : null;
+            // In rule order: a source may come after its question (N26), and is decided before it
+            const byId = {};
+            const fields = [];
+            section.querySelectorAll('.question[data-show-when]').forEach(qEl => {
+                const rule = RegForms.ShowRules.rule({ showWhen: JSON.parse(qEl.dataset.showWhen) });
                 if (!rule) return;
+                byId[qEl.dataset.fieldId] = qEl;
+                fields.push([qEl.dataset.fieldId, rule]);
+            });
+            RegForms.ShowRules.evaluationOrder(fields).forEach(([id, rule]) => {
+                const qEl = byId[id];
+                if (!rule) {
+                    setRuleHidden(qEl, false);   // a rule on a cycle: shown, like the server
+                    return;
+                }
                 const sel = '.question[data-field-id="' + rule.fieldId + '"]';
                 const source = section.querySelector(sel) || (section !== primary ? primary.querySelector(sel) : null);
                 setRuleHidden(qEl, !RegForms.ShowRules.matches(rule, answerOf(source)));

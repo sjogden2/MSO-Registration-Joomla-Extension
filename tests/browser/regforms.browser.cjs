@@ -1158,6 +1158,38 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
+    await test('show rules (N26) on a later question: the page decides a question after the later one it depends on, and hiding that one hides it too', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'later-page']).toString());
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        await p.goto(`${SITE}/registration/${x.slug}`);
+        const main = p.locator('#primaryQuestions');
+        const q = (id) => main.locator(`.question[data-field-id="${id}"]`);
+        const shown = async (id) => !(await q(id).evaluate((e) => e.hasAttribute('data-rule-hidden')));
+        const ids = await main.locator('.question[data-field-id]').evaluateAll((qs) => qs.map((e) => parseInt(e.dataset.fieldId, 10)));
+        assert(ids.indexOf(x.f_driver) < ids.indexOf(x.f_shuttle), 'fixture: Driver is not before Shuttle? on the page');
+        assert(!(await shown(x.f_shuttle)) && !(await shown(x.f_driver)), 'shown before any answer');
+        // Bus: Shuttle? shown; Shuttle? Yes: Driver (above it) shown
+        await q(x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await shown(x.f_shuttle) && !(await shown(x.f_driver)), 'Bus: Shuttle? not shown, or Driver shown before Shuttle? is answered');
+        await q(x.f_shuttle).locator('input[value="Yes"]').check();
+        assert(await shown(x.f_driver), 'Driver not shown for Shuttle? Yes');
+        await q(x.f_driver).locator('input').fill('Zed');
+        // No bus: Shuttle? hidden, and Driver with it though Shuttle? still says Yes. One change event = one pass over
+        // the rules (check() also fires input, and a second pass would hide Driver even in form order)
+        await q(x.f_bus).locator('input[value="No bus"]').evaluate((e) => { e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
+        assert(!(await shown(x.f_shuttle)), 'Shuttle? shown for No bus');
+        assert(await q(x.f_shuttle).locator('input[value="Yes"]').isChecked(), 'fixture: Yes no longer ticked in the background');
+        assert(!(await shown(x.f_driver)), 'Driver shown below a hidden Shuttle?');
+        // Back: both return with what was entered
+        await q(x.f_bus).locator('input[value="Yes, by bus"]').check();
+        assert(await shown(x.f_shuttle) && await shown(x.f_driver), 'not shown again');
+        assert(await q(x.f_driver).locator('input').inputValue() === 'Zed', 'typed answer lost');
+        assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        await p.close();
+    });
+
     await test('show rules (#6): the page evaluates rules exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/show-rule-cases.json'), 'utf8'));

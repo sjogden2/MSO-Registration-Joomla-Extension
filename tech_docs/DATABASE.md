@@ -320,8 +320,9 @@ A question shown only for some answers (#6, 1.23.0):
 "showWhen": { "fieldId": 42, "op": "is", "value": "5th grade" }
 ```
 
-- `fieldId` — the source question: a multiple choice, dropdown or checkbox question **earlier in the same form or
-  on a form above it**. Stored as an id (duplicate and import remap it; one that cannot be mapped is stored as 0).
+- `fieldId` — the source question: a multiple choice, dropdown or checkbox question **in the same form (before or
+  after this one) or on a form above it**, and not one that depends on this question through its own rule (no
+  cycles). Stored as an id (duplicate and import remap it; one that cannot be mapped is stored as 0).
 - `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` / `matches` / `not_matches`
   (checkboxes; *matches exactly*: the ticked boxes are exactly the chosen set, in any order).
 - `value` — the choice, as its text (choices have no ids); for `matches` / `not_matches` a list of choices.

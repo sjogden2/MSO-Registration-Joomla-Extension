@@ -13,7 +13,7 @@ use Joomla\Database\DatabaseInterface;
 /**
  * Checks the questions of a tournament's definition that depend on another question: show rules (#6) and
  * Fill from an earlier form (#79, field_config.fillFrom). Every guard (field save and its
- * preview, reorder, field and form delete, form save) compares the problems before and after the change: a
+ * preview, field and form delete, form save) compares the problems before and after the change: a
  * question's own dependency must be sound, and no change may break another's.
  * Design: tech_docs/design/dependent-fields.md, tech_docs/design/parent-fields.md.
  */
@@ -85,10 +85,12 @@ final class DependencyCheck
             $raw = $field['showWhen'];
             if ($raw !== null && $raw !== [] && $raw !== '') {
                 $sourceId = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
-                $problem = $this->ruleProblem($id, $field, $raw, $sourceId);
+                $cycle = null;
+                $problem = $this->ruleProblem($id, $field, $raw, $sourceId, $cycle);
                 if ($problem !== null) {
                     $out[] = ['field' => $id, 'kind' => 'rule', 'source' => $sourceId,
-                        'message' => 'The show rule of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem];
+                        'message' => 'The show rule of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem]
+                        + ($cycle ? ['cycle' => $cycle] : []);
                 }
             }
             if ($field['fill'] !== null) {
@@ -104,7 +106,8 @@ final class DependencyCheck
         return $out;
     }
 
-    private function ruleProblem(int $id, array $field, mixed $raw, int $sourceId): ?string
+    /** @param ?array $cycle out: the ids of the questions on the cycle (sorted), when the rule closes one */
+    private function ruleProblem(int $id, array $field, mixed $raw, int $sourceId, ?array &$cycle = null): ?string
     {
         if (isset($this->scheduleRefs[$id])) {
             return 'it is the schedule\'s ' . $this->scheduleRefs[$id] . ', which every team needs, so it cannot be shown only for some answers.';
@@ -120,9 +123,19 @@ final class DependencyCheck
         if ($sourceId === $id) {
             return 'a question cannot depend on itself.';
         }
-        $sameFormEarlier = $source['form'] === $field['form'] && [$source['sort'], $sourceId] < [$field['sort'], $id];
-        if (!$sameFormEarlier && !in_array($source['form'], $this->ancestors($field['form']), true)) {
-            return '"' . $source['label'] . '" must be earlier in the same form or on a form above it.';
+        // Anywhere in the same form (N26) or on a form above: a form below is filled after this one
+        if ($source['form'] !== $field['form'] && !in_array($source['form'], $this->ancestors($field['form']), true)) {
+            return '"' . $source['label'] . '" must be on the same form or a form above it.';
+        }
+        $chain = $this->ruleChain($sourceId);
+        $back = array_search($id, $chain, true);
+        if ($back !== false) {
+            $through = array_slice($chain, 0, $back);
+            $cycle = array_merge([$id], $through);
+            sort($cycle);
+
+            return 'it depends on itself through ' . implode(' → ', array_map(fn ($f) => '"' . $this->fields[$f]['label'] . '"', $through))
+                . '; choose a question that does not depend on this one.';
         }
         if (($source['fill']['mode'] ?? '') === 'display') {
             $shown = $this->fields[$source['fill']['fieldId']] ?? null;
@@ -144,6 +157,25 @@ final class DependencyCheck
         }
 
         return null;
+    }
+
+    /** $fieldId, then the question its show rule depends on, and so on: until a question without one, or a repeat. */
+    private function ruleChain(int $fieldId): array
+    {
+        $chain = [];
+        for ($cur = $fieldId; isset($this->fields[$cur]) && !in_array($cur, $chain, true);) {
+            $chain[] = $cur;
+            $raw = $this->fields[$cur]['showWhen'];
+            $cur = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
+        }
+
+        return $chain;
+    }
+
+    /** Whether the show rule of $fieldId depends on $on, directly or through other rules (the editor leaves those out). */
+    public function dependsOn(int $fieldId, int $on): bool
+    {
+        return $fieldId !== $on && in_array($on, $this->ruleChain($fieldId), true);
     }
 
     /** The choices of a question: a Write back or Display only question has those of the question it comes from. */
@@ -270,35 +302,15 @@ final class DependencyCheck
     {
         $check = self::load($db, $tournamentId);
         $before = $check->problems();
-        if ($id) {
-            $row['sort'] = $check->fields[$id]['sort'] ?? $row['sort'];
-            if (($check->fields[$id]['form'] ?? $row['form']) !== $row['form']) {
-                $row['sort'] = PHP_INT_MAX;   // moved: last in the new form
-            }
-        } else {
-            $id = PHP_INT_MAX;                // new: after every question
-            $row['sort'] = PHP_INT_MAX;
-        }
+        $id = $id ?: PHP_INT_MAX;   // new: an id no question has
         $check->fields[$id] = $row;
         $after = $check->problems();
 
         $own = array_column(array_filter($after, fn ($p) => $p['field'] === $id), 'message');
+        // A cycle this save closes is named once, from this question
+        $others = array_filter($after, fn ($p) => $p['field'] !== $id && !in_array($id, $p['cycle'] ?? [], true));
 
-        return array_values(array_unique(array_merge($own, self::newProblems($before, $after))));
-    }
-
-    /** Why the fields of a form may not take the order $fieldIds (a question above the one its rule depends on). */
-    public static function reorderRefusals(DatabaseInterface $db, int $tournamentId, array $fieldIds): array
-    {
-        $check = self::load($db, $tournamentId);
-        $before = $check->problems();
-        foreach (array_values($fieldIds) as $sort => $fid) {
-            if (isset($check->fields[(int) $fid])) {
-                $check->fields[(int) $fid]['sort'] = $sort;
-            }
-        }
-
-        return self::newProblems($before, $check->problems());
+        return array_values(array_unique(array_merge($own, self::newProblems($before, $others))));
     }
 
     /** Why form $formId may not take this parent and relationship: the dependencies it would break. */
