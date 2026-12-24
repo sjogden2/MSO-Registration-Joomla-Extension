@@ -28,6 +28,28 @@ class AdminHelpersTest extends TestCase
         ];
     }
 
+    public function testSharedSessionsNeedTheSwitchAndASessionName(): void
+    {
+        $cfg = fn (array $p) => (object) $p;
+        $this->assertTrue(RegformsHelper::sharedSessions($cfg(['shared_session' => true, 'session_name' => 'aB3dE5gH7jK9mN1p'])));
+        $this->assertTrue(RegformsHelper::sharedSessions($cfg(['shared_session' => '1', 'session_name' => 'x'])), 'as configuration.php may store it');
+        $this->assertFalse(RegformsHelper::sharedSessions($cfg(['shared_session' => false, 'session_name' => 'x'])));
+        $this->assertFalse(RegformsHelper::sharedSessions($cfg(['shared_session' => true])), 'switched on by hand without a session name: each side keeps its own cookie');
+        $this->assertFalse(RegformsHelper::sharedSessions($cfg(['shared_session' => true, 'session_name' => ' '])));
+        $this->assertFalse(RegformsHelper::sharedSessions($cfg([])), 'Joomla default');
+    }
+
+    public function testManagerViewHintOnlyForStatusesThatNeedAManagerAndOnlyWithoutSharedSessions(): void
+    {
+        $off = (object) ['shared_session' => false];
+        $on = (object) ['shared_session' => true, 'session_name' => 'x'];
+        $this->assertStringContainsString('Shared Sessions', (string) RegformsHelper::managerViewHint('draft', $off));
+        $this->assertNull(RegformsHelper::managerViewHint('draft', $on));
+        foreach (['open', 'closed', 'hidden'] as $status) {
+            $this->assertNull(RegformsHelper::managerViewHint($status, $off), $status);
+        }
+    }
+
     public function testRemapScheduleFieldRefs(): void
     {
         [$config, $unmapped] = TournamentModel::remapScheduleFieldRefs(

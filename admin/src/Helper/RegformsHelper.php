@@ -35,6 +35,36 @@ class RegformsHelper
      * `readonly`, so the tournament editor still posts them unchanged; the rest `disabled`), the notice is
      * queued, and true is returned so the view drops its write controls.
      */
+    /** Statuses whose public page only a manager can use: draft (test mode). */
+    public const MANAGER_VIEW_STATUSES = [TournamentStatus::DRAFT];
+
+    /**
+     * Whether a backend login is also a login on the public site: Joomla's Shared Sessions with the session name Global
+     * Configuration generates when it is switched on (without one, each side keeps its own cookie). $config: the site
+     * configuration (JConfig), read directly because the admin application fills in its own session name.
+     */
+    public static function sharedSessions(?object $config = null): bool
+    {
+        $config ??= new \JConfig();
+
+        return !empty($config->shared_session) && trim((string) ($config->session_name ?? '')) !== '';
+    }
+
+    /**
+     * Why an admin cannot use the public page of a tournament with $status as a manager (N27), or null: the public
+     * site decides "manager" from its own login, which a backend login is only with Shared Sessions.
+     */
+    public static function managerViewHint(string $status, ?object $config = null): ?string
+    {
+        if (!in_array($status, self::MANAGER_VIEW_STATUSES, true) || self::sharedSessions($config)) {
+            return null;
+        }
+
+        return 'Draft: only managers can open its public page (in test mode), and your administrator login does not count '
+            . 'there on this site. To use it, turn on Shared Sessions (System → Global Configuration → System → Session), '
+            . 'or log in on the public site as well. Until then the page is “not found” for you too.';
+    }
+
     public static function lockEditor(Form $form, int $tournamentId, array $keep = []): bool
     {
         if (!$tournamentId || TournamentLock::lockError(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId) === null) {

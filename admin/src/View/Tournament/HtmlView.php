@@ -24,6 +24,10 @@ class HtmlView extends BaseHtmlView
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
         $this->locked = !empty($this->item->id) && RegformsHelper::lockEditor($this->form, (int) $this->item->id, ['status']);
+        // N27: a draft's public page needs a manager login on the site
+        if (!empty($this->item->id) && ($hint = RegformsHelper::managerViewHint((string) $this->item->status))) {
+            Factory::getApplication()->enqueueMessage($hint, 'warning');
+        }
 
         // Load form definitions for existing tournaments
         if (!empty($this->item->id)) {

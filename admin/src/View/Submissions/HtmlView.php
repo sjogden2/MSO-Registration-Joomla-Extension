@@ -78,6 +78,10 @@ class HtmlView extends BaseHtmlView
         if ($this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN) {
             Factory::getApplication()->enqueueMessage('This tournament is hidden, so its entries cannot be deleted. Viewing and exporting still work.', 'warning');
         }
+        // N27: the entries' Edit links open the public page, which needs a manager login on the site for a draft
+        if ($hint = \Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::managerViewHint((string) $this->tournament->status)) {
+            Factory::getApplication()->enqueueMessage($hint, 'warning');
+        }
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
         $model = $this->getModel();

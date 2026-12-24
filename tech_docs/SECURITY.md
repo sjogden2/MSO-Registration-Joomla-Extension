@@ -90,6 +90,30 @@ com_regforms. An unknown status is treated as not visible, with no writes.
 A closed form page shows the same stored values as the summary page for the same UUID, so the
 read-only rendering exposes nothing new.
 
+**Manager mode follows the public site's login** (N27, 1.43.0). The site decides "manager" from its own session,
+and with Joomla's default settings an administrator login is a separate session the site never sees: a
+backend-only admin gets the same 404 on a draft as anyone else. Two ways to be a manager on the site:
+
+- **Shared Sessions** (System → Global Configuration → System → Session; recommended for sites without
+  frontend logins). One login for both sides. What else it changes:
+  - switching it on or off logs everyone out once (unsaved admin edits are lost);
+  - it cannot be used with Force HTTPS = "Administrator only";
+  - logging out on either side ends both, and one Session Lifetime applies to both;
+  - an admin is logged in on the public site everywhere, and other site extensions see that account. With
+    Front-end Editing = "Modules" (Joomla's default, Global Configuration → Site) pencil edit buttons appear on
+    the site's modules for admins; Front-end Editing = None removes them;
+  - frontend-only accounts still cannot use the administrator (`core.login.admin`);
+  - families are not affected (they are not logged in).
+  Global Configuration also generates a session name when the switch is turned on. Setting
+  `$shared_session = true` by hand in `configuration.php` without one leaves each side on its own cookie, and the
+  component treats it as off (`RegformsHelper::sharedSessions()`).
+- **A frontend login** with a `core.manage` account (Joomla's Login Form module or `/component/users/login`).
+
+While neither is in place, the admin says so where it matters, so the 404 is never a silent failure:
+the tournament editor and the Submissions page of a draft tournament show a warning, and its public link on the
+Tournaments list carries the same text as its tooltip (`RegformsHelper::managerViewHint()`). To see a page as a
+family sees it, open it logged out or in a private window.
+
 **Hidden is locked in the admin as well** (1.15.0). Nothing in a hidden tournament may be edited or
 deleted until its status changes. The lock is enforced on the server (`site/src/Service/TournamentLock.php`):
 

@@ -37,6 +37,9 @@ Joomla mail pointed at an SMTP sink that writes one `.eml` per message into `MAI
 The bounce check tests (`[BX…]`) start `tests/fake-imap/server.php` with the certificate in `REGFORMS_FAKE_IMAP_CERT`
 (certificate + key, CN `localhost`), which the site's PHP must trust (`openssl.cafile` = the system CAs plus that
 certificate). The dev environment's `devenv/run-integration.sh` makes both.
+The Shared Sessions test (`[N27]`) switches it on in the site's `configuration.php` and restores the file afterwards:
+`JOOMLA_ROOT` must point at the site, and the file must be writable by the user running the tests (the test makes it
+writable and restores its mode).
 The tests write to the database directly and clear `#__regforms_throttle` between tests.
 
 ## Browser
