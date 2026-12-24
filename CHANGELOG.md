@@ -2,6 +2,25 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.43.0] - Unreleased
+
+Backend-only admins and draft tournaments (plan Phase 11, N27). The fix is a site setting, Joomla's **Shared
+Sessions**; the component now says when it is missing. Details: `tech_docs/SECURITY.md` "Tournament status". No
+database change.
+
+### Added
+- **"Your administrator login does not count on the public site" warning.** With Shared Sessions off (Joomla's
+  default), a backend login is not a login on the public site, so a draft's public page is a 404 for the admin too,
+  with nothing saying why. A draft tournament's editor and Submissions page now show a warning that names the fix
+  (turn on Shared Sessions in Global Configuration → System → Session, or log in on the public site as well), and
+  its public link on the Tournaments list carries the same text as its tooltip. Shared Sessions switched on by hand
+  in `configuration.php` without the session name Global Configuration generates does not work, and counts as off.
+
+### Documentation
+- SECURITY.md: how manager mode follows the site's login, and what Shared Sessions changes (everyone logged out once
+  on each switch, not with Force HTTPS = "Administrator only", one logout and one Session Lifetime for both sides,
+  Front-end Editing pencils on modules for admins, families unaffected). ADMIN.md "Testing a draft" updated.
+
 ## [1.42.0] - Unreleased
 
 The order of questions and forms is saved with the editor's Save (plan Phase 11, N25). How it works: `tech_docs/ADMIN.md`

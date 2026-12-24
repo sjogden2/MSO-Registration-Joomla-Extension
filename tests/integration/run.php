@@ -3767,6 +3767,61 @@ $T('[N26] a show rule on a later question of the same form: submit and edit deci
     }
 });
 
+$T('[N27] Shared Sessions off: the draft tournament\'s editor, Submissions page and Tournaments list say a backend login is not a manager on the public site; on (with its session name): no hint, and the draft page opens in test mode', function () {
+    $root = getenv('JOOMLA_ROOT');
+    check($root && is_file("$root/configuration.php"), 'JOOMLA_ROOT (the dev site) is not set');
+    $A = '/administrator/index.php?option=com_regforms';
+    $x = rulesFixture('n27');
+    q("UPDATE jos_regforms_tournaments SET status = 'draft' WHERE id = {$x['t']}");
+    $hint = 'turn on Shared Sessions';
+    $pages = function (string $jar) use ($A, $x): array {
+        http('GET', "$A&task=tournament.edit&id={$x['t']}", null, [], $jar);
+        $edit = http('GET', "$A&view=tournament&layout=edit&id={$x['t']}", null, [], $jar)['body'];
+        preg_match('/name="([a-f0-9]{32})" value="1"/', $edit, $m);
+        http('POST', $A, ['task' => 'tournament.cancel', 'jform' => ['id' => $x['t']], ($m[1] ?? 'x') => 1], [], $jar);
+        $list = http('GET', "$A&view=tournaments&list[limit]=0", null, [], $jar)['body'];
+        preg_match('#<a href="[^"]*/registration/' . preg_quote($x['slug'], '#') . '"[^>]*>#', $list, $link);
+        $subs = http('GET', "$A&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        return array_map(fn ($s) => html_entity_decode(str_replace(['\\/', '\\"'], ['/', '"'], $s), ENT_QUOTES), ['edit' => $edit, 'link' => $link[0] ?? '(no link)', 'subs' => $subs]);
+    };
+    $cfgFile = "$root/configuration.php";
+    $original = file_get_contents($cfgFile);
+    $mode = fileperms($cfgFile) & 0777;
+    try {
+        // Off (the dev site's setting): the hint on all three
+        [$jar] = adminSession();
+        $p = $pages($jar);
+        check(str_contains($p['edit'], $hint), 'tournament editor: no hint');
+        check(str_contains($p['link'], $hint), 'Tournaments list: the public link has no hint: ' . $p['link']);
+        check(str_contains($p['subs'], $hint), 'Submissions: no hint');
+        // ... and the draft page is the 404 it explains
+        check(http('GET', "/registration/{$x['slug']}", null, [], $jar)['status'] === 404, 'draft page reachable with a backend login and Shared Sessions off');
+        // An open tournament: no hint
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        $p = $pages($jar);
+        check(!str_contains($p['edit'], $hint) && !str_contains($p['link'], $hint) && !str_contains($p['subs'], $hint), 'hint on an open tournament');
+        q("UPDATE jos_regforms_tournaments SET status = 'draft' WHERE id = {$x['t']}");
+
+        // On, as Global Configuration sets it (the switch plus a session name): no hint, and the backend login opens the draft page
+        chmod($cfgFile, 0644);
+        file_put_contents($cfgFile, preg_replace(['/public \$shared_session = [^;]*;/', '/\n}\s*$/'], ['public $shared_session = true;', "\n\tpublic \$session_name = 'itShared27xYz';\n}\n"], $original));
+        [$jar] = adminSession();
+        $p = $pages($jar);
+        check(!str_contains($p['edit'], $hint) && !str_contains($p['link'], $hint) && !str_contains($p['subs'], $hint), 'hint with Shared Sessions on');
+        $draft = http('GET', "/registration/{$x['slug']}", null, [], $jar);
+        check($draft['status'] === 200 && str_contains($draft['body'], 'regforms-status-notice--test'), 'draft page not in test mode with Shared Sessions on (HTTP ' . $draft['status'] . ')');
+        // The switch alone, without a session name (a hand edit): each side keeps its own cookie, so the hint stays
+        file_put_contents($cfgFile, preg_replace('/public \$shared_session = [^;]*;/', 'public $shared_session = true;', $original));
+        [$jar] = adminSession();
+        check(str_contains($pages($jar)['edit'], $hint), 'no hint with the switch on but no session name');
+    } finally {
+        file_put_contents($cfgFile, $original);
+        chmod($cfgFile, $mode);
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
 $T('[N25] the order of questions and forms is saved by the editor\'s Save with its other changes; Close discards it; a list changed elsewhere refuses the save', function () {
     [$jar, $token] = adminSession();
     $x = rulesFixture('order');
