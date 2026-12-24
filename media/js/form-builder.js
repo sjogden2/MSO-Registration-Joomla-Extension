@@ -1,5 +1,7 @@
 /**
- * Admin Form Builder — drag-and-drop reordering for fields and form definitions.
+ * Admin Form Builder — drag-and-drop reordering for fields and form definitions. The order is part of the editor's
+ * form (a jform[field_order][] / jform[form_order][] input per row), so a drag makes the editor dirty and Save
+ * stores it (N25); deletes are saved at once.
  */
 document.addEventListener('DOMContentLoaded', () => {
 
@@ -7,15 +9,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const baseUrl = scriptOptions.baseUrl || 'index.php?option=com_regforms';
 
     /**
-     * Generic drag-and-drop reorder for a list container.
+     * Generic drag-and-drop reorder for a list container: the rows move in the page; the editor's Save stores the order.
      * @param {HTMLElement} container - The list element
      * @param {string} rowSelector - CSS selector for draggable rows
-     * @param {string} idAttr - Dataset attribute holding the item ID
-     * @param {string} paramName - URL param name for the IDs array
-     * @param {string} task - Joomla task for the AJAX call
-     * @param {string} token - CSRF token name
      */
-    function initDragDrop(container, rowSelector, idAttr, paramName, task, token) {
+    function initDragDrop(container, rowSelector) {
         // Hidden tournament: the page is read-only (data-locked, or inside the locked fieldset)
         if (container.dataset.locked || container.closest('fieldset[disabled]')) return;
         let draggedEl = null;
@@ -50,29 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        container.addEventListener('drop', (e) => {
-            e.preventDefault();
-            const ids = Array.from(container.querySelectorAll(rowSelector))
-                .map(row => row.dataset[idAttr]);
-
-            const formData = new URLSearchParams();
-            ids.forEach(id => formData.append(paramName + '[]', id));
-            formData.append(token, 1);
-
-            fetch(baseUrl + '&task=' + task + '&format=json', {
-                method: 'POST',
-                body: formData,
-            })
-            .then(r => RegForms.parseJsonResponse(r))
-            .then(json => {
-                // Refused (e.g. a question moved above the one its show rule depends on): say why, show the stored order
-                if (!json.success) {
-                    alert(json.message || 'The new order was not saved.');
-                    window.location.reload();
-                }
-            })
-            .catch(err => console.error('Reorder error:', err));
-        });
+        container.addEventListener('drop', (e) => e.preventDefault());
 
         container.querySelectorAll(rowSelector).forEach(row => {
             row.draggable = true;
@@ -83,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const fieldsList = document.getElementById('formFieldsList');
     if (fieldsList) {
         const token = fieldsList.dataset.token;
-        initDragDrop(fieldsList, '.field-row', 'fieldId', 'field_ids', 'formfields.reorder', token);
+        initDragDrop(fieldsList, '.field-row');
 
         // Delete field buttons
         fieldsList.querySelectorAll('.field-delete-btn').forEach(btn => {
@@ -128,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (!json) return;
                     if (json.success) {
                         btn.closest('.field-row').remove();
+                        RegForms.DirtyForm.forget('jform[field_order][]', fieldId);   // deleted already: not an unsaved change
                     } else {
                         alert('Delete failed: ' + json.message);
                     }
@@ -197,7 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const formDefsList = document.getElementById('formDefinitionsList');
     if (formDefsList) {
         const token = formDefsList.dataset.token;
-        initDragDrop(formDefsList, '.form-def-row', 'formDefId', 'form_def_ids', 'formdefinitions.reorder', token);
+        initDragDrop(formDefsList, '.form-def-row');
         initDeleteForm(formDefsList, token);
     }
 
@@ -311,12 +288,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     const depth = (r) => parseInt(getComputedStyle(r).getPropertyValue('--rf-depth'), 10) || 0;
                     const own = depth(row);
                     let next = row.nextElementSibling;
+                    const gone = [row];
                     while (next && next.matches('.form-def-row') && depth(next) > own) {
-                        const after = next.nextElementSibling;
-                        next.remove();
-                        next = after;
+                        gone.push(next);
+                        next = next.nextElementSibling;
                     }
-                    row.remove();
+                    gone.forEach((r) => {
+                        r.remove();
+                        RegForms.DirtyForm.forget('jform[form_order][]', r.dataset.formDefId);   // deleted already: not an unsaved change
+                    });
                     dialog.close();
                 })
                 .catch((err) => showError(err.message));

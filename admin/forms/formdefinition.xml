@@ -68,5 +68,12 @@
             rows="4"
             filter="raw"
         />
+        <!-- The questions in the order the editor lists them (N25); the template prints one input per row -->
+        <field
+            name="field_order"
+            type="hidden"
+            multiple="true"
+            filter="intarray"
+        />
     </fieldset>
 </form>

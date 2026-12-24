@@ -202,7 +202,7 @@ List of all tournaments with status badges (hover a badge for what the status me
   Removing or renaming a choice that is a pairing-overlap event is listed in the field editor's save dialog.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
-- Embedded field list with drag-and-drop reorder. Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
+- Embedded field list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)). Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
 
 ### Schedule conflicts
@@ -364,7 +364,17 @@ The four editors (tournament, form definition, field, email template) share one 
     timeslots, block events, recipients, and the rich-text body. Reverting an edit makes the form clean
     again.
   - An empty row (a new option, timeslot or recipient with nothing chosen) is not a change.
-  - Drag-reordering fields and forms saves at once over AJAX and is not part of the form.
+  - **The order of the questions (form editor) and of the forms (tournament editor) is part of the form**
+    (N25, 1.42.0): dragging a row makes the editor dirty — also when the row is released outside the list, which
+    used to leave a reordered screen with nothing saved — and Save stores the order together with the other changes;
+    Close discards it. Each row carries a hidden `jform[field_order][]` / `jform[form_order][]` input, and
+    `ListOrder` plans the write in the table's `check()` (`sort_order` = position in the list). The forms are
+    listed depth first (each under its parent), so only the order among a form's siblings has an effect.
+  - If the list changed elsewhere since the page was opened (a question or form added or deleted in another
+    window) and the order was changed here, the whole save is refused: *Nothing was saved: the list of questions
+    changed since this page was opened …* (the save preview says so first). An order left untouched does not block
+    the rest of the save.
+  - Deleting a question or a form from its list is saved at once (as before) and is not an unsaved change.
 - **Start state.**
   - A form redisplayed after a rejected save starts dirty: what is shown is not what is stored.
   - A new record starts clean and becomes saveable as soon as anything is entered.

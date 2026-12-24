@@ -339,7 +339,8 @@ $viewOrEdit = fn (string $what) => $this->locked
                     <?php foreach ($this->fields as $field) : ?>
                         <div class="rf-item-row field-row card mb-2" data-field-id="<?php echo $field->id; ?>">
                             <div class="card-body">
-                                <?php if (!$this->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span><?php endif; ?>
+                                <?php if (!$this->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span>
+                                <input type="hidden" name="jform[field_order][]" value="<?php echo (int) $field->id; ?>"><?php endif; ?>
                                 <span class="badge rf-chip rf-tag"><?php echo $this->escape($this->fieldTypes[$field->field_type]['label'] ?? $field->field_type); ?></span>
                                 <strong class="rf-item-title"><?php echo $this->escape($field->label); ?></strong>
                                 <?php if ($field->required) : ?>

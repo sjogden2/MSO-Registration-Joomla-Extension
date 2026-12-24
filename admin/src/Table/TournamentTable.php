@@ -9,6 +9,7 @@ use Joomla\CMS\Factory;
 use Joomla\CMS\Application\SiteApplication;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\Component\Regforms\Administrator\Service\ListOrder;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentSender;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
@@ -16,6 +17,15 @@ use Joomla\Database\DatabaseDriver;
 
 class TournamentTable extends Table
 {
+    /** The form order the editor posted (N25), and the order check() planned to write in store(). */
+    private ?array $postedOrder = null;
+    private ?array $orderPlan = null;
+
+    public function setPostedOrder(?array $ids): void
+    {
+        $this->postedOrder = $ids;
+    }
+
     public function __construct(DatabaseDriver $db)
     {
         parent::__construct('#__regforms_tournaments', 'id', $db);
@@ -67,6 +77,17 @@ class TournamentTable extends Table
             return false;
         }
 
+        // The form order (N25), as the editor lists the forms: refused when the list changed elsewhere meanwhile
+        $this->orderPlan = null;
+        if ((int) $this->id && $this->postedOrder !== null) {
+            $plan = ListOrder::formsPlan($db, (int) $this->id, $this->postedOrder);
+            if (is_string($plan)) {
+                $this->setError($plan);
+                return false;
+            }
+            $this->orderPlan = $plan;
+        }
+
         return true;
     }
 
@@ -106,10 +127,13 @@ class TournamentTable extends Table
                 }
                 // Compared as the editor posts them (textarea line breaks, surrounding blanks)
                 $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
-                $changed = array_keys(array_filter(self::LOCKED_COLUMNS, fn ($label, $col) => $norm($this->{$col}) !== $norm($stored[$col]), ARRAY_FILTER_USE_BOTH));
+                $changed = array_values(array_filter(self::LOCKED_COLUMNS, fn ($label, $col) => $norm($this->{$col}) !== $norm($stored[$col]), ARRAY_FILTER_USE_BOTH));
+                if ($this->orderPlan) {
+                    $changed[] = 'Form order';
+                }
                 if ($changed) {
                     $this->setError('This tournament is hidden, so only its status can change. Not saved: the change to '
-                        . implode(', ', array_map(fn ($c) => self::LOCKED_COLUMNS[$c], $changed)) . '. Save the status change alone first.');
+                        . implode(', ', $changed) . '. Save the status change alone first.');
                     return false;
                 }
             }
@@ -123,7 +147,25 @@ class TournamentTable extends Table
 
         $this->modified = $date;
 
-        return parent::store($updateNulls);
+        if (!$this->orderPlan) {
+            return parent::store($updateNulls);
+        }
+        $db = $this->getDbo();
+        $db->transactionStart();
+        try {
+            if (!parent::store($updateNulls)) {
+                $db->transactionRollback();
+                return false;
+            }
+            ListOrder::write($db, '#__regforms_form_definitions', $this->orderPlan);
+            $db->transactionCommit();
+        } catch (\Throwable $e) {
+            $db->transactionRollback();
+            throw $e;
+        }
+        $this->orderPlan = null;
+
+        return true;
     }
 
     public function delete($pk = null): bool

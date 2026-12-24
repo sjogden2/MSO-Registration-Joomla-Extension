@@ -10,6 +10,7 @@ use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Administrator\Service\ListOrder;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
@@ -21,6 +22,15 @@ class FormdefinitionTable extends Table
 {
     /** Placeholder rewrite for a code rename, planned in check() and applied in store(). */
     private ?array $renamePlan = null;
+
+    /** The question order the editor posted (N25), and the order check() planned to write in store(). */
+    private ?array $postedOrder = null;
+    private ?array $orderPlan = null;
+
+    public function setPostedOrder(?array $ids): void
+    {
+        $this->postedOrder = $ids;
+    }
 
     public function __construct(DatabaseDriver $db)
     {
@@ -113,6 +123,17 @@ class FormdefinitionTable extends Table
             $this->renamePlan = $plan;
         }
 
+        // The question order (N25): refused when the list changed elsewhere since the page was opened
+        $this->orderPlan = null;
+        if ((int) $this->id && $this->postedOrder !== null) {
+            $plan = ListOrder::questionsPlan($db, (int) $this->id, $this->postedOrder);
+            if (is_string($plan)) {
+                $this->setError($plan);
+                return false;
+            }
+            $this->orderPlan = $plan;
+        }
+
         return true;
     }
 
@@ -195,7 +216,7 @@ class FormdefinitionTable extends Table
             }
         }
 
-        if (empty($this->renamePlan['templates'])) {
+        if (empty($this->renamePlan['templates']) && !$this->orderPlan) {
             return parent::store($updateNulls);
         }
         $db = $this->getDbo();
@@ -205,13 +226,19 @@ class FormdefinitionTable extends Table
                 $db->transactionRollback();
                 return false;
             }
-            CodeRename::apply($db, $this->renamePlan);
+            if (!empty($this->renamePlan['templates'])) {
+                CodeRename::apply($db, $this->renamePlan);
+            }
+            if ($this->orderPlan) {
+                ListOrder::write($db, '#__regforms_form_fields', $this->orderPlan);
+            }
             $db->transactionCommit();
         } catch (\Throwable $e) {
             $db->transactionRollback();
             throw $e;
         }
         $this->renamePlan = null;
+        $this->orderPlan = null;
 
         return true;
     }
