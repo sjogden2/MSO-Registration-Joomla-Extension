@@ -83,12 +83,12 @@ document.addEventListener('DOMContentLoaded', function () {
         available:     { text: 'Available', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
         if_needed:     { text: 'If Needed', icon: ' ~', tokens: ['--rf-schedule-if-needed', '--rf-schedule-if-needed-text', '--rf-schedule-if-needed-border'] },
         not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--rf-schedule-blocked', '--rf-text-white', '--rf-schedule-blocked-border'] },
-        conflicted:    { text: 'Conflicted', clickDisabled: true, tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
-        cross_blocked: { text: 'Blocked by Self-Schedule', clickDisabled: true, tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
+        conflicted:    { text: 'Conflicted', tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
+        cross_blocked: { text: 'Blocked by Self-Schedule', tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
         // U10: overlaps a block event or another question's pick, and this question allows it (confirmed on submit)
         conflict_allowed: { text: 'Conflict \u2014 allowed', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
         passing:       { text: 'Overlapping Passing-time', tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
-        full:          { text: 'Full', clickDisabled: true, tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
+        full:          { text: 'Full', tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
         open:          { text: 'Open', tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
     };
 
@@ -405,12 +405,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (conflictedStudents.length > 0 && !widget.allowConflicts) {
                 slotStates.add('conflicted');
-                slotTooltip = 'Conflict: ' + conflictedStudents.join(', ');
             }
 
             if (ts.capacity > 0 && ts.usedCount >= ts.capacity) {
                 slotStates.add('full');
-                if (!slotStates.has('conflicted')) slotTooltip = 'Full';
+                slotTooltip = 'Full';
             }
 
             var warnings = [];
@@ -447,6 +446,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 _baseTooltip: slotTooltip,
                 _blockConflicts: widget.allowConflicts ? Object.values(blockConflicts) : [],
                 _crossConflicts: [],
+                // What a conflicted / cross-blocked slot clashes with (N45): same shape as the allowed ones
+                _blockBlocks: widget.allowConflicts ? [] : Object.values(blockConflicts),
+                _crossBlocks: [],
             };
             refreshAllowedConflict(widget, evtData);
 
@@ -502,6 +504,13 @@ document.addEventListener('DOMContentLoaded', function () {
         widget.warningEl.setAttribute('role', 'status');
         widget.warningEl.hidden = true;
         container.appendChild(widget.warningEl);
+
+        // ── Why a tapped slot cannot be picked (N45) ──
+        widget.blockedEl = document.createElement('p');
+        widget.blockedEl.className = 'schedule-blocked-note';
+        widget.blockedEl.setAttribute('role', 'status');
+        widget.blockedEl.hidden = true;
+        container.appendChild(widget.blockedEl);
 
         // ── Allowed conflicts of the selected slot(s): one line each (U10) ──
         widget.conflictEl = document.createElement('p');
@@ -567,7 +576,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     data.backColor = slotConfig.back;
                     data.fontColor = slotConfig.font;
                     data.borderColor = slotConfig.border;
-                    data.clickDisabled = readOnly || slotConfig.clickDisabled;
+                    data.clickDisabled = readOnly;   // a blocked slot's tap explains it (N45) instead of picking
                     data.barVisible = false;
                     data.cssClass = 'dp-evt-slot dp-evt-slot--' + currentState;
 
@@ -585,7 +594,16 @@ document.addEventListener('DOMContentLoaded', function () {
             },
 
             // ── Click handling ──
-            onEventClick: (args) => handleStateChange(widget, args.e.data),
+            onEventClick: (args) => {
+                const evt = args.e.data;
+                if (evt._type !== 'slot') return;
+                if (VARIANT_STATES[widget.variant].BLOCKED.includes(resolveState(widget.variant, evt._states))) {
+                    showBlockedNote(widget, evt);
+                    return;
+                }
+                widget.blockedEl.hidden = true;
+                handleStateChange(widget, evt);
+            },
         });
 
         dp.events.list = events;
@@ -657,9 +675,30 @@ document.addEventListener('DOMContentLoaded', function () {
         if (all.length) evt._states.add('conflict_allowed');
         else evt._states.delete('conflict_allowed');
         const state = resolveState(widget.variant, evt._states);
-        evt.toolTip = all.length && !VARIANT_STATES[widget.variant].BLOCKED.includes(state)
-            ? 'Conflict \u2014 allowed: ' + all.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
-            : evt._baseTooltip;
+        const blocks = blockedBy(widget, evt);
+        evt.toolTip = blocks.length
+            ? 'Not available: ' + blocks.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
+            : all.length && !VARIANT_STATES[widget.variant].BLOCKED.includes(state)
+                ? 'Conflict \u2014 allowed: ' + all.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
+                : evt._baseTooltip;
+    }
+
+    /** What makes a slot unavailable (N45): the block events and other questions' picks it clashes with, when that is
+     * what the slot shows (a full slot says Full). */
+    function blockedBy(widget, evt) {
+        const state = resolveState(widget.variant, evt._states);
+        if (state !== 'conflicted' && state !== 'cross_blocked') return [];
+        return (evt._states.has('conflicted') ? evt._blockBlocks : []).concat(evt._states.has('cross_blocked') ? evt._crossBlocks : []);
+    }
+
+    /** A tap on a slot that cannot be picked: say why under the widget (phones have no tooltips). */
+    function showBlockedNote(widget, evt) {
+        const blocks = blockedBy(widget, evt);
+        const time = formatMinutes(evt._startMin);
+        widget.blockedEl.textContent = blocks.length
+            ? time + ' is not available: it overlaps ' + blocks.map((c) => c.text + ' for ' + c.names.join(', ')).join('; and ') + '.'
+            : time + ' is full.';
+        widget.blockedEl.hidden = false;
     }
 
     /** The picks that count: selected, and not marked "not available". */
@@ -708,6 +747,7 @@ document.addEventListener('DOMContentLoaded', function () {
         Object.values(widget.slotEvents).forEach((evt) => {
             evt._states.delete('cross_blocked');
             evt._crossConflicts = [];
+            evt._crossBlocks = [];
         });
 
         others.forEach((w) => {
@@ -720,20 +760,23 @@ document.addEventListener('DOMContentLoaded', function () {
                 .forEach((other) => {
                     Object.values(widget.slotEvents).forEach((evt) => {
                         if (!overlaps(evt._startMin, evt._endMin, other._startMin, other._endMin)) return;
-                        if (!allowed) {
-                            evt._states.add('cross_blocked');
-                            return;
-                        }
-                        evt._crossConflicts.push({
+                        const clash = {
                             text: '"' + w.title + '" at ' + formatMinutes(other._startMin),
                             keys: [widget.fieldId + '|' + evt._startTime, w.fieldId + '|' + other._startTime],
                             names: shared,
-                        });
+                        };
+                        if (!allowed) {
+                            evt._states.add('cross_blocked');
+                            evt._crossBlocks.push(clash);
+                            return;
+                        }
+                        evt._crossConflicts.push(clash);
                     });
                 });
         });
         Object.values(widget.slotEvents).forEach((evt) => refreshAllowedConflict(widget, evt));
         updateConflictNote(widget);
+        if (widget.blockedEl) widget.blockedEl.hidden = true;   // what it said may no longer hold
 
         // Object.values(widget.slotEvents).forEach((evt) => {
         //     changedSlots.forEach((changed) => {

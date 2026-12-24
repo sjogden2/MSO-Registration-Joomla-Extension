@@ -174,6 +174,12 @@ After a successful save it goes to a summary page: the parent's when the page wa
 - **Cross-event blocking**: Broadcasts `schedule:selectionChanged` custom DOM events. Other SCHEDULE widgets listen and disable overlapping timeslots. `cross_blocked` only applies to events with the same students, and checks all events from all same-student widgets (not just changed events) when updating state.
 - **Non-business hours**: Uses `showNonBusiness: false` with `businessBeginsHour`/`businessEndsHour` to fully hide non-business hours (modified DayPilot source in `daypilot-scheduler.src.js`).
 - **Passing time**: Intervals displayed as DayPilot "area" overlays to keep them aligned with their associated events. A timeslot overlapping a student's passing time gets the `passing` (WARNING) state; it stays selectable, and while it is selected a `.schedule-warning` line under the widget names the students and block events (`Selected time 9:40 AM overlaps passing time for: <name> (<abbr>)`).
+- **Blocked slots say why** (1.45.0, N45): a `conflicted` slot (a student's block event) or `cross_blocked` slot
+  (another question's pick for a shared student) has the tooltip *Not available: the block event Water Rockets (WR) at
+  9:00 AM (Ann, Bob)* / *Not available: "Bridging the Gap" at 9:00 AM (Ann)*, the same wording as allowed conflicts.
+  Tapping it (phones have no tooltips) picks nothing and shows the reason in a line under the widget
+  (`.schedule-blocked-note`): *9:00 AM is not available: it overlaps … for Ann, Bob.* A full slot says *9:00 AM is
+  full.* The line goes when a free slot is picked or another question's pick changes.
 - **Allowed conflicts** (1.32.0, U10; ADMIN.md "Schedule conflicts"): with `allowConflicts` in the schedule data,
   a slot overlapping a student's block event gets `conflict_allowed` (a WARNING state, amber, clickable) instead of
   `conflicted`; a slot overlapping another widget's pick for a shared student gets it instead of `cross_blocked` when

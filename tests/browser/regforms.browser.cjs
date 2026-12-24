@@ -1549,6 +1549,50 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('self-schedule blocked slots (N45) say what they clash with: in the tooltip, and in a line under the widget when tapped; the tap picks nothing', async () => {
+        const json = JSON.stringify;
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--conflict-fixture', 'n45'));
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        const slot = (field, time) => p.locator(`.schedule-question[data-field-id="${field}"] .dp-evt-slot`, { hasText: time });
+        const value = (field) => p.inputValue(`.schedule-question[data-field-id="${field}"] .schedule-value`);
+        const note = (field) => p.locator(`.schedule-question[data-field-id="${field}"] .schedule-blocked-note`);
+        try {
+            await p.goto(`${SITE}/registration/${x.slug}?linked_to=${x.team_uuid}&form=${x.sched}`);
+            await slot(x.f_oral, '9:00 AM').waitFor({ timeout: 15000 });
+            // A block event: Ann's Written Advocacy at 9:00 blocks Oral Argument 9:00
+            assert(await slot(x.f_oral, '9:00 AM').getAttribute('title') === 'Not available: the block event Written Advocacy (WA) at 9:00 AM (Ann)',
+                'block tooltip: ' + json(await slot(x.f_oral, '9:00 AM').getAttribute('title')));
+            assert(!(await note(x.f_oral).isVisible()), 'note shown before a tap');
+            await slot(x.f_oral, '9:00 AM').click();
+            assert(await note(x.f_oral).innerText() === '9:00 AM is not available: it overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann.',
+                'block note: ' + json(await note(x.f_oral).innerText()));
+            assert(await value(x.f_oral) === '', 'a blocked slot was picked');
+            // Another question's pick: Ben's Mock Trial at 9:30 blocks Oral Argument 9:30
+            await slot(x.f_mock, '9:30 AM').click();
+            assert(/dp-evt-slot--cross_blocked/.test(await slot(x.f_oral, '9:30 AM').getAttribute('class')), 'Oral 9:30 not blocked by the Mock Trial pick');
+            assert(await slot(x.f_oral, '9:30 AM').getAttribute('title') === 'Not available: "Mock Trial" at 9:30 AM (Ben)',
+                'cross tooltip: ' + json(await slot(x.f_oral, '9:30 AM').getAttribute('title')));
+            await slot(x.f_oral, '9:30 AM').click();
+            assert(await note(x.f_oral).innerText() === '9:30 AM is not available: it overlaps "Mock Trial" at 9:30 AM for Ben.',
+                'cross note: ' + json(await note(x.f_oral).innerText()));
+            assert(await value(x.f_oral) === '', 'a cross-blocked slot was picked');
+            // A free slot: picked, and the note goes away
+            await slot(x.f_oral, '10:00 AM').click();
+            assert(await value(x.f_oral) === 'Mon 10:00:selected' && !(await note(x.f_oral).isVisible()), 'free slot not picked or the note stayed');
+            // The Mock Trial pick undone: Oral 9:30 free again, with its plain tooltip
+            await slot(x.f_mock, '9:30 AM').click();
+            assert(!/cross_blocked/.test(await slot(x.f_oral, '9:30 AM').getAttribute('class')) && !/Not available/.test(await slot(x.f_oral, '9:30 AM').getAttribute('title') || ''),
+                'Oral 9:30 still blocked after the Mock Trial pick was undone');
+            assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        } finally {
+            run('--conflict-fixture', 'n45', 'delete');
+            await p.close();
+        }
+    });
+
     await test('self-schedule conflicts (U10): refused where the question does not allow them; allowed ones are amber, clickable, noted, listed on submit ("Go back" keeps the page) and saved with "Submit anyway"', async () => {
         const json = JSON.stringify;
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
