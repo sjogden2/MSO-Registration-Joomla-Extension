@@ -50,6 +50,7 @@ $jsConfig = [
     'hasCaptcha' => $this->captchaHtml !== '',
     'displayMode' => $displayMode,
     'csrfToken' => $this->csrfToken,
+    'blockClash' => $this->blockClash,
 ];
 // Flags keep '<', '&' and quotes out of the inline <script> (user data can appear in config)
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;

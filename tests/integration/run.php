@@ -719,6 +719,17 @@ if ($filter === '--report-fixture') {
     exit(0);
 }
 
+if ($filter === '--block-clash-fixture') {
+    // Browser tests: block-event clashes on the events question (N8); "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        blockClashCleanup($tag);
+        exit(0);
+    }
+    echo json_encode(blockClashFixture($tag)), "\n";
+    exit(0);
+}
+
 if ($filter === '--conflict-fixture') {
     // Browser tests and the admin UI gate: schedule conflicts (it-conflicts-<tag>); "allow": Oral Argument allows
     // conflicts; "flags": also a stored conflict; "solver": also Oral Argument at one time only (placed only in a
@@ -1429,6 +1440,70 @@ $T('[#90] summary: View/Edit while open or in draft test mode; View only (no res
     $a = summaryActions($page);
     check($a['edit'] === ['View/Edit'] && $a['resend'] && $a['add'], 'draft test-mode summary actions: ' . json_encode($a));
     check(str_contains($page, 'Draft — test mode') && pageToken($page) !== '', 'draft test-mode summary: notice or token missing');
+});
+
+$T('[N8] block-event clashes on the events question: refused on submit, edit (when the events change), for a manager and in the CSV import; the page gets the block schedule, or only its team\'s times', function () {
+    $x = blockClashFixture('it');
+    $msg = '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options.';
+    try {
+        // The registration page: the block schedule with its team lists, and the team number question
+        $config = fn (string $page) => preg_match('/window\.RegFormsConfig = (\{.*?\});\s*\n/', $page, $m) ? json_decode($m[1], true) : null;
+        $cfg = $config(http('GET', "/registration/{$x['slug']}")['body'])['blockClash'][0] ?? [];
+        check(($cfg['eventsFieldId'] ?? 0) === $x['f_events'] && ($cfg['teamFieldId'] ?? 0) === $x['f_number'] && count($cfg['blockEvents'] ?? []) === 4
+            && ($cfg['blockEvents'][0]['timeslots'][0]['teams'] ?? '') === '4700-4705', 'page config: ' . json_encode($cfg));
+
+        // Submit: Rockets + Birds for 4701 refused, nothing stored; Rockets + Fish (back to back) and 4702 (no Birds slot) go in
+        [$root, , $r] = blockClashSubmit($x, '4701', ['Oral Argument', 'Rockets | Birds']);
+        rejected($r, $msg, 'clash on submit');
+        check(submissionCount("uuid = '$root'") === 0, 'a refused registration was stored');
+        [$root, $kids, $r] = blockClashSubmit($x, '4701', ['Rockets | Fish', 'Birds']);
+        ok($r, 'back-to-back events');
+        ok(blockClashSubmit($x, '4702', ['Rockets | Birds'])[2], 'a team without a Birds slot');
+
+        // A student's own page: that team's times only, not its team number
+        $page = http('GET', "/registration/{$x['slug']}?edit_form={$kids[0]}")['body'];
+        $cfg = $config($page)['blockClash'][0] ?? [];
+        check(($cfg['teamFieldId'] ?? -1) === 0 && ($cfg['teamLabel'] ?? '') === 'your team' && count($cfg['blocks'] ?? []) === 4 && !str_contains($page, '4701'),
+            'student page config or team number in the page: ' . json_encode($cfg));
+
+        // Edit: a changed events answer that clashes is refused; Rockets + Birds + Fish names both overlaps
+        $edit = fn (string $uuid, string $name, string $events) => api('form.update', ['submission_uuid' => $uuid, 'fields' => answers([$x['f_name'] => $name, $x['f_events'] => $events])]);
+        rejected($edit($kids[0], 'Kid 1', 'Rockets | Birds | Fish'), str_replace(' Contact', ' "Birds" (Sat 9:15 AM) and "Fish" (Sat 9:30 AM) overlap for team 4701, so a student cannot take both. Contact', $msg), 'clash on edit');
+        check(storedOf($kids[0])[$x['f_events']] === 'Rockets | Fish', 'a refused edit was stored');
+        // A clash stored before the check: kept while its events stay; refused once they change into another clash
+        $sid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$kids[1]}'")['id'];
+        q("UPDATE jos_regforms_submission_values SET value = 'Birds | Rockets' WHERE submission_id = $sid AND field_id = {$x['f_events']}");
+        ok($edit($kids[1], 'Kid 2 renamed', 'Rockets | Birds'), 'unchanged stored clash (other order)');
+        rejected($edit($kids[1], 'Kid 2', 'Birds | Fish'), 'overlap for team 4701', 'a stored clash changed into another');
+        ok($edit($kids[1], 'Kid 2', 'Birds'), 'clash resolved');
+
+        // A manager on a closed tournament: the same refusal
+        $jar = siteManagerSession();
+        q("UPDATE jos_regforms_tournaments SET status = 'closed' WHERE id = {$x['t']}");
+        $token = pageToken(http('GET', "/registration/{$x['slug']}", null, [], $jar)['body']);
+        check($token !== '', 'no manager token on the closed page');
+        [, , $r] = blockClashSubmit($x, '4701', ['Rockets | Birds'], $jar, $token);
+        rejected($r, $msg, 'manager clash');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+
+        // CSV import: the same refusal for a changed events answer
+        [$ajar, $atoken] = adminSession();
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        check($col('field:student:events') !== false && $col('uuid:student') !== false, 'export columns: ' . json_encode($rows[0]));
+        foreach ($rows as $i => $row) {
+            if ($i >= 3 && ($row[$col('uuid:student')] ?? '') === $kids[0]) {
+                $rows[$i][$col('field:student:events')] = 'Rockets | Birds';
+            }
+        }
+        importUpload($ajar, $atoken, $x['t'], csvText($rows));
+        $preview = importPage($ajar, $x['t'], 'preview');
+        $problems = json_encode(importTable($preview, 'importProblems'), JSON_UNESCAPED_UNICODE);
+        check(str_contains($problems, 'overlap for team 4701, so a student cannot take both') && importFingerprint($preview) === '', 'import not refused: ' . $problems);
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        blockClashCleanup('it');
+    }
 });
 
 $T('[N28] closed: managers (session token) add, edit and delete real entries with emails and option limits; the public and token-less requests are still refused', function () use ($f) {
@@ -5879,6 +5954,65 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
  * 09:30), no capacity limit. So Oral at 09:00 overlaps Ann's block event, and Oral and Mock at the same time overlap
  * for Ben. $allowOral: Oral Argument allows conflicts.
  */
+function blockClashCleanup(string $tag): void
+{
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-blockclash-$tag'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-blockclash-$tag'");
+}
+
+/**
+ * Block-event clashes (N8): Team (team number) > Student (name, events) and a self-schedule form whose block events
+ * are those of tests/Unit/block-clash-cases.json: Rockets Sat 9:00 (4700-4705) and 10:00 (4710), Birds Sat 9:15
+ * (4701, 4710), Fish Sat 9:30 (4701), Bridges Sun 9:00 (4701); 30 minutes each, Bridges 45.
+ */
+function blockClashFixture(string $tag): array
+{
+    blockClashCleanup($tag);
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Block clash ' . $tag, 'slug' => 'it-blockclash-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'options' => $options, 'sort_order' => $sort,
+        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $x = ['t' => $t, 'slug' => 'it-blockclash-' . $tag];
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
+    $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $x['f_name'] = $ff($x['student'], 'TEXT', 'Student Name', 'student-name', 0, true);
+    $x['f_events'] = $ff($x['student'], 'CHECKBOX', 'Events', 'events', 1, false, ['Rockets', 'Birds', 'Fish', 'Bridges', 'Oral Argument']);
+    $cases = json_decode(file_get_contents(__DIR__ . '/../Unit/block-clash-cases.json'), true);
+    $config = ['variant' => 'single_select', 'blockEvents' => $cases['blocksFor'][0]['blockEvents'],
+        'fieldRefs' => ['teamNumberFieldId' => $x['f_number'], 'studentNameFieldId' => $x['f_name'], 'studentEventsFieldId' => $x['f_events']]];
+    $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'sort_order' => 2, 'schedule_config' => $config]);
+    // A clash stored before the check existed: team 4701, a student with Birds and Rockets
+    $sub = fn (int $form, ?int $parent, array $values) => (function () use ($t, $form, $parent, $values, $now) {
+        $uuid = uuid();
+        $id = ins('regforms_submissions', ['uuid' => $uuid, 'tournament_id' => $t, 'form_definition_id' => $form, 'parent_submission_id' => $parent, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        foreach ($values as $field => $value) {
+            ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $field, 'value' => $value]);
+        }
+        return [$uuid, $id];
+    })();
+    [$x['stored_team'], $teamId] = $sub($x['team'], null, [$x['f_number'] => '4701']);
+    [$x['stored_kid']] = $sub($x['student'], $teamId, [$x['f_name'] => 'Stored Kid', $x['f_events'] => 'Birds | Rockets']);
+    return $x;
+}
+
+/** A team with students through the public API (block-clash fixture); returns [root uuid, student uuids, response]. */
+function blockClashSubmit(array $x, string $team, array $studentEvents, ?string $jar = null, string $token = ''): array
+{
+    resetThrottle();
+    $root = uuid();
+    $sections = [['form_definition_id' => $x['team'], 'uuid' => $root, 'parent_uuid' => null, 'fields' => answers([$x['f_number'] => $team])]];
+    $uuids = [];
+    foreach ($studentEvents as $i => $events) {
+        $uuids[] = $u = uuid();
+        $sections[] = ['form_definition_id' => $x['student'], 'uuid' => $u, 'parent_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Kid ' . ($i + 1), $x['f_events'] => $events])];
+    }
+    $payload = ['tournament_id' => $x['t'], 'sections' => $sections];
+    return [$root, $uuids, $jar ? siteApi('form.submit', $payload, $jar, $token) : api('form.submit', $payload)];
+}
+
 function conflictFixture(string $tag, bool $allowOral = false, ?array $oralTimes = null, string $ann = 'Ann'): array
 {
     conflictCleanup($tag);

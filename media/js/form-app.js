@@ -101,6 +101,51 @@
     form.addEventListener('change', applyShowRules);
     form.addEventListener('input', applyShowRules);
 
+    // --- Block-event clashes (N8) ---
+    // Two ticked events whose block times overlap for the team are refused (the server refuses them too). The team
+    // number is typed on this page (config.teamFieldId), or stored above (config.blocks: that team's times only). As
+    // on the server, an answer is checked only once it differs from the one the page opened with.
+
+    function eventsOf(qEl) {
+        return Array.from(qEl.querySelectorAll('input[type="checkbox"]')).filter(b => b.checked).map(b => b.value).sort();
+    }
+
+    function applyBlockClashes() {
+        (config.blockClash || []).forEach(cfg => {
+            const primary = document.getElementById('primaryQuestions');
+            let blocks = cfg.blocks || [];
+            let label = cfg.teamLabel || '';
+            if (cfg.teamFieldId) {
+                const team = (primary.querySelector('.question[data-field-id="' + cfg.teamFieldId + '"] input, .question[data-field-id="' + cfg.teamFieldId + '"] select')?.value || '').trim();
+                blocks = RegForms.BlockClash.blocksFor(cfg.blockEvents, team);
+                label = 'team ' + team;
+            }
+            const sel = '.question[data-field-id="' + cfg.eventsFieldId + '"]';
+            document.querySelectorAll('#primaryQuestions ' + sel + ', .sub-form-list .sub-form-entry ' + sel).forEach(qEl => {
+                const boxes = Array.from(qEl.querySelectorAll('input[type="checkbox"]'));
+                if (!boxes.length) return;
+                const events = eventsOf(qEl);
+                const unchanged = qEl.dataset.initialEvents !== undefined && qEl.dataset.initialEvents === JSON.stringify(events);
+                const clashes = qEl.hasAttribute('data-rule-hidden') || unchanged ? [] : RegForms.BlockClash.find(blocks, events);
+                const message = clashes.length ? RegForms.BlockClash.message(clashes, label) : '';
+                if (message !== (qEl.dataset.customError || '')) {
+                    if (message) qEl.dataset.customError = message;
+                    else delete qEl.dataset.customError;
+                    validateField(boxes[0], qEl, boxes);   // sets the checkboxes' validity and the message under the question
+                }
+            });
+        });
+    }
+
+    // Stored entries' answers as the page opened (a stored clash is not re-checked until the events change)
+    if ((config.blockClash || []).length) {
+        config.blockClash.forEach(cfg => document.querySelectorAll('.question[data-field-id="' + cfg.eventsFieldId + '"]').forEach(qEl => {
+            if (config.isEdit || qEl.closest('.sub-form-list .sub-form-entry[id]')) qEl.dataset.initialEvents = JSON.stringify(eventsOf(qEl));
+        }));
+        form.addEventListener('change', applyBlockClashes);
+        form.addEventListener('input', applyBlockClashes);
+    }
+
     // --- Sub-form state ---
 
     const subFormState = {};

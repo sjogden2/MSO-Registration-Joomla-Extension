@@ -1319,6 +1319,77 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
+    await test('block-event clashes (N8): the page checks exactly as the server does (shared cases)', async () => {
+        const json = JSON.stringify;
+        const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/block-clash-cases.json'), 'utf8'));
+        await page.goto(`${SITE}/registration/it-open`);
+        const got = await page.evaluate((c) => ({
+            blocksFor: c.blocksFor.map((x) => RegForms.BlockClash.blocksFor(x.blockEvents, x.team)),
+            find: c.find.map((x) => RegForms.BlockClash.find(x.blocks, x.events)),
+            message: c.message.map((x) => RegForms.BlockClash.message(x.clashes, x.team)),
+        }), cases);
+        cases.blocksFor.forEach((c, i) => assert(json(got.blocksFor[i]) === json(c.blocks), `blocksFor "${c.name}": ${json(got.blocksFor[i])}`));
+        cases.find.forEach((c, i) => assert(json(got.find[i]) === json(c.clashes), `find "${c.name}": ${json(got.find[i])}`));
+        cases.message.forEach((c, i) => assert(got.message[i] === c.message, `message ${i}: ${got.message[i]}`));
+    });
+
+    await test('block-event clashes (N8) on the page: ticking two overlapping events for the typed team refuses Submit with the message; fixing it clears it', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--block-clash-fixture', 'browser'));
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        const msg = '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options.';
+        try {
+            await p.goto(`${SITE}/registration/${x.slug}`);
+            await p.fill('#primary-q0', '4701');
+            await p.click('#addSubFormBtn_' + x.student);
+            const kid = p.locator(`#sf${x.student}_1`);
+            await p.fill(`#sf${x.student}_1-q0`, 'Kid');
+            const events = kid.locator(`.question[data-field-id="${x.f_events}"]`);
+            const error = () => events.locator('.questionError').innerText();
+            await events.locator('input[value="Rockets"]').check();
+            await events.locator('input[value="Birds"]').check();
+            assert(await events.evaluate((q) => q.classList.contains('invalid')) && await error() === msg, 'no clash message: ' + await error());
+            // Submit is refused on the page: no confirmation dialog
+            if (process.env.CAPTCHA_PLUGIN) await p.fill('#regformsCaptchaContainer input', 'pass');
+            await p.click('#submitBtn');
+            await p.waitForTimeout(800);
+            assert(await p.locator('dialog[open]').count() === 0, 'Submit went on with a clash');
+            // Another team number (no Birds slot): cleared
+            await p.fill('#primary-q0', '4702');
+            assert(!(await events.evaluate((q) => q.classList.contains('invalid'))), 'clash kept for team 4702');
+            await p.fill('#primary-q0', '4701');
+            assert(await error() === msg, 'clash not back for team 4701');
+            // Untick Birds: cleared, and the entry submits
+            await events.locator('input[value="Birds"]').uncheck();
+            assert(!(await events.evaluate((q) => q.classList.contains('invalid'))), 'clash kept after unticking Birds');
+            await p.click('#submitBtn');
+            await confirmDialog(p);
+            await waitForSummary(p);
+
+            // A student's own page (team stored above, "your team"): a stored clash is left alone until its events change
+            await p.goto(`${SITE}/registration/${x.slug}?edit_form=${x.stored_kid}`);
+            const own = p.locator(`#primaryQuestions .question[data-field-id="${x.f_events}"]`);
+            await own.waitFor();
+            assert(!(await own.evaluate((q) => q.classList.contains('invalid'))), 'unchanged stored clash flagged');
+            await own.locator('input[value="Fish"]').check();
+            assert(await own.locator('.questionError').innerText() === '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for your team, so a student cannot take both. '
+                + '"Birds" (Sat 9:15 AM) and "Fish" (Sat 9:30 AM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options.',
+                'changed clash on the student page: ' + await own.locator('.questionError').innerText());
+            await own.locator('input[value="Fish"]').uncheck();
+            assert(!(await own.evaluate((q) => q.classList.contains('invalid'))), 'back to the stored answer: still flagged');
+            await p.fill('#primary-q0', 'Stored Kid renamed');
+            await p.click('#submitBtn');
+            await confirmDialog(p);
+            await p.waitForURL(/edit=/, { timeout: 15000 });
+            assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        } finally {
+            run('--block-clash-fixture', 'browser', 'delete');
+            await p.close();
+        }
+    });
+
     await test('show rules (#6): the page evaluates rules exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/show-rule-cases.json'), 'utf8'));

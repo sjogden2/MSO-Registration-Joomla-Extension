@@ -346,6 +346,75 @@ class ScheduleValidator
         return $out;
     }
 
+    /** @var array<int, array> tournament id => blockClashConfigs() */
+    private array $blockClashConfigs = [];
+
+    /**
+     * The schedule configurations whose block events apply to an events question (N8): per self-schedule form with
+     * block events and a Student Events Field, [eventsFieldId, teamFieldId, blockEvents].
+     *
+     * @return array<int, array{eventsFieldId: int, teamFieldId: int, blockEvents: array}>
+     */
+    public function blockClashConfigs(int $tournamentId): array
+    {
+        if (!isset($this->blockClashConfigs[$tournamentId])) {
+            $db = $this->db;
+            $out = [];
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select($db->quoteName('schedule_config'))
+                ->from($db->quoteName('#__regforms_form_definitions'))
+                ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId)
+                ->where($db->quoteName('schedule_config') . ' IS NOT NULL')
+                ->order($db->quoteName('id')))->loadColumn() ?: [] as $raw) {
+                $config = json_decode((string) $raw, true);
+                $events = (int) ($config['fieldRefs']['studentEventsFieldId'] ?? 0);
+                if (is_array($config) && $events && !empty($config['blockEvents']) && is_array($config['blockEvents'])) {
+                    $out[] = ['eventsFieldId' => $events, 'teamFieldId' => (int) ($config['fieldRefs']['teamNumberFieldId'] ?? 0),
+                        'blockEvents' => $config['blockEvents']];
+                }
+            }
+            $this->blockClashConfigs[$tournamentId] = $out;
+        }
+
+        return $this->blockClashConfigs[$tournamentId];
+    }
+
+    /**
+     * Refuse an events answer whose block events overlap for the team (N8, BlockClash). Checked only when the answer
+     * is new or changed: a stored clash is kept until the events change (it shows in the admin). The team number is
+     * the parent's answer (this request or stored), or this entry's when the events and team questions share a form.
+     *
+     * @param array $values        field id => normalised answer of this entry (questions a rule hides left out)
+     * @param array $previous      field id => stored answer ([] for a new entry)
+     * @param array $parentAnswers field id => answer of the entries above
+     * @throws ValidationException
+     */
+    public function checkBlockClashes(array $values, object $formDef, array $previous, array $parentAnswers): void
+    {
+        $split = fn (string $v) => array_values(array_filter(array_map('trim', explode('|', $v)), fn ($e) => $e !== ''));
+        foreach ($this->blockClashConfigs((int) $formDef->tournament_id) as $cfg) {
+            $id = $cfg['eventsFieldId'];
+            if (!array_key_exists($id, $values)) {
+                continue;
+            }
+            $events = $split((string) $values[$id]);
+            if (array_key_exists($id, $previous)) {
+                $before = $split((string) $previous[$id]);
+                sort($before);
+                $now = $events;
+                sort($now);
+                if ($before === $now) {
+                    continue;
+                }
+            }
+            $team = trim((string) ($parentAnswers[$cfg['teamFieldId']] ?? $values[$cfg['teamFieldId']] ?? ''));
+            $clashes = BlockClash::find(BlockClash::blocksFor($cfg['blockEvents'], $team), $events);
+            if ($clashes) {
+                throw new ValidationException(BlockClash::message($clashes, 'team ' . $team));
+            }
+        }
+    }
+
     /**
      * Schedule conflicts of stored entries as they stand today (the admin's flags, U10): entry id => conflicts
      * (ScheduleConflicts::find(), each with 'text'); entries without a conflict are left out. A few queries per form.

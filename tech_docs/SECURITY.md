@@ -206,6 +206,14 @@ and block events — before 1.32.0 only the widget greyed them out. A new or cha
 event or another pick is refused unless its question allows conflicts and the request lists it in
 `accepted_conflicts` (the picks the family confirmed in the submit dialog; at most 200 strings, 100 characters each).
 The confirmation is a statement of intent, not an authorisation: it can only accept a conflict the question allows.
+**Block-event clashes** (1.46.0, N8): an events answer (a schedule configuration's Student Events Field) whose ticked
+events have overlapping block-event times for the team is refused, naming both events, their times and the team, and
+ending *Contact your tournament director to discuss your options.* Checked on submit, on edit when the events answer
+changes (a stored clash is kept until then), for managers and in the CSV import alike (`ScheduleValidator::
+checkBlockClashes()`, `BlockClash`). Overlap only; passing time is not checked. The accommodation is the director's: move
+the team's slot in the block event. The page checks the same live (`block-clash.js`, the twin): the registration page
+gets the block events with their team lists (block times are public anyway, decided N8b); a page whose team number is
+stored above gets only that team's times, never the team number.
 
 ## Errors
 

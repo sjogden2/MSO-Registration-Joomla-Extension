@@ -144,6 +144,16 @@ Frontend form orchestration. Handles template cloning for sub-form entries, vali
 
 After a successful save it goes to a summary page: the parent's when the page was opened from there (`return_to`), otherwise the saved entry's own — the new root registration, or the linked form's own summary. If the server reports that an email could not be sent, a dialog explains it first and the redirect follows when it is closed; otherwise the page navigates at once (the loading overlay stays up until the new page loads, and is cleared if the browser restores this page from its back/forward cache).
 
+### block-clash.js
+
+Block-event clashes on the events question (N8, 1.46.0): the twin of `site/src/Service/BlockClash.php`, held to
+`tests/Unit/block-clash-cases.json`. `RegFormsConfig.blockClash` lists, per schedule configuration whose events question
+is on the page, either the block events with their team lists and the team number question (`teamFieldId`; the page
+works out the typed team's times) or only the times of the team stored above (`blocks`, `teamLabel` "your team").
+`form-app.js` checks each events question on change: two ticked events whose times overlap put the message under the
+question and make its checkboxes invalid (`data-custom-error`, which `validation.js` keeps), so Submit stops there.
+A stored answer is only checked once it changes, as on the server.
+
 ### submit-responses.js
 
 - `collectResponses()` — Walks the DOM, extracts answers using `data-field-type` and `data-field-id` attributes.
