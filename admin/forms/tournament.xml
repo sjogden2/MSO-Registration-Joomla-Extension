@@ -93,5 +93,12 @@
             name="created_by"
             type="hidden"
         />
+        <!-- The forms in the order the editor lists them (N25); the template prints one input per row -->
+        <field
+            name="form_order"
+            type="hidden"
+            multiple="true"
+            filter="intarray"
+        />
     </fieldset>
 </form>

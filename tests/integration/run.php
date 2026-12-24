@@ -2359,6 +2359,12 @@ $T('[N16-C] save preview: form code rename, slug change and status to closed/hid
  * Save through a Joomla editor (FormController apply): opens the record for editing first, as the editor
  * does, and returns the editor page shown afterwards (its messages). $id 0 = new record.
  */
+/** The first column of a query's rows, as ints. */
+function idsOf(string $sql): array
+{
+    return array_map('intval', array_column(q($sql)->fetch_all(MYSQLI_NUM), 0));
+}
+
 function editorApply(string $jar, string $token, string $ctrl, int $id, array $jform, string $extra = ''): string
 {
     $A = '/administrator/index.php?option=com_regforms';
@@ -2380,6 +2386,7 @@ $T('[N20] a hidden tournament refuses every admin write; the status-only save un
     $T0 = $row('tournaments', $x['t']);
     $json = fn (string $task, array $p, string $m = 'POST') => adminJson($jar, $token, $task, $p, $m);
     $A = '/administrator/index.php?option=com_regforms';
+    $first = fn (int $id, array $ids) => array_merge([$id], array_values(array_diff($ids, [$id])));
     // [name, write, probe: did the write take effect?]
     $writes = [
         ['tournament editor: title', fn () => editorApply($jar, $token, 'tournament', $x['t'], ['title' => 'Renamed', 'slug' => $T0['slug'], 'status' => $row('tournaments', $x['t'])['status'], 'description' => $row('tournaments', $x['t'])['description'], 'bcc_emails' => '']),
@@ -2400,9 +2407,13 @@ $T('[N20] a hidden tournament refuses every admin write; the status-only save un
             fn () => $row('email_templates', $x['tpl_kid'])['subject'] === 'Kid mail'],
         ['duplicateTemplate', fn () => $json('emailtemplate.duplicateTemplate', ['template_id' => $x['tpl_root']]),
             fn () => rowCount('email_templates', "form_definition_id = {$x['root']}") === 2],
-        ['fields reorder', fn () => $json('formfields.reorder', ['field_ids' => [$x['f_email'], $x['f_number']]]),
+        // N25: the order is saved with the editor's Save (the lists as they stand when the entry runs, the one moved first)
+        ['form editor: question order', fn () => editorApply($jar, $token, 'formdefinition', $x['root'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root',
+            'title' => $row('form_definitions', $x['root'])['title'], 'code' => 'del-root', 'max_instances' => 1, 'field_order' => $first($x['f_email'], idsOf("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['root']} ORDER BY sort_order, id"))]),
             fn () => (int) $row('form_fields', $x['f_email'])['sort_order'] === 0],
-        ['forms reorder', fn () => $json('formdefinitions.reorder', ['form_def_ids' => [$x['sched'], $x['root'], $x['kid'], $x['slip']]]),
+        ['tournament editor: form order', fn () => editorApply($jar, $token, 'tournament', $x['t'], ['title' => $row('tournaments', $x['t'])['title'], 'slug' => $T0['slug'],
+            'status' => $row('tournaments', $x['t'])['status'], 'description' => $row('tournaments', $x['t'])['description'], 'bcc_emails' => '',
+            'form_order' => $first($x['sched'], idsOf("SELECT id FROM jos_regforms_form_definitions WHERE tournament_id = {$x['t']} ORDER BY sort_order, id"))]),
             fn () => (int) $row('form_definitions', $x['sched'])['sort_order'] === 0],
         ['deleteTemplate', fn () => $json('emailtemplate.deleteTemplate', ['template_id' => $x['tpl_slip']]),
             fn () => rowCount('email_templates', 'id = ' . $x['tpl_slip']) === 0],
@@ -2430,6 +2441,11 @@ $T('[N20] a hidden tournament refuses every admin write; the status-only save un
         // Status change with another change in the same request: refused, nothing saved
         $page = editorApply($jar, $token, 'tournament', $x['t'], ['title' => 'Renamed', 'slug' => $T0['slug'], 'status' => 'closed', 'description' => '', 'bcc_emails' => '']);
         check($row('tournaments', $x['t'])['status'] === 'hidden' && str_contains($page, 'Not saved: the change to Title'), 'status + title change not refused');
+        // ... or with a form order change (N25)
+        $page = editorApply($jar, $token, 'tournament', $x['t'], ['title' => $T0['title'], 'slug' => $T0['slug'], 'status' => 'closed', 'description' => '', 'bcc_emails' => '',
+            'form_order' => [$x['sched'], $x['root'], $x['kid'], $x['slip']]]);
+        check($row('tournaments', $x['t'])['status'] === 'hidden' && str_contains($page, 'Not saved: the change to Form order') && (int) $row('form_definitions', $x['sched'])['sort_order'] === 3,
+            'status + form order change not refused');
 
         // Reads stay allowed: definition export, CSV export, Duplicate (into a new draft)
         $exp = http('POST', $A, ['task' => 'tournament.export', 'id' => $x['t'], $token => 1], [], $jar);
@@ -3601,6 +3617,10 @@ function rulesFixture(string $tag): array
     $x['f_side'] = $ff($x['student'], 'MULTIPLE_CHOICE', 'Seat side', 'seat-side', 5, false, ['Window', 'Aisle'], $when($x['f_bus'], 'is', 'Yes, by bus'));
     $x['f_window'] = $ff($x['student'], 'TEXT', 'Window note', 'window-note', 6, false, null, $when($x['f_side'], 'is', 'Window'));
     $x['f_window_ok'] = $ff($x['perm'], 'TEXT', 'Window permission', 'window-ok', 4, false, null, $when($x['f_side'], 'is', 'Window'));
+    if (str_starts_with($tag, 'order')) {
+        // N25: a second form under the team, so the forms have an order to change
+        $x['travel'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Rules Travel', 'code' => 'travel', 'sort_order' => 3, 'max_instances' => 1]);
+    }
     if (str_starts_with($tag, 'later')) {
         // N26: a question before the one it depends on: Driver (3) shown when Shuttle? (4) is Yes; Shuttle? shown for a bus team
         $x['f_shuttle'] = $ff($x['team'], 'MULTIPLE_CHOICE', 'Shuttle?', 'shuttle', 4, false, ['Yes', 'No'], $when($x['f_bus'], 'is', 'Yes, by bus'));
@@ -3741,6 +3761,65 @@ $T('[N26] a show rule on a later question of the same form: submit and edit deci
         ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team A', $x['f_bus'] => 'No bus', $x['f_shuttle'] => 'Yes', $x['f_driver'] => 'Zed'])]), 'edit');
         check(!isset(storedOf($root)[$x['f_driver']]) && !isset(storedOf($root)[$x['f_shuttle']]), 'after the edit: ' . json_encode(storedOf($root)));
         check((one("SELECT source FROM jos_regforms_value_history WHERE submission_id = $id AND field_id = {$x['f_driver']} AND new_value IS NULL")['source'] ?? null) === 'rule', 'Driver removal not recorded as a rule change');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[N25] the order of questions and forms is saved by the editor\'s Save with its other changes; Close discards it; a list changed elsewhere refuses the save', function () {
+    [$jar, $token] = adminSession();
+    $x = rulesFixture('order');
+    $A = '/administrator/index.php?option=com_regforms';
+    $fields = fn () => idsOf("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['student']} ORDER BY sort_order, id");
+    $forms = fn () => idsOf("SELECT id FROM jos_regforms_form_definitions WHERE tournament_id = {$x['t']} ORDER BY sort_order, id");
+    $rows = fn (string $page, string $attr) => array_map('intval', preg_match_all('/class="rf-item-row [^"]*"[^>]*data-' . $attr . '="(\d+)"|data-' . $attr . '="(\d+)"[^>]*class="rf-item-row/', $page, $m) ? array_map(fn ($a, $b) => $a ?: $b, $m[1], $m[2]) : []);
+    $title = fn () => one("SELECT title FROM jos_regforms_form_definitions WHERE id = {$x['student']}")['title'];
+    $save = fn (array $changes) => html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['student'], $changes + ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'],
+        'relationship_type' => 'sub_form', 'title' => $title(), 'code' => 'student', 'description' => '', 'max_instances' => 3]), ENT_QUOTES);
+    $refused = 'Nothing was saved: the list of questions changed since this page was opened (one was added or deleted elsewhere). Reload the page and change the order again.';
+    try {
+        // The questions: the new order and a title change in one Save; the editor lists them in the new order
+        $before = $fields();
+        $new = array_reverse($before);
+        $page = $save(['title' => 'Rules Student 2', 'field_order' => $new]);
+        check($fields() === $new && $title() === 'Rules Student 2', 'order or title not saved: ' . json_encode([$fields(), $title()]));
+        check($rows($page, 'field-id') === $new, 'the editor does not list the new order: ' . json_encode($rows($page, 'field-id')));
+        // Close discards an order
+        http('GET', "$A&task=formdefinition.edit&id={$x['student']}", null, [], $jar);
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['student'], 'field_order' => $before], $token => 1], [], $jar);
+        check($fields() === $new, 'Close stored the order');
+        // A question added elsewhere since the page opened: a changed order refuses the whole save ...
+        $now = date('Y-m-d H:i:s');
+        $added = ins('regforms_form_fields', ['form_definition_id' => $x['student'], 'field_type' => 'TEXT', 'label' => 'Added elsewhere', 'name' => 'added', 'help_text' => '',
+            'required' => 0, 'sort_order' => 99, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        $impact = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => ['id' => $x['student'], 'title' => 'Rules Student 3', 'code' => 'student', 'field_order' => $before]])['data'] ?? [];
+        check(in_array($refused, $impact['refusals'] ?? [], true), 'the save preview does not refuse a stale order: ' . json_encode($impact));
+        $page = $save(['title' => 'Rules Student 3', 'field_order' => $before]);
+        check(str_contains($page, $refused), 'stale order not refused: ' . substr(strip_tags($page), 0, 400));
+        check($title() === 'Rules Student 2' && $fields() === array_merge($new, [$added]), 'a refused save changed something');
+        // ... an unchanged one lets the rest of the save through
+        $save(['title' => 'Rules Student 3', 'field_order' => $new]);
+        check($title() === 'Rules Student 3' && $fields() === array_merge($new, [$added]), 'unchanged order with a question added elsewhere: ' . json_encode([$title(), $fields()]));
+        // A question of another form is refused
+        $page = $save(['field_order' => array_merge([$x['f_name']], $new, [$added])]);
+        check(str_contains($page, $refused) && $fields() === array_merge($new, [$added]), 'another form\'s question accepted');
+
+        // The forms: listed parents first; Rules Travel moved above Rules Student under the team
+        $t = one("SELECT * FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+        $tour = fn (array $order) => html_entity_decode(editorApply($jar, $token, 'tournament', $x['t'], ['title' => $t['title'], 'slug' => $t['slug'], 'status' => $t['status'],
+            'description' => '', 'bcc_emails' => '', 'form_order' => $order]), ENT_QUOTES);
+        // The editor lists forms depth first, not by sort_order: posting that list unchanged writes nothing
+        q("UPDATE jos_regforms_form_definitions SET sort_order = 9 WHERE id = {$x['perm']}");
+        $tour([$x['team'], $x['student'], $x['perm'], $x['travel']]);
+        check((int) one("SELECT sort_order FROM jos_regforms_form_definitions WHERE id = {$x['perm']}")['sort_order'] === 9, 'an unchanged form list was written');
+        $page = $tour([$x['team'], $x['travel'], $x['student'], $x['perm']]);
+        check($forms() === [$x['team'], $x['travel'], $x['student'], $x['perm']], 'form order not saved: ' . json_encode($forms()));
+        check($rows($page, 'form-def-id') === [$x['team'], $x['travel'], $x['student'], $x['perm']], 'the tournament editor does not list the new order: ' . json_encode($rows($page, 'form-def-id')));
+        $impact = adminJson($jar, $token, 'tournaments.saveImpact', ['jform' => ['id' => $x['t'], 'form_order' => [$x['team'], $x['perm'], $x['student']]]])['data'] ?? [];
+        check(in_array(str_replace('questions', 'forms', $refused), $impact['refusals'] ?? [], true), 'the save preview does not refuse a stale form order: ' . json_encode($impact));
+        $page = $tour([$x['team'], $x['perm'], $x['student']]);   // Rules Travel missing (as if added elsewhere), and an order change
+        check(str_contains($page, str_replace('questions', 'forms', $refused)) && $forms() === [$x['team'], $x['travel'], $x['student'], $x['perm']], 'a stale form order not refused');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
@@ -4031,10 +4110,12 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         $out = $save($x['f_photo'], ['options' => json_encode(['Photos OK', 'No photos', 'Ask first'])]);
         check(json_decode($field($x['f_photo'])['options'], true) === ['Photos OK', 'No photos', 'Ask first'], 'unrelated choice change refused: ' . substr(strip_tags($out), 0, 300));
 
-        // Reorder (N26): Partner above Events, the question it depends on, is a valid order
+        // Reorder (N26): Partner above Events, the question it depends on, is a valid order (saved with the form, N25)
         $order = fn () => array_map('intval', array_column(q("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['student']} ORDER BY sort_order, id")->fetch_all(MYSQLI_ASSOC), 'id'));
         $new = [$x['f_partner'], $x['f_student'], $x['f_events'], $x['f_seat'], $x['f_pair_only'], $x['f_side'], $x['f_window']];
-        ok(['json' => adminJson($jar, $token, 'formfields.reorder', ['field_ids' => $new]), 'status' => 200, 'body' => ''], 'reorder past the source');
+        $sf = one("SELECT * FROM jos_regforms_form_definitions WHERE id = {$x['student']}");
+        editorApply($jar, $token, 'formdefinition', $x['student'], ['tournament_id' => $x['t'], 'parent_form_id' => $sf['parent_form_id'], 'relationship_type' => $sf['relationship_type'],
+            'title' => $sf['title'], 'code' => $sf['code'], 'description' => '', 'max_instances' => $sf['max_instances'], 'field_order' => $new]);
         check($order() === $new, 'order not stored: ' . json_encode($order()));
 
         // Deleting a source question is refused (even confirmed), naming the questions that depend on it

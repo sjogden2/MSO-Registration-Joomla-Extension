@@ -191,7 +191,7 @@ After a successful save it goes to a summary page: the parent's when the page wa
 
 ### form-builder.js (Admin)
 
-- Drag-and-drop field reordering (updates `sort_order`).
+- Drag-and-drop reordering of fields and forms: rows move in the page; the editor's Save stores the order (`jform[field_order][]` / `jform[form_order][]`, N25).
 - Quick-edit and delete buttons per field.
 - Form definition tree visualization.
 - AJAX handlers for email template actions (delete, duplicate) — uses `fetch` POST with CSRF token, returns JSON.

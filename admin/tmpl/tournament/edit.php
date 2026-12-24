@@ -31,7 +31,8 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
 ?>
     <div class="rf-item-row form-def-row card mb-2" data-form-def-id="<?php echo $fd->id; ?>" style="--rf-depth: <?php echo (int) $depth; ?>">
         <div class="card-body">
-            <?php if (!$view->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span><?php endif; ?>
+            <?php if (!$view->locked) : ?><span class="drag-handle" title="Drag to reorder">&#x2630;</span>
+            <input type="hidden" name="jform[form_order][]" value="<?php echo (int) $fd->id; ?>"><?php endif; ?>
             <span class="badge rf-chip rf-tag"><?php echo $label; ?></span>
             <strong class="rf-item-title"><?php echo $view->escape($fd->title); ?></strong>
             <?php if ($fd->max_instances > 1) : ?>

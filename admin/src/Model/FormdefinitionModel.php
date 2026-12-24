@@ -28,6 +28,23 @@ class FormdefinitionModel extends AdminModel
         return $form;
     }
 
+    /** The posted questions order (N25), handed to the table, which checks and writes it in the same save. */
+    private ?array $postedOrder = null;
+
+    public function save($data)
+    {
+        $this->postedOrder = isset($data['field_order']) && is_array($data['field_order']) ? array_values($data['field_order']) : null;
+        unset($data['field_order']);
+
+        return parent::save($data);
+    }
+
+    protected function prepareTable($table)
+    {
+        parent::prepareTable($table);
+        $table->setPostedOrder($this->postedOrder);
+    }
+
     protected function loadFormData(): mixed
     {
         $data = Factory::getApplication()->getUserState('com_regforms.edit.formdefinition.data', []);
@@ -80,7 +97,7 @@ class FormdefinitionModel extends AdminModel
             ->select('*')
             ->from($db->quoteName('#__regforms_form_fields'))
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $formDefinitionId)
-            ->order($db->quoteName('sort_order') . ' ASC');
+            ->order([$db->quoteName('sort_order') . ' ASC', $db->quoteName('id') . ' ASC']);
 
         $fields = $db->setQuery($query)->loadObjectList() ?: [];
 

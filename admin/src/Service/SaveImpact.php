@@ -158,6 +158,11 @@ class SaveImpact
             $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
             $out['impacts'] = CodeRename::impactGroups($plan, 'form code');
         }
+        // The question order (N25): the same refusal as FormdefinitionTable::check()
+        $order = is_array($jform['field_order'] ?? null) ? ListOrder::questionsPlan($this->db, $id, $jform['field_order']) : null;
+        if (is_string($order)) {
+            $out['refusals'][] = $order;
+        }
 
         return $out;
     }
@@ -194,6 +199,11 @@ class SaveImpact
             }
             $lines[] = 'It has ' . $counted . '.';
             $out['impacts'][] = ['title' => 'Changing the status from ' . ($labels[$row->status] ?? $row->status) . ' to ' . ($labels[$status] ?? $status) . ':', 'lines' => array_values(array_filter($lines))];
+        }
+        // The form order (N25): the same refusal as TournamentTable::check()
+        $order = is_array($jform['form_order'] ?? null) ? ListOrder::formsPlan($db, $id, $jform['form_order']) : null;
+        if (is_string($order)) {
+            $out['refusals'][] = $order;
         }
 
         return $out;

@@ -368,6 +368,95 @@ function collectErrors(page, sink) {
         await toolbar('tournament.cancel');
     });
 
+    await test('admin: question and form order (N25) - a drag makes the editor dirty, also when released outside the list; Save stores it, Close discards it, a delete keeps the editor clean', async () => {
+        const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'order-browser']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const ectx = await browser.newContext();
+        const ed = await ectx.newPage();
+        const errs = [];
+        collectErrors(ed, errs);
+        try {
+            await ed.goto(SITE + '/administrator/');
+            await ed.fill('#mod-login-username', process.env.ADMIN_USER);
+            await ed.fill('#mod-login-password', process.env.ADMIN_PASS);
+            await Promise.all([ed.waitForNavigation(), ed.click('#btn-login-submit')]);
+            ed.on('dialog', (d) => d.accept());   // delete confirmations
+            const state = (ctrl) => ed.evaluate((c) => ['apply', 'save'].map((a) => document.querySelector(`joomla-toolbar-button[task="${c}.${a}"]`).disabled ? 'clean' : 'dirty').join(','), ctrl);
+            const expect = async (ctrl, want, ctx) => {
+                await ed.waitForTimeout(200);
+                const got = await state(ctrl);
+                assert(got === `${want},${want}`, `${ctx}: Save buttons ${got}, expected ${want}`);
+            };
+            // A drag as the browser sends it, released outside the list: dragstart, dragover a row (the list moves), dragend, no drop
+            const drag = (list, attr, from, before) => ed.evaluate(([list, attr, from, before]) => {
+                const c = document.getElementById(list);
+                const row = (id) => c.querySelector(`.rf-item-row[data-${attr}="${id}"]`);
+                const dt = new DataTransfer();
+                const src = row(from);
+                const r = row(before).getBoundingClientRect();
+                src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+                row(before).dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 5, clientY: r.top + 1 }));
+                src.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+            }, [list, attr, from, before]);
+            const order = (list, attr) => ed.locator(`#${list} .rf-item-row[data-${attr}]`).evaluateAll((rs, a) => rs.map((r) => parseInt(r.getAttribute('data-' + a), 10)), attr);
+            const fields = () => order('formFieldsList', 'field-id');
+            const openForm = async () => { await ed.goto(`${A}&task=formdefinition.edit&id=${x.student}`); await ed.waitForTimeout(800); };
+
+            await openForm();
+            const before = await fields();
+            await expect('formdefinition', 'clean', 'form editor on load');
+            await drag('formFieldsList', 'field-id', x.f_seat, before[0]);
+            const moved = await fields();
+            assert(moved[0] === x.f_seat, 'fixture: the drag did not move the row: ' + JSON.stringify(moved));
+            await expect('formdefinition', 'dirty', 'after a drag released outside the list');
+            await drag('formFieldsList', 'field-id', x.f_seat, before[before.indexOf(x.f_seat) + 1]);
+            assert(JSON.stringify(await fields()) === JSON.stringify(before), 'drag back did not restore the order');
+            await expect('formdefinition', 'clean', 'dragged back');
+
+            // Close discards the order
+            await drag('formFieldsList', 'field-id', x.f_seat, before[0]);
+            await Promise.all([ed.waitForNavigation(), ed.evaluate(() => Joomla.submitbutton('formdefinition.cancel'))]);
+            await openForm();
+            assert(JSON.stringify(await fields()) === JSON.stringify(before), 'Close stored the order');
+
+            // Save stores it; the reloaded editor lists it and is clean
+            await drag('formFieldsList', 'field-id', x.f_seat, before[0]);
+            await Promise.all([ed.waitForNavigation(), ed.locator('#toolbar-apply button').click()]);
+            await ed.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+            await ed.waitForTimeout(800);
+            assert(JSON.stringify(await fields()) === JSON.stringify(moved), 'saved order not shown: ' + JSON.stringify(await fields()));
+            await expect('formdefinition', 'clean', 'after Save');
+
+            // Deleting a question is saved at once: the editor stays clean
+            await ed.locator(`.field-row[data-field-id="${x.f_window}"] .field-delete-btn`).click();
+            await ed.locator(`.field-row[data-field-id="${x.f_window}"]`).waitFor({ state: 'detached', timeout: 10000 });
+            await expect('formdefinition', 'clean', 'after a question delete');
+
+            // The forms on the tournament editor: Rules Travel above Rules Student
+            await ed.goto(`${A}&task=tournament.edit&id=${x.t}`);
+            await ed.waitForTimeout(800);
+            await expect('tournament', 'clean', 'tournament editor on load');
+            await drag('formDefinitionsList', 'form-def-id', x.travel, x.student);
+            await expect('tournament', 'dirty', 'after a form drag');
+            await Promise.all([ed.waitForNavigation(), ed.locator('#toolbar-apply button').click()]);
+            await ed.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
+            await ed.waitForTimeout(800);
+            const forms = await order('formDefinitionsList', 'form-def-id');
+            assert(JSON.stringify(forms) === JSON.stringify([x.team, x.travel, x.student, x.perm]), 'saved form order not shown: ' + JSON.stringify(forms));
+            await expect('tournament', 'clean', 'tournament editor after Save');
+            // Deleting a form is saved at once: the editor stays clean
+            await ed.locator(`.form-def-delete-btn[data-form-def-id="${x.travel}"]`).click();
+            await ed.locator('#deleteFormConfirmInput').waitFor({ state: 'visible', timeout: 10000 });
+            await ed.fill('#deleteFormConfirmInput', 'Rules Travel');
+            await ed.locator('#deleteFormConfirm').click();
+            await ed.locator(`.form-def-row[data-form-def-id="${x.travel}"]`).waitFor({ state: 'detached', timeout: 10000 });
+            await expect('tournament', 'clean', 'after a form delete');
+            assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        } finally {
+            await ectx.close();
+        }
+    });
+
     await test('admin: Save is enabled only with unsaved changes in all four editors; reverting makes the form clean again', async () => {
         const json = JSON.stringify;
         const A = `${SITE}/administrator/index.php?option=com_regforms`;

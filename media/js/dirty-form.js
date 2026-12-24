@@ -249,6 +249,11 @@ RegForms.DirtyForm = (function () {
         /** fn() returns the problems ([string]) that block a save; none = []. */
         addCheck(fn) { checks.push(fn); },
         isDirty() { return dirty; },
+        /** A value saved by other means (e.g. a row deleted at once): drop it from the baseline, so it is not a change. */
+        forget(name, value) {
+            if (baseline && baseline[name]) baseline[name] = baseline[name].filter((v) => v !== String(value));
+            schedule();
+        },
         /** Names of the fields that differ from the baseline (for diagnosis). */
         changes() {
             const now = snapshot();

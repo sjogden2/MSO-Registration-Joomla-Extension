@@ -2,6 +2,28 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.42.0] - Unreleased
+
+The order of questions and forms is saved with the editor's Save (plan Phase 11, N25). How it works: `tech_docs/ADMIN.md`
+"Saving". No database change.
+
+### Fixed
+- **A drag released outside the list** (or cancelled with Esc) left the list reordered on screen with nothing saved and
+  no sign of it. The order is now part of the editor's form, so the screen and what Save stores always agree.
+
+### Changed
+- **Reordering questions (form editor) and forms (tournament editor) makes the editor dirty:** Save and Save & Close
+  become available, leaving the page asks first, Save stores the order with the other changes, and Close discards it.
+  Until now a drop saved the order at once over AJAX.
+- **A list changed elsewhere** since the page was opened (a question or form added or deleted in another window)
+  refuses a save that changes the order, naming why; the save preview says so before the save is sent. An unchanged
+  order does not block the rest of the save.
+- A hidden tournament's status-only save is refused when it also changes the form order, like a title change.
+- Deleting a question or form from its list is still saved at once, and does not count as an unsaved change.
+
+### Removed
+- The AJAX tasks `formfields.reorder` and `formdefinitions.reorder`.
+
 ## [1.41.0] - Unreleased
 
 Show rules can depend on a later question (plan Phase 11, N26). Design: `tech_docs/design/dependent-fields.md`.

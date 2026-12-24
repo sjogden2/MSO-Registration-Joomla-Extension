@@ -25,46 +25,6 @@ class FormfieldsController extends BaseController
     }
 
     /**
-     * Reorder fields via AJAX (drag-and-drop in form builder).
-     */
-    public function reorder(): void
-    {
-        $this->checkToken();
-
-        if (!Factory::getApplication()->getIdentity()->authorise('core.edit', 'com_regforms')) {
-            echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
-            Factory::getApplication()->close();
-            return;
-        }
-
-        $app = Factory::getApplication();
-        header('Cache-Control: no-cache, no-store, must-revalidate');
-        $input = $app->getInput();
-        $fieldIds = $input->get('field_ids', [], 'array');
-        try {
-            TournamentLock::assertEditableFor(Factory::getContainer()->get('DatabaseDriver'), 'field', ...array_map('intval', $fieldIds));
-        } catch (\RuntimeException $e) {
-            echo new JsonResponse(null, $e->getMessage(), true);
-            $app->close();
-            return;
-        }
-
-        $db = Factory::getContainer()->get('DatabaseDriver');
-
-        // Any order: a show rule may depend on a later question (N26)
-        foreach ($fieldIds as $sortOrder => $fieldId) {
-            $query = $db->getQuery(true)
-                ->update($db->quoteName('#__regforms_form_fields'))
-                ->set($db->quoteName('sort_order') . ' = ' . (int) $sortOrder)
-                ->where($db->quoteName('id') . ' = ' . (int) $fieldId);
-            $db->setQuery($query)->execute();
-        }
-
-        echo new JsonResponse(null, 'Fields reordered successfully.');
-        $app->close();
-    }
-
-    /**
      * Delete a field via AJAX.
      */
     public function deleteField(): void

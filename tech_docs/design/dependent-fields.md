@@ -170,7 +170,7 @@ answer is in the entry's history.
     import) does not block unrelated saves.
   - Field editor: *Always shown* in the Question picker removes the rule (no separate button).
   - A refused drag-and-drop reorder says why and reloads the stored order. (Since 1.41.0, N26, no show rule
-    refuses an order; a hidden tournament's lock still does.)
+    refuses an order; since 1.42.0, N25, the order is saved with the form editor's Save.)
   - Schedule questions were refused a rule until step 3b (1.24.0).
   - Added on review (Stephen, 2026-12-11): checkbox conditions **matches exactly** / **does not match exactly**,
     whose value is a set of choices (`value` is a list; order does not matter).

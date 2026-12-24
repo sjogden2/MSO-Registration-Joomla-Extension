@@ -37,6 +37,23 @@ class TournamentModel extends AdminModel
         return $form;
     }
 
+    /** The posted forms order (N25), handed to the table, which checks and writes it in the same save. */
+    private ?array $postedOrder = null;
+
+    public function save($data)
+    {
+        $this->postedOrder = isset($data['form_order']) && is_array($data['form_order']) ? array_values($data['form_order']) : null;
+        unset($data['form_order']);
+
+        return parent::save($data);
+    }
+
+    protected function prepareTable($table)
+    {
+        parent::prepareTable($table);
+        $table->setPostedOrder($this->postedOrder);
+    }
+
     protected function loadFormData(): mixed
     {
         $data = Factory::getApplication()->getUserState('com_regforms.edit.tournament.data', []);
@@ -58,7 +75,7 @@ class TournamentModel extends AdminModel
             ->select('*')
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
-            ->order($db->quoteName('sort_order') . ' ASC');
+            ->order([$db->quoteName('sort_order') . ' ASC', $db->quoteName('id') . ' ASC']);
 
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
