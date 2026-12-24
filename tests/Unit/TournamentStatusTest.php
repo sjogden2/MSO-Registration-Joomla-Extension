@@ -17,7 +17,7 @@ class TournamentStatusTest extends TestCase
             'open, public'     => ['open', false, true, 'live'],
             'open, manager'    => ['open', true, true, 'live'],
             'closed, public'   => ['closed', false, true, 'locked'],
-            'closed, manager'  => ['closed', true, true, 'locked'],
+            'closed, manager'  => ['closed', true, true, 'manager'],
             'hidden, public'   => ['hidden', false, false, null],
             'hidden, manager'  => ['hidden', true, false, null],
             'unknown, public'  => ['bogus', false, false, null],
@@ -44,7 +44,7 @@ class TournamentStatusTest extends TestCase
             'open, public'     => ['open', false, true, true],
             'open, manager'    => ['open', true, true, true],
             'closed, public'   => ['closed', false, false, true],
-            'closed, manager'  => ['closed', true, false, true],
+            'closed, manager'  => ['closed', true, true, true],
             'hidden, public'   => ['hidden', false, false, false],
             'hidden, manager'  => ['hidden', true, false, false],
             'unknown, manager' => ['bogus', true, false, false],
@@ -67,5 +67,16 @@ class TournamentStatusTest extends TestCase
     {
         $this->assertTrue(TournamentStatus::createsTestEntries('draft'));
         $this->assertFalse(TournamentStatus::createsTestEntries('open'));
+        $this->assertFalse(TournamentStatus::createsTestEntries('closed'), 'a manager\'s entries on a closed tournament are real (N28)');
+    }
+
+    public function testManagerModeOnClosed(): void
+    {
+        $this->assertSame('Registration is closed — you are editing as a manager.', TournamentStatus::notice(TournamentStatus::MODE_MANAGER));
+        $this->assertTrue(TournamentStatus::needsSessionToken(TournamentStatus::MODE_MANAGER));
+        $this->assertTrue(TournamentStatus::needsSessionToken(TournamentStatus::MODE_TEST));
+        $this->assertFalse(TournamentStatus::needsSessionToken(TournamentStatus::MODE_LIVE));
+        $this->assertFalse(TournamentStatus::needsSessionToken(TournamentStatus::MODE_LOCKED));
+        $this->assertFalse(TournamentStatus::needsSessionToken(null));
     }
 }

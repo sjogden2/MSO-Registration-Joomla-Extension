@@ -126,9 +126,10 @@ Form fields are **server-rendered** as PHP templates. No JavaScript DOM creation
 | `live` | `open` | Normal form: Submit, Add/Remove entries, captcha on new registrations |
 | `test` | `draft`, managers only | Same as live (captcha included), with the notice "Draft — test mode: …". Writes carry the session token (`RegFormsConfig.csrfToken` → `X-CSRF-Token` header); what is stored is flagged as test entries |
 | `locked` | `closed` | Notice "Registration is closed — entries can be viewed but not changed". Questions sit in `<fieldset class="regforms-questions" disabled>` with their stored values (RANK, which reorders by drag rather than a form control, disables its own dragging inside it); the schedule widget shows the stored selection with clicks disabled; no Submit / Add / Remove; Back instead of Cancel |
+| `manager` | `closed`, managers only (N28) | Same as live (captcha included), with the notice "Registration is closed — you are editing as a manager." Writes carry the session token like test mode; what is stored is a real entry (not a test entry) and emails are sent |
 
 The summary page shows the same notice; its entry buttons say **View/Edit** when the tournament
-accepts writes (open, or a manager in test mode) and **View** otherwise, and Resend / Delete / Add
+accepts writes (open, or a manager in test or manager mode) and **View** otherwise, and Resend / Delete / Add
 appear only when it accepts writes.
 
 ---

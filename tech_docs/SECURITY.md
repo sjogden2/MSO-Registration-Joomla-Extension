@@ -84,7 +84,7 @@ com_regforms. An unknown status is treated as not visible, with no writes.
 |--------|----------------------------------|--------------------|---------------|------------------------|--------------|
 | `draft` | 404. Managers: **test mode** — the live form with the notice "Draft — test mode: …"; submissions are stored as test entries and emails are sent (BCC list included) | 404. Managers: visible, same notice, **View/Edit**, Resend, Delete, Add | refused; served to managers | managers only, with the session token (below) | managers only, with the session token |
 | `open` | normal | **View/Edit**, Resend, Delete, Add | served | allowed | allowed |
-| `closed` | notice "Registration is closed — entries can be viewed but not changed"; questions rendered disabled with stored values; schedule widget read-only; no Submit / Add / Remove | **View** buttons only (no Resend / Delete / Add) | served | refused | allowed by the endpoint (no button) |
+| `closed` | notice "Registration is closed — entries can be viewed but not changed"; questions rendered disabled with stored values; schedule widget read-only; no Submit / Add / Remove. Managers (N28, 1.44.0): the live form with the notice "Registration is closed — you are editing as a manager."; entries are real (not test entries), emails are sent, option limits and capacities apply | **View** buttons only (no Resend / Delete / Add). Managers: **View/Edit**, Resend, Delete, Add | served | managers only, with the session token (below) | allowed by the endpoint (no button); managers: Resend button |
 | `hidden` | 404 for everyone, managers included (finished tournaments; admins use the admin views) | 404 | refused | refused | refused |
 
 A closed form page shows the same stored values as the summary page for the same UUID, so the
@@ -109,8 +109,8 @@ backend-only admin gets the same 404 on a draft as anyone else. Two ways to be a
   component treats it as off (`RegformsHelper::sharedSessions()`).
 - **A frontend login** with a `core.manage` account (Joomla's Login Form module or `/component/users/login`).
 
-While neither is in place, the admin says so where it matters, so the 404 is never a silent failure:
-the tournament editor and the Submissions page of a draft tournament show a warning, and its public link on the
+While neither is in place, the admin says so where it matters, so the 404 (draft) or read-only page (closed) is
+never a silent failure: the tournament editor and the Submissions page of a draft or closed tournament show a warning, and its public link on the
 Tournaments list carries the same text as its tooltip (`RegformsHelper::managerViewHint()`). To see a page as a
 family sees it, open it logged out or in a private window.
 
@@ -147,7 +147,7 @@ Public endpoints (`form.submit`, `form.update`, `form.delete`, `form.resendEmail
 and the capability UUID in the request is what authorises the action. Admin endpoints always
 check the CSRF token and an ACL permission (`core.create` / `core.edit` / `core.delete`).
 
-Exception — **manager writes to a draft**: these rely on the logged-in session, so the same
+Exception — **manager writes to a draft or closed tournament**: these rely on the logged-in session, so the same
 endpoints accept them only with the session's CSRF token in an `X-CSRF-Token` header
 (`FormController::isManagerWrite()`). Test-mode pages put the token in `RegFormsConfig.csrfToken`
 / `SummaryConfig.csrfToken`; open tournaments' pages carry no token. Without it another site could

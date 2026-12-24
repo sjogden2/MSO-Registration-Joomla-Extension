@@ -35,8 +35,8 @@ class RegformsHelper
      * `readonly`, so the tournament editor still posts them unchanged; the rest `disabled`), the notice is
      * queued, and true is returned so the view drops its write controls.
      */
-    /** Statuses whose public page only a manager can use: draft (test mode). */
-    public const MANAGER_VIEW_STATUSES = [TournamentStatus::DRAFT];
+    /** Statuses whose public page does more for a manager: draft (test mode) and closed (add, edit, delete; N28). */
+    public const MANAGER_VIEW_STATUSES = [TournamentStatus::DRAFT, TournamentStatus::CLOSED];
 
     /**
      * Whether a backend login is also a login on the public site: Joomla's Shared Sessions with the session name Global
@@ -60,9 +60,13 @@ class RegformsHelper
             return null;
         }
 
-        return 'Draft: only managers can open its public page (in test mode), and your administrator login does not count '
-            . 'there on this site. To use it, turn on Shared Sessions (System → Global Configuration → System → Session), '
-            . 'or log in on the public site as well. Until then the page is “not found” for you too.';
+        $fix = 'turn on Shared Sessions (System → Global Configuration → System → Session), or log in on the public site as well.';
+
+        return $status === TournamentStatus::CLOSED
+            ? 'Closed: managers can still add, change and delete entries on its public page, but your administrator login does '
+                . 'not count there on this site. To do that, ' . $fix . ' Until then the page is read-only for you too.'
+            : 'Draft: only managers can open its public page (in test mode), and your administrator login does not count '
+                . 'there on this site. To use it, ' . $fix . ' Until then the page is “not found” for you too.';
     }
 
     public static function lockEditor(Form $form, int $tournamentId, array $keep = []): bool

@@ -2,6 +2,24 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.44.0] - Unreleased
+
+Managers can still change a closed tournament's entries (plan Phase 11, N28). Rules: `tech_docs/SECURITY.md`
+"Tournament status". No database change.
+
+### Added
+- **Closed tournaments, managers:** a logged-in manager (the site sees the admin login with Shared Sessions on, or a
+  site login) gets the live form on a closed tournament, with the notice *Registration is closed — you are editing as
+  a manager.* They can add teams and entries, edit and delete entries, and resend emails. What they save is a real
+  entry (not a test entry), emails are sent as usual, and option limits and timeslot capacities still apply. Like
+  draft test mode, each write needs the page's session token. The public still gets the read-only page; hidden
+  tournaments still refuse everyone.
+- The "your administrator login does not count on the public site" warning (1.43.0) now also appears for closed
+  tournaments, saying the page is read-only for the admin until Shared Sessions is on.
+- The Closed status description (tournament editor, list badge) mentions what managers can do.
+
+To see a page as a family sees it, open it logged out or in a private window.
+
 ## [1.43.0] - Unreleased
 
 Backend-only admins and draft tournaments (plan Phase 11, N27). The fix is a site setting, Joomla's **Shared

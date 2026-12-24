@@ -26,7 +26,7 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
-    /** TournamentStatus::MODE_* — live, test (draft, managers) or locked (closed). */
+    /** TournamentStatus::MODE_* — live, test (draft, managers), locked (closed) or manager (closed, managers). */
     public $displayMode = TournamentStatus::MODE_LIVE;
     /** Whether this visitor's submit / edit / delete requests are accepted (summary buttons). */
     public $canWrite = false;
@@ -69,7 +69,7 @@ class HtmlView extends BaseHtmlView
         }
         $this->displayMode = TournamentStatus::displayMode($this->tournament->status, $isManager);
         $this->canWrite = TournamentStatus::acceptsWrites($this->tournament->status, $isManager);
-        if ($this->displayMode === TournamentStatus::MODE_TEST) {
+        if (TournamentStatus::needsSessionToken($this->displayMode)) {
             $this->csrfToken = Session::getFormToken();
         }
 

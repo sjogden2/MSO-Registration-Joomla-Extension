@@ -6,8 +6,8 @@
 (function () {
     const config = RegFormsConfig;
     const isEdit = config.isEdit;
-    // Live and test (draft, managers) pages post; locked (closed) pages have no Submit button
-    const isLive = config.displayMode === 'live' || config.displayMode === 'test';
+    // Live, test (draft, managers) and manager (closed, managers) pages post; locked (closed) pages have no Submit button
+    const isLive = ['live', 'test', 'manager'].includes(config.displayMode);
 
     const { validateField, validateFieldOnlyClear, scrollToFirstInvalid } = RegForms.Validation;
     const { constructDialog, constructSubmitDialog, openErrorDialog } = RegForms.Dialogs;
@@ -287,7 +287,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    // Test mode (draft): manager writes must carry the session token
+                    // Manager writes (draft test mode, closed): must carry the session token
                     ...(config.csrfToken ? { 'X-CSRF-Token': config.csrfToken } : {}),
                 },
                 body: JSON.stringify(payload),
