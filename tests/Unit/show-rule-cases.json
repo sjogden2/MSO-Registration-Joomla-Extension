@@ -595,6 +595,197 @@
                 "2": false,
                 "3": false
             }
+        },
+        {
+            "name": "a later source (N26): the question follows it whatever the form order",
+            "fields": [
+                [
+                    1,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    2,
+                    null
+                ]
+            ],
+            "answers": {
+                "2": "Yes"
+            },
+            "shown": {
+                "1": true,
+                "2": true
+            }
+        },
+        {
+            "name": "a later source that is hidden counts as unanswered",
+            "fields": [
+                [
+                    1,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "Bus"
+                    }
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 3,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    3,
+                    null
+                ]
+            ],
+            "answers": {
+                "2": "Bus",
+                "3": "No"
+            },
+            "shown": {
+                "1": false,
+                "2": false,
+                "3": true
+            }
+        },
+        {
+            "name": "a chain in reverse form order",
+            "fields": [
+                [
+                    1,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "Bus"
+                    }
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 3,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ],
+                [
+                    3,
+                    null
+                ]
+            ],
+            "answers": {
+                "2": "Bus",
+                "3": "Yes"
+            },
+            "shown": {
+                "1": true,
+                "2": true,
+                "3": true
+            }
+        },
+        {
+            "name": "a chain mixing earlier and later sources",
+            "fields": [
+                [
+                    1,
+                    null
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 4,
+                        "op": "is",
+                        "value": "Bus"
+                    }
+                ],
+                [
+                    3,
+                    {
+                        "fieldId": 2,
+                        "op": "is_not",
+                        "value": "x"
+                    }
+                ],
+                [
+                    4,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "Yes"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "No",
+                "2": "y",
+                "4": "Bus"
+            },
+            "shown": {
+                "1": true,
+                "2": false,
+                "3": false,
+                "4": false
+            }
+        },
+        {
+            "name": "a cycle (refused by the admin) shows its questions; a question depending on one is evaluated",
+            "fields": [
+                [
+                    1,
+                    {
+                        "fieldId": 2,
+                        "op": "is",
+                        "value": "A"
+                    }
+                ],
+                [
+                    2,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "B"
+                    }
+                ],
+                [
+                    3,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "B"
+                    }
+                ]
+            ],
+            "answers": {
+                "1": "X",
+                "2": "A"
+            },
+            "shown": {
+                "1": true,
+                "2": true,
+                "3": false
+            }
+        },
+        {
+            "name": "a question depending on itself (refused by the admin) is shown",
+            "fields": [
+                [
+                    1,
+                    {
+                        "fieldId": 1,
+                        "op": "is",
+                        "value": "A"
+                    }
+                ]
+            ],
+            "answers": {},
+            "shown": {
+                "1": true
+            }
         }
     ]
 }

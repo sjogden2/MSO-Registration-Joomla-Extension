@@ -64,19 +64,18 @@ class HtmlView extends BaseHtmlView
     }
 
     /**
-     * The "Show only when" picker: choice questions earlier in this form and on the forms above it, grouped by
-     * form; the stored rule (kept even when it no longer fits, so the editor can flag it); why the question
+     * The "Show only when" picker: the choice questions of this form and of the forms above it, grouped by form,
+     * without the ones whose own rule depends on this question; the stored rule (kept even when it no longer fits, so the editor can flag it); why the question
      * cannot have a rule (a field the schedule needs), if so.
      */
     private static function showRuleData(DatabaseInterface $db, int $formId, int $fieldId, mixed $rule): array
     {
         $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
-        $own = $check->fields[$fieldId] ?? null;
         $sources = [];
         foreach (array_merge([$formId], $check->ancestors($formId)) as $fid) {
             foreach ($check->fields as $id => $f) {
-                $earlier = $fid !== $formId || $own === null || [$f['sort'], $id] < [$own['sort'], $fieldId];
-                if ($f['form'] === $fid && $id !== $fieldId && $earlier && ShowRules::opsFor($f['type'])) {
+                // Any question of this form (N26), except one whose own rule depends on this one (a cycle)
+                if ($f['form'] === $fid && $id !== $fieldId && !$check->dependsOn($id, $fieldId) && ShowRules::opsFor($f['type'])) {
                     $sources[] = ['id' => $id, 'label' => $f['label'], 'form' => $check->forms[$fid]['title'] ?? '',
                         'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)];
                 }

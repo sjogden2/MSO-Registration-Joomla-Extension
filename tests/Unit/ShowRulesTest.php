@@ -83,4 +83,31 @@ class ShowRulesTest extends TestCase
         $this->assertSame([5 => 'assumed', 6 => 'hidden'], ShowRules::plannedVisibility($below, [9 => 'Yes'], [9 => 'assumed'], $unknown));
         $this->assertSame([5 => 9], $unknown, 'without the unknowns of the form above, its assumed source is named');
     }
+
+    public function testPlannedVisibilityFollowsTheRulesNotTheFormOrder(): void
+    {
+        $rule = fn (int $source, string $value = 'Yes') => ['fieldId' => $source, 'op' => 'is', 'value' => $value];
+        // The same rules as above, each question before the one it depends on (N26); keyed in form order
+        $fields = [[3, $rule(2)], [4, $rule(1, 'No')], [2, $rule(1)], [1, null]];
+        $unknown = [];
+        $this->assertSame([3 => 'hidden', 4 => 'shown', 2 => 'hidden', 1 => 'shown'], ShowRules::plannedVisibility($fields, [1 => 'No', 2 => 'Yes'], [], $unknown),
+            'a later hidden source hides for certain');
+        $this->assertSame([], $unknown);
+        $this->assertSame([3 => 'assumed', 4 => 'assumed', 2 => 'assumed', 1 => 'shown'], ShowRules::plannedVisibility($fields, [2 => 'Yes'], [], $unknown));
+        $this->assertSame([2 => 1, 3 => 1, 4 => 1], $unknown, 'the unanswered question an assumption rests on, through a later source');
+        // A cycle (refused by the admin): its questions are shown, a question depending on one is evaluated
+        $cycle = [[1, $rule(2, 'A')], [2, $rule(1, 'B')], [3, $rule(1, 'B')]];
+        $this->assertSame([1 => 'shown', 2 => 'shown', 3 => 'hidden'], ShowRules::plannedVisibility($cycle, [1 => 'X', 2 => 'A']));
+    }
+
+    public function testEvaluationOrderPutsEachQuestionAfterItsSource(): void
+    {
+        $rule = fn (int $source) => ['fieldId' => $source, 'op' => 'is', 'value' => 'Yes'];
+        $ids = fn (array $fields) => array_column(ShowRules::evaluationOrder($fields), 0);
+        $this->assertSame([1, 2, 3], $ids([[1, null], [2, $rule(1)], [3, $rule(2)]]), 'form order when every source is earlier');
+        $this->assertSame([3, 2, 1], $ids([[1, $rule(2)], [2, $rule(3)], [3, null]]));
+        $this->assertSame([1, 9, 2], $ids([[1, null], [9, $rule(77)], [2, $rule(9)]]), 'a source on a form above is not in the list');
+        $order = ShowRules::evaluationOrder([[1, $rule(2)], [2, $rule(1)], [3, $rule(1)]]);
+        $this->assertSame([[1, null], [2, null], [3, $rule(1)]], $order, 'the rules on a cycle are left out');
+    }
 }

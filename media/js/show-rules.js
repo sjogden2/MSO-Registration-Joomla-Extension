@@ -45,20 +45,52 @@ RegForms.ShowRules = (function () {
     }
 
     /**
+     * The order the rules are evaluated in: each question after the question its rule depends on, which may come
+     * anywhere in the form (N26). The rules on a cycle are left out (null: shown). fields: [[id, rule|null], ...].
+     */
+    function evaluationOrder(fields) {
+        const rules = new Map();
+        fields.forEach(([id, r]) => rules.set(parseInt(id, 10), r));
+        const onCycle = [];
+        rules.forEach((r, id) => {
+            const seen = new Set();
+            for (let cur = id; rules.get(cur) && !seen.has(cur);) {
+                seen.add(cur);
+                cur = parseInt(rules.get(cur).fieldId, 10);
+                if (cur === id) { onCycle.push(id); break; }
+            }
+        });
+        onCycle.forEach((id) => rules.set(id, null));
+        const out = [];
+        const done = new Set();
+        rules.forEach((r, id) => {
+            // The question, then the questions of this form its rule depends on, evaluated from the last one back
+            const chain = [];
+            for (let cur = id; rules.has(cur) && !done.has(cur); cur = parseInt(rules.get(cur).fieldId, 10)) {
+                chain.push(cur);
+                done.add(cur);
+                if (rules.get(cur) === null) break;
+            }
+            chain.reverse().forEach((cur) => out.push([cur, rules.get(cur)]));
+        });
+        return out;
+    }
+
+    /**
      * fields: [[id, rule|null], ...] in form order; answers: { id: answer } (this form's and its parent forms').
-     * Returns { id: shown }. A hidden question counts as unanswered for the ones after it.
+     * Returns { id: shown }. A hidden question counts as unanswered for the ones that depend on it.
      */
     function visibility(fields, answers) {
         const effective = {};
         Object.keys(answers || {}).forEach((id) => { effective[parseInt(id, 10)] = String(answers[id]); });
         const shown = {};
-        fields.forEach(([id, r]) => {
-            id = parseInt(id, 10);
+        fields.forEach(([id]) => { shown[parseInt(id, 10)] = true; });
+        evaluationOrder(fields).forEach(([id, r]) => {
             shown[id] = r === null || matches(r, effective[parseInt(r.fieldId, 10)] ?? '');
             if (!shown[id]) effective[id] = '';
         });
         return shown;
     }
 
-    return { rule, matches, visibility };
+    return { rule, matches, evaluationOrder, visibility };
 })();

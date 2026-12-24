@@ -301,8 +301,8 @@ if (!empty($this->item->field_config)) {
                 <details id="showRuleDetails" class="regforms-collapsible"<?php echo !empty(($configArr ?? [])['showWhen']) ? ' open' : ''; ?>>
                     <summary>Show this question only for some answers</summary>
                     <p class="small text-muted mt-2 mb-2" id="showRuleHelp">
-                        The question appears only when an earlier choice question of this form, or of a form above it, has the
-                        answer you pick. Hidden, it is not required, and an answer it had is removed.
+                        The question appears only when a choice question of this form (before or after it), or of a form above
+                        it, has the answer you pick. Hidden, it is not required, and an answer it had is removed.
                     </p>
                     <div class="row g-2">
                         <div class="col-md-5">

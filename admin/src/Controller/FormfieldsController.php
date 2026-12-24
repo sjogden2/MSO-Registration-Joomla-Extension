@@ -51,15 +51,7 @@ class FormfieldsController extends BaseController
 
         $db = Factory::getContainer()->get('DatabaseDriver');
 
-        // Show rules (#6): a question may not move above the one its rule depends on
-        [, $tournamentId] = $fieldIds ? DefinitionSnapshot::formOfField($db, (int) reset($fieldIds)) : [0, 0];
-        $refusals = $tournamentId ? DependencyCheck::reorderRefusals($db, $tournamentId, array_map('intval', $fieldIds)) : [];
-        if ($refusals) {
-            echo new JsonResponse(null, 'The new order was not saved. ' . implode(' ', $refusals), true);
-            $app->close();
-            return;
-        }
-
+        // Any order: a show rule may depend on a later question (N26)
         foreach ($fieldIds as $sortOrder => $fieldId) {
             $query = $db->getQuery(true)
                 ->update($db->quoteName('#__regforms_form_fields'))

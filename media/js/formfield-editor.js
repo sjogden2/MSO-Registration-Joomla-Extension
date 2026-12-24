@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ruleSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = showRule.sources.length ? '— Always shown (no rule) —' : '— Always shown (no earlier choice question) —';
+        none.textContent = showRule.sources.length ? '— Always shown (no rule) —' : '— Always shown (no choice question to depend on) —';
         ruleSource.appendChild(none);
         const groups = {};
         showRule.sources.forEach((s) => {
@@ -154,12 +154,12 @@ document.addEventListener('DOMContentLoaded', function() {
             groups[s.form].appendChild(opt);
         });
         if (stored && !sourceById(stored)) {
-            const opt = flagged('A question that is not available (deleted, moved, or below this one)');
+            const opt = flagged('A question that is not available (deleted, moved to a form below, or it depends on this one)');
             opt.value = stored;
             ruleSource.insertBefore(opt, none.nextSibling);
         }
         ruleSource.value = stored;
-        flagSelect(ruleSource, 'Not available', 'Rules can depend on choice questions earlier in this form or on a form above it.');
+        flagSelect(ruleSource, 'Not available', 'Rules can depend on choice questions of this form or of a form above it, except one whose own rule depends on this question.');
         fillRuleOps(sourceById(stored), rule.op || '');
         fillRuleValues(sourceById(stored), rule.value || '');
     }

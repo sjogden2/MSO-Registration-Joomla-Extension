@@ -84,11 +84,61 @@ final class ShowRules
     }
 
     /**
+     * The order the rules of a form are evaluated in: each question after the question its rule depends on, which may
+     * come anywhere in the form (N26). The rules on a cycle are left out (null: shown); the admin refuses cycles, so
+     * only a definition changed outside it has one.
+     *
+     * @param array $fields [[field id, rule|null], ...] in form order
+     * @return array [[field id, rule|null], ...]
+     */
+    public static function evaluationOrder(array $fields): array
+    {
+        $rules = [];
+        foreach ($fields as [$id, $rule]) {
+            $rules[(int) $id] = $rule;
+        }
+        $onCycle = [];
+        foreach ($rules as $id => $rule) {
+            $seen = [];
+            for ($cur = $id; ($rules[$cur] ?? null) !== null && !isset($seen[$cur]);) {
+                $seen[$cur] = true;
+                $cur = (int) $rules[$cur]['fieldId'];
+                if ($cur === $id) {
+                    $onCycle[$id] = true;
+                    break;
+                }
+            }
+        }
+        foreach ($onCycle as $id => $_) {
+            $rules[$id] = null;
+        }
+        $out = [];
+        $done = [];
+        foreach ($rules as $id => $rule) {
+            // The question, then the questions of this form its rule depends on, evaluated from the last one back
+            $chain = [];
+            for ($cur = $id; array_key_exists($cur, $rules) && !isset($done[$cur]); $cur = (int) $rules[$cur]['fieldId']) {
+                $chain[] = $cur;
+                $done[$cur] = true;
+                if ($rules[$cur] === null) {
+                    break;
+                }
+            }
+            foreach (array_reverse($chain) as $cur) {
+                $out[] = [$cur, $rules[$cur]];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Which questions of a form are shown.
      *
      * @param array $fields  [[field id, rule|null], ...] in form order
      * @param array $answers field id => answer: this form's answers and its parent forms'
-     * @return array<int, bool> field id => shown. A hidden question counts as unanswered for the ones after it.
+     * @return array<int, bool> field id => shown, in form order. A hidden question counts as unanswered for the ones that
+     *                          depend on it.
      */
     public static function visibility(array $fields, array $answers): array
     {
@@ -96,9 +146,8 @@ final class ShowRules
         foreach ($answers as $id => $answer) {
             $effective[(int) $id] = (string) $answer;
         }
-        $shown = [];
-        foreach ($fields as [$id, $rule]) {
-            $id = (int) $id;
+        $shown = array_fill_keys(array_map(fn ($f) => (int) $f[0], $fields), true);
+        foreach (self::evaluationOrder($fields) as [$id, $rule]) {
             $shown[$id] = $rule === null || self::matches($rule, $effective[(int) $rule['fieldId']] ?? '');
             if (!$shown[$id]) {
                 $effective[$id] = '';
@@ -122,7 +171,7 @@ final class ShowRules
      * @param array $answers  field id => stored answer, this form's and the forms' above
      * @param array $above    field id => state, from this call for the forms above
      * @param array $unknown  out: field id => the unanswered question an ASSUMED state rests on
-     * @return array<int, string> field id => SHOWN | HIDDEN | ASSUMED
+     * @return array<int, string> field id => SHOWN | HIDDEN | ASSUMED, in form order
      */
     public static function plannedVisibility(array $fields, array $answers, array $above = [], array &$unknown = []): array
     {
@@ -130,9 +179,8 @@ final class ShowRules
         foreach ($above as $id => $s) {
             $state[(int) $id] = $s;
         }
-        $out = [];
-        foreach ($fields as [$id, $rule]) {
-            $id = (int) $id;
+        $out = array_fill_keys(array_map(fn ($f) => (int) $f[0], $fields), self::SHOWN);
+        foreach (self::evaluationOrder($fields) as [$id, $rule]) {
             if ($rule === null) {
                 $s = self::SHOWN;
             } else {

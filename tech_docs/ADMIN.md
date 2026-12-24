@@ -444,8 +444,9 @@ something else is refused, naming the other change.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
 - Show in results toggle: whether the question is on the public summary page and in the `[[#table]]` and
   `[[#list]]` email blocks (admin views and the CSV export show every question).
-- **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions earlier in
-  this form and on the forms above it, grouped by form), *Condition* (`is` / `is not` for one-choice questions;
+- **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
+  form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
+  question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;
   `includes` / `does not include` / `matches exactly` / `does not match exactly` for checkboxes) and *Choice* (from
   the question's choices; for the two *exactly* conditions a list where several can be chosen — the question shows
   when the ticked boxes are exactly those, in any order). *Always shown*

@@ -121,8 +121,43 @@ class DependencyCheckTest extends TestCase
         $this->assertSame([], $c->formChangeRefusals(3, 2, 'linked'));
         $this->assertSame(['Fill from of "Filled" (Student Information): "Student Name" is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.'],
             $c->formChangeRefusals(3, 2, 'sub_form'));
-        $this->assertSame(['The show rule of "Only some" (Student Information): "Kind" must be earlier in the same form or on a form above it.'],
+        $this->assertSame(['The show rule of "Only some" (Student Information): "Kind" must be on the same form or a form above it.'],
             $c->formChangeRefusals(3, 1, 'linked'), 'moved under Team: Student is no longer above it');
+    }
+
+    public function testAShowRuleMayDependOnAnyQuestionOfItsFormOrAFormAboveButNotOnItselfThroughOthers(): void
+    {
+        $c = self::tree();
+        $when = fn (int $source, string $value = 'A') => ['showWhen' => ['fieldId' => $source, 'op' => 'is', 'value' => $value]];
+        $choice = fn (int $form, int $sort, string $label, ?array $config = null) => DependencyCheck::fieldRow($form, $sort, $label, 'MULTIPLE_CHOICE', ['A', 'B'], $config);
+        $own = fn (DependencyCheck $c, int $id) => array_column(array_filter($c->problems(), fn ($p) => $p['field'] === $id), 'message');
+        // N26: a later question of the same form
+        $c->fields[21] = $choice(2, 1, 'First', $when(22));
+        $c->fields[22] = $choice(2, 2, 'Second');
+        $this->assertSame([], $c->problems(), 'a later source on the same form');
+        // ... still not a form below or beside it
+        $c->fields[13] = $choice(1, 5, 'Team only', $when(22));
+        $this->assertSame(['The show rule of "Team only" (Team): "Second" must be on the same form or a form above it.'], $own($c, 13), 'a sub-form source');
+        unset($c->fields[13]);
+        $c->fields[41] = $choice(4, 0, 'Sched only', $when(21));
+        $this->assertSame(['The show rule of "Sched only" (Self-Scheduling): "First" must be on the same form or a form above it.'], $own($c, 41), 'a form beside it');
+        unset($c->fields[41]);
+        // A cycle, named from each question on it; a question depending on the cycle is not itself flagged
+        $c->fields[22] = $choice(2, 2, 'Second', $when(23));
+        $c->fields[23] = $choice(2, 3, 'Third', $when(21));
+        $c->fields[24] = $choice(2, 4, 'Fourth', $when(21));
+        $this->assertSame([
+            'The show rule of "First" (Student): it depends on itself through "Second" → "Third"; choose a question that does not depend on this one.',
+            'The show rule of "Second" (Student): it depends on itself through "Third" → "First"; choose a question that does not depend on this one.',
+            'The show rule of "Third" (Student): it depends on itself through "First" → "Second"; choose a question that does not depend on this one.',
+        ], array_column($c->problems(), 'message'));
+        $this->assertSame([[21, 22, 23], [21, 22, 23], [21, 22, 23]], array_column($c->problems(), 'cycle'), 'each names the whole cycle');
+        $c->fields[21] = $choice(2, 1, 'First', $when(21));
+        $this->assertSame(['The show rule of "First" (Student): a question cannot depend on itself.'], $own($c, 21));
+        // The editor offers no question that would close a cycle
+        $c->fields[21] = $choice(2, 1, 'First');
+        $this->assertTrue($c->dependsOn(23, 21) && $c->dependsOn(22, 21) && $c->dependsOn(24, 21), 'Second, Third and Fourth depend on First');
+        $this->assertFalse($c->dependsOn(21, 23) || $c->dependsOn(20, 21), 'First and Student Name depend on nothing');
     }
 
     public function testDeletingTheSourceNamesTheQuestionThatFillsFromIt(): void

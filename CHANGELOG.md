@@ -2,6 +2,27 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.41.0] - Unreleased
+
+Show rules can depend on a later question (plan Phase 11, N26). Design: `tech_docs/design/dependent-fields.md`.
+No database change.
+
+### Changed
+- **Show Only When** may depend on any choice question of the same form, before or after the question, or of a form
+  above it. A form below is still refused (its entry is filled after this one). The field editor offers the later
+  questions too; the help text says so.
+- **Rules are evaluated in rule order, not form order** — on the public page, on submit and edit, in the public
+  views and in the Schedule Solver: each question after the question it depends on, so a hidden later source
+  counts as unanswered. On a form where every source comes earlier (every form until now) nothing changes.
+- **Reordering questions** no longer refuses an order because of a show rule.
+
+### Added
+- **No cycles:** a rule that depends on itself through others (A shown when B …, B shown when A …) is refused by
+  the field save and its save preview, naming the chain once: *it depends on itself through "B" → "C"; choose a
+  question that does not depend on this one.* The field editor leaves such questions out of its list. A cycle that
+  arrives another way (an edited definition file on import, a change outside the admin) is stored like any other
+  broken rule: the form's question list flags it **Rule broken**, and the public form shows its questions.
+
 ## [1.40.0] - Unreleased
 
 Bounces, step 5 (plan Phase 12): failures and bounces on the Submissions page, and **Check now**. How it works:
