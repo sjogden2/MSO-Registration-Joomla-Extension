@@ -115,6 +115,11 @@ class SubmissionsModel extends ListModel
             ->where($db->quoteName('s.parent_submission_id') . ' IS NULL');
         $query->select('(' . $subQuery . ') AS root_submission_count');
 
+        // Hidden tournaments only with "Show hidden tournaments" on (N29)
+        if (!\Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::showHidden()) {
+            $query->where($db->quoteName('t.status') . ' != ' . $db->quote(\Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN));
+        }
+
         $query->order($db->quoteName('t.created') . ' DESC');
 
         return $db->setQuery($query)->loadObjectList() ?: [];

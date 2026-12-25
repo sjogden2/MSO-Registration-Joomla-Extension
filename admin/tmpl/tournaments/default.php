@@ -20,6 +20,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
     <div class="row">
         <div class="col-md-12">
             <div id="j-main-container" class="j-main-container">
+                <?php echo RegformsHelper::hiddenSwitch('index.php?option=com_regforms&view=tournaments'); ?>
                 <?php if (empty($this->items)) : ?>
                     <div class="alert alert-info">
                         <span class="icon-info-circle" aria-hidden="true"></span>

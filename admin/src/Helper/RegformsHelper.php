@@ -51,6 +51,45 @@ class RegformsHelper
     }
 
     /**
+     * "Show hidden tournaments" (N29): one per-user setting for the Tournaments list and the Submissions landing,
+     * off by default; ?show_hidden=1|0 changes it.
+     */
+    public static function showHidden(): bool
+    {
+        return (int) Factory::getApplication()->getUserStateFromRequest('com_regforms.show_hidden', 'show_hidden', 0, 'int') === 1;
+    }
+
+    /** Number of hidden tournaments (the switch shows it, and is left out when there are none). */
+    public static function hiddenCount(): int
+    {
+        $db = Factory::getContainer()->get('DatabaseDriver');
+
+        return (int) $db->setQuery($db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__regforms_tournaments'))
+            ->where($db->quoteName('status') . ' = ' . $db->quote(\Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN)))->loadResult();
+    }
+
+    /**
+     * The "Show hidden tournaments (N)" switch for a list page ($pageUrl without show_hidden); empty when none is
+     * hidden and the switch is off. Changing it reloads the page (media/js/admin-list-switch.js).
+     */
+    public static function hiddenSwitch(string $pageUrl): string
+    {
+        $on = self::showHidden();
+        $count = self::hiddenCount();
+        if ($count === 0 && !$on) {
+            return '';
+        }
+        Factory::getApplication()->getDocument()->getWebAssetManager()->useScript('com_regforms.admin-list-switch');
+        $href = \Joomla\CMS\Router\Route::_($pageUrl . '&show_hidden=' . ($on ? 0 : 1), false);
+
+        return '<div class="form-check form-switch mb-2">'
+            . '<input class="form-check-input" type="checkbox" role="switch" id="showHiddenTournaments" data-href="'
+            . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . ($on ? ' checked' : '') . '>'
+            . '<label class="form-check-label small" for="showHiddenTournaments">Show hidden tournaments (' . $count . ')</label>'
+            . '</div>';
+    }
+
+    /**
      * Why an admin cannot use the public page of a tournament with $status as a manager (N27), or null: the public
      * site decides "manager" from its own login, which a backend login is only with Shared Sessions.
      */

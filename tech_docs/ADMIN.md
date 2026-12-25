@@ -116,7 +116,10 @@ New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Tournaments List (`view=tournaments`)
 
-List of all tournaments with status badges (hover a badge for what the status means on the public site). The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
+List of the tournaments with status badges (hover a badge for what the status means on the public site). Hidden
+tournaments are left out unless **Show hidden tournaments (N)** is on (1.52.0, N29; the switch is absent when none is
+hidden). The setting is per user, kept for the session, and shared with the Submissions landing page; the Schedule
+Solver's landing lists every tournament. The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
 
 **Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too), the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits) — and, under **Email**, the **Sender domains** a tournament's From address may use (comma-separated; empty = the domain of the site's From email). See [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender).
 
@@ -429,7 +432,8 @@ server refuses every write ([SECURITY.md](SECURITY.md#tournament-status)); the e
 | Form definition, field and email template editors | Notice. Everything disabled (the rich-text body read-only); toolbar Close only. Lists: no Add, Delete, Duplicate or drag; row links are **View** |
 | Submissions (one tournament) | Notice. Entries can be expanded and exported; no Delete |
 
-To edit again: open the tournament, choose another status, Save. A save that changes the status *and*
+The Tournaments list and the Submissions landing leave hidden tournaments out until **Show hidden tournaments** is
+turned on (N29). To edit again: open the tournament, choose another status, Save. A save that changes the status *and*
 something else is refused, naming the other change.
 
 ### Deleting forms and fields
@@ -530,7 +534,8 @@ something else is refused, naming the other change.
 
 ### Submissions View (`view=submissions`)
 
-- **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions.
+- **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions. Hidden tournaments
+  only with **Show hidden tournaments** on (the same setting as the Tournaments list, N29).
 - **Root forms** (1.30.0) — a tournament with more than one root form shows one tab per root form (with its number of
   entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`). (Before 1.30.0 the
   page took one root form for the columns and listed every root entry under it, so a second root form's entries showed

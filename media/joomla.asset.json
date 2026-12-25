@@ -288,6 +288,14 @@
             }
         },
         {
+            "name": "com_regforms.admin-list-switch",
+            "type": "script",
+            "uri": "com_regforms/admin-list-switch.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.admin-reminders",
             "type": "script",
             "uri": "com_regforms/admin-reminders.js",
