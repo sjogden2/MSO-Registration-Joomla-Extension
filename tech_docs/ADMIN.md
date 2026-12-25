@@ -536,6 +536,8 @@ something else is refused, naming the other change.
 
 - **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions. Hidden tournaments
   only with **Show hidden tournaments** on (the same setting as the Tournaments list, N29).
+- **Toolbar** (one tournament): Back, and the tournament's **Schedule Solver** and **Schedule Report** (1.53.0, N32;
+  the same buttons as the tournament editor).
 - **Root forms** (1.30.0) — a tournament with more than one root form shows one tab per root form (with its number of
   entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`). (Before 1.30.0 the
   page took one root form for the columns and listed every root entry under it, so a second root form's entries showed

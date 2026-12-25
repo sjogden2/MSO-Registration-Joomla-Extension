@@ -120,5 +120,8 @@ class HtmlView extends BaseHtmlView
             'list'
         );
         ToolbarHelper::back('JTOOLBAR_BACK', 'index.php?option=com_regforms&view=submissions');
+        // The tournament's Solver and Report, as in the tournament editor (N32)
+        ToolbarHelper::link('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->tournament->id, 'COM_REGFORMS_SCHEDULESOLVER', 'calendar');
+        ToolbarHelper::link('index.php?option=com_regforms&view=schedulereport&id=' . (int) $this->tournament->id, 'COM_REGFORMS_SCHEDULEREPORT', 'list');
     }
 }

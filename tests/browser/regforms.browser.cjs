@@ -381,6 +381,17 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: Submissions toolbar (N32) opens the tournament\'s Schedule Solver and Schedule Report', async () => {
+        const subs = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t}`;
+        for (const [btn, view, heading] of [['#toolbar-calendar', 'schedulesolver', 'Schedule Solver'], ['#toolbar-list', 'schedulereport', 'Schedule Report']]) {
+            await admin.goto(subs);
+            await Promise.all([admin.waitForNavigation(), admin.locator(`a${btn}`).click()]);
+            const u = new URL(admin.url());
+            assert(u.searchParams.get('view') === view && u.searchParams.get('id') === String(f.t), `${view}: landed on ${admin.url()}`);
+            assert((await admin.locator('.page-title').innerText()).includes(heading), `${view}: title ` + await admin.locator('.page-title').innerText());
+        }
+    });
+
     await test('admin: Duplicate toolbar button creates a draft copy', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t}`);
         await admin.locator('#toolbar-copy button, button.button-copy').first().click();
