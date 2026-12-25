@@ -762,6 +762,22 @@ if ($filter === '--conflict-fixture') {
     exit(0);
 }
 
+if ($filter === '--pair-fixture') {
+    // Browser tests and the UI gate: paired teams on the public page (pairFixture(), it-solver-pair-<tag>); "nobreak":
+    // coaches may not break the rule; "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-solver-pair-$tag'");
+        q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-solver-pair-$tag'");
+        exit(0);
+    }
+    // "apart": coaches may not break it, only "no overlap, alternate after main" is allowed, team 3 (main) picked 10:00 and team 4 nothing
+    echo json_encode(($argv[3] ?? '') === 'apart'
+        ? pairFixture($tag, false, null, '10:00', ['overlapAfter' => false, 'apartAfter' => true, 'overlapBefore' => false])
+        : pairFixture($tag, ($argv[3] ?? '') !== 'nobreak')), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -780,6 +796,11 @@ if ($filter === '--seed') {
     $f['oneCopy'] = oneCopyFixture('one-copy-gate');
     $f['mc'] = mcFixture('gate');
     $f['mcTeam'] = mcFixture('gate-team', 'open', true);
+    // Paired teams (Phase 13a): team 3 picked 11:40, which breaks the rule with its alternate (team 4, 10:20)
+    $f['pair'] = pairFixture('gate');
+    $pairEntry = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['pair']['t'], 'form_definition_id' => $f['pair']['sched'],
+        'parent_submission_id' => $f['pair']['sub']['3'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+    ins('regforms_submission_values', ['submission_id' => $pairEntry, 'field_id' => $f['pair']['f_bridge'], 'value' => '11:40:selected']);
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['fill']['f_photo_name'], 'mode' => 'start']]) . "' WHERE id = {$f['fill']['p_team']}");
     // A disabled template with its Failures and bounces section on (step 4b): the admin UI gate checks the open section
     $now = date('Y-m-d H:i:s');
@@ -3216,6 +3237,143 @@ function dropSolverFixture(array $x): void
     q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
     q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
 }
+
+/**
+ * Paired teams on the public page (plan Phase 13a): the solver fixture (it-solver-pair-<tag>) plus "Bridge", a 40-minute
+ * paired question (event Oral Argument, every student of teams 1-4 has it) at 10:00, 10:20, 10:40 and 11:40 (no
+ * capacity), team 3 the main team and team 4 its alternate, overlap in either order allowed; team 4 has picked
+ * $altPick (null: no entry), team 3 $mainPick. $mayBreak: coaches may pick a time that breaks the rule; $allow: the
+ * allowed combinations (null: overlap in either order).
+ */
+function pairFixture(string $tag, bool $mayBreak = true, ?string $altPick = '10:20', ?string $mainPick = null, ?array $allow = null): array
+{
+    $x = solverFixture('pair-' . $tag);
+    $now = date('Y-m-d H:i:s');
+    $x['slug'] = 'it-solver-pair-' . $tag;
+    $x['f_bridge'] = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE', 'label' => 'Bridge', 'name' => 'bridge', 'help_text' => '', 'required' => 0,
+        'options' => null, 'field_config' => ['fullName' => 'Oral Argument', 'abbreviation' => 'BR', 'length' => 40, 'passingTime' => 0,
+            'timeslots' => array_map(fn ($tm) => ['day' => '', 'startTime' => $tm, 'capacity' => 0], ['10:00', '10:20', '10:40', '11:40'])], 'sort_order' => 2, 'created' => $now, 'modified' => $now]);
+    $x['config']['pairing'] = ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_bridge']],
+        'allow' => $allow ?? ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true], 'closerElsewhere' => true, 'coachesMayBreak' => $mayBreak];
+    q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config']) . "' WHERE id = {$x['sched']}");
+    foreach ($x['sub'] as $n => $id) {
+        $x['uuid'][$n] = one("SELECT uuid FROM jos_regforms_submissions WHERE id = $id")['uuid'];
+    }
+    foreach (['4' => [$altPick, 'alt_entry'], '3' => [$mainPick, 'main_entry']] as $n => [$pick, $key]) {
+        if ($pick === null) {
+            continue;
+        }
+        $x[$key] = uuid();
+        $id = ins('regforms_submissions', ['uuid' => $x[$key], 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub'][$n],
+            'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+        ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_bridge'], 'value' => "$pick:selected"]);
+    }
+
+    return $x;
+}
+
+/** A self-schedule entry for team $n of the pair fixture through the public API; $accepted: the confirmed breaks posted. */
+function pairSubmit(array $x, string $n, string $time, ?array $accepted = null): array
+{
+    resetThrottle();
+    $body = ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x['sched'], 'uuid' => uuid(), 'parent_uuid' => $x['uuid'][$n], 'fields' => answers([$x['f_bridge'] => "$time:selected"])]]];
+    return api('form.submit', $body + ($accepted !== null ? ['accepted_pair_breaks' => $accepted] : []));
+}
+
+function pairUpdate(string $uuid, array $x, string $time, ?array $accepted = null): array
+{
+    resetThrottle();
+    return api('form.update', ['submission_uuid' => $uuid, 'fields' => answers([$x['f_bridge'] => "$time:selected"])] + ($accepted !== null ? ['accepted_pair_breaks' => $accepted] : []));
+}
+
+$T('[13a-2] the self-schedule page gets the pair rule of a paired question: the partner, its stored pick, the role, the allowed combinations; nothing for others', function () {
+    $x = pairFixture('page');
+    try {
+        $ctx = fn (int $field, string $n) => ok(api('form.getScheduleData', null, 'GET', "&field_id=$field&parent_uuid={$x['uuid'][$n]}"), "schedule data team $n")['data'];
+        $main = $ctx($x['f_bridge'], '3');
+        check($main['pairs'] === [['role' => 'main', 'partner' => 'team 4', 'partnerTime' => '10:20', 'partnerStart' => 620, 'partnerEnd' => 660]], 'main: ' . json_encode($main['pairs']));
+        check($main['pairAllow'] === ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true] && $main['pairMayBreak'] === true, 'settings: ' . json_encode([$main['pairAllow'], $main['pairMayBreak']]));
+        $alt = $ctx($x['f_bridge'], '4');
+        check($alt['pairs'] === [['role' => 'alternate', 'partner' => 'team 3', 'partnerTime' => null, 'partnerStart' => null, 'partnerEnd' => null]], 'alternate: ' . json_encode($alt['pairs']));
+        check($ctx($x['f_bridge'], '1')['pairs'] === [] && $ctx($x['f_bridge'], '1')['pairAllow'] === null, 'a team in no pair');
+        check($ctx($x['f_oral'], '3')['pairs'] === [], 'a question that is not paired');
+
+        // A multi-column team number: the partner shows as its row
+        $table = ['columns' => [['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'Team Number', 'code' => 'team-number']], 'key' => 2, 'nextId' => 3,
+            'rows' => array_map(fn ($n) => ['1' => "School $n", '2' => (string) $n], [1, 2, 3, 4, 5])];
+        q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_number']}");
+        q("UPDATE jos_regforms_submission_values SET value = '{\"1\":\"School 4\",\"2\":\"4\"}' WHERE submission_id = {$x['sub']['4']} AND field_id = {$x['f_number']}");
+        check($ctx($x['f_bridge'], '3')['pairs'][0]['partner'] === 'School 4 — 4', 'partner as its row: ' . json_encode($ctx($x['f_bridge'], '3')['pairs']));
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[13a-2] the server checks the pair rule: whichever team picks first is free; a break is refused unless confirmed, or always when coaches may not break it; an unchanged stored break stays editable', function () {
+    $x = pairFixture('srv');
+    $b = $x['f_bridge'];
+    try {
+        // Main team 3 against alternate 4 at 10:20: 10:40 overlaps with the alternate before (allowed); 11:40 is apart with the alternate before (never)
+        ok(pairSubmit($x, '3', '10:40'), 'an allowed time');
+        q("DELETE FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']} AND parent_submission_id = {$x['sub']['3']}");
+        rejected(pairSubmit($x, '3', '11:40'), '"Bridge" at 11:40 breaks the pair rule with team 4 (10:20, paired event). It was not confirmed: reload the page, check the times and submit again.', 'unconfirmed break');
+        rejected(pairSubmit($x, '3', '11:40', ["$b|10:00"]), 'It was not confirmed', 'another time confirmed');
+        $r = ok(pairSubmit($x, '3', '11:40', ["$b|11:40"]), 'a confirmed break');
+        $entry = one("SELECT uuid FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']} AND parent_submission_id = {$x['sub']['3']}")['uuid'];
+        check(storedOf($entry)[$b] === '11:40:selected', 'not stored');
+
+        // Edit: the unchanged break needs no confirmation; the alternate moving to a time that breaks it again is checked against 11:40
+        ok(pairUpdate($entry, $x, '11:40'), 'unchanged stored break');
+        rejected(pairUpdate($x['alt_entry'], $x, '10:00'), 'breaks the pair rule with team 3 (11:40, paired event)', 'the alternate moving');
+        ok(pairUpdate($x['alt_entry'], $x, '11:40'), 'the alternate to an allowed time');
+
+        // Coaches may not break the rule: refused even when confirmed; an unchanged stored break still saves
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.coachesMayBreak', false) WHERE id = {$x['sched']}");
+        rejected(pairUpdate($x['alt_entry'], $x, '10:20', ["$b|10:20"]), '"Bridge" at 10:20 breaks the pair rule with team 3 (11:40, paired event). Choose another time.', 'setting off');
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = '10:00:selected' WHERE s.uuid = '{$x['alt_entry']}' AND v.field_id = $b");
+        ok(pairUpdate($x['alt_entry'], $x, '10:00'), 'a stored break, unchanged, with the setting off');
+
+        // Whichever team picks first is free; another rule ticked changes what is allowed
+        q("DELETE FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']}");
+        ok(pairSubmit($x, '4', '10:00'), 'the first pick of the pair');
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.allow', JSON_OBJECT('overlapAfter', false, 'apartAfter', true, 'overlapBefore', false)) WHERE id = {$x['sched']}");
+        rejected(pairSubmit($x, '3', '10:20'), 'breaks the pair rule with team 4 (10:00, paired event). Choose another time.', 'only "no overlap, alternate after": main after its alternate');
+        // ... read from the alternate's side: team 3 (main) at 10:00 first, then team 4 after it and apart (allowed), or overlapping (not)
+        q("DELETE FROM jos_regforms_submissions WHERE form_definition_id = {$x['sched']}");
+        ok(pairSubmit($x, '3', '10:00'), 'the main team first');
+        rejected(pairSubmit($x, '4', '10:20'), 'breaks the pair rule with team 3 (10:00, paired event)', 'the alternate overlapping');
+        ok(pairSubmit($x, '4', '11:40'), 'the alternate after the main team and apart');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[13a-2] stored pair-rule breaks show on the Schedule report (a Pair rule flag on both teams, counted once) and as a Problem with a chip on the Submissions page', function () {
+    [$jar] = adminSession();
+    $x = pairFixture('flags');
+    try {
+        ok(pairSubmit($x, '3', '11:40', ["{$x['f_bridge']}|11:40"]), 'a confirmed break');
+        $page = html_entity_decode(reportPage($jar, $x)['body'], ENT_QUOTES);
+        $text = '"Bridge": main team 3 at 11:40, alternate team 4 at 10:20 (no overlap, alternate before main, not allowed)';
+        check(substr_count($page, 'data-flag="pair_rule"') === 2 && str_contains($page, $text), 'report chips: ' . substr_count($page, 'data-flag="pair_rule"'));
+        check(str_contains($page, '1 pair-rule break') && !str_contains($page, '2 pair-rule breaks'), 'summary count');
+        $subs = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'], ENT_QUOTES);
+        check(substr_count($subs, 'regforms-pair-rule') === 2 && str_contains($subs, 'Move one of the two teams so both times follow the rule.'), 'Submissions chip or Problem missing');
+        check(str_contains($subs, '<option value="pair-rule">Pair rule (2)</option>'), 'Problem filter');
+        // A team's latest entry (by date) is the one that counts: an older-dated one at 10:40 changes nothing (it has the
+        // higher id); a newer one at 10:40 (allowed) makes the flag go
+        $older = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'],
+            'status' => 'submitted', 'created' => date('Y-m-d H:i:s', time() - 3600), 'modified' => date('Y-m-d H:i:s', time() - 3600)]);
+        ins('regforms_submission_values', ['submission_id' => $older, 'field_id' => $x['f_bridge'], 'value' => '10:40:selected']);
+        check(substr_count(reportPage($jar, $x)['body'], 'data-flag="pair_rule"') === 2, 'an older entry was read');
+        $newer = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'],
+            'status' => 'submitted', 'created' => date('Y-m-d H:i:s', time() + 60), 'modified' => date('Y-m-d H:i:s', time() + 60)]);
+        ins('regforms_submission_values', ['submission_id' => $newer, 'field_id' => $x['f_bridge'], 'value' => '10:40:selected']);
+        check(!str_contains(reportPage($jar, $x)['body'], 'data-flag="pair_rule"'), 'flag after the newer entry');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
 
 $T('[Solver] the proposal keeps block events and capacity, leaves out test entries and teams without a number, and writes nothing', function () {
     [$jar] = adminSession();
@@ -8062,6 +8220,97 @@ $T('[13b-2] team readers take a multi-column team number by its key: block-event
         check(isset($regs['data']['teams']['4701']) && !isset($regs['data']['teams']['{"1":"Alpha","2":"4701"}']), 'team registrations: ' . json_encode($regs));
     } finally {
         blockClashCleanup('mc');
+    }
+});
+
+$T('[13b-3] [[code.column-code]] in emails (the table\'s current cells), valid in the template editor; a column code rename rewrites them; a field code rename keeps the column part', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('ph');
+    try {
+        $tpl = (int) one("SELECT id FROM jos_regforms_email_templates WHERE form_definition_id = {$x['team']} AND event = 'on_submit'")['id'];
+        q("UPDATE jos_regforms_email_templates SET subject = 'Team [[team.team-number]]', body = '<div id=\"cells\">[[team.school-name]] / [[team:team.main-alternate]] / [[team]]</div>' WHERE id = $tpl");
+        $before = mailFiles();
+        [, $r] = mcSubmit($x, '30');
+        ok($r, 'submit');
+        $mail = mcMail($before);
+        check(str_contains($mail, 'Subject: Team 30') && str_contains($mail, '<div id="cells">Oakbrook Second / Alternate / Oakbrook Second — 30 — Alternate</div>'), 'mail: ' . substr($mail, 0, 900));
+
+        // The template editor accepts them (and still refuses an unknown column)
+        $A = '/administrator/index.php?option=com_regforms';
+        http('GET', "$A&task=emailtemplate.edit&id=$tpl&form_definition_id={$x['team']}", null, [], $jar);
+        $opts = pageOptions(http('GET', "$A&view=emailtemplate&layout=edit&id=$tpl&form_definition_id={$x['team']}", null, [], $jar)['body'], 'com_regforms.emailtemplate');
+        http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'emailtemplate.cancel', 'jform' => ['id' => $tpl], $token => 1], [], $jar);
+        check(in_array('team.school-name', $opts['validSimple'], true) && in_array('team:team.main-alternate', $opts['validSimple'], true) && !in_array('team.nope', $opts['validSimple'], true),
+            'editor placeholders: ' . json_encode($opts['validSimple']));
+
+        // A column code renamed in the field editor: [[team.school-name]] follows (the save dialog says so first)
+        $table = mcTable();
+        $table['columns'][0]['code'] = 'school';
+        $jform = ['id' => $x['f_team'], 'form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Team', 'name' => 'team', 'field_config' => json_encode(['table' => $table])];
+        $impact = json_encode(adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform])['data'], JSON_UNESCAPED_UNICODE);
+        check(str_contains($impact, 'Renaming the column codes rewrites these email placeholders') && str_contains($impact, '[[team.school-name]] → [[team.school]]'), 'save dialog: ' . $impact);
+        $page = editorApply($jar, $token, 'formfield', $x['f_team'], $jform, '&form_definition_id=' . $x['team']);
+        check(str_contains(tplRow($tpl)['body'], '[[team.school]] / [[team:team.main-alternate]]'), 'column rename: ' . tplRow($tpl)['body'] . ' ' . substr(strip_tags($page), 0, 200));
+
+        // Deleting the question names its column placeholders among the references that break
+        $refs = json_encode(adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_team']])['data']['references'] ?? null, JSON_UNESCAPED_UNICODE);
+        check(str_contains($refs, '[[team.school]]') && str_contains($refs, '[[team:team.main-alternate]]'), 'delete preview: ' . $refs);
+
+        // The field code renamed: the column part stays
+        $r = saveFieldCode($jar, $token, $x['f_team'], $x['team'], 'squad');
+        check(($r['success'] ?? false) === true, 'rename: ' . json_encode($r));
+        check(tplRow($tpl)['subject'] === 'Team [[squad.team-number]]' && str_contains(tplRow($tpl)['body'], '[[squad.school]] / [[team:squad.main-alternate]] / [[squad]]'), 'field rename: ' . json_encode(tplRow($tpl)));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[13b-3] CSV: a multi-column question exports one column per question column (the table\'s current cells) and imports by its key column; an older export (the stored row in one column) still imports', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('csv');
+    try {
+        [$root] = mcSubmit($x, '30');
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        check($col('field:team:team.school-name') !== false && $col('field:team:team.team-number') !== false && $col('field:team:team') === false, 'codes: ' . json_encode($rows[0]));
+        check($rows[2][$col('field:team:team.school-name')] === 'Team — School Name', 'label: ' . json_encode($rows[2]));
+        $line = array_values(array_filter($rows, fn ($r) => ($r[$col('uuid:team')] ?? '') === $root))[0];
+        check([$line[$col('field:team:team.school-name')], $line[$col('field:team:team.team-number')], $line[$col('field:team:team.main-alternate')]] === ['Oakbrook Second', '30', 'Alternate'], 'cells: ' . json_encode($line));
+
+        // Change the team to 31 (key column) and import: the table's row for 31 is stored
+        foreach ($rows as $i => $r) {
+            if ($i >= 3 && ($r[$col('uuid:team')] ?? '') === $root) {
+                $rows[$i][$col('field:team:team.team-number')] = '31';
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($rows));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $fp = importFingerprint($preview);
+        check($fp !== '', 'preview: ' . json_encode(importTable($preview, 'importProblems'), JSON_UNESCAPED_UNICODE));
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($root)[$x['f_team']] === '{"1":"Lakeview","2":"31","3":""}', 'stored: ' . json_encode(storedOf($root)));
+
+        // An unknown key is refused like a wrong Dropdown answer
+        foreach ($rows as $i => $r) {
+            if ($i >= 3 && ($r[$col('uuid:team')] ?? '') === $root) {
+                $rows[$i][$col('field:team:team.team-number')] = '99';
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($rows));
+        $problems = json_encode(importTable(importPage($jar, $x['t'], 'preview'), 'importProblems'), JSON_UNESCAPED_UNICODE);
+        check(str_contains($problems, '\"99\" is not one of the choices'), 'unknown key: ' . $problems);
+
+        // An older export: the question's stored row in one column
+        $old = [['uuid:team', 'field:team:team', 'field:team:coach-email'], ['MC Team', '', ''], ['UUID', 'Team', 'Coach email'], [$root, '{"1":"x","2":"29","3":"y"}', 'mc-coach@example.org']];
+        importUpload($jar, $token, $x['t'], csvText($old));
+        $fp = importFingerprint(importPage($jar, $x['t'], 'preview'));
+        check($fp !== '', 'older export not accepted');
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($root)[$x['f_team']] === '{"1":"Oakbrook","2":"29","3":"Main"}', 'older export stored: ' . json_encode(storedOf($root)));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
 });
 

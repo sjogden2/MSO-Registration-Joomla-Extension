@@ -51,7 +51,10 @@ Rules that keep a link from granting more than its subtree:
   (`DependencyCheck`, checked on every save). Before 1.26.0 every question whose **code** matched an ancestor
   question was filled; the update converted exactly those to explicit settings, and code matching is gone.
 - *Schedule data*: `form.getScheduleData` returns the team number and the names/event lists of the
-  team's students to anyone holding the self-schedule link (needed to draw conflicts).
+  team's students to anyone holding the self-schedule link (needed to draw conflicts). For a paired question
+  (1.60.0, plan Phase 13a, decided P4) it also returns the **paired team** as people read it (its number, or its
+  multi-column row) and that team's **picked time** in that question — nothing else of the other team (no names, no
+  link). Pairs are usually two teams of one school.
 - Student conflict blocking (block events, cross-event overlaps) is enforced in the browser only; the
   server enforces timeslot existence, allowed states and capacity.
 
@@ -206,6 +209,12 @@ and block events — before 1.32.0 only the widget greyed them out. A new or cha
 event or another pick is refused unless its question allows conflicts and the request lists it in
 `accepted_conflicts` (the picks the family confirmed in the submit dialog; at most 200 strings, 100 characters each).
 The confirmation is a statement of intent, not an authorisation: it can only accept a conflict the question allows.
+**The pair rule** (1.60.0, plan Phase 13a; `PairCheck::check()`): a new or changed pick in a paired question is
+checked under the same lock against the paired team's stored pick (whichever team picks first is free). A pick that
+breaks the rule is refused when the form's *Coaches may break the pair rule* is off, and otherwise unless the request
+lists it in `accepted_pair_breaks` (the confirmation of the submit dialog; same limits as `accepted_conflicts`). The
+CSV import counts every break as confirmed (an admin's action), but not when the setting is off. Stored breaks are not
+checked again until that answer changes; the Schedule report and the Submissions page flag them.
 **Block-event clashes** (1.46.0, N8): an events answer (a schedule configuration's Student Events Field) whose ticked
 events have overlapping block-event times for the team is refused, naming both events, their times and the team, and
 ending *Contact your tournament director to discuss your options.* Checked on submit, on edit when the events answer

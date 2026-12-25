@@ -11,6 +11,7 @@ use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
+use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
@@ -607,7 +608,7 @@ class FormModel extends BaseDatabaseModel
 
                     $this->optionLimits()->check($own, $fieldDefs);
                     $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null, [],
-                        $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data));
+                        $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data), PairCheck::acceptedFrom($data));
                     // N8: two ticked events whose block times overlap for the team (its number in this request or stored)
                     $this->getScheduleValidator()->checkBlockClashes($own, $formDef, [], $parentAnswers);
 
@@ -915,7 +916,7 @@ class FormModel extends BaseDatabaseModel
                 $own = $validator->keepStoredRows($formDef, $own, $previous);
                 $this->optionLimits()->check($own, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous,
-                    (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data));
+                    (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data), PairCheck::acceptedFrom($data));
                 $this->getScheduleValidator()->checkBlockClashes($own, $formDef, $previous, $parentAnswers);   // N8, when the events change
 
                 // Stored, with a history row per changed answer (#81); answers of questions a show rule now

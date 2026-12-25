@@ -207,6 +207,49 @@ final class MultiColumn
         return null;
     }
 
+    /** The columns whose code changes between two versions of a table (same id, new code): old code => new code. */
+    public static function columnRenames(array $before, array $after): array
+    {
+        $out = [];
+        foreach ($before['columns'] ?? [] as $c) {
+            $now = self::column($after, $c['id']);
+            if ($now !== null && $now['code'] !== $c['code']) {
+                $out[$c['code']] = $now['code'];
+            }
+        }
+
+        return $out;
+    }
+
+    /** The column with this code, or null. */
+    public static function columnByCode(array $table, string $code): ?array
+    {
+        foreach ($table['columns'] ?? [] as $c) {
+            if ($c['code'] === $code) {
+                return $c;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * One cell of a stored answer, by column id: the table's current row for its key, else the cells it was stored
+     * with ('' when the answer is empty or the column has no cell).
+     */
+    public static function cell(array $table, string $stored, int $columnId): string
+    {
+        if (trim($stored) === '') {
+            return '';
+        }
+        $r = self::resolve($table, $stored);
+        if ($r['row'] === null) {
+            return $columnId === (int) ($table['key'] ?? 0) ? $r['key'] : '';
+        }
+
+        return trim((string) ($r['row'][$columnId] ?? ''));
+    }
+
     /** The key column's values, in table order (the choices as other features know them). */
     public static function keys(array $table): array
     {
