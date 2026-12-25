@@ -8,6 +8,7 @@ use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\OptionLimits;
 use Joomla\Component\Regforms\Site\Service\RuleCleanup;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
@@ -73,7 +74,8 @@ final class CsvImport
                             'id' => (int) $field->id, 'code' => (string) $field->name, 'label' => (string) $field->label,
                             'type' => (string) $field->field_type, 'copy' => $this->validator->oneCopyMode($field),
                             'required' => (bool) $field->required,
-                        ];
+                        ] + ($field->field_type === MultiColumn::TYPE ? ['columns' => array_map(fn ($c) => ['id' => $c['id'], 'code' => $c['code'],
+                            'label' => $c['label'], 'key' => $c['id'] === MultiColumn::table($field->config)['key']], MultiColumn::table($field->config)['columns'])] : []);
                     }
                     $out[] = ['id' => (int) $f->id, 'code' => (string) $f->code, 'title' => (string) $f->title,
                         'parent' => (int) $f->parent_form_id, 'relationship' => (string) $f->relationship_type, 'fields' => $fields];

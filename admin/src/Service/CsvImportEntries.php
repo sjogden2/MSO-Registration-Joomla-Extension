@@ -10,6 +10,8 @@ use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
  * The entries a mapped CSV describes (Joomla-free). The export repeats an entry on every row below it (a team on
  * each of its students' rows), so an entry is collected once per form + UUID; rows that disagree about it stop
  * the import. A sub-form or linked entry's parent is its Parent UUID cell, else the parent form's UUID on the row.
+ * A multi-column question mapped by its columns (Phase 13b) is answered by its key column's cell: the server stores the
+ * table's row for that key; the other cells are the table's and are not read.
  */
 final class CsvImportEntries
 {
@@ -34,6 +36,18 @@ final class CsvImportEntries
             }
         }
 
+        // The key column of each multi-column question
+        $keyOf = [];
+        foreach ($catalog as $form) {
+            foreach ($form['fields'] as $field) {
+                foreach ($field['columns'] ?? [] as $c) {
+                    if ($c['key']) {
+                        $keyOf[$field['id']] = (int) $c['id'];
+                    }
+                }
+            }
+        }
+
         // form id => kind => column index; questions: form id => [field id => column index]
         $cols = [];
         foreach ($mapping as $i => $m) {
@@ -43,7 +57,12 @@ final class CsvImportEntries
             [$kind, $id] = explode(':', $m['target']);
             if ($kind === 'field') {
                 $formId = CsvImportMapping::formOfTarget($catalog)[$m['target']];
-                $cols[$formId]['fields'][(int) $id] = $i;
+                [$fieldId, $column] = array_pad(explode('.', $id, 2), 2, null);
+                if ($column === null) {
+                    $cols[$formId]['fields'][(int) $fieldId] = $i;
+                } elseif (($keyOf[(int) $fieldId] ?? null) === (int) $column) {
+                    $cols[$formId]['fields'][(int) $fieldId] = $i;   // the key column answers the question
+                }
             } else {
                 $cols[(int) $id][$kind] = $i;
             }

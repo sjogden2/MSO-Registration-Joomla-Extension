@@ -2,6 +2,21 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.61.0] - Unreleased
+
+The multi-column question in emails and CSV (plan Phase 13b step 3). No database change.
+
+### Added
+- **`[[code.column-code]]`** email placeholders: one cell of a multi-column answer (also `[[form:code.column-code]]` and
+  inside `#each`). The template editor offers a button per column and accepts them. `[[code]]` stays the whole row.
+- Renaming a column's code in the field editor **rewrites** those placeholders (the save dialog lists them); a field code
+  rename keeps the column part; deleting the question lists them among the references that break.
+
+### Changed
+- **CSV export:** a multi-column question is one column per question column (`Team — School Name`), the table's current
+  cells. **CSV import** reads it from its key column (which must be mapped; refused when both the old whole-answer
+  column and the columns are mapped). Older exports, with the stored row in one column, still import.
+
 ## [1.60.0] - Unreleased
 
 Paired teams on the self-schedule page (plan Phase 13a, N46, second part). No database change.

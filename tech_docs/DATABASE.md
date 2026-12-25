@@ -348,9 +348,13 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   the key of a multi-column answer, a plain answer as it is, so an answer left from before a type change still
   reads) — the schedule validator and block-event clashes, the solver, the report, team registrations, the
   reminders. `TeamField::options()` of such a question is its key column, in table order (the expected teams).
-- Not yet supported on this type (the editor says so): Fill from, show rules on it, option limits, CSV export and import
-  as columns, `[[code.column-code]]` placeholders; pairs, block-event team lists and cutoffs picked from the rows
-  (later steps of Phase 13b).
+- **Placeholders and CSV** (1.61.0): `[[code.column-code]]` is one cell (EMAIL_SYSTEM.md); the CSV export writes one
+  column per question column (`field:<form>:<code>.<column-code>`, labelled *Team — School Name*, the table's current
+  cells) and the import reads the question from its **key column** (the other columns are the table's and are not
+  read; the key column must be mapped). An older export holding the stored row in one column (`field:<form>:<code>`)
+  still imports. `MultiColumn::cell()` and `columnRenames()` serve both.
+- Not yet supported on this type (the editor says so): Fill from, show rules on it, option limits; pairs, block-event
+  team lists and cutoffs picked from the rows (later steps of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 
