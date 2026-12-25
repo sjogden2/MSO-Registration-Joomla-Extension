@@ -2,6 +2,19 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.47.0] - Unreleased
+
+*Show in results* is removed (plan Phase 11, N33). Database change: `#__regforms_form_fields.show_in_results` dropped
+(`sql/updates/mysql/1.47.0.sql`).
+
+### Removed
+- **The field editor's *Show in Results* switch.** Every question an entry shows (one a rule does not hide) is on the
+  public summary page and in the `[[#table]]` and `[[#list]]` email blocks. On the 2026 definitions every question had
+  it on, so nothing changes there; a question that had it off now shows.
+- The field editor's sidebar *Settings* box, which held only that switch; *Advanced* moves up.
+- The tournament export no longer writes `show_in_results`; an older export that has it imports as before (the key is
+  ignored).
+
 ## [1.46.0] - Unreleased
 
 Block-event clashes are refused on the events question (plan Phase 11, N8). Rules: `tech_docs/SECURITY.md`

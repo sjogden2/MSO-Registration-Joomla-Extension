@@ -461,8 +461,6 @@ something else is refused, naming the other change.
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
-- Show in results toggle: whether the question is on the public summary page and in the `[[#table]]` and
-  `[[#list]]` email blocks (admin views and the CSV export show every question).
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
   form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
   question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;
@@ -485,7 +483,7 @@ something else is refused, naming the other change.
   earlier form's current answer, read-only; nothing is stored, *Required* does not apply (the editor turns it off).
   **Write back** (1.27.0): the family sees the earlier answer and can change it; saving changes the answer on the
   earlier form (one copy). It uses the earlier question's choices, settings and option limits. Both show the
-  earlier answer on the family's own summary, emails and CSV, follow this question's *Show in results*, and are
+  earlier answer on the family's own summary, emails and CSV, and are
   hidden where a rule hides the earlier answer. Their question must have its own answer (not another Display only
   or Write back question); a Schedule question cannot write back. A stored question that is not available
   (deleted, not on an earlier form, another type) stays selected with a red **Not available** chip and blocks Save.

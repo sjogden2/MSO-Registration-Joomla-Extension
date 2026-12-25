@@ -472,7 +472,6 @@ class TournamentModel extends AdminModel
                     'validation_rules' => $field->validation_rules ? json_decode($field->validation_rules, true) : null,
                     'field_config' => $field->field_config ? json_decode($field->field_config, true) : null,
                     'sort_order' => (int) $field->sort_order,
-                    'show_in_results' => (int) $field->show_in_results,
                 ];
             }
 
@@ -623,7 +622,6 @@ class TournamentModel extends AdminModel
                         'validation_rules' => !empty($fieldData['validation_rules']) ? json_encode($fieldData['validation_rules']) : null,
                         'field_config' => !empty($fieldData['field_config']) ? json_encode($fieldData['field_config']) : null,
                         'sort_order' => $fieldData['sort_order'] ?? 0,
-                        'show_in_results' => $fieldData['show_in_results'] ?? 1,
                         'created' => $now,
                         'modified' => $now,
                     ];

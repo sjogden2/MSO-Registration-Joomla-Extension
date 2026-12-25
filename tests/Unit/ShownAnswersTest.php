@@ -9,10 +9,10 @@ use PHPUnit\Framework\TestCase;
  */
 class ShownAnswersTest extends TestCase
 {
-    private static function q(int $id, string $label, int $sort, string $text, bool $inResults = true): array
+    private static function q(int $id, string $label, int $sort, string $text): array
     {
         return ['fieldId' => $id, 'code' => strtolower($label), 'label' => $label, 'type' => 'TEXT', 'sort' => $sort,
-            'inResults' => $inResults, 'value' => $text, 'text' => $text];
+            'value' => $text, 'text' => $text];
     }
 
     public function testATableHasAColumnForEveryQuestionShownInAnEntryInFormOrderBlankWhereHidden(): void
@@ -26,11 +26,6 @@ class ShownAnswersTest extends TestCase
         $this->assertSame([1 => 'Name', 2 => 'Partner', 3 => 'Note'], $t['columns'], 'form order, though entry 1 has no Partner');
         $this->assertSame([[1 => 'Cid', 2 => '', 3 => ''], [1 => 'Ann', 2 => 'Ben', 3 => 'hi']], $t['rows']);
 
-        // Questions not shown in results (the email blocks) are left out
-        $entries[1][1]['inResults'] = false;
-        $t = ShownAnswers::table($entries, true);
-        $this->assertSame([1 => 'Name', 3 => 'Note'], $t['columns']);
-        $this->assertSame([[1 => 'Cid', 3 => ''], [1 => 'Ann', 3 => 'hi']], $t['rows']);
         $this->assertSame(['columns' => [], 'rows' => []], ShownAnswers::table([]));
     }
 

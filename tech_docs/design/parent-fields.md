@@ -79,8 +79,8 @@ Answers (Stephen, 2026-12-11, "1-5 OK"; terminology "Display only"):
 1. The source question has the **same type** in every mode (one rule; switching modes cannot break it).
 2. On the family's own summary, emails and CSV, *Display only* and *Write back* questions show the earlier
    form's current answer, like any other question (one read path for both modes).
-3. A *Display only* question follows its own *Show in results*, like every question. The earlier question's
-   *Show in results* does not matter: the answer is displayed either way.
+3. A *Display only* question is on the summary and in the email blocks like every question (there is no *Show in
+   results* switch since 1.47.0).
 4. *Required* is ignored for *Display only* (nothing to answer; the editor greys it out); for *Write back* it
    is checked on the value saved.
 5. Two PRs: **A** — *Fill from* with *Starting value*, the code-matching migration, and from PR #22 the
