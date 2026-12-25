@@ -348,9 +348,13 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   the key of a multi-column answer, a plain answer as it is, so an answer left from before a type change still
   reads) — the schedule validator and block-event clashes, the solver, the report, team registrations, the
   reminders. `TeamField::options()` of such a question is its key column, in table order (the expected teams).
-- Not yet supported on this type (the editor says so): Fill from, show rules on it, option limits, CSV export and import
-  as columns, `[[code.column-code]]` placeholders; pairs, block-event team lists and cutoffs picked from the rows
-  (later steps of Phase 13b).
+- **Placeholders and CSV** (1.61.0): `[[code.column-code]]` is one cell (EMAIL_SYSTEM.md); the CSV export writes one
+  column per question column (`field:<form>:<code>.<column-code>`, labelled *Team — School Name*, the table's current
+  cells) and the import reads the question from its **key column** (the other columns are the table's and are not
+  read; the key column must be mapped). An older export holding the stored row in one column (`field:<form>:<code>`)
+  still imports. `MultiColumn::cell()` and `columnRenames()` serve both.
+- **Show rules** (1.63.0): a rule can depend on one of its columns (`showWhen.column`, below).
+- Not yet supported on this type (the editor says so): Fill from, option limits (later steps of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 
@@ -366,6 +370,14 @@ A question shown only for some answers (#6, 1.23.0):
 - `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` / `matches` / `not_matches`
   (checkboxes; *matches exactly*: the ticked boxes are exactly the chosen set, in any order).
 - `value` — the choice, as its text (choices have no ids); for `matches` / `not_matches` a list of choices.
+- `column` — only when the source is a **multi-column question** (1.63.0, plan Phase 13b step 5, M5): the id of the
+  column the rule tests, with `is` / `is_not` and `value` one of that column's values (*Team — Role is "Alternate"*).
+  The answer stands for that column's cell of its row: the table's current cell for the answer's key, else the cell it
+  was stored with (`MultiColumn::cell()`). The readers attach the source's table to the rule
+  (`SubmissionValidator::formRules()`); the page gets only the key column and the rule's column
+  (`MultiColumn::only()`, in `data-show-when`). A column rule on a source that is not multi-column, or a multi-column
+  source without a column, is broken (shown, flagged). A table change that removes the column or the last row with
+  that value is refused like a removed choice.
 
 An unanswered (or hidden) source hides the question, for every condition. A hidden question has no stored
 answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is
@@ -446,14 +458,14 @@ Stored on `form_definitions.schedule_config`. Shared configuration for all SCHED
   - `fieldIds`: the form's SCHEDULE questions the rule applies to (field ids; a multi-phase event has one per phase).
     Remapped on Duplicate and import; a deleted question leaves the list; a paired question cannot change type.
   - `allow`: the combinations of times that follow the rule, `PairRule` (`site/src/Service/PairRule.php`, Joomla-free,
-    JS twin to come, cases in `tests/Unit/pair-rule-cases.json`). Two times *overlap* when they share at least a
+    JS twin `media/js/pair-rule.js`, cases in `tests/Unit/pair-rule-cases.json`). Two times *overlap* when they share at least a
     quarter of the event; the alternate starts *after* the main team at or after its start. `overlapAfter` (overlap,
     alternate after), `apartAfter` (no overlap, alternate after), `overlapBefore` (overlap, alternate before); no overlap
     with the alternate before the main team is never allowed. Missing = overlapAfter + overlapBefore (the rule that was).
     With pairs and paired events, at least one must be ticked.
   - `closerElsewhere`: the solver also prefers closer start times for paired teams in the other events (missing = on).
-  - `coachesMayBreak`: the public page lets a coach choose a time that breaks the rule, with a warning (missing = on;
-    read from the next release on).
+  - `coachesMayBreak`: the public page lets a coach choose a time that breaks the rule, with a warning and a
+    confirmation (missing = on; 1.60.0). Off, such times are greyed out and the server refuses them.
   - **Conversion:** `PairConfig::migrateDatabase()` converts stored configurations on an update (`script.php`) and
     files of export format 8 or older on import: `teamA` → `main`, event names → the form's SCHEDULE questions with that
     full name (a name with no question is dropped and named in the message), `allow` = overlapAfter + overlapBefore.

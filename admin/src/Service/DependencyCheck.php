@@ -72,6 +72,7 @@ final class DependencyCheck
             'type' => (string) $type,
             'options' => array_map(fn ($o) => trim((string) $o), is_array($options) ? $options : []),
             'showWhen' => is_array($config) ? ($config['showWhen'] ?? null) : null,
+            'table' => $type === MultiColumn::TYPE ? MultiColumn::table(is_array($config) ? $config : []) : null,
             'fill' => is_array($config) ? FillFrom::of($config) ?? (array_key_exists('fillFrom', $config) ? ['fieldId' => 0, 'mode' => 'start'] : null) : null,
         ];
     }
@@ -151,6 +152,24 @@ final class DependencyCheck
             return 'the condition "' . ShowRules::OPS[$rule['op']] . '" does not fit "' . $source['label'] . '"; use '
                 . implode(' or ', array_map(fn ($o) => '"' . ShowRules::OPS[$o] . '"', $ops)) . '.';
         }
+        // A multi-column question: the rule tests one of its columns (13b step 5)
+        if ($source['table'] !== null) {
+            $column = isset($rule['column']) ? MultiColumn::column($source['table'], $rule['column']) : null;
+            if (!isset($rule['column'])) {
+                return 'choose the column of "' . $source['label'] . '" it depends on.';
+            }
+            if ($column === null) {
+                return 'the column it depends on is no longer in "' . $source['label'] . '"; choose another.';
+            }
+            if (!in_array($rule['value'], MultiColumn::columnValues($source['table'], $column['id']), true)) {
+                return '"' . $rule['value'] . '" is not in the column "' . $column['label'] . '" of "' . $source['label'] . '".';
+            }
+
+            return null;
+        }
+        if (isset($rule['column'])) {
+            return '"' . $source['label'] . '" has no columns any more; choose the condition again.';
+        }
         foreach ((array) $rule['value'] as $value) {
             if (!in_array($value, $this->choicesOf($sourceId), true)) {
                 return '"' . $value . '" is not a choice of "' . $source['label'] . '".';
@@ -158,6 +177,18 @@ final class DependencyCheck
         }
 
         return null;
+    }
+
+    /** The question a rule depends on as people read it: "Team", or "Team — Role" for a column of a multi-column question. */
+    public function ruleSourceLabel(array $rule): ?string
+    {
+        $source = $this->fields[(int) $rule['fieldId']] ?? null;
+        if ($source === null) {
+            return null;
+        }
+        $column = isset($rule['column']) && $source['table'] !== null ? MultiColumn::column($source['table'], (int) $rule['column']) : null;
+
+        return $source['label'] . ($column !== null ? ' — ' . $column['label'] : '');
     }
 
     /** $fieldId, then the question its show rule depends on, and so on: until a question without one, or a repeat. */
@@ -343,7 +374,7 @@ final class DependencyCheck
             $source = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
             if (isset($gone[$source])) {
                 $out[] = '"' . $field['label'] . '" (' . $this->formTitle($field['form']) . ') is shown only when "'
-                    . $this->fields[$source]['label'] . '" ' . (ShowRules::OPS[$raw['op'] ?? ''] ?? '…') . ' ' . ShowRules::valueText($raw['value'] ?? '') . '.';
+                    . ($this->ruleSourceLabel($raw + ['fieldId' => $source]) ?? $this->fields[$source]['label']) . '" ' . (ShowRules::OPS[$raw['op'] ?? ''] ?? '…') . ' ' . ShowRules::valueText($raw['value'] ?? '') . '.';
             }
             $filled = (int) ($field['fill']['fieldId'] ?? 0);
             if (isset($gone[$filled])) {

@@ -38,6 +38,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const ruleSource = document.getElementById('showRuleSource');
     const ruleOp = document.getElementById('showRuleOp');
     const ruleValue = document.getElementById('showRuleValue');
+    // A multi-column question (13b step 5): the rule tests one of its columns; the Choice list is that column's values
+    const ruleColumn = document.getElementById('showRuleColumn');
+    const columnOf = (source) => (source && source.columns ? source.columns.find((c) => String(c.id) === ruleColumn.value) || null : null);
+    const valuesOf = (source) => (!source ? [] : source.columns ? (columnOf(source) || { values: [] }).values : source.options);
     const sourceById = (id) => showRule.sources.find((s) => String(s.id) === String(id)) || null;
     const flagged = (text) => {
         const opt = document.createElement('option');
@@ -83,27 +87,51 @@ document.addEventListener('DOMContentLoaded', function() {
     const SET_OPS = ['matches', 'not_matches'];
     const isSetOp = () => SET_OPS.includes(ruleOp.value);
 
+    function fillRuleColumns(source, current) {
+        const multi = !!(source && source.columns);
+        document.getElementById('showRuleColumnWrap').classList.toggle('regforms-hidden', !multi);
+        ruleColumn.textContent = '';
+        if (!multi) return;
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = '— Select column —';
+        ruleColumn.appendChild(blank);
+        source.columns.forEach((c) => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.label;
+            ruleColumn.appendChild(opt);
+        });
+        if (current && !source.columns.some((c) => String(c.id) === String(current))) {
+            const opt = flagged('A column that is no longer in this question');
+            opt.value = current;
+            ruleColumn.insertBefore(opt, blank.nextSibling);
+        }
+        ruleColumn.value = current ? String(current) : '';
+        flagSelect(ruleColumn, 'Not available', 'The column was removed from the question. Choose another.');
+    }
+
     function fillRuleValues(source, current) {
         const multi = isSetOp();
         const chosen = (Array.isArray(current) ? current : (current ? [current] : [])).map(String);
         ruleValue.textContent = '';
         ruleValue.multiple = multi;
-        ruleValue.size = multi ? Math.min(Math.max((source ? source.options.length : 0) + chosen.length, 2), 6) : 0;
+        ruleValue.size = multi ? Math.min(Math.max(valuesOf(source).length + chosen.length, 2), 6) : 0;
         if (!multi) {
             const blank = document.createElement('option');
             blank.value = '';
             blank.textContent = source ? '— Select choice —' : '';
             ruleValue.appendChild(blank);
         }
-        (source ? source.options : []).forEach((o) => {
+        valuesOf(source).forEach((o) => {
             const opt = document.createElement('option');
             opt.value = o;
             opt.textContent = o;
             opt.selected = chosen.includes(o);
             ruleValue.appendChild(opt);
         });
-        chosen.filter((c) => !(source ? source.options : []).includes(c)).forEach((c) => {
-            const opt = flagged(c + ' (not a choice)');
+        chosen.filter((c) => !valuesOf(source).includes(c)).forEach((c) => {
+            const opt = flagged(c + (source && source.columns ? ' (not in this column)' : ' (not a choice)'));
             opt.value = c;
             opt.selected = true;
             ruleValue.insertBefore(opt, ruleValue.firstChild && !multi ? ruleValue.firstChild.nextSibling : ruleValue.firstChild);
@@ -161,6 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ruleSource.value = stored;
         flagSelect(ruleSource, 'Not available', 'Rules can depend on choice questions of this form or of a form above it, except one whose own rule depends on this question.');
         fillRuleOps(sourceById(stored), rule.op || '');
+        fillRuleColumns(sourceById(stored), rule.column || '');
         fillRuleValues(sourceById(stored), rule.value || '');
     }
 
@@ -168,13 +197,18 @@ document.addEventListener('DOMContentLoaded', function() {
         fillRuleSources();
         if (showRule.blocked) {
             document.getElementById('showRuleHelp').textContent = showRule.blocked;
-            [ruleSource, ruleOp, ruleValue].forEach((s) => { s.disabled = true; });
+            [ruleSource, ruleColumn, ruleOp, ruleValue].forEach((s) => { s.disabled = true; });
         }
         ruleSource.addEventListener('change', () => {
             const source = sourceById(ruleSource.value);
             flagSelect(ruleSource, 'Not available', '');
             fillRuleOps(source, source ? source.ops[0] : '');
+            fillRuleColumns(source, '');
             fillRuleValues(source, '');
+        });
+        ruleColumn.addEventListener('change', () => {
+            flagSelect(ruleColumn, 'Not available', '');
+            fillRuleValues(sourceById(ruleSource.value), '');
         });
         ruleValue.addEventListener('change', flagRuleValues);
         // Switching between one choice and a set keeps what was chosen
@@ -184,10 +218,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const missing = (s) => !!(s.options[s.selectedIndex] && s.options[s.selectedIndex].dataset.missing);
             if (missing(ruleSource)) return ['Show only when: the question it depends on is not available. Choose another or "Always shown".'];
             if (missing(ruleOp)) return ['Show only when: choose a condition that fits the question.'];
+            const source = sourceById(ruleSource.value);
+            if (source && source.columns) {
+                if (!ruleColumn.value) return ['Show only when: choose the column it depends on.'];
+                if (missing(ruleColumn)) return ['Show only when: the column it depends on is no longer in that question. Choose another.'];
+            }
             const values = ruleValues();
             if (!values.length) return ['Show only when: choose the choice it depends on, or "Always shown".'];
             const gone = Array.from(ruleValue.selectedOptions).find((o) => o.dataset.missing);
-            if (gone) return ['Show only when: "' + gone.value + '" is not a choice of that question. Choose one of its choices.'];
+            if (gone) return [source && source.columns ? 'Show only when: "' + gone.value + '" is not in that column. Choose one of its values.'
+                : 'Show only when: "' + gone.value + '" is not a choice of that question. Choose one of its choices.'];
             return [];
         });
     }
@@ -202,6 +242,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
         if (ruleSource.value) {
             config.showWhen = { fieldId: parseInt(ruleSource.value, 10), op: ruleOp.value, value: isSetOp() ? ruleValues() : (ruleValues()[0] || '') };
+            if (sourceById(ruleSource.value)?.columns && ruleColumn.value) config.showWhen.column = parseInt(ruleColumn.value, 10);
         } else if ('showWhen' in config) {
             delete config.showWhen;
         } else {

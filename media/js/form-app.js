@@ -80,8 +80,10 @@
             const byId = {};
             const fields = [];
             section.querySelectorAll('.question[data-show-when]').forEach(qEl => {
-                const rule = RegForms.ShowRules.rule({ showWhen: JSON.parse(qEl.dataset.showWhen) });
+                const raw = JSON.parse(qEl.dataset.showWhen);
+                const rule = RegForms.ShowRules.rule({ showWhen: raw });
                 if (!rule) return;
+                if (rule.column && raw.table) rule.table = raw.table;   // a multi-column source: its key and the rule's column
                 byId[qEl.dataset.fieldId] = qEl;
                 fields.push([qEl.dataset.fieldId, rule]);
             });
@@ -269,26 +271,39 @@
             return;
         }
         setLoading(false);
-        // Schedule conflicts the events allow (U10): listed, and submitted only with "Submit anyway"
+        // Schedule conflicts the events allow (U10) and pair-rule breaks (Phase 13a): listed, and submitted only with
+        // "Submit anyway" (one dialog when both apply)
         const conflicts = RegForms.ScheduleConflicts ? RegForms.ScheduleConflicts.list() : [];
-        if (!conflicts.length) {
+        const pairBreaks = RegForms.SchedulePairBreaks ? RegForms.SchedulePairBreaks.list() : [];
+        if (!conflicts.length && !pairBreaks.length) {
             openSubmitDialog(getDialogText());
             return;
         }
         const content = document.createElement('div');
-        const intro = document.createElement('p');
-        intro.textContent = 'These times overlap another event for a student. The events allow it, but the student cannot be in two places at once:';
-        const list = document.createElement('ul');
-        list.className = 'schedule-conflict-list';
-        conflicts.forEach(c => {
-            const li = document.createElement('li');
-            li.textContent = c.text;
-            list.append(li);
-        });
+        const section = (introText, items, cls) => {
+            const intro = document.createElement('p');
+            intro.textContent = introText;
+            const list = document.createElement('ul');
+            list.className = cls;
+            items.forEach(c => {
+                const li = document.createElement('li');
+                li.textContent = c.text;
+                list.append(li);
+            });
+            content.append(intro, list);
+        };
+        if (conflicts.length) {
+            section('These times overlap another event for a student. The events allow it, but the student cannot be in two places at once:', conflicts, 'schedule-conflict-list');
+        }
+        if (pairBreaks.length) {
+            section('These times break the pair rule with the paired team. You must then change that team\'s time so both times follow the rule:', pairBreaks, 'schedule-pair-break-list');
+        }
         const outro = document.createElement('p');
         outro.textContent = getDialogText();
-        content.append(intro, list, outro);
-        openSubmitDialog(content, null, { title: 'Submit with schedule conflicts?', submitLabel: 'Submit anyway', closeLabel: 'Go back' });
+        content.append(outro);
+        const title = conflicts.length && pairBreaks.length ? 'Submit with schedule conflicts and a broken pair rule?'
+            : conflicts.length ? 'Submit with schedule conflicts?' : 'Submit with a broken pair rule?';
+        openSubmitDialog(content, null, { title: title, submitLabel: 'Submit anyway', closeLabel: 'Go back' });
     };
 
     async function submitFormData(form) {
@@ -322,6 +337,9 @@
             // The conflicts the dialog listed, confirmed with "Submit anyway" (the server refuses any it was not told about)
             if (RegForms.ScheduleConflicts) {
                 payload.accepted_conflicts = RegForms.ScheduleConflicts.list().flatMap(c => c.keys);
+            }
+            if (RegForms.SchedulePairBreaks) {
+                payload.accepted_pair_breaks = RegForms.SchedulePairBreaks.list().flatMap(c => c.keys);
             }
 
             const task = isEdit ? 'form.update' : 'form.submit';

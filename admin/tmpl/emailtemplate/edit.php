@@ -124,6 +124,9 @@ $recipientTable = function (string $prefix, string $button) {
                     <div class="mb-2">
                         <?php foreach ($placeholders['own'] as $field) {
                             $button('[[' . $field->name . ']]', $field->name, $field->label);
+                            foreach (array_slice(\Joomla\Component\Regforms\Administrator\View\Emailtemplate\HtmlView::keysOf($field), 1) as $key) {
+                                $button('[[' . $key . ']]', $key, $field->label . ': one column');
+                            }
                         } ?>
                     </div>
                     <h6 class="mt-2">Block Placeholders</h6>
@@ -154,7 +157,9 @@ $recipientTable = function (string $prefix, string $button) {
                     <?php if (!empty($parentForm['fields'])) : ?>
                         <div class="mb-2">
                             <?php foreach ($parentForm['fields'] as $field) {
-                                $button('[[' . $parentForm['code'] . ':' . $field->name . ']]', $field->name, $field->label . ', from ' . $parentForm['title']);
+                                foreach (\Joomla\Component\Regforms\Administrator\View\Emailtemplate\HtmlView::keysOf($field) as $i => $key) {
+                                    $button('[[' . $parentForm['code'] . ':' . $key . ']]', $key, $field->label . ($i ? ': one column' : '') . ', from ' . $parentForm['title']);
+                                }
                             } ?>
                         </div>
                     <?php endif; ?>

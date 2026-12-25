@@ -200,10 +200,25 @@ class SubmissionValidator
         $rules = [];
         foreach ($fields as $id => $field) {
             $rule = ShowRules::rule($field->config);
-            $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $rule : null];
+            $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $this->withSourceTable($rule) : null];
         }
 
         return $rules;
+    }
+
+    /**
+     * A rule on a multi-column question carries the question's table (ShowRules::matches() reads the column's cell);
+     * a column rule whose source is not multi-column, or a multi-column source without a column, is broken: null.
+     */
+    private function withSourceTable(array $rule): ?array
+    {
+        $source = $this->fieldById((int) $rule['fieldId']);
+        $multi = $source !== null && $source->field_type === MultiColumn::TYPE;
+        if ($multi !== isset($rule['column'])) {
+            return $source === null ? $rule : null;
+        }
+
+        return $multi ? $rule + ['table' => MultiColumn::table($source->config)] : $rule;
     }
 
     /** Ids of the questions of the forms above $formDef (parent, grandparent, ...). */
