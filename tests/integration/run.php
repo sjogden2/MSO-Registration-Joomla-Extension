@@ -8342,7 +8342,7 @@ $T('[13b-5a] a show rule on a column of a multi-column question: the server and 
     }
 });
 
-$T('[13b-5b] option limits on a multi-column question: one per row by its key; a full row is refused and shown (Full) on the page; an edit keeping it is fine; the editor keeps the limits of rows in the table only', function () {
+$T('[13b-5b] option limits on a multi-column question: one per row by its key; a full row is refused and shown (Full) on the page; an edit keeping it is fine (its own answer does not count); the editor keeps the limits of rows in the table only', function () {
     [$jar, $token] = adminSession();
     $x = mcFixture('limit');
     $stored = fn () => json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = {$x['f_team']}")['field_config'], true);
@@ -8369,7 +8369,9 @@ $T('[13b-5b] option limits on a multi-column question: one per row by its key; a
         // The entry holding 30 keeps it on edit; its edit page offers it (selected, not disabled)
         ok(mcEdit($x, $first, '30'), 'edit keeping the full row');
         $edit = http('GET', '/registration/' . $x['slug'] . '?edit_form=' . $first)['body'];
-        check(preg_match('#<option value="30" selected>Oakbrook Second — 30 — Alternate \(Full\)</option>#u', $edit) === 1, 'edit page: the held full row is not selected and enabled');
+        // (its own answer does not count against it, as for a Dropdown: not full for this entry)
+        preg_match('#<option value="30"[^>]*>[^<]*</option>#u', $edit, $m30);
+        check(($m30[0] ?? '') === '<option value="30" selected>Oakbrook Second — 30 — Alternate</option>', 'edit page: the held row: ' . ($m30[0] ?? substr(strip_tags($edit), 0, 300)));
         // ... and moving to 31 frees 30
         ok(mcEdit($x, $first, '31'), 'move to 31');
         ok(mcSubmit($x, '30')[1], '30 free again');
