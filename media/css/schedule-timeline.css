@@ -53,7 +53,8 @@
 /* ── Passing-time warning, and allowed conflicts (U10), under the widget ── */
 
 .com-regforms .schedule-warning,
-.com-regforms .schedule-conflict-note {
+.com-regforms .schedule-conflict-note,
+.com-regforms .schedule-blocked-note {
     margin: 6px 0 0;
     font-size: 0.85rem;
     color: var(--rf-warning-text);

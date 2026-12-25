@@ -2,6 +2,20 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.45.0] - Unreleased
+
+Self-schedule: a slot that cannot be picked says why (plan Phase 11, N45). Details: `tech_docs/FRONTEND.md`
+"schedule-timeline.js". No database change.
+
+### Fixed
+- **A greyed-out slot named neither the event nor (for another question's pick) the student.** A slot blocked by a
+  student's block event now has the tooltip *Not available: the block event Water Rockets (WR) at 9:00 AM (Ann,
+  Bob)*, and one blocked by another self-schedule pick *Not available: "Bridging the Gap" at 9:00 AM (Ann)* — the
+  wording allowed conflicts already use.
+- **On phones and tablets** (no tooltips), tapping such a slot shows the reason in a line under the schedule: *9:00 AM
+  is not available: it overlaps the block event Water Rockets (WR) at 9:00 AM for Ann, Bob.* A full slot says it is
+  full. The tap still picks nothing.
+
 ## [1.44.0] - Unreleased
 
 Managers can still change a closed tournament's entries (plan Phase 11, N28). Rules: `tech_docs/SECURITY.md`
