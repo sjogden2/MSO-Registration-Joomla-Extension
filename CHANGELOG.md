@@ -2,6 +2,29 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.54.0] - Unreleased
+
+A more compact Submissions table (plan Phase 11b, N37). No database change.
+
+### Changed
+- **First column:** only the expand arrow, left-aligned, so it is in line on every row (it moved right on rows with a
+  chip).
+- **Flags column:** the entry's chips (Test, email failures and bounces, schedule conflicts) have their own column,
+  in the root table and the nested tables.
+- **Headers wrap** (at most 3 lines, full text in the tooltip) within a width per column kind, and **answers show at
+  most 2 lines**. On the 2026 data the table is 2,278 px wide instead of 3,325, and rows are at most 73 px instead of
+  97.
+- **A cut answer** ends in "…" and is a button: clicking it (or Enter / Space) opens the row and brings the answer
+  into view, highlighted.
+- **The expanded row starts with Answers:** the entry's own answered questions in full, in form order, then its
+  linked forms and sub-forms (nested entries alike). Opening a row at a cut answer scrolls a table that was scrolled
+  sideways back to its left edge, where the Answers start.
+- The sort saved in a page link (`#sort=<n>.asc`) counts columns from the arrow, so a link saved before this version
+  sorts by the column to the left of the one it used to.
+
+### Tests
+- The admin UI gate's row alignment measures a clamped answer by what is on screen (it counted the hidden lines).
+
 ## [1.53.0] - Unreleased
 
 Solver and Report from the Submissions page (plan Phase 11b, N32). No database change.

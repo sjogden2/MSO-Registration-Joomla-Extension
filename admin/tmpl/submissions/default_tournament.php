@@ -85,6 +85,11 @@ $jsConfig = [
     'choiceFields' => $choiceFields,
 ];
 $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
+// Table layout (N37): a header's text wraps within its column kind's width, 3 lines at most (full text in the title)
+$th = fn (string $text, string $kind, string $attrs = '') => '<th scope="col" class="rf-col-' . $kind . '"' . $attrs . '><span class="rf-th-text" title="'
+    . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</span></th>';
+// An answer: 2 lines at most; a cut one opens the row's Answers at it (admin-submissions.js)
+$answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</div></td>';
 ?>
 
 <div class="row submissions-hierarchy-wrap">
@@ -310,15 +315,16 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                 <table class="table table-striped rf-rows-middle" id="rootSubmissionsTable">
                     <thead>
                         <tr>
-                            <th class="w-1"></th>
+                            <th class="w-1"><span class="visually-hidden">Expand</span></th>
+                            <?php echo $th('Flags', 'chip', ' data-col-key="flags"'); ?>
                             <?php if ($hasTeams) : ?>
-                                <th scope="col" data-col-key="status">Status</th>
+                                <?php echo $th('Status', 'chip', ' data-col-key="status"'); ?>
                             <?php endif; ?>
                             <?php foreach ($linkedForms as $l) : ?>
-                                <th scope="col" class="text-center" data-col-key="linked-<?php echo (int) $l['id']; ?>"><?php echo $this->escape($l['title']); ?></th>
+                                <?php echo $th($l['title'], 'chip', ' data-col-key="linked-' . (int) $l['id'] . '"'); ?>
                             <?php endforeach; ?>
                             <?php foreach ($fields as $field) : ?>
-                                <th scope="col" data-col-key="field-<?php echo (int) $field->id; ?>"><?php echo $this->escape($field->label); ?></th>
+                                <?php echo $th($field->label, 'answer', ' data-col-key="field-' . (int) $field->id . '"'); ?>
                             <?php endforeach; ?>
                             <th scope="col" class="text-center">Sub-forms</th>
                             <th scope="col">Created</th>
@@ -332,12 +338,13 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                             <?php if ($sub === null) : ?>
                                 <tr class="submission-row rf-placeholder-row" data-status="<?php echo $row['status']; ?>">
                                     <td></td>
+                                    <td class="rf-flags"></td>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
                                     <?php foreach ($linkedForms as $l) : ?>
                                         <td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>
                                     <?php endforeach; ?>
                                     <?php foreach ($fields as $field) : ?>
-                                        <td><?php echo (int) $field->id === (int) $team['fieldId'] ? $this->escape($row['team']) : ''; ?></td>
+                                        <?php echo $answerCell((int) $field->id === (int) $team['fieldId'] ? (string) $row['team'] : ''); ?>
                                     <?php endforeach; ?>
                                     <td></td><td></td><td></td><td></td>
                                 </tr>
@@ -345,14 +352,16 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                             <?php endif; ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
                                 echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?>>
-                                <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
+                                <td>
+                                    <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                                     </button>
-                                    <?php if ($sub['isTest']) : ?><?php echo $testBadge; ?><?php endif; ?>
-                                    <?php echo $emailChip($sub['emailFlag']); ?>
-                                    <?php echo $conflictChip($sub['scheduleConflict']); ?>
                                 </td>
+                                <td class="rf-flags"><?php
+                                    echo $sub['isTest'] ? $testBadge : '';
+                                    echo $emailChip($sub['emailFlag']);
+                                    echo $conflictChip($sub['scheduleConflict']);
+                                ?></td>
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
                                 <?php endif; ?>
@@ -360,7 +369,7 @@ $testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="
                                     <?php echo $linkedCell($l, $sub['linked'][$l['id']] ?? ['done' => 0, 'expected' => 0]); ?>
                                 <?php endforeach; ?>
                                 <?php foreach ($fields as $field) : ?>
-                                    <td><?php echo $this->escape($sub['values'][$field->label] ?? ''); ?></td>
+                                    <?php echo $answerCell((string) ($sub['values'][$field->label] ?? '')); ?>
                                 <?php endforeach; ?>
                                 <td class="text-center">
                                     <?php if ($sub['subFormCount'] > 0) : ?>

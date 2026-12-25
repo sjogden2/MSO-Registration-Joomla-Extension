@@ -241,8 +241,11 @@ const MEASURE = () => {
             if (k && visible(k)) r = k.getBoundingClientRect();
             else if (cell.textContent.trim()) {
                 // text: the cell's whole content block (a two-line title + alias is centred as a block)
+                // (lines a clamp hides are cut to its box: they are not on screen)
                 const rg = document.createRange(); rg.selectNodeContents(cell);
-                const rs = [...rg.getClientRects()].filter((q) => q.width > 0 && q.height > 0);
+                const clips = [...cell.querySelectorAll('*')].filter((e) => getComputedStyle(e).overflowY !== 'visible').map((e) => e.getBoundingClientRect());
+                const rs = [...rg.getClientRects()].map((q) => clips.reduce((a, c) => ({ top: Math.max(a.top, c.top), bottom: Math.min(a.bottom, c.bottom), width: a.width }),
+                    { top: q.top, bottom: q.bottom, width: q.width })).filter((q) => q.width > 0 && q.bottom - q.top > 0);
                 if (rs.length) { const top = Math.min(...rs.map((q) => q.top)); r = { top, height: Math.max(...rs.map((q) => q.bottom)) - top }; }
             }
             if (r && r.height > 0) centres.push(r.top + r.height / 2);
