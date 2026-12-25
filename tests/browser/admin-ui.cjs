@@ -86,6 +86,11 @@ const SCREENS = (site, f) => {
         ['submissions (multi-column team field: one column per question column)', `${A}&view=submissions&tournament_id=${f.mcTeam.t}`, async (p) => {
             await p.locator('#rootSubmissionsTable tbody tr.submission-row').first().waitFor({ timeout: 10000 });
         }],
+        // Paired teams (Phase 13a): the Pair rule flag on the Schedule report and the Submissions page
+        ['schedule report (Pair rule)', `${A}&view=schedulereport&id=${f.pair.t}&form_id=${f.pair.sched}`],
+        ['submissions (Pair rule chip and Problem)', `${A}&view=submissions&tournament_id=${f.pair.t}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        }],
         ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
             await p.waitForTimeout(600);
             await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes
@@ -107,6 +112,17 @@ const SCREENS = (site, f) => {
         }],
         ['form definition (paired teams and schedule solver settings)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        }],
+        // Teams from the rows of a multi-column Team Number Field (13b step 4): row chips (one Not a row), the Pick teams dialog
+        ['form definition (pairs and timeslots from a multi-column team field)', `${A}&task=formdefinition.edit&id=${f.pairRows.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('#addPairBtn').click();
+            await p.locator('.pair-row').nth(1).locator('.pr-main').fill('99');
+        }],
+        ['form definition (Pick teams dialog open)', `${A}&task=formdefinition.edit&id=${f.pairRows.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('.ts-pick').first().click();
+            await p.locator('.rf-team-pick-dialog[open] .rf-team-pick-ok').waitFor({ timeout: 10000 });
         }],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],

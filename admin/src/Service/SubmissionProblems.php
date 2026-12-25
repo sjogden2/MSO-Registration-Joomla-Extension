@@ -6,7 +6,7 @@ defined('_JEXEC') or die;
 
 /**
  * What needs a look on the Submissions page (N36): per root row, its problems from the data its chips carry - team
- * status, schedule conflicts, block-event clashes, email failures and bounces. They feed the Problems panel, the
+ * status, schedule conflicts, block-event clashes, pair-rule breaks (Phase 13a), email failures and bounces. They feed the Problems panel, the
  * Problem filter and the stats card. Joomla-free. Rules: tech_docs/ADMIN.md "Problems".
  */
 final class SubmissionProblems
@@ -16,6 +16,7 @@ final class SubmissionProblems
         'conflict'          => ['Schedule conflict', 'rf-error'],
         'conflict-accepted' => ['Conflict accepted', 'rf-pending'],
         'block-clash'       => ['Block clash', 'rf-error'],
+        'pair-rule'         => ['Pair rule', 'rf-pending'],
         'email'             => ['Email failed or bounced', 'rf-error'],
         'duplicate'         => ['Duplicate', 'rf-error'],
         'not-on-list'       => ['Not on the list', 'rf-pending'],
@@ -51,6 +52,9 @@ final class SubmissionProblems
         }
         if ($sub['blockClash'] ?? null) {
             $add('block-clash', implode(' ', $sub['blockClash']));
+        }
+        if ($sub['pairRule'] ?? null) {
+            $add('pair-rule', implode('; ', $sub['pairRule']) . '. Move one of the two teams so both times follow the rule.');
         }
         if ($sub['emailFlag'] ?? null) {
             $f = $sub['emailFlag'];

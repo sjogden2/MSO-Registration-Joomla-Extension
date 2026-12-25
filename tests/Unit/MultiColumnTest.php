@@ -153,4 +153,23 @@ class MultiColumnTest extends TestCase
         $t['rows'][1][1] = '';
         $this->assertSame(['Oakbrook', 'Lakeview'], MultiColumn::keys($t), 'a row without a key is not a choice');
     }
+
+    /** One cell of an answer (placeholders, CSV), and the column renames of a save (Phase 13b step 3). */
+    public function testACellOfAnAnswerAndTheColumnsASaveRenames(): void
+    {
+        $table = MultiColumn::table(['table' => ['columns' => [['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'Number', 'code' => 'number']],
+            'key' => 2, 'nextId' => 3, 'rows' => [['1' => 'Oakbrook Renamed', '2' => '30']]]]);
+        $this->assertSame('Oakbrook Renamed', MultiColumn::cell($table, '{"1":"Oakbrook","2":"30"}', 1), 'the table\'s current cell for the key');
+        $this->assertSame('Gone School', MultiColumn::cell($table, '{"1":"Gone School","2":"99"}', 1), 'a row the table lost: the stored cell');
+        $this->assertSame('30', MultiColumn::cell($table, '30', 2), 'a plain key');
+        $this->assertSame('', MultiColumn::cell($table, '99', 1), 'a plain key the table lacks: no other cell');
+        $this->assertSame('', MultiColumn::cell($table, '', 1));
+        $this->assertSame(['id' => 1, 'label' => 'School', 'code' => 'school'], MultiColumn::columnByCode($table, 'school'));
+        $this->assertNull(MultiColumn::columnByCode($table, 'nope'));
+        $after = $table;
+        $after['columns'][0]['code'] = 'school-name';
+        unset($after['columns'][1]);
+        $this->assertSame(['school' => 'school-name'], MultiColumn::columnRenames($table, $after), 'a removed column is no rename');
+        $this->assertSame([], MultiColumn::columnRenames($table, $table));
+    }
 }

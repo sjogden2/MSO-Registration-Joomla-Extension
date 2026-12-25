@@ -13,6 +13,11 @@
   `ShownAnswers` (`FRONTEND.md`, "Shown answers"), as on the summary page.
 - **Parent placeholder syntax**: `[[form-code:field-code]]` explicitly identifies which form a field belongs to (e.g. `[[team-registration:coach-email]]`). The bare `[[field-code]]` syntax still works via parent chain resolution.
 - System placeholders: `[[baseURL]]` (registration page URL), `[[editURL]]` (edit link for the submission).
+- **A multi-column question** (1.61.0, plan Phase 13b): `[[code]]` is the row as shown (*Oakbrook Second — 30 —
+  Alternate*); `[[code.column-code]]` (and `[[form-code:code.column-code]]`) is one cell — the table's current cell for
+  the answer's key, or the cell it was stored with when the table lost that row. The editor lists one button per
+  column. Renaming a column's code in the field editor rewrites them (the save dialog lists the changes); a field code
+  rename keeps the column part; deleting the question names them among the references that break.
 
 **Block placeholders** — body only:
 

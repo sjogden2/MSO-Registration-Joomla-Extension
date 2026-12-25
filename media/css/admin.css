@@ -324,3 +324,14 @@
 .rf-mc-row.dragging {
     opacity: 0.5;
 }
+
+/* Pick teams from the rows of a multi-column Team Number Field (Phase 13b step 4) */
+.rf-team-pick-list {
+    max-height: 60vh;
+    overflow: auto;
+}
+.pr-main-row,
+.pr-alt-row {
+    align-self: center;
+    white-space: nowrap;
+}
