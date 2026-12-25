@@ -2200,12 +2200,16 @@ function collectErrors(page, sink) {
             // moving to Hidden shows the save-impact dialog first
             await admin.evaluate(() => { Joomla.submitbutton('tournament.save'); });   // returns a promise that waits for the dialog
             await Promise.all([admin.waitForNavigation(), admin.locator('#saveImpactDialog[open] #saveImpactConfirm').click()]);
+            // The list leaves it out (N29) until "Show hidden tournaments" is on
             const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
+            assert(await row.count() === 0 && await admin.locator('#showHiddenTournaments').isVisible(), 'hidden tournament listed with the switch off');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=1`);
             const badge = row.locator('span.badge.rf-hidden');
             assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
             assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
         } finally {
             setStatus('it-closed', 'closed');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=0`);
         }
     });
 
