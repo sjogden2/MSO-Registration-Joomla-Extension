@@ -170,6 +170,25 @@ class SubmissionValidator
     }
 
     /**
+     * An edit that sends a multi-column question's key unchanged keeps the row stored with it, so cells the admin edited
+     * in the table meanwhile do not show as a change the family made.
+     *
+     * @param array<int, string> $values   field id => normalised answer
+     * @param array<int, string> $previous field id => stored answer
+     * @return array<int, string>
+     */
+    public function keepStoredRows(object $formDef, array $values, array $previous): array
+    {
+        foreach ($this->getFields((int) $formDef->id) as $id => $field) {
+            if ($field->field_type === MultiColumn::TYPE && isset($values[$id])) {
+                $values[$id] = MultiColumn::keepStored(MultiColumn::table($field->config), $values[$id], $previous[$id] ?? null);
+            }
+        }
+
+        return $values;
+    }
+
+    /**
      * The show rules of a form in field order: [[field id, rule|null], ...] (#6). A rule counts only when its
      * source is a question of the form (before or after it, N26) or of a form above it; any other rule (stale, or
      * broken by an import) shows its question, and the admin editors flag it. ShowRules evaluates them in rule order.
@@ -298,6 +317,13 @@ class SubmissionValidator
             }
         }
 
+        // A multi-column answer is stored as the whole row it names (a rejected one stays as given: the import lists it)
+        foreach ($values as $fieldId => $answer) {
+            if ($fields[$fieldId]->field_type === MultiColumn::TYPE && trim($answer) !== '') {
+                $values[$fieldId] = MultiColumn::answerToStored(MultiColumn::table($fields[$fieldId]->config), $answer) ?? $answer;
+            }
+        }
+
         foreach ($fields as $fieldId => $field) {
             if (!$field->required || in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true) || !($shown[$fieldId] ?? true)
                 || $this->oneCopyMode($field) === 'display') {
@@ -384,6 +410,12 @@ class SubmissionValidator
             case 'DROPDOWN':
                 if (!in_array($answer, $options, true)) {
                     throw new ValidationException($label . ': "' . $answer . '" is not one of the choices.');
+                }
+                break;
+
+            case MultiColumn::TYPE:
+                if (MultiColumn::answerToStored(MultiColumn::table($config), $answer) === null) {
+                    throw new ValidationException($label . ': "' . MultiColumn::keyOf(MultiColumn::table($config), $answer) . '" is not one of the choices.');
                 }
                 break;
 

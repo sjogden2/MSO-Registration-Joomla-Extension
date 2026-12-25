@@ -225,11 +225,13 @@ document.addEventListener('DOMContentLoaded', function() {
     function fillSources() {
         const type = fieldTypeSelect.value;
         const current = fillSource.options.length ? fillSource.value : (fillData.fill ? String(fillData.fill.fieldId) : '');
-        const offered = fillData.sources.filter((s) => s.type === type && !(oneCopy() && s.oneCopy));
+        // Fill from does not support the multi-column question yet (the server refuses it too)
+        const offered = fillData.sources.filter((s) => type !== 'MULTI_COLUMN' && s.type === type && !(oneCopy() && s.oneCopy));
         fillSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = offered.length ? '— No Fill from —' : '— No Fill from (no question of this type on an earlier form) —';
+        none.textContent = offered.length ? '— No Fill from —' : (type === 'MULTI_COLUMN'
+            ? '— No Fill from (not available for this type yet) —' : '— No Fill from (no question of this type on an earlier form) —');
         fillSource.appendChild(none);
         const groups = {};
         offered.forEach((s) => {
@@ -378,8 +380,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const scaleTypes = ['SCALE', 'RATING'];
     const mediaTypes = ['IMAGE', 'VIDEO'];
     const scheduleTypes = ['SCHEDULE'];
+    const tableTypes = ['MULTI_COLUMN'];
+
+    // Multi-column question: columns and rows (media/js/multi-column-editor.js)
+    const mcEditor = document.getElementById('mcColumns')
+        ? RegForms.MultiColumnEditor.init({ configTextarea })
+        : null;
+    if (mcEditor) {
+        RegForms.DirtyForm.addCheck(function() {
+            return fieldTypeSelect.value === 'MULTI_COLUMN' ? mcEditor.problems() : [];
+        });
+    }
 
     function showTypeEditors(type) {
+        document.getElementById('tableColumnsSection')?.classList.toggle('regforms-hidden', !tableTypes.includes(type));
+        document.getElementById('tableRowsSection')?.classList.toggle('regforms-hidden', !tableTypes.includes(type));
+        if (mcEditor && tableTypes.includes(type)) mcEditor.ensure();
         optionsSection.classList.toggle('regforms-hidden', !choiceTypes.includes(type));
         numberSection.classList.toggle('regforms-hidden', !numberTypes.includes(type));
         gridSection.classList.toggle('regforms-hidden', !gridTypes.includes(type));
@@ -645,6 +661,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (existing) config = JSON.parse(existing);
             } catch(e) { config = {}; }
 
+            delete config.table;   // a table belongs to the multi-column question only
+
             // A ranking always contains every option, so capacity limits do not apply to RANK
             if (Object.keys(limits).length > 0 && type !== 'RANK') {
                 config.optionLimits = limits;
@@ -662,6 +680,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const existing = configTextarea.value.trim();
             if (existing) config = JSON.parse(existing);
         } catch(e) { config = {}; }
+
+        if (tableTypes.includes(type)) {
+            // The rows are the choices: nothing in the options list, nothing from an earlier type's option limits
+            optionsTextarea.value = '';
+            delete config.optionLimits;
+            mcEditor.serialize(config);
+            configTextarea.value = JSON.stringify(config, null, 2);
+            return;
+        }
+        delete config.table;
 
         if (numberTypes.includes(type)) {
             const minVal = document.getElementById('numberMin').value;

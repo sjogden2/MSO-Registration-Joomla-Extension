@@ -186,6 +186,25 @@
             }
         },
         {
+            "name": "com_regforms.multi-column",
+            "type": "script",
+            "uri": "com_regforms/multi-column.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.multi-column-editor",
+            "type": "script",
+            "uri": "com_regforms/multi-column-editor.js",
+            "dependencies": [
+                "com_regforms.multi-column"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.form-definition-editor",
             "type": "script",
             "uri": "com_regforms/form-definition-editor.js",
@@ -218,7 +237,8 @@
             "dependencies": [
                 "core",
                 "com_regforms.dirty-form",
-                "com_regforms.event-names"
+                "com_regforms.event-names",
+                "com_regforms.multi-column-editor"
             ],
             "attributes": {
                 "defer": true

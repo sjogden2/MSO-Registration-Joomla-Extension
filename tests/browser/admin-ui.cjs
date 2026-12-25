@@ -73,6 +73,16 @@ const SCREENS = (site, f) => {
         ['email template', `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`],
         ['email template (a recipient whose field is gone)', `${A}&task=emailtemplate.edit&id=${f.tpl_flagged}&form_definition_id=${f.draft_team}`],
         ['email template (Failures and bounces section on)', `${A}&task=emailtemplate.edit&id=${f.tpl_notice}&form_definition_id=${f.draft_team}`],
+        // Multi-column question (plan Phase 13b): columns, rows, the paste panel, and a repeated key (the problem text)
+        ['field editor (multi-column question: columns and rows)', `${A}&task=formfield.edit&id=${f.mc.f_team}&form_definition_id=${f.mc.team}`, async (p) => {
+            await p.locator('#mcRowsTable tbody tr').first().waitFor({ timeout: 10000 });
+            await p.locator('#mcTogglePaste').click();
+        }],
+        ['field editor (multi-column question: a repeated key)', `${A}&task=formfield.edit&id=${f.mc.f_team}&form_definition_id=${f.mc.team}`, async (p) => {
+            await p.locator('#mcRowsTable tbody tr').first().waitFor({ timeout: 10000 });
+            await p.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(1).fill('29');
+            await p.locator('#mcRowProblems div').first().waitFor({ timeout: 5000 });
+        }],
         ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
             await p.waitForTimeout(600);
             await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes
@@ -339,7 +349,9 @@ if (require.main === module) {
     const site = (process.env.SITE_URL || 'http://127.0.0.1:8080').replace(/\/$/, '');
     const fixture = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--seed']).toString());
     const results = [];
+    const only = process.env.TEST_FILTER ? new RegExp(process.env.TEST_FILTER) : null;   // run alone: only the screens whose name matches
     const test = async (name, fn) => {
+        if (only && !only.test(name)) return;
         try { await fn(); results.push(true); console.log('PASS  ' + name); } catch (e) { results.push(false); console.log('FAIL  ' + name + '\n      ' + (e && e.message ? e.message.split('\n')[0] : e)); }
     };
     const assert = (cond, msg) => { if (!cond) throw new Error(msg); };

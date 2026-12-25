@@ -12,6 +12,7 @@ use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -74,6 +75,26 @@ class FormfieldTable extends Table
                 $this->setError($error);
                 return false;
             }
+        }
+
+        // A multi-column question's table is checked and stored in its canonical form (MultiColumn)
+        if ($this->field_type === MultiColumn::TYPE) {
+            $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
+            $table = MultiColumn::table(is_array($config) ? $config : []);
+            if ($problems = MultiColumn::problems($table)) {
+                $this->setError(implode(' ', $problems));
+                return false;
+            }
+            // ... and not yet a question the schedule reads as a team number, student name or events (Phase 13b step 2)
+            if ((int) $this->id && ($ref = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id))->scheduleRefs[(int) $this->id] ?? null)) {
+                $this->setError('This question is the schedule\'s ' . $ref . ': it cannot be a Dropdown (Several Columns) question yet.');
+                return false;
+            }
+            $config = is_array($config) ? $config : [];
+            $config['table'] = MultiColumn::toConfig($table);
+            unset($config['optionLimits']);
+            $this->field_config = json_encode($config);
+            $this->options = null;
         }
 
         // A form's team field stays a one-choice question (TeamField)

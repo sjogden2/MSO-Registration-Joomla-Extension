@@ -2,6 +2,33 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.57.0] - Unreleased
+
+The multi-column question (plan Phase 13b step 1, N48/N44): a Dropdown whose choices are rows of several columns,
+"School Name — Team Number — Main/Alternate". No database change. This step is the type, its editor, the public form,
+storage and validation; the team field, the Submissions columns, placeholders, CSV and definition export are the
+next steps.
+
+### Added
+- **Dropdown (Several Columns)** question type. In the field editor: **Columns** (label, code, the **Key** column whose
+  values must be unique, drag to reorder) and **Rows** (a cell per column, drag, **Sort by** any column, **Paste from
+  Spreadsheet** with one cell per column). The check's messages are the same in the editor and on the server; a
+  repeated or blank key blocks Save. The save dialog lists rows that saved answers use and the new table lacks.
+- **Public form:** a dropdown of the rows, "Oakbrook Second — 30 — Alternate"; the family picks one. The whole row is
+  stored, matched to the table by the key column, so a renamed school shows renamed on every entry. A row deleted from
+  the table leaves its entries showing the row they were answered with, and the edit page asks the family to choose
+  again. An edit that keeps the key is not recorded as a change when only the table's cells were edited.
+- **Shown as the row** on the summary page, in emails (`[[code]]`, lists, tables, `[[#changes]]`), on the Submissions
+  page (table cells, the linked values dialog, History) and in entry labels.
+- Definition **export, import and Duplicate** carry the table; an import whose table the editor would refuse is
+  refused whole, naming the form and question.
+
+### Not yet (later steps of Phase 13b)
+- Using the question as a root form's team field or the schedule's team-number field; Submissions columns per question
+  column; `[[code.column-code]]` placeholders; CSV export and import as one column per column (until then the CSV
+  holds the stored row as JSON, and importing it back works); pairs and team lists picked from the rows; show rules,
+  option limits and Fill from on this type (the editor refuses Fill from with a message).
+
 ## [1.56.0] - Unreleased
 
 Entries the family changed are marked (plan Phase 11b, N40). No database change.

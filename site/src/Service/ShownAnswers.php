@@ -57,7 +57,7 @@ final class ShownAnswers
             $value = (string) ($shown[$id] ?? '');
             $out[] = ['fieldId' => (int) $id, 'code' => (string) $field->name, 'label' => (string) $field->label,
                 'type' => (string) $field->field_type, 'sort' => (int) $field->sort_order,
-                'value' => $value, 'text' => self::text((string) $field->field_type, $value)];
+                'value' => $value, 'text' => self::text((string) $field->field_type, $value, $field->config)];
         }
 
         return $this->entries[$submissionId] = $out;
@@ -78,7 +78,8 @@ final class ShownAnswers
                 continue;
             }
             [$old, $new] = $changed[$q['fieldId']];
-            $text = fn (?string $v) => ($v ?? '') !== '' ? self::text($q['type'], (string) $v) : "\u{2014}";
+            $config = $q['type'] === MultiColumn::TYPE ? ($this->validator->fieldById($q['fieldId'])->config ?? null) : null;
+            $text = fn (?string $v) => ($v ?? '') !== '' ? self::text($q['type'], (string) $v, $config) : "\u{2014}";
             $out[] = $q['label'] . ': ' . $text($old) . " \u{2192} " . $text($new);
         }
 
@@ -190,9 +191,15 @@ final class ShownAnswers
         return ['columns' => $columns, 'rows' => $rows];
     }
 
-    /** An answer as shown: a picked timeslot reads as its time ("09:00:selected" -> "09:00 AM"); others as stored. */
-    public static function text(string $type, string $value): string
+    /**
+     * An answer as shown: a picked timeslot reads as its time ("09:00:selected" -> "09:00 AM"), a multi-column answer
+     * as its row ("School — 30 — Alternate", from the question's $config); others as stored.
+     */
+    public static function text(string $type, string $value, array|string|null $config = null): string
     {
+        if ($type === MultiColumn::TYPE) {
+            return MultiColumn::text(MultiColumn::table($config), $value);
+        }
         if ($type !== 'SCHEDULE') {
             return $value;
         }

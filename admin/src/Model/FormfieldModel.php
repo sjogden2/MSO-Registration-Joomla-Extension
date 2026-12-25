@@ -78,6 +78,7 @@ class FormfieldModel extends AdminModel
             'MULTIPLE_CHOICE' => ['label' => 'Multiple Choice', 'hasOptions' => true],
             'CHECKBOX' => ['label' => 'Checkboxes', 'hasOptions' => true],
             'LIST' => ['label' => 'Dropdown', 'hasOptions' => true],
+            'MULTI_COLUMN' => ['label' => 'Dropdown (Several Columns)', 'hasOptions' => false, 'hasTable' => true],
             'RANK' => ['label' => 'Rank (Sortable)', 'hasOptions' => true],
             'GRID' => ['label' => 'Grid (Radio)', 'hasOptions' => false, 'hasGrid' => true],
             'CHECKBOX_GRID' => ['label' => 'Grid (Checkbox)', 'hasOptions' => false, 'hasGrid' => true],

@@ -9,6 +9,7 @@ use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
@@ -535,6 +536,14 @@ class TournamentModel extends AdminModel
                 return false;
             }
             $passing = ScheduleEvents::blockEventPassingErrors($blockEvents);
+            // A multi-column question's table is checked as the field editor checks it
+            foreach (is_array($fdData['fields'] ?? null) ? $fdData['fields'] : [] as $field) {
+                if (($field['field_type'] ?? '') !== MultiColumn::TYPE) continue;
+                if ($errors = MultiColumn::problems(MultiColumn::table(is_array($field['field_config'] ?? null) ? $field['field_config'] : (string) ($field['field_config'] ?? '')))) {
+                    $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '", question "' . ($field['label'] ?? '') . '": ' . implode(' ', $errors) . ' Fix the file and import it again.');
+                    return false;
+                }
+            }
             foreach (is_array($fdData['fields'] ?? null) ? $fdData['fields'] : [] as $field) {
                 if (($field['field_type'] ?? '') !== 'SCHEDULE') continue;
                 $config = is_array($field['field_config'] ?? null) ? $field['field_config'] : json_decode((string) ($field['field_config'] ?? ''), true);

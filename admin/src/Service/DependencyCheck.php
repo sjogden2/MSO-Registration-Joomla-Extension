@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Database\DatabaseInterface;
@@ -194,6 +195,9 @@ final class DependencyCheck
     {
         if (!self::hasAnswers($field['type'])) {
             return self::article(self::typeLabel($field['type'])) . ' has no answer to fill.';
+        }
+        if ($field['type'] === MultiColumn::TYPE) {
+            return 'Fill from does not support ' . self::article(self::typeLabel($field['type'])) . ' question yet.';
         }
         if (!$sourceId) {
             return 'choose the question it fills from.';

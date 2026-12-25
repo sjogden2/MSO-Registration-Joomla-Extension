@@ -22,7 +22,7 @@ class AdminUiTest extends TestCase
         return array_merge(
             glob(self::ROOT . '/admin/tmpl/*/*.php'),
             glob(self::ROOT . '/admin/src/Helper/*.php'),
-            array_map(fn ($f) => self::ROOT . '/media/js/' . $f, ['admin-submissions.js', 'form-definition-editor.js', 'form-builder.js', 'formfield-editor.js', 'emailtemplate-editor.js', 'schedulesolver.js'])
+            array_map(fn ($f) => self::ROOT . '/media/js/' . $f, ['admin-submissions.js', 'form-definition-editor.js', 'form-builder.js', 'formfield-editor.js', 'emailtemplate-editor.js', 'schedulesolver.js', 'multi-column-editor.js'])
         );
     }
 

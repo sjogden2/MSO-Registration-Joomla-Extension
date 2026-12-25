@@ -17,6 +17,7 @@ use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\BlockClash;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\FormName;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\OptionLimits;
 use Joomla\Component\Regforms\Site\Service\RuleCleanup;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
@@ -404,6 +405,23 @@ class FormModel extends BaseDatabaseModel
                     $config = $source->config + array_diff_key($config, $source->config);
                     $limitsOf = (int) $source->id;
                     $limitsExclude = $aboveId() ? ((new Answers($this->getDatabase()))->entryAbove($aboveId(), (int) $source->form_definition_id) ?: null) : null;
+                }
+            }
+
+            // Multi-column question: the table's rows as choices (key, shown); the page answers with the key. A stored
+            // row the table no longer has is not offered; the page says so (staleText) and the family chooses again.
+            if ($field->field_type === MultiColumn::TYPE) {
+                $table = MultiColumn::table($config);
+                $q['choices'] = MultiColumn::choices($table);
+                $stored = (string) ($q['answer'] ?? '');
+                if ($stored !== '') {
+                    $resolved = MultiColumn::resolve($table, $stored);
+                    if ($resolved['known']) {
+                        $q['answer'] = $resolved['key'];
+                    } else {
+                        unset($q['answer']);
+                        $q['staleText'] = MultiColumn::text($table, $stored);
+                    }
                 }
             }
 
@@ -893,6 +911,7 @@ class FormModel extends BaseDatabaseModel
                 $fieldDefs = $validator->getFields((int) $formDef->id);
 
                 $previous = $this->getStoredValues((int) $submission->id);
+                $own = $validator->keepStoredRows($formDef, $own, $previous);
                 $this->optionLimits()->check($own, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous,
                     (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data));

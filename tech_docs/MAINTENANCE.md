@@ -12,6 +12,13 @@
 6. Update the field type dropdown in `admin/forms/formfield.xml`.
 7. Display-only types (no answer) must be added to `SubmissionValidator::DISPLAY_ONLY_TYPES`.
 
+A type with its own stored shape (the multi-column question) also needs: a reader that turns the stored value into
+text (`ShownAnswers::text()`, and the admin's `SubmissionsModel::shown()` for the Submissions table, the linked
+values dialog and History), its save check on every write path of its configuration (`FormfieldTable::check()`, the
+definition import), `SaveImpact` lines for edits that strand saved answers, and a decision for each dependent
+feature (show rules, Fill from, option limits, team fields): supported, or refused with a message in
+`DependencyCheck`.
+
 ## Adding a new email event
 
 1. Alter the `event` ENUM on `#__regforms_email_templates` to include the new value.
