@@ -80,6 +80,14 @@ Add / Remove buttons (the page config's sub-form `title`), the summary page (hea
 status, Add buttons) and the messages on the form (already submitted, too many entries). A row without
 `display_title` fails there rather than quietly showing the Name. The browser tab keeps the tournament title.
 
+### Summary page: Table or List
+
+Each sub-form group on the summary page is drawn both ways (1.49.0, N30): a table (the default; the same columns as
+`[[#table]]`) and a list, one `<dl>` per entry with the questions that entry shows, its linked forms and nested
+groups, headed by its first answer. A **Table / List** switch (shown only when a group has entries) picks one for the
+whole page; the choice is kept in this browser (`localStorage` `regforms.summaryView`) and applied by an inline script
+before the entries are drawn, so the page does not flash. CSS (`data-view="list"` on `#regformsSummary`) shows one.
+
 ### Shown answers (what a family sees of an entry)
 
 The summary page, the email placeholders and *Fill from* read answers through one service,

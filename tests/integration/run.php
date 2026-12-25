@@ -1434,7 +1434,9 @@ $T('[#90] summary: View/Edit while open or in draft test mode; View only (no res
     $a = summaryActions($page);
     check($a['edit'] === ['View'] && !$a['resend'] && !$a['delete'] && !$a['add'], 'closed summary actions: ' . json_encode($a));
     check(str_contains($page, 'Registration is closed') && str_contains($page, 'Closed Kid'), 'closed summary: notice or entry missing');
-    check(preg_match_all('/edit_form=/', $page) === 2, 'closed summary: expected View links for the team and its entry');
+    // The team and its entry; the entry is linked from the table and from the list (N30), so twice
+    preg_match_all('/edit_form=([0-9a-f-]{36})/', $page, $links);
+    check(count(array_unique($links[1])) === 2 && count($links[1]) === 3, 'closed summary: expected View links for the team and its entry (table and list): ' . json_encode($links[1]));
 
     $page = http('GET', '/registration/it-draft?edit=' . $f['draft_uuid'], null, [], siteManagerSession())['body'];
     $a = summaryActions($page);

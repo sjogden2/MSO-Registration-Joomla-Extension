@@ -2,6 +2,15 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.49.0] - Unreleased
+
+The summary page shows sub-form entries as a table or a list (plan Phase 11, N30). No database change.
+
+### Added
+- **Table / List switch** on the public summary page. Table is the default and is unchanged; List shows each
+  sub-form entry on its own: its answers, linked forms and actions, headed by its first answer (the student's name),
+  which reads better on a phone. The choice is per visitor and kept in that browser.
+
 ## [1.48.0] - Unreleased
 
 Forms get a Display Name, and the admin says who reads each description field (plan Phase 11, N35 + N41). Database
