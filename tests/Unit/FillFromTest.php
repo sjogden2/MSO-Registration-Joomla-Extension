@@ -85,5 +85,6 @@ class FillFromTest extends TestCase
         $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 8, 'label' => 'Number', 'code' => 'number'], ['id' => 9, 'label' => 'S', 'code' => 'school']], 9)), 'another key column');
         $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 1, 'label' => 'School', 'code' => 'school']], 1)), 'a column fewer');
         $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'No', 'code' => 'team']], 2)), 'another code');
+        $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 1, 'label' => 'School', 'code' => 'district'], ['id' => 2, 'label' => 'No', 'code' => 'number']], 2)), 'another non-key code, same key');
     }
 }
