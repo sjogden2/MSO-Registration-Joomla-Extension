@@ -133,13 +133,13 @@ List of all tournaments with status badges (hover a badge for what the status me
   |--------|-------------|
   | Draft | Not public (404). Logged-in managers can test it on the site: their submissions are saved as test entries and emails are sent. |
   | Open | Public. New registrations, edits, deletions and email resends are accepted. |
-  | Closed | Public and read-only. Forms show stored entries in disabled fields; nothing can be submitted or changed. |
+  | Closed | Public and read-only. Forms show stored entries in disabled fields; nothing can be submitted or changed. Logged-in managers can still add, change and delete entries on the site (real entries; emails are sent). |
   | Hidden | Removed from the public site for everyone, managers included (404). For finished tournaments; the admin views still show everything. |
 
   Full rules: [SECURITY.md](SECURITY.md#tournament-status).
 - **Testing a draft** — the public site must see you as a manager: turn on **Shared Sessions** (System → Global
   Configuration → System → Session; your administrator login then counts on the site) or log in on the site with a
-  `core.manage` account. While neither is the case, a draft's tournament editor and Submissions page show a warning
+  `core.manage` account. While neither is the case, a draft or closed tournament's editor and Submissions page show a warning
   saying so, and its public link on the Tournaments list carries it as a tooltip; the page itself is a 404 for you.
   What Shared Sessions changes besides: [SECURITY.md](SECURITY.md#tournament-status). Then open the
   registration URL: the forms work as when open (Submit, linked forms, fields filled from the

@@ -1431,6 +1431,61 @@ $T('[#90] summary: View/Edit while open or in draft test mode; View only (no res
     check(str_contains($page, 'Draft — test mode') && pageToken($page) !== '', 'draft test-mode summary: notice or token missing');
 });
 
+$T('[N28] closed: managers (session token) add, edit and delete real entries with emails and option limits; the public and token-less requests are still refused', function () use ($f) {
+    resetThrottle();
+    // Shirt S (limit 1) is held after this: by this team, or by an earlier test's team
+    $sHeld = (int) one("SELECT COUNT(*) c FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id
+        WHERE s.tournament_id = {$f['t']} AND v.field_id = {$f['f_shirt']} AND v.value = 'S'")['c'] > 0;
+    $shirt = $sHeld ? [] : [$f['f_shirt'] => 'S'];
+    [$root, $students, $r] = submitTeam($f, '281', $shirt);
+    ok($r, 'team while open');
+    $jar = siteManagerSession();
+    q("UPDATE jos_regforms_tournaments SET status='closed' WHERE id={$f['t']}");
+    try {
+        // The public: unchanged (read-only page, writes refused)
+        assertLockedPage(http('GET', '/registration/it-open'), 'closed root, anonymous');
+        rejected(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '281', $f['f_coach_email'] => 'coach@example.org', $f['f_notes'] => 'anon'])]), 'no longer accepting edits', 'anonymous update');
+        // The manager: live pages with the closed-manager notice and the session token
+        foreach (['' => 'root', "?edit_form=$root" => 'edit', "?linked_to=$root&form={$f['travel']}" => 'linked'] as $qs => $ctx) {
+            $b = http('GET', '/registration/it-open' . $qs, null, [], $jar)['body'];
+            check(str_contains($b, 'Registration is closed — you are editing as a manager.') && str_contains($b, 'regforms-status-notice--manager'), "manager $ctx: notice missing");
+            check(str_contains($b, 'id="submitBtn"') && !preg_match('/<fieldset[^>]*disabled[^>]*>\s*<div id="primaryQuestions"/', $b), "manager $ctx: Submit missing or questions disabled");
+            check(str_contains($b, '"displayMode":"manager"') && pageToken($b) !== '', "manager $ctx: displayMode or token missing");
+        }
+        $summary = http('GET', "/registration/it-open?edit=$root", null, [], $jar)['body'];
+        $a = summaryActions($summary);
+        check($a['edit'] === ['View/Edit'] && $a['resend'] && $a['delete'] && $a['add'] && pageToken($summary) !== '', 'manager summary actions: ' . json_encode($a));
+        $token = pageToken($summary);
+        // Without the token: refused
+        rejected(siteApi('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '281', $f['f_coach_email'] => 'coach@example.org', $f['f_notes'] => 'no token'])], $jar), 'no longer accepting edits', 'manager update without token');
+        rejected(siteApi('form.delete', ['submission_uuid' => $students[0]], $jar), '', 'manager delete without token');
+        // Edit: stored, the on-edit email goes out
+        $before = mailFiles();
+        ok(siteApi('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '281', $f['f_coach_email'] => 'coach@example.org', $f['f_notes'] => 'late fix'] + $shirt)], $jar, $token), 'manager update');
+        check(in_array('late fix', storedOf($root), true), 'manager edit not stored: ' . json_encode(storedOf($root)));
+        check(count(array_filter(newMail($before), fn ($m) => str_contains($m, 'Updated 281'))) === 1, 'on-edit email not sent');
+        // A new team: a real entry (not test), the on-submit email; an option limit still applies
+        $new = uuid();
+        $team = fn (string $uuid, string $shirt) => ['tournament_id' => $f['t'], 'sections' => [['form_definition_id' => $f['team'], 'uuid' => $uuid, 'parent_uuid' => null,
+            'fields' => answers([$f['f_team_number'] => '282', $f['f_coach_email'] => 'late@example.org', $f['f_shirt'] => $shirt])]]];
+        rejected(siteApi('form.submit', $team(uuid(), 'S'), $jar, $token), 'capacity', 'option limit on a manager submit');
+        $before = mailFiles();
+        ok(siteApi('form.submit', $team($new, 'M'), $jar, $token), 'manager adds a team');
+        check(submissionCount("uuid = '$new' AND is_test = 0") === 1, 'manager entry on closed is not a real entry');
+        check(count(array_filter(newMail($before), fn ($m) => str_contains($m, 'Registered 282'))) === 1, 'on-submit email not sent');
+        // Delete
+        ok(siteApi('form.delete', ['submission_uuid' => $students[0]], $jar, $token), 'manager delete');
+        check(submissionCount("uuid = '{$students[0]}'") === 0, 'student not deleted');
+        // Schedule data still served (the page is visible)
+        ok(http('GET', '/index.php?option=com_regforms&format=json&task=form.getScheduleData&field_id=' . $f['f_oral'] . "&parent_uuid=$root", null, [], $jar), 'manager schedule data on closed');
+        // Hidden: still refused for the manager too
+        q("UPDATE jos_regforms_tournaments SET status='hidden' WHERE id={$f['t']}");
+        rejected(siteApi('form.update', ['submission_uuid' => $root, 'fields' => answers([$f['f_team_number'] => '281', $f['f_coach_email'] => 'coach@example.org'])], $jar, $token), '', 'manager update on hidden');
+    } finally {
+        q("UPDATE jos_regforms_tournaments SET status='open' WHERE id={$f['t']}");
+    }
+});
+
 $T('[B8] schedule data in a draft tournament: managers get it (test mode), the public does not', function () use ($f) {
     $jar = siteManagerSession();
     $qs = '&field_id=' . $f['f_passing_oral'] . '&parent_uuid=' . $f['passing_team_uuid'];
@@ -3796,10 +3851,13 @@ $T('[N27] Shared Sessions off: the draft tournament\'s editor, Submissions page 
         check(str_contains($p['subs'], $hint), 'Submissions: no hint');
         // ... and the draft page is the 404 it explains
         check(http('GET', "/registration/{$x['slug']}", null, [], $jar)['status'] === 404, 'draft page reachable with a backend login and Shared Sessions off');
-        // An open tournament: no hint
+        // An open tournament: no hint; a closed one (N28: managers may still write): the hint
         q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
         $p = $pages($jar);
         check(!str_contains($p['edit'], $hint) && !str_contains($p['link'], $hint) && !str_contains($p['subs'], $hint), 'hint on an open tournament');
+        q("UPDATE jos_regforms_tournaments SET status = 'closed' WHERE id = {$x['t']}");
+        $p = $pages($jar);
+        check(str_contains($p['edit'], 'Closed: managers can still add, change and delete entries') && str_contains($p['link'], $hint) && str_contains($p['subs'], $hint), 'no hint on a closed tournament');
         q("UPDATE jos_regforms_tournaments SET status = 'draft' WHERE id = {$x['t']}");
 
         // On, as Global Configuration sets it (the switch plus a session name): no hint, and the backend login opens the draft page

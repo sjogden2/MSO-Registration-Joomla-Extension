@@ -21,7 +21,7 @@ $isEdit = $this->isEdit;
 $fkValue = $this->fkValue;
 $formDefinitionId = $this->formDefinitionId;
 $primaryFormData = $this->primaryFormData;
-// live / test (draft, managers): submittable; locked (closed): fields disabled, nothing to submit
+// live / test (draft, managers) / manager (closed, managers): submittable; locked (closed): fields disabled, nothing to submit
 $displayMode = $this->displayMode;
 $isLive = $this->canWrite;
 $isLocked = $displayMode === TournamentStatus::MODE_LOCKED;

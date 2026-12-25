@@ -9,7 +9,7 @@ defined('_JEXEC') or die;
  * through here; the rules are documented in tech_docs/SECURITY.md ("Tournament status").
  *
  * $isManager: the visitor has core.manage on com_regforms. For write actions the caller must also
- * have checked the session's CSRF token (manager writes to drafts come from a logged-in session).
+ * have checked the session's CSRF token (manager writes to draft and closed tournaments come from a logged-in session).
  *
  * Unknown statuses fail closed: not visible, no writes.
  */
@@ -30,6 +30,8 @@ final class TournamentStatus
     public const MODE_TEST = 'test';
     /** Closed: stored values are shown in disabled fields, nothing can be submitted. */
     public const MODE_LOCKED = 'locked';
+    /** Closed, managers only (N28): works like live, real entries; the notice says the tournament is closed. */
+    public const MODE_MANAGER = 'manager';
 
     /**
      * Whether the tournament's pages, summaries and read endpoints are visible to this visitor.
@@ -46,7 +48,7 @@ final class TournamentStatus
     {
         return match ($status) {
             self::OPEN => self::MODE_LIVE,
-            self::CLOSED => self::MODE_LOCKED,
+            self::CLOSED => $isManager ? self::MODE_MANAGER : self::MODE_LOCKED,
             self::DRAFT => $isManager ? self::MODE_TEST : null,
             self::HIDDEN => null,
             default => null,
@@ -61,16 +63,24 @@ final class TournamentStatus
         return match ($mode) {
             self::MODE_TEST => 'Draft — test mode: entries you submit are saved as test entries and emails are sent. Delete them before opening registration.',
             self::MODE_LOCKED => 'Registration is closed — entries can be viewed but not changed.',
+            self::MODE_MANAGER => 'Registration is closed — you are editing as a manager.',
             default => '',
         };
     }
 
+    /** Whether this display mode writes as a manager, so its pages carry the session's CSRF token. */
+    public static function needsSessionToken(?string $mode): bool
+    {
+        return $mode === self::MODE_TEST || $mode === self::MODE_MANAGER;
+    }
+
     /**
-     * Whether submit / update / delete requests are accepted.
+     * Whether submit / update / delete requests are accepted. Managers may also write to draft (test entries) and
+     * closed tournaments (real entries, N28); hidden accepts nothing.
      */
     public static function acceptsWrites(string $status, bool $isManager): bool
     {
-        return $status === self::OPEN || ($status === self::DRAFT && $isManager);
+        return $status === self::OPEN || ($isManager && ($status === self::DRAFT || $status === self::CLOSED));
     }
 
     /**

@@ -39,13 +39,15 @@ class AdminHelpersTest extends TestCase
         $this->assertFalse(RegformsHelper::sharedSessions($cfg([])), 'Joomla default');
     }
 
-    public function testManagerViewHintOnlyForStatusesThatNeedAManagerAndOnlyWithoutSharedSessions(): void
+    public function testManagerViewHintOnlyForStatusesWhereManagersDoMoreAndOnlyWithoutSharedSessions(): void
     {
         $off = (object) ['shared_session' => false];
         $on = (object) ['shared_session' => true, 'session_name' => 'x'];
         $this->assertStringContainsString('Shared Sessions', (string) RegformsHelper::managerViewHint('draft', $off));
         $this->assertNull(RegformsHelper::managerViewHint('draft', $on));
-        foreach (['open', 'closed', 'hidden'] as $status) {
+        $this->assertStringStartsWith('Closed: managers can still add, change and delete entries', (string) RegformsHelper::managerViewHint('closed', $off), 'N28');
+        $this->assertNull(RegformsHelper::managerViewHint('closed', $on));
+        foreach (['open', 'hidden'] as $status) {
             $this->assertNull(RegformsHelper::managerViewHint($status, $off), $status);
         }
     }

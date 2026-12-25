@@ -233,6 +233,46 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('closed (N28): a manager edits an entry and adds a team on the live page; both are saved', async () => {
+        const mctx = await browser.newContext();
+        const mgr = await mctx.newPage();
+        const errs = [];
+        collectErrors(mgr, errs);
+        await mgr.goto(SITE + '/component/users/login');
+        await mgr.fill('#username', process.env.ADMIN_USER);
+        await mgr.fill('#password', process.env.ADMIN_PASS);
+        await Promise.all([mgr.waitForNavigation(), mgr.click('#com-users-login__form button[type="submit"]')]);
+        setStatus('it-open', 'closed');
+        try {
+            // A new team
+            await mgr.goto(SITE + '/registration/it-open');
+            await mgr.waitForSelector('.regforms-status-notice--manager');
+            const team = await mgr.inputValue('#primaryQuestions input[name="uuid"]');
+            await mgr.fill('#primary-q0', '783');
+            await mgr.fill('#primary-q1', 'late-coach@example.org');
+            await mgr.click('#addSubFormBtn_' + f.student);   // Submit needs an entry of the sub-form
+            await mgr.fill(`#sf${f.student}_1-q0`, 'Late Student');
+            await mgr.check(`input[name="sf${f.student}_1-q1"][value="Oral Argument"]`);
+            if (process.env.CAPTCHA_PLUGIN) await mgr.fill('#regformsCaptchaContainer input', 'pass');
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await waitForSummary(mgr);
+            // Its edit page: change the team number
+            await mgr.goto(`${SITE}/registration/it-open?edit_form=${team}`);
+            await mgr.waitForSelector('.regforms-status-notice--manager');
+            assert(!(await mgr.locator('#primary-q0').isDisabled()), 'manager edit page: input disabled');
+            await mgr.fill('#primary-q0', '784');
+            await mgr.click('#submitBtn');
+            await confirmDialog(mgr);
+            await waitForSummary(mgr);
+            assert((await mgr.locator('.summary-fields').first().innerText()).includes('784'), 'edit not shown on the summary');
+            assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        } finally {
+            setStatus('it-open', 'open');
+            await mctx.close();
+        }
+    });
+
     await test('linked form with nested sub-form entries submits (entries attach to the new linked submission)', async () => {
         await page.goto(`${SITE}/registration/it-open?linked_to=${rootUuid}&form=${f.travel}`);
         await page.fill('#primary-q0', 'Browser Bus Co');
