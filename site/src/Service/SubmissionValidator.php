@@ -332,10 +332,12 @@ class SubmissionValidator
             }
         }
 
-        // A multi-column answer is stored as the whole row it names (a rejected one stays as given: the import lists it)
+        // A multi-column answer is stored as the whole row it names (a rejected one stays as given: the import lists it);
+        // a Write back answer as a row of the question it fills from, whose table it is (13b step 5c)
         foreach ($values as $fieldId => $answer) {
             if ($fields[$fieldId]->field_type === MultiColumn::TYPE && trim($answer) !== '') {
-                $values[$fieldId] = MultiColumn::answerToStored(MultiColumn::table($fields[$fieldId]->config), $answer) ?? $answer;
+                $owner = $this->oneCopyMode($fields[$fieldId]) === 'writeback' ? ($this->writeBackField($fields[$fieldId]) ?? $fields[$fieldId]) : $fields[$fieldId];
+                $values[$fieldId] = MultiColumn::answerToStored(MultiColumn::table($owner->config), $answer) ?? $answer;
             }
         }
 

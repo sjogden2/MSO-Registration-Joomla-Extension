@@ -374,7 +374,13 @@ class FormModel extends BaseDatabaseModel
             if ($fill && $fill['mode'] === 'start' && (string) ($q['answer'] ?? '') === '') {
                 $chainAbove ??= $aboveId() ? $this->shownAnswers()->chainValues($aboveId()) : [];
                 $value = (string) ($chainAbove[$fill['fieldId']] ?? '');
-                if ($value !== '' && FillFrom::fits((string) $field->field_type, $value, is_array($options) ? $options : [])) {
+                if ($field->field_type === MultiColumn::TYPE) {
+                    // The source's row by its key (same column codes): filled when this question's table has that key
+                    $key = MultiColumn::keyOf(MultiColumn::table($validator->fieldById($fill['fieldId'])->config ?? []), $value);
+                    if ($key !== '' && MultiColumn::rowByKey(MultiColumn::table($field->config), $key) !== null) {
+                        $q['answer'] = $key;
+                    }
+                } elseif ($value !== '' && FillFrom::fits((string) $field->field_type, $value, is_array($options) ? $options : [])) {
                     $q['answer'] = $value;
                 }
             }
@@ -397,7 +403,7 @@ class FormModel extends BaseDatabaseModel
                 if ($fill['mode'] === 'display') {
                     $q['displayOnly'] = true;
                     $q['required'] = false;
-                    $q['displayValue'] = ShownAnswers::text((string) $field->field_type, $value);
+                    $q['displayValue'] = ShownAnswers::text((string) $field->field_type, $value, $source->config ?? null);
                 } elseif ($source) {
                     $q['answer'] = $value;
                     $options = $source->optionsList ?: null;

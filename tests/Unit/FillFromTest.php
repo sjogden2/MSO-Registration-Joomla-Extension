@@ -1,6 +1,7 @@
 <?php
 
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -72,5 +73,17 @@ class FillFromTest extends TestCase
             unset($form);
         }
         $this->assertSame(['set' => [], 'mismatch' => [['field' => 40, 'source' => 10]]], FillFrom::migrateRows($again), 'repeatable: a question with Fill from is left alone');
+    }
+
+    /** 13b step 5c (M7): multi-column questions fill from each other when their column codes and key column match. */
+    public function testMultiColumnQuestionsNeedTheSameCodesAndKey(): void
+    {
+        $table = fn (array $cols, int $key) => MultiColumn::table(['table' => ['columns' => $cols, 'key' => $key, 'rows' => []]]);
+        $a = $table([['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'No', 'code' => 'number']], 2);
+        $sameOtherIds = $table([['id' => 8, 'label' => 'Number', 'code' => 'number'], ['id' => 9, 'label' => 'S', 'code' => 'school']], 8);
+        $this->assertTrue(FillFrom::sameColumns($a, $sameOtherIds), 'other ids, order and labels');
+        $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 8, 'label' => 'Number', 'code' => 'number'], ['id' => 9, 'label' => 'S', 'code' => 'school']], 9)), 'another key column');
+        $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 1, 'label' => 'School', 'code' => 'school']], 1)), 'a column fewer');
+        $this->assertFalse(FillFrom::sameColumns($a, $table([['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'No', 'code' => 'team']], 2)), 'another code');
     }
 }

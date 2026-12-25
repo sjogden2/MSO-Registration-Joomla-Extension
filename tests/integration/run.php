@@ -8088,9 +8088,9 @@ $T('[13b-1] multi-column question in the field editor: a broken table is refused
         check(count($now['table']['rows']) === 2 && $now['table']['rows'][0] === ['1' => 'Oakbrook', '2' => '29', '3' => 'Main'] && !isset($now['optionLimits']), 'stored: ' . json_encode($now));
         check(one("SELECT options FROM jos_regforms_form_fields WHERE id = {$x['f_team']}")['options'] === null, 'options not empty');
 
-        // Fill from is not supported for this type yet
+        // Fill from a question of another type is refused (Fill from between multi-column questions: [13b-5c])
         $page = $save(['table' => $good, 'fillFrom' => ['fieldId' => $x['f_note'], 'mode' => 'start']]);
-        check(str_contains($page, 'does not support a Dropdown (Several Columns) question yet'), 'Fill from not refused: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Fill from') && str_contains($page, 'Save failed'), 'Fill from not refused: ' . substr(strip_tags($page), 0, 400));
 
         // The save dialog: rows that saved answers use and the new table lacks
         $without = mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main']]);
@@ -8375,6 +8375,58 @@ $T('[13b-5b] option limits on a multi-column question: one per row by its key; a
         // ... and moving to 31 frees 30
         ok(mcEdit($x, $first, '31'), 'move to 31');
         ok(mcSubmit($x, '30')[1], '30 free again');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[13b-5c] Fill from between multi-column questions: refused unless the column codes and the key column match; Starting value fills the key, Display only shows the row, Write back stores the row in the earlier question\'s own column ids', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('fill');
+    $now = date('Y-m-d H:i:s');
+    // A linked form under the team form; its question has the same codes in another order and other column ids
+    $linked = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'MC Follow-up',
+        'code' => 'follow-up', 'description' => '', 'max_instances' => 1, 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
+    $mine = ['columns' => [['id' => 5, 'label' => 'Role', 'code' => 'main-alternate'], ['id' => 6, 'label' => 'Number', 'code' => 'team-number'], ['id' => 7, 'label' => 'School', 'code' => 'school-name']],
+        'key' => 6, 'nextId' => 8, 'rows' => [['5' => 'Alternate', '6' => '30', '7' => 'Oakbrook Second'], ['5' => '', '6' => '31', '7' => 'Lakeview']]];
+    $f = ins('regforms_form_fields', ['form_definition_id' => $linked, 'field_type' => 'MULTI_COLUMN', 'label' => 'Team again', 'name' => 'team-again', 'help_text' => '',
+        'required' => 0, 'options' => null, 'field_config' => ['table' => $mine], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
+    $save = fn (array $config) => html_entity_decode(editorApply($jar, $token, 'formfield', $f, ['form_definition_id' => $linked, 'field_type' => 'MULTI_COLUMN', 'label' => 'Team again',
+        'name' => 'team-again', 'field_config' => json_encode($config)], '&form_definition_id=' . $linked), ENT_QUOTES);
+    $fill = fn (string $mode) => ['fieldId' => $x['f_team'], 'mode' => $mode];
+    $cfg = fn () => json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = $f")['field_config'], true);
+    try {
+        // Other codes, or another key column: refused
+        $refusal = 'Fill from of "Team again" (MC Follow-up): "Team" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.';
+        $other = $mine;
+        $other['columns'][0]['code'] = 'role';
+        check(str_contains($save(['table' => $other, 'fillFrom' => $fill('start')]), $refusal), 'other codes not refused');
+        $otherKey = $mine;
+        $otherKey['key'] = 7;
+        check(str_contains($save(['table' => $otherKey, 'fillFrom' => $fill('start')]), $refusal), 'other key not refused');
+        check(!isset($cfg()['fillFrom']), 'a refused Fill from was stored');
+        // Same codes in another order, other ids: stored
+        $save(['table' => $mine, 'fillFrom' => $fill('start')]);
+        check(($cfg()['fillFrom'] ?? null) === $fill('start'), 'Fill from not stored: ' . json_encode($cfg()));
+
+        // Starting value: the root's 30 is selected on the linked page; 29 (not in this table) is not filled, no stale note
+        [$root30] = mcSubmit($x, '30');
+        [$root29] = mcSubmit($x, '29');
+        $page = fn (string $root) => http('GET', '/registration/' . $x['slug'] . "?linked_to=$root&form=$linked")['body'];
+        check(str_contains($page($root30), '<option value="30" selected>'), 'starting value not filled');
+        $p29 = $page($root29);
+        check(!str_contains($p29, ' selected>') && !str_contains($p29, 'no longer on the list'), 'a key this table lacks filled or flagged');
+
+        // Display only: the row as the earlier question shows it
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => $mine, 'fillFrom' => $fill('display')]) . "' WHERE id = $f");
+        check(str_contains($page($root30), 'Oakbrook Second — 30 — Alternate'), 'display only text');
+
+        // Write back: choosing 31 on the linked form stores the earlier question's row for 31, in its own column ids
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => $mine, 'fillFrom' => $fill('writeback')]) . "' WHERE id = $f");
+        resetThrottle();
+        ok(api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $linked, 'uuid' => uuid(), 'parent_uuid' => $root30, 'fields' => answers([$f => '31'])]]]), 'write back');
+        check(storedOf($root30)[$x['f_team']] === '{"1":"Lakeview","2":"31","3":""}', 'written back: ' . json_encode(storedOf($root30)));
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);

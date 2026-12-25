@@ -114,7 +114,10 @@ class HtmlView extends BaseHtmlView
                 if ($f['form'] === $fid && DependencyCheck::hasAnswers($f['type'])) {
                     // oneCopy: itself Display only or Write back (offered for Starting value only)
                     $sources[] = ['id' => $id, 'form' => $check->formTitle($fid), 'type' => $f['type'], 'options' => $check->choicesOf($id),
-                        'oneCopy' => FillFrom::isOneCopy($f['fill']),
+                        'oneCopy' => FillFrom::isOneCopy($f['fill']), 'label' => $f['label'],
+                        // A multi-column question: its column codes and key column's code (Fill from needs the same, 13b step 5c)
+                        'columns' => $f['table'] !== null ? ['codes' => array_column($f['table']['columns'], 'code'),
+                            'key' => MultiColumn::column($f['table'], (int) $f['table']['key'])['code'] ?? null] : null,
                         'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
                 }
             }
