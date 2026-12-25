@@ -76,6 +76,12 @@ document.addEventListener('DOMContentLoaded', function () {
         return `<span class="badge rf-chip rf-error regforms-block-clash" title="${escapeHtml(lines.join('\n'))}">Block clash</span>`;
     }
 
+    // Edited by the family (N40): a label; the title gives the last edit
+    function editedChip(flag) {
+        if (!flag) return '';
+        return `<span class="badge rf-chip rf-tag regforms-edited" title="${escapeHtml(flag.title)}">Edited</span>`;
+    }
+
     // Email log (U8): shown when the entry has any. Failed and bounced addresses (EmailState::flag, built on the server):
     // red until someone was told, amber when notified; the title lists every address
     function emailFlagChip(flag) {
@@ -212,7 +218,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
                 const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFlag ? ' ' + emailFlagChip(lf.emailFlag) : '')
-                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '') + (lf.blockClash ? ' ' + clashChip(lf.blockClash) : '');
+                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '') + (lf.blockClash ? ' ' + clashChip(lf.blockClash) : '') + (lf.edited ? ' ' + editedChip(lf.edited) : '');
                 const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
@@ -249,7 +255,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
                     </td>`);
-                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}${clashChip(entry.blockClash)}</td>`);
+                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}${clashChip(entry.blockClash)}${editedChip(entry.edited)}</td>`);
                     for (const lf of (group.linkedForms || [])) {
                         parts.push(linkedCell(lf, entry.linked[lf.id]));
                     }
@@ -489,6 +495,9 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.test === 'hide' && tr.dataset.test) return false;
             if (v.test === 'only' && !tr.dataset.test) return false;
             if (v.email && !(tr.dataset.email || '').split(' ').includes(v.email)) return false;
+            // edited (N40): yes | no (the row's data-edited)
+            if (v.edited === 'yes' && !tr.dataset.edited) return false;
+            if (v.edited === 'no' && tr.dataset.edited) return false;
             // problem (N36): any | a kind (the row's data-problems lists its kinds)
             if (v.problem && !(v.problem === 'any' ? !!tr.dataset.problems : (tr.dataset.problems || '').split(' ').includes(v.problem))) return false;
             for (const [key, want] of Object.entries(v)) {

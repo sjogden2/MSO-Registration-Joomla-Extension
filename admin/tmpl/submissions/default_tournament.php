@@ -74,6 +74,10 @@ $conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
 // Block-event clashes (N8) stored before the refusal, of the entry or one below it; the title lists them
 $clashChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-error regforms-block-clash" title="'
     . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Block clash</span>';
+// Edited by the family (N40): a label, not a problem; the title gives the last edit
+$editedChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-tag regforms-edited" title="'
+    . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">Edited</span>';
+$hasEdited = (bool) array_filter($submissions, fn ($s) => $s['edited'] !== null);
 // Problems (N36): per root row, from the data its chips carry
 $teamCount = array_count_values(array_map(fn ($r) => (string) $r['team'], array_filter($rows, fn ($r) => $r['entry'] !== null && $r['team'] !== null)));
 $problems = [];
@@ -373,6 +377,16 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                         </select>
                     </div>
                 <?php endif; ?>
+                <?php if ($hasEdited) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterEdited">Edited</label>
+                        <select class="form-select form-select-sm" id="filterEdited" data-filter-key="edited" title="Changed by the family through the public form after it was submitted">
+                            <option value="">Any</option>
+                            <option value="yes">Edited by the family</option>
+                            <option value="no">Not edited</option>
+                        </select>
+                    </div>
+                <?php endif; ?>
                 <?php if ($hasTestEntries) : ?>
                     <div>
                         <label class="form-label small mb-0" for="filterTest">Test entries</label>
@@ -427,6 +441,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <?php endif; ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
                                 echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?><?php
+                                echo $sub['edited'] ? ' data-edited="1"' : ''; ?><?php
                                 echo isset($problems[$sub['id']]) ? ' data-problems="' . implode(' ', array_unique(array_column($problems[$sub['id']]['list'], 'kind'))) . '"' : ''; ?>>
                                 <td>
                                     <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
@@ -438,6 +453,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                     echo $emailChip($sub['emailFlag']);
                                     echo $conflictChip($sub['scheduleConflict']);
                                     echo $clashChip($sub['blockClash']);
+                                    echo $editedChip($sub['edited']);
                                 ?></td>
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>

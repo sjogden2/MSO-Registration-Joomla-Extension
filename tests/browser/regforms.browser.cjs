@@ -2597,6 +2597,32 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
     });
 
+    await test('admin: Edited (N40) - chip on the team and on the student, the filter in the URL', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--overview-fixture', 'n40b', ...args]).toString();
+        const x = JSON.parse(cli('edited'));
+        try {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`;
+            await admin.goto(url);
+            const rows = () => admin.locator('#rootSubmissionsTable > tbody > tr.submission-row:not(.regforms-hidden)[data-submission-id]').evaluateAll((rs) => rs.map((r) => Number(r.dataset.submissionId)));
+            const chip = admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.alpha}"] td.rf-flags .regforms-edited`);
+            assert(await chip.innerText() === 'Edited' && /^Last edited by the family 2 Mar 2026/.test(await chip.getAttribute('title')), 'team chip');
+            await admin.selectOption('#filterEdited', 'yes');
+            assert((await rows()).join() === String(x.alpha) && new URL(admin.url()).hash.includes('edited=yes'), 'Edited: ' + (await rows()).join());
+            await admin.selectOption('#filterEdited', 'no');
+            assert(!(await rows()).includes(x.alpha) && (await rows()).length === 4, 'Not edited: ' + (await rows()).join());
+            await admin.goto(url + '#edited=yes');
+            await admin.reload();
+            assert((await rows()).join() === String(x.alpha), 'from the hash: ' + (await rows()).join());
+            await admin.click('#filterClear');
+            // The student the family edited has its own chip, the other one none
+            await admin.locator(`#rootSubmissionsTable > tbody > tr[data-submission-id="${x.alpha}"] .toggle-expand`).click();
+            await admin.locator(`tr[data-submission-id="${x.alpha_kid1}"] .regforms-edited`).waitFor({ timeout: 10000 });
+            assert(await admin.locator(`tr[data-submission-id="${x.alpha_kid2}"] .regforms-edited`).count() === 0, 'unedited student marked');
+        } finally {
+            cli('delete');
+        }
+    });
+
     await test('admin: Problems (N36) - collapsed panel, Show clears hiding filters and points at the row, Problem filter and card in the URL, Block clash on the student', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--block-clash-fixture', 'n36b'));
