@@ -3270,6 +3270,28 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: Fill from between multi-column questions - offered, saved when the column codes and key match; another code blocks Save with the server\'s words', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run(['--mc-fill-fixture', 'browser-fill']));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_again}&form_definition_id=${x.linked}`);
+        await admin.locator('#fillFromDetails summary').click();
+        const offered = await admin.locator('#fillFromSource option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
+        assert(JSON.stringify(offered) === JSON.stringify([String(x.f_team)]), 'offered: ' + JSON.stringify(offered));
+        await admin.selectOption('#fillFromSource', String(x.f_team));
+        await admin.selectOption('#fillFromMode', 'writeback');
+        await toolbar('formfield.apply');
+        assert(JSON.stringify(JSON.parse(run(['--field-config', String(x.f_again)])).fillFrom) === JSON.stringify({ fieldId: x.f_team, mode: 'writeback' }), 'Fill from not saved');
+
+        // A column code changed in this question's editor: Save blocked with the server's words
+        await admin.locator('#mcColumns .rf-mc-code').first().fill('role');
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
+        await admin.waitForTimeout(500);
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.some((a) => a.includes('Fill from: "Team" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: multi-column editor - columns, key, rows, paste, sort by any column, drag; problems block Save; the saved table is canonical', async () => {
         const x = mcFixture('browser-edit');
         await admin.goto(mcEditUrl(x));

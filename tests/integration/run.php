@@ -528,6 +528,12 @@ if ($filter === '--team-fixture') {
     exit(0);
 }
 
+if ($filter === '--mc-fill-fixture') {
+    // Browser tests: mcFillFixture(), a linked form with a multi-column question to fill from the team's (13b step 5c)
+    echo json_encode(mcFillFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
+    exit(0);
+}
+
 if ($filter === '--mc-fixture') {
     // Browser tests: a fresh multi-column tournament it-mc-<tag> (team question + coach email + note), JSON IDs
     echo json_encode(mcFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'), preg_replace('/[^a-z]/', '', $argv[3] ?? 'open'), ($argv[4] ?? '') === 'teams')), "\n";
@@ -7952,6 +7958,24 @@ function mcFixture(string $tag, string $status = 'open', bool $teams = false): a
     return $x;
 }
 
+/**
+ * mcFixture() plus a linked form "MC Follow-up" whose question "Team again" (MULTI_COLUMN, no Fill from) has the same
+ * column codes in another order, other ids, and rows 30 and 31: Fill from between multi-column questions (13b step 5c).
+ */
+function mcFillFixture(string $tag): array
+{
+    $x = mcFixture($tag);
+    $now = date('Y-m-d H:i:s');
+    $x['linked'] = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'MC Follow-up',
+        'code' => 'follow-up', 'description' => '', 'max_instances' => 1, 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
+    $x['again'] = ['columns' => [['id' => 5, 'label' => 'Role', 'code' => 'main-alternate'], ['id' => 6, 'label' => 'Number', 'code' => 'team-number'], ['id' => 7, 'label' => 'School', 'code' => 'school-name']],
+        'key' => 6, 'nextId' => 8, 'rows' => [['5' => 'Alternate', '6' => '30', '7' => 'Oakbrook Second'], ['5' => '', '6' => '31', '7' => 'Lakeview']]];
+    $x['f_again'] = ins('regforms_form_fields', ['form_definition_id' => $x['linked'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Team again', 'name' => 'team-again', 'help_text' => '',
+        'required' => 0, 'options' => null, 'field_config' => ['table' => $x['again']], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
+
+    return $x;
+}
+
 function mcSubmit(array $x, string $team, array $extra = []): array
 {
     resetThrottle();
@@ -8383,15 +8407,8 @@ $T('[13b-5b] option limits on a multi-column question: one per row by its key; a
 
 $T('[13b-5c] Fill from between multi-column questions: refused unless the column codes and the key column match; Starting value fills the key, Display only shows the row, Write back stores the row in the earlier question\'s own column ids', function () {
     [$jar, $token] = adminSession();
-    $x = mcFixture('fill');
-    $now = date('Y-m-d H:i:s');
-    // A linked form under the team form; its question has the same codes in another order and other column ids
-    $linked = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'MC Follow-up',
-        'code' => 'follow-up', 'description' => '', 'max_instances' => 1, 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
-    $mine = ['columns' => [['id' => 5, 'label' => 'Role', 'code' => 'main-alternate'], ['id' => 6, 'label' => 'Number', 'code' => 'team-number'], ['id' => 7, 'label' => 'School', 'code' => 'school-name']],
-        'key' => 6, 'nextId' => 8, 'rows' => [['5' => 'Alternate', '6' => '30', '7' => 'Oakbrook Second'], ['5' => '', '6' => '31', '7' => 'Lakeview']]];
-    $f = ins('regforms_form_fields', ['form_definition_id' => $linked, 'field_type' => 'MULTI_COLUMN', 'label' => 'Team again', 'name' => 'team-again', 'help_text' => '',
-        'required' => 0, 'options' => null, 'field_config' => ['table' => $mine], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
+    $x = mcFillFixture('fill');
+    [$linked, $f, $mine] = [$x['linked'], $x['f_again'], $x['again']];
     $save = fn (array $config) => html_entity_decode(editorApply($jar, $token, 'formfield', $f, ['form_definition_id' => $linked, 'field_type' => 'MULTI_COLUMN', 'label' => 'Team again',
         'name' => 'team-again', 'field_config' => json_encode($config)], '&form_definition_id=' . $linked), ENT_QUOTES);
     $fill = fn (string $mode) => ['fieldId' => $x['f_team'], 'mode' => $mode];
