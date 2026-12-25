@@ -8431,7 +8431,9 @@ $T('[13b-5c] Fill from between multi-column questions: refused unless the column
         [$root30] = mcSubmit($x, '30');
         [$root29] = mcSubmit($x, '29');
         $page = fn (string $root) => http('GET', '/registration/' . $x['slug'] . "?linked_to=$root&form=$linked")['body'];
-        check(str_contains($page($root30), '<option value="30" selected>'), 'starting value not filled');
+        $p30 = $page($root30);
+        preg_match_all('#<option value="[^"]*"[^>]*>[^<]*</option>#u', $p30, $opts);
+        check(str_contains($p30, '<option value="30" selected>'), 'starting value not filled: ' . json_encode($opts[0]) . ' ' . substr(strip_tags($p30), 0, 300));
         $p29 = $page($root29);
         check(!str_contains($p29, ' selected>') && !str_contains($p29, 'no longer on the list'), 'a key this table lacks filled or flagged');
 
