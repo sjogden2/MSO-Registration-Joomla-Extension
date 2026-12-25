@@ -364,6 +364,23 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#mod-login-username').count() === 0, 'still on the login form');
     });
 
+    await test('admin: "Show hidden tournaments" (N29) reloads the Tournaments list with hidden ones, and back', async () => {
+        setStatus('it-closed', 'hidden');
+        try {
+            const url = `${SITE}/administrator/index.php?option=com_regforms&view=tournaments&list[limit]=0`;
+            await admin.goto(url + '&show_hidden=0');
+            const listed = () => admin.locator('#tournamentList', { hasText: 'IT Closed' }).count();
+            assert(await listed() === 0, 'hidden listed with the switch off');
+            await Promise.all([admin.waitForNavigation(), admin.locator('#showHiddenTournaments').check()]);
+            assert(await listed() === 1 && await admin.locator('#showHiddenTournaments').isChecked(), 'switch on: hidden not listed');
+            await Promise.all([admin.waitForNavigation(), admin.locator('#showHiddenTournaments').uncheck()]);
+            assert(await listed() === 0 && !(await admin.locator('#showHiddenTournaments').isChecked()), 'switch off again: still listed');
+        } finally {
+            setStatus('it-closed', 'closed');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=0`);
+        }
+    });
+
     await test('admin: Duplicate toolbar button creates a draft copy', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t}`);
         await admin.locator('#toolbar-copy button, button.button-copy').first().click();
@@ -2183,12 +2200,16 @@ function collectErrors(page, sink) {
             // moving to Hidden shows the save-impact dialog first
             await admin.evaluate(() => { Joomla.submitbutton('tournament.save'); });   // returns a promise that waits for the dialog
             await Promise.all([admin.waitForNavigation(), admin.locator('#saveImpactDialog[open] #saveImpactConfirm').click()]);
+            // The list leaves it out (N29) until "Show hidden tournaments" is on
             const row = admin.locator('tr', { has: admin.locator(`a[href*="task=tournament.edit&id=${f.t_closed}"]`) });
+            assert(await row.count() === 0 && await admin.locator('#showHiddenTournaments').isVisible(), 'hidden tournament listed with the switch off');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=1`);
             const badge = row.locator('span.badge.rf-hidden');
             assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
             assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
         } finally {
             setStatus('it-closed', 'closed');
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=0`);
         }
     });
 

@@ -4062,6 +4062,35 @@ $T('[N26] a show rule on a later question of the same form: submit and edit deci
     }
 });
 
+$T('[N29] hidden tournaments are left out of the Tournaments list and the Submissions landing unless "Show hidden tournaments" is on (per user, remembered); the Solver landing is unchanged', function () {
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT N29 Hidden One', 'slug' => 'it-n29-hidden', 'status' => 'hidden', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $hidden = (int) one("SELECT COUNT(*) c FROM jos_regforms_tournaments WHERE status = 'hidden'")['c'];
+    [$jar] = adminSession();
+    $get = fn (string $view, string $extra = '') => http('GET', "/administrator/index.php?option=com_regforms&view=$view&list[limit]=0$extra", null, [], $jar)['body'];
+    $switch = fn (string $page) => preg_match('#<input[^>]*id="showHiddenTournaments"[^>]*>#', $page, $m) ? $m[0] : '';
+    try {
+        foreach (['tournaments', 'submissions'] as $view) {
+            $page = $get($view);
+            check(!str_contains($page, 'IT N29 Hidden One') && str_contains($page, 'IT Open'), "$view: hidden listed by default, or open missing");
+            check($switch($page) !== '' && !str_contains($switch($page), 'checked') && str_contains($page, "Show hidden tournaments ($hidden)"), "$view: switch off with the count");
+            check(str_contains(html_entity_decode($switch($page)), 'show_hidden=1'), "$view: switch does not turn it on");
+        }
+        $page = $get('tournaments', '&show_hidden=1');
+        check(str_contains($page, 'IT N29 Hidden One') && str_contains($switch($page), 'checked') && str_contains(html_entity_decode($switch($page)), 'show_hidden=0'), 'on: hidden not listed or switch not on');
+        // One setting for both lists, kept for the user
+        check(str_contains($get('submissions'), 'IT N29 Hidden One'), 'submissions: the setting is not shared');
+        check(str_contains($get('tournaments'), 'IT N29 Hidden One'), 'tournaments: the setting is not remembered');
+        $get('tournaments', '&show_hidden=0');
+        check(!str_contains($get('submissions'), 'IT N29 Hidden One'), 'off again: still listed');
+        // Solver landing (Q11.10): no switch
+        check($switch($get('schedulesolver', '&show_hidden=1')) === '', 'solver landing has the switch');
+    } finally {
+        $get('tournaments', '&show_hidden=0');
+        q("DELETE FROM jos_regforms_tournaments WHERE id = $t");
+    }
+});
+
 $T('[N27] Shared Sessions off: the draft tournament\'s editor, Submissions page and Tournaments list say a backend login is not a manager on the public site; on (with its session name): no hint, and the draft page opens in test mode', function () {
     $root = getenv('JOOMLA_ROOT');
     check($root && is_file("$root/configuration.php"), 'JOOMLA_ROOT (the dev site) is not set');

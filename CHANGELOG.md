@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.52.0] - Unreleased
+
+Hidden tournaments step out of the way (plan Phase 11b, N29). No database change.
+
+### Added
+- **Show hidden tournaments (N)** switch on the Tournaments list and the Submissions landing page. Off by default:
+  hidden tournaments are left out of both lists. The setting is per user, kept for the session and shared by the two
+  lists; the switch is absent when no tournament is hidden. The Schedule Solver's landing still lists every
+  tournament.
+
 ## [1.51.0] - Unreleased
 
 "Family" wording (plan Phase 11, N23). No database change; text only.

@@ -45,10 +45,12 @@ class TournamentsModel extends ListModel
             ->where($db->quoteName('s.tournament_id') . ' = ' . $db->quoteName('a.id'));
         $query->select('(' . $subQuery2 . ') AS submission_count');
 
-        // Filter by status
+        // Filter by status; hidden tournaments only with "Show hidden tournaments" on (N29)
         $status = $this->getState('filter.status');
         if ($status) {
             $query->where($db->quoteName('a.status') . ' = ' . $db->quote($status));
+        } elseif (!\Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::showHidden()) {
+            $query->where($db->quoteName('a.status') . ' != ' . $db->quote(\Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN));
         }
 
         // Filter by search

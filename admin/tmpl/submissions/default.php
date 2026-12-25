@@ -15,6 +15,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
 <div class="row">
     <div class="col-md-12">
         <div id="j-main-container" class="j-main-container">
+            <?php echo RegformsHelper::hiddenSwitch('index.php?option=com_regforms&view=submissions'); ?>
             <?php if (empty($this->tournaments)) : ?>
                 <div class="alert alert-info">
                     <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
