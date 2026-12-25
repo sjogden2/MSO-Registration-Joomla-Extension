@@ -2441,6 +2441,13 @@ $T('[N34] [[#changes]] lists what an edit changed (shown questions, "Label: old 
         check($changes($before) === $want, 'edit: ' . $changes($before));
         check(rowCount('submission_values', "field_id = {$x['f_company']}") === 0, 'the hidden answer was not cleared');
 
+        // An answer is escaped like every answer in an email (no HTML, no [[placeholder]] from a family's text)
+        $before = mailFiles();
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => '<b>Paid</b> [[coach-email]]']), 'edit with markup');
+        $raw = implode("\n", newMail($before));
+        check(str_contains($raw, '&lt;b&gt;Paid&lt;/b&gt; &#91;&#91;coach-email&#93;&#93;') && !str_contains($raw, '<b>Paid'), 'not escaped: ' . (preg_match('#<div id="changes">(.*?)</div>#s', $raw, $m) ? $m[1] : $raw));
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => 'Paid']), 'edit back');
+
         // Nothing changed: empty
         $before = mailFiles();
         ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => 'Paid']), 'edit without changes');
