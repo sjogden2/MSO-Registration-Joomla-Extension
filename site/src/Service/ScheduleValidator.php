@@ -416,6 +416,52 @@ class ScheduleValidator
     }
 
     /**
+     * Block-event clashes of stored entries (N8 refuses new ones; entries stored before, or whose team's block slots
+     * moved since, keep theirs): entry id => clashes (BlockClash::find(), each with 'team'). Entries without one are
+     * left out. Two queries per schedule configuration with block events.
+     *
+     * @return array<int, array<int, array{first: string, firstStart: string, second: string, secondStart: string, team: string}>>
+     */
+    public function blockClashesOfTournament(int $tournamentId): array
+    {
+        $db = $this->db;
+        $split = fn (string $v) => array_values(array_filter(array_map('trim', explode('|', $v)), fn ($e) => $e !== ''));
+        $out = [];
+        foreach ($this->blockClashConfigs($tournamentId) as $cfg) {
+            $rows = $db->setQuery($db->getQuery(true)
+                ->select(['s.id', 's.parent_submission_id', 'v.value'])
+                ->from($db->quoteName('#__regforms_submission_values', 'v'))
+                ->join('INNER', $db->quoteName('#__regforms_submissions', 's') . ' ON ' . $db->quoteName('s.id') . ' = ' . $db->quoteName('v.submission_id'))
+                ->where($db->quoteName('s.tournament_id') . ' = ' . $tournamentId)
+                ->where($db->quoteName('v.field_id') . ' = ' . (int) $cfg['eventsFieldId']))->loadObjectList() ?: [];
+            if (!$rows || !$cfg['teamFieldId']) {
+                continue;
+            }
+            // The team number: the entry's own answer (events and team on one form) or its parent's
+            $ids = array_unique(array_merge(array_map(fn ($r) => (int) $r->id, $rows), array_map(fn ($r) => (int) $r->parent_submission_id, $rows)));
+            $teams = [];
+            foreach ($db->setQuery($db->getQuery(true)
+                ->select(['submission_id', 'value'])
+                ->from($db->quoteName('#__regforms_submission_values'))
+                ->where($db->quoteName('field_id') . ' = ' . (int) $cfg['teamFieldId'])
+                ->whereIn($db->quoteName('submission_id'), array_values(array_filter($ids))))->loadObjectList() ?: [] as $t) {
+                $teams[(int) $t->submission_id] = trim((string) $t->value);
+            }
+            foreach ($rows as $r) {
+                $team = $teams[(int) $r->id] ?? $teams[(int) $r->parent_submission_id] ?? '';
+                if ($team === '') {
+                    continue;
+                }
+                foreach (BlockClash::find(BlockClash::blocksFor($cfg['blockEvents'], $team), $split((string) $r->value)) as $c) {
+                    $out[(int) $r->id][] = $c + ['team' => $team];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Schedule conflicts of stored entries as they stand today (the admin's flags, U10): entry id => conflicts
      * (ScheduleConflicts::find(), each with 'text'); entries without a conflict are left out. A few queries per form.
      *

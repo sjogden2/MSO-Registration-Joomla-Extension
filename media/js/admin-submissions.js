@@ -70,6 +70,12 @@ document.addEventListener('DOMContentLoaded', function () {
             : `<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="${title}">Schedule conflict</span>`;
     }
 
+    // Block-event clashes (N8) stored before the refusal; the title lists them
+    function clashChip(lines) {
+        if (!lines) return '';
+        return `<span class="badge rf-chip rf-error regforms-block-clash" title="${escapeHtml(lines.join('\n'))}">Block clash</span>`;
+    }
+
     // Email log (U8): shown when the entry has any. Failed and bounced addresses (EmailState::flag, built on the server):
     // red until someone was told, amber when notified; the title lists every address
     function emailFlagChip(flag) {
@@ -206,7 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
                     : '';
                 const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFlag ? ' ' + emailFlagChip(lf.emailFlag) : '')
-                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '');
+                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '') + (lf.blockClash ? ' ' + clashChip(lf.blockClash) : '');
                 const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
                 parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
             }
@@ -243,7 +249,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
                     </td>`);
-                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}</td>`);
+                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}${clashChip(entry.blockClash)}</td>`);
                     for (const lf of (group.linkedForms || [])) {
                         parts.push(linkedCell(lf, entry.linked[lf.id]));
                     }
@@ -483,6 +489,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.test === 'hide' && tr.dataset.test) return false;
             if (v.test === 'only' && !tr.dataset.test) return false;
             if (v.email && !(tr.dataset.email || '').split(' ').includes(v.email)) return false;
+            // problem (N36): any | a kind (the row's data-problems lists its kinds)
+            if (v.problem && !(v.problem === 'any' ? !!tr.dataset.problems : (tr.dataset.problems || '').split(' ').includes(v.problem))) return false;
             for (const [key, want] of Object.entries(v)) {
                 if (key.startsWith('linked-')) {
                     const td = tr.cells[colOf[key]];
@@ -538,6 +546,17 @@ document.addEventListener('DOMContentLoaded', function () {
             apply();
         }));
         document.getElementById('filterClear')?.addEventListener('click', () => set(new URLSearchParams()));
+        // Problems panel (N36): show the row in the table (filters that hide it are cleared), highlighted
+        document.querySelectorAll('.problem-jump').forEach((btn) => btn.addEventListener('click', () => {
+            const tr = table.querySelector(`:scope > tbody > tr.submission-row[data-submission-id="${btn.dataset.submissionId}"]`);
+            if (!tr) return;
+            if (tr.classList.contains('regforms-hidden')) set(new URLSearchParams());
+            tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            tr.classList.remove('rf-row-target');
+            void tr.offsetWidth;   // restart the highlight
+            tr.classList.add('rf-row-target');
+            tr.querySelector('.toggle-expand')?.focus({ preventScroll: true });
+        }));
         document.querySelectorAll('.stat-filter-btn').forEach((btn) => btn.addEventListener('click', () => {
             set(new URLSearchParams(btn.dataset.filter));
             bar.scrollIntoView({ block: 'start' });

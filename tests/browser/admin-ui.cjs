@@ -117,6 +117,12 @@ const SCREENS = (site, f) => {
             await p.locator(`#submissionStats [data-linked-form="${f.overview.perm}"] .stat-filter-btn`).click();
             await p.selectOption('#filterQuestion', String(f.overview.f_tags));
         }],
+        // Problems (N36): the panel open (Duplicate, Not on the list) and the row a Show button points to
+        ['submissions (Problems panel open, a row it points to)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
+            await p.click('#problemsPanel > summary');
+            await p.locator('#problemsTable .problem-jump').last().click();
+            await p.locator('#rootSubmissionsTable tr.rf-row-target').waitFor({ timeout: 10000 });
+        }],
         ['submissions (second root form, no team field)', `${A}&view=submissions&tournament_id=${f.overview.t}&root_form_id=${f.overview.vol}`],
         ['form definition (team field)', `${A}&task=formdefinition.edit&id=${f.overview.team}`],
         // Reminders (plan Phase 7, U8): the page, its preview, and the Submissions page's email flags and dialog

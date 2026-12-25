@@ -5766,6 +5766,50 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
     }
 });
 
+$T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and a card, from the chips\' data; stored block clashes (N8) get a chip on the team row and on the student', function () {
+    $x = blockClashFixture('n36');
+    $o = overviewFixture('n36');
+    [$jar, $token] = adminSession();
+    $page = fn (int $t, string $extra = '') => http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id=$t$extra", null, [], $jar)['body'];
+    try {
+        // Team 4701: its student's stored clash (Birds and Rockets overlap for it)
+        $p = $page($x['t']);
+        $teamId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$x['stored_team']}'")['id'];
+        preg_match('#<tr class="submission-row" data-submission-id="' . $teamId . '"[^>]*>#', $p, $tr);
+        check(str_contains($tr[0] ?? '', 'data-problems="block-clash"'), 'row tokens: ' . ($tr[0] ?? '(no row)'));
+        check(preg_match('#<span class="badge rf-chip rf-error regforms-block-clash" title="Stored Kid: &quot;(\w+)&quot; \(([^)]+)\) and &quot;(\w+)&quot; \(([^)]+)\) overlap for team 4701.">Block clash</span>#', $p, $chip) === 1,
+            'team chip: ' . (preg_match('#regforms-block-clash[^>]*>#', $p, $c) ? $c[0] : '(none)'));
+        check(str_contains($p, '<details class="rf-problems mb-3" id="problemsPanel">'), 'panel missing or open');
+        check(preg_match('#<tr data-problem="block-clash">\s*<td>4701</td>\s*<td><span class="badge rf-chip rf-error">Block clash</span></td>\s*<td class="rf-problem-text">Stored Kid: &quot;#', $p) === 1, 'panel row');
+        check(str_contains($p, 'data-submission-id="' . $teamId . '" title="Show the entry in the table"'), 'jump button');
+        check(str_contains($p, '<option value="block-clash">Block clash (1)</option>') && str_contains($p, '<option value="any">Any problem (1)</option>')
+            && !str_contains($p, '<option value="duplicate">'), 'filter options');
+        check(preg_match('#id="problemsStat".*?<div class="rf-stat-value">1 <span class="rf-stat-of">entry</span></div>\s*<div class="rf-stat-note">Block clash 1</div>.*?data-filter="problem=any">Show only these \(1\)</button>#s', $p) === 1, 'card');
+        // The student, in the expanded row: its own clash, without its name
+        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $teamId], 'GET');
+        $kid = $kids['data']['subFormGroups'][0]['entries'][0] ?? [];
+        check(($kid['blockClash'] ?? null) === ['"' . $chip[1] . '" (' . $chip[2] . ') and "' . $chip[3] . '" (' . $chip[4] . ') overlap for team 4701.'], 'student: ' . json_encode($kid['blockClash'] ?? null));
+
+        // Team status problems: Alpha twice (Duplicate), Zeta (Not on the list); Beta's test entry and Delta are not problems
+        $p = $page($o['t']);
+        preg_match_all('#<tr data-problem="([\w-]+)">\s*<td>(\w+)</td>\s*<td><span class="badge rf-chip ([\w-]+)">([^<]+)</span></td>\s*<td class="rf-problem-text">([^<]*)</td>#', $p, $rows, PREG_SET_ORDER);
+        $got = array_map(fn ($r) => [$r[1], $r[2], $r[3], $r[5]], $rows);
+        check($got === [
+            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one.'],
+            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one.'],
+            ['not-on-list', 'Zeta', 'rf-pending', '&quot;Zeta&quot; is not one of the team question&#039;s choices.'],
+        ], 'panel rows: ' . json_encode($got));
+        check(str_contains($p, '<th scope="col">Team Name</th>'), 'panel header names the team question');
+        check(str_contains($p, 'Problems (3 entries)') && str_contains($p, '<div class="rf-stat-note">Duplicate 2 · Not on the list 1</div>'), 'summary / card note');
+        // No problems (the second root form): no panel, filter or card
+        $p = $page($o['t'], '&root_form_id=' . $o['vol']);
+        check(!str_contains($p, 'problemsPanel') && !str_contains($p, 'filterProblem') && !str_contains($p, 'problemsStat') && !str_contains($p, 'data-problems='), 'problems shown with none');
+    } finally {
+        blockClashCleanup('n36');
+        overviewCleanup(['t' => $o['t']]);
+    }
+});
+
 $T('[N37] Submissions table: the first column holds only the arrow; chips in a Flags column; headers carry their full text; answers are clamped but whole in the page', function () {
     $x = overviewFixture('n37');
     [$jar] = adminSession();

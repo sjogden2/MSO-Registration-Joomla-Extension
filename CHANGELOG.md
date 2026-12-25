@@ -2,6 +2,19 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.55.0] - Unreleased
+
+Problems on the Submissions page (plan Phase 11b, N36). No database change.
+
+### Added
+- **Problems panel** above the Submissions table (collapsed; absent when there are none): one line per problem with
+  the team, the chip, the reason in full and a **Show** button that brings the row into view, outlined. Problems:
+  Duplicate, Not on the list, Schedule conflict, Conflict accepted (a warning), Block clash, and failed or bounced
+  emails.
+- **Problem filter** (Any problem, or one kind) and a **Problems card** in the stats with **Show only these**.
+- **Block clash chip:** entries stored before the N8 refusal (or whose team's block slots moved since) whose
+  student's events overlap for the team. On the team row (naming the student) and on the student.
+
 ## [1.54.0] - Unreleased
 
 A more compact Submissions table (plan Phase 11b, N37). No database change.
