@@ -223,6 +223,24 @@ A stored answer is only checked once it changes, as on the server.
   under the widget. `RegForms.ScheduleConflicts.list()` returns the selected allowed conflicts of the shown widgets
   in page order, each with its `fieldId|time` picks and a line; `form-app.js` lists them in the submit dialog
   (**Submit with schedule conflicts?**, *Go back* / *Submit anyway*) and posts the picks as `accepted_conflicts`.
+- **Paired events** (1.60.0, plan Phase 13a; ADMIN.md "Paired teams"): for a paired question of a team in a pair, the
+  schedule data carries `pairs` (per pair: this team's `role`, the `partner` as people read it — *team 30*, or the
+  multi-column row when the team number is one — and the partner's stored pick: `partnerTime`, `partnerStart`,
+  `partnerEnd`), `pairAllow` and `pairMayBreak` (`PairCheck::forPage()`). Single selection only.
+  - A note above the grid (`.schedule-pair-note`): before the partner has picked, *Paired event: your alternate team is
+    team 30. Your time must overlap theirs by at least a quarter of the event. Whichever team picks first can pick any
+    time.*; once it has, *Paired event: team 30 picked 10:40 AM. Your time must …;* then either *other times are marked;
+    you can still pick one, but you must then move team 30.* (coaches may break the rule) or *other times are greyed
+    out. To move both teams: …*. The rule's wording per ticked set and role is `RegForms.PairRule.rule()`.
+  - A slot that breaks the rule (`RegForms.PairRule.allowed()`, the twin of `PairRule`, on the same case file) gets
+    `pair_break` (WARNING, amber, clickable; tooltip *Breaks the pair rule with team 30 (10:40 AM)*) or, when coaches
+    may not break it, `pair_blocked` (BLOCKED; a tap says *11:40 AM is not allowed with team 30's 10:40 AM (paired
+    event).*). The legend shows the one in use. A selected one adds a red line under the grid
+    (`.schedule-pair-break-note`): *This time breaks the pair rule with team 30 (10:40 AM). You must change team 30's
+    time so both times follow the rule.*
+  - `RegForms.SchedulePairBreaks.list()` feeds the submit dialog (**Submit with a broken pair rule?**, or one dialog
+    *…with schedule conflicts and a broken pair rule?* when both apply) and the posted `accepted_pair_breaks`
+    (`fieldId|time`). The server check is `PairCheck::check()` (SECURITY.md "Server-side validation").
 - **Event state system**: Each event tracks individual states with a priority-based resolver. States are split into 4 types: `BLOCKED` (cannot be selected), `SELECTED` (type of selection — exclusive, only one active at a time), `WARNING` (non-blocking warning), and `DEFAULT`. Available states are defined per schedule variant. Clicking an event rotates through available `SELECTED` states in priority order. Widget selected events are dynamically generated from assigned states rather than tracked individually.
 - **Summary display**: Single-select schedule values are displayed in 12-hour `HH:mm a` format on the submission summary page and in emails (availability variant still shows raw text; "Shown answers" above).
 - Updates a hidden `<input>` with the selected value(s) for form submission.

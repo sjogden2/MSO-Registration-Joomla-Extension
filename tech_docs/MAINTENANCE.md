@@ -114,7 +114,8 @@ inputs. Decide which kind the rule is:
    adds a state to `need()` and the input that drives it — nothing in the search changes.
 2. **Which placements may go together** (capacity, cutoffs, a student's events with passing time, block
    events, paired teams: `PairRule::allowed()`, one function, main team and alternate team, read by the search's
-   `pairCompatible()`/`pairOk()`, the pinned-partner narrowing, `placeInConflict()` and `clashCheck()`). These are applied in the static domains (step 2 of `solve()`), the search's clash
+   `pairCompatible()`/`pairOk()`, the pinned-partner narrowing, `placeInConflict()` and `clashCheck()`; on the site by
+   `PairCheck` (page data, the server check, stored breaks for the report and Problems) and its JS twin in the widget). These are applied in the static domains (step 2 of `solve()`), the search's clash
    checks (`clashes()`, forward checking over students' shared events), `violations()`, and on the public side
    in `ScheduleValidator` and `schedule-timeline.js`. A rule of this kind changes that relation: make it an input on
    the event, and change every place above together; `violations()` is the independent check that the search kept it.

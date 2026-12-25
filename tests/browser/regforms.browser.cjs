@@ -1819,6 +1819,102 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('site: paired event - the note, a time that breaks the rule marked and picked with a warning, the dialog, Submit anyway; greyed out when coaches may not break it; the JS rule matches the server\'s cases', async () => {
+        const json = JSON.stringify;
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--pair-fixture', 'browser'));
+        const slot = (time) => page.locator(`.schedule-question[data-field-id="${x.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        const q = (sel) => page.locator(`.schedule-question[data-field-id="${x.f_bridge}"] ${sel}`);
+        try {
+            // Main team 3; its alternate (team 4) picked 10:20
+            await page.goto(`${SITE}/registration/${x.slug}?linked_to=${x.uuid['3']}&form=${x.sched}`);
+            await slot('11:40 AM').waitFor({ timeout: 15000 });
+
+            // The JS twin of the rule on the server's case file
+            const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/pair-rule-cases.json'), 'utf8'));
+            const got = await page.evaluate((c) => ({
+                scenarios: c.scenarios.map((x) => RegForms.PairRule.scenario(x.main[0], x.main[1], x.alt[0], x.alt[1], x.length)),
+                allow: c.allow.map((x) => RegForms.PairRule.allow(x.stored)),
+            }), cases);
+            cases.scenarios.forEach((c, i) => assert(got.scenarios[i] === c.scenario, `${c.name}: ${got.scenarios[i]}`));
+            cases.allow.forEach((c, i) => assert(json(got.allow[i]) === json(c.allow), `allow ${i}: ${json(got.allow[i])}`));
+
+            assert(await q('.schedule-pair-note').innerText() === 'Paired event: team 4 picked 10:20 AM. Your time must overlap 10:20 AM by at least a quarter of the event; other times are marked; you can still pick one, but you must then move team 4.',
+                'note: ' + json(await q('.schedule-pair-note').innerText()));
+            for (const t of ['10:00 AM', '10:20 AM', '10:40 AM']) {
+                assert(!/pair_break/.test(await slot(t).getAttribute('class')), t + ' marked: ' + await slot(t).getAttribute('class'));
+            }
+            assert(/dp-evt-slot--pair_break/.test(await slot('11:40 AM').getAttribute('class')) && await slot('11:40 AM').getAttribute('title') === 'Breaks the pair rule with team 4 (10:20 AM)',
+                '11:40: ' + await slot('11:40 AM').getAttribute('class') + ' ' + await slot('11:40 AM').getAttribute('title'));
+            const legend = await q('.dp-schedule-legend').innerText();
+            assert(legend.includes('Breaks the pair rule') && !legend.includes('Not allowed (paired event)'), 'legend: ' + legend);
+            assert(await q('.schedule-pair-break-note').isHidden(), 'break note before a pick');
+
+            await slot('11:40 AM').click();
+            assert(await page.inputValue(`.schedule-question[data-field-id="${x.f_bridge}"] .schedule-value`) === '11:40:selected', 'not picked');
+            assert(await q('.schedule-pair-break-note').innerText() === 'This time breaks the pair rule with team 4 (10:20 AM). You must change team 4\'s time so both times follow the rule.',
+                'break note: ' + json(await q('.schedule-pair-break-note').innerText()));
+
+            await page.click('#submitBtn');
+            const dialog = page.locator('dialog[open]');
+            await dialog.waitFor({ timeout: 10000 });
+            assert(await dialog.locator('h2').innerText() === 'Submit with a broken pair rule?', 'title: ' + await dialog.locator('h2').innerText());
+            assert(json(await dialog.locator('ul.schedule-pair-break-list li').allInnerTexts()) === json(['"Bridge" at 11:40 AM breaks the pair rule with team 4 (10:20 AM)']), 'items');
+            await confirmDialog(page, 'Submit anyway');
+            const uuid = await waitForSummary(page);
+            assert(JSON.parse(run('--answers', uuid))[x.f_bridge] === '11:40:selected', 'not stored');
+
+            // The alternate's own page: the main team has picked 11:40 now (10:20 is "apart, alternate before": marked)
+            await page.goto(`${SITE}/registration/${x.slug}?edit_form=${x.alt_entry}`);
+            await slot('10:20 AM').waitFor({ timeout: 15000 });
+            assert((await q('.schedule-pair-note').innerText()).startsWith('Paired event: team 3 picked 11:40 AM. Your time must overlap 11:40 AM'), 'alternate note');
+            // 10:00 and 10:20 are apart and before it; the stored pick (10:20) shows as Selected, with the warning under the grid
+            assert(/pair_break/.test(await slot('10:00 AM').getAttribute('class')) && !/pair_break/.test(await slot('11:40 AM').getAttribute('class')), 'alternate slots');
+            assert(/--selected/.test(await slot('10:20 AM').getAttribute('class')), 'stored pick: ' + await slot('10:20 AM').getAttribute('class'));
+            await page.waitForFunction((id) => !document.querySelector(`.schedule-question[data-field-id="${id}"] .schedule-pair-break-note`).hidden, x.f_bridge, { timeout: 10000 });
+            assert((await q('.schedule-pair-break-note').innerText()).startsWith('This time breaks the pair rule with team 3 (11:40 AM).'), 'stored break note');
+        } finally {
+            run('--pair-fixture', 'browser', 'delete');
+        }
+
+        // Coaches may not break the rule: greyed out, a tap says why and picks nothing
+        const y = JSON.parse(run('--pair-fixture', 'browser-nobreak', 'nobreak'));
+        const slot2 = (time) => page.locator(`.schedule-question[data-field-id="${y.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        try {
+            await page.goto(`${SITE}/registration/${y.slug}?linked_to=${y.uuid['3']}&form=${y.sched}`);
+            await slot2('11:40 AM').waitFor({ timeout: 15000 });
+            const q2 = (sel) => page.locator(`.schedule-question[data-field-id="${y.f_bridge}"] ${sel}`);
+            assert((await q2('.schedule-pair-note').innerText()).endsWith('other times are greyed out. To move both teams: first move one to a time that still follows the rule with the other\'s, then move the other.'), 'note');
+            assert(/dp-evt-slot--pair_blocked/.test(await slot2('11:40 AM').getAttribute('class')), 'not greyed out');
+            await slot2('11:40 AM').click();
+            assert(await page.inputValue(`.schedule-question[data-field-id="${y.f_bridge}"] .schedule-value`) === '', 'a greyed-out time was picked');
+            assert(await q2('.schedule-blocked-note').innerText() === '11:40 AM is not allowed with team 4\'s 10:20 AM (paired event).', 'blocked note: ' + await q2('.schedule-blocked-note').innerText());
+            // The alternate's page when the main team has not picked
+            await page.goto(`${SITE}/registration/${y.slug}?edit_form=${y.alt_entry}`);
+            await slot2('10:00 AM').waitFor({ timeout: 15000 });
+            assert(await q2('.schedule-pair-note').innerText() === 'Paired event: your main team is team 3. Your time must overlap theirs by at least a quarter of the event. Whichever team picks first can pick any time.',
+                'free note: ' + await q2('.schedule-pair-note').innerText());
+        } finally {
+            run('--pair-fixture', 'browser-nobreak', 'delete');
+        }
+
+        // Only "no overlap, alternate after main": the alternate's page with the main team at 10:00 - 10:40 and 11:40
+        // are open, 10:00 and 10:20 (overlapping) greyed out
+        const z = JSON.parse(run('--pair-fixture', 'browser-apart', 'apart'));
+        const slot3 = (time) => page.locator(`.schedule-question[data-field-id="${z.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        try {
+            await page.goto(`${SITE}/registration/${z.slug}?linked_to=${z.uuid['4']}&form=${z.sched}`);
+            await slot3('10:40 AM').waitFor({ timeout: 15000 });
+            const states = {};
+            for (const t of ['10:00 AM', '10:20 AM', '10:40 AM', '11:40 AM']) states[t] = /pair_blocked/.test(await slot3(t).getAttribute('class'));
+            assert(json(states) === json({ '10:00 AM': true, '10:20 AM': true, '10:40 AM': false, '11:40 AM': false }), 'alternate after and apart: ' + json(states));
+            assert((await page.locator(`.schedule-question[data-field-id="${z.f_bridge}"] .schedule-pair-note`).innerText())
+                .startsWith('Paired event: team 3 picked 10:00 AM. Your time must start after 10:00 AM and share less than a quarter of the event with it;'), 'apart note');
+        } finally {
+            run('--pair-fixture', 'browser-apart', 'delete');
+        }
+    });
+
     await test('admin: Submissions conflict chips carry the conflicts as text in their titles (quotes and markup in a name)', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--conflict-fixture', 'titles', 'hostile'));
@@ -2034,6 +2130,8 @@ function collectErrors(page, sink) {
         await admin.locator('.pair-row').nth(1).locator('.pr-alt').fill('8');
         await admin.locator('#pairEvents input').first().check();
         await admin.locator('#pairCloserElsewhere').uncheck();
+        assert(await admin.locator('#pairCoachesMayBreak').isChecked(), 'coaches may break the rule: on by default');
+        await admin.locator('#pairCoachesMayBreak').uncheck();
 
         await saveAndWait();
         await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
@@ -2041,6 +2139,7 @@ function collectErrors(page, sink) {
         assert(json(await pairEvents()) === json(['[x] Oral Argument', '[x] Rocks']), 'after save: ' + json(await pairEvents()));
         assert(json(await pairs()) === json(['3+4', '007+8']), 'pairs after save: ' + json(await pairs()));
         assert(json(await allow()) === json(['[ ] overlapAfter', '[x] apartAfter', '[ ] overlapBefore']) && !(await admin.locator('#pairCloserElsewhere').isChecked()), 'allowed combinations after save: ' + json(await allow()));
+        assert(!(await admin.locator('#pairCoachesMayBreak').isChecked()), 'coaches may break the rule after save');
         assert(await admin.locator('.solver-cutoff-row').count() === 1, 'removed cutoff row came back');
         await toolbar('formdefinition.cancel');
     });

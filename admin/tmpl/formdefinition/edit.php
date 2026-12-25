@@ -324,6 +324,11 @@ $viewOrEdit = fn (string $what) => $this->locked
                     <?php endforeach; ?>
                     <p class="small text-muted mt-1 mb-0">The first and third are the old rule (overlap, either order). Alternate before the main team without overlap is never allowed.</p>
                 </div>
+                <div class="form-check mb-2">
+                    <input type="checkbox" class="form-check-input" id="pairCoachesMayBreak"<?php echo $pairing['coachesMayBreak'] ? ' checked' : ''; ?>>
+                    <label class="form-check-label" for="pairCoachesMayBreak">Coaches may break the pair rule (with a warning)</label>
+                    <div class="small text-muted">On the self-schedule page, once the paired team has a time, times that break the rule are marked and can still be picked: the coach confirms it on submit and must then move the other team. Off: those times are greyed out. Either way the Schedule report flags every break.</div>
+                </div>
                 <div class="form-check mb-3">
                     <input type="checkbox" class="form-check-input" id="pairCloserElsewhere"<?php echo $pairing['closerElsewhere'] ? ' checked' : ''; ?>>
                     <label class="form-check-label" for="pairCloserElsewhere">Also prefer closer start times in the other self-schedule events</label>
