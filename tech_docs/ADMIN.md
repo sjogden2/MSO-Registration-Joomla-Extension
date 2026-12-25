@@ -185,6 +185,11 @@ List of all tournaments with status badges (hover a badge for what the status me
     event, team and slots named: a team in two timeslots of one block event ("Team 12 is in Oral Argument
     at 9:00 and 9:30."), a range that runs backwards, a range of more than 1000 teams, a space instead of a
     comma. Two block events with the same full name are separate events. The list is stored as typed.
+  - **Block events refuse clashing events on the registration form** (N8, 1.46.0): a student cannot tick two events
+    whose block-event slots for the team overlap. The family sees both events, their times and the team, and *Contact
+    your tournament director to discuss your options.* — the accommodation is moving that team's slot in one of the
+    block events. Managers and the CSV import get the same refusal. Entries stored before (or before a slot moved) are
+    not re-checked until their events change. Rules: [SECURITY.md](SECURITY.md#server-side-validation).
   - **Passing time** (a block event's, and a SCHEDULE field's in the field editor) is minutes, 0 or more: a
     negative value blocks Save, and the server (and the definition import) refuses it with the same message
     ("Block event 2 (R): the passing time cannot be negative (-10). Enter 0 or more minutes."). The Schedule

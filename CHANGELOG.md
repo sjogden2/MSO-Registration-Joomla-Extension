@@ -2,6 +2,28 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.46.0] - Unreleased
+
+Block-event clashes are refused on the events question (plan Phase 11, N8). Rules: `tech_docs/SECURITY.md`
+"Server-side validation". No database change.
+
+### Added
+- **A student cannot tick two events whose block-event times overlap for the team.** The registration form says so
+  under the events question as soon as the second event is ticked (or the team number changes), and Submit stops
+  there: *"Amazing Arthropods" (11:00 AM) and "Rock Hound" (11:00 AM) overlap for team 23, so a student cannot take
+  both. Contact your tournament director to discuss your options.* The server refuses the same, on new entries and on
+  edits that change the events, for managers and in the CSV import too. The accommodation is the director's: move the
+  team's slot in one of the block events.
+- Overlap only: events back to back, or within each other's passing time, are not refused.
+- Entries stored before this check (or before a slot moved) are kept and not re-checked until their events change. On
+  the 2026 entries that is 2 of 1,105 students (teams 23 and 39).
+- A page whose team number is stored above (a student's own page) gets only that team's block times, never the team
+  number; its message says "your team".
+
+### Changed
+- `validation.js`: a checkbox question keeps a page check's message (`data-custom-error`) when the browser's own
+  checks re-run.
+
 ## [1.45.0] - Unreleased
 
 Self-schedule: a slot that cannot be picked says why (plan Phase 11, N45). Details: `tech_docs/FRONTEND.md`

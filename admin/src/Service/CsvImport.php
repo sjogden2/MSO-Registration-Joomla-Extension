@@ -239,6 +239,8 @@ final class CsvImport
                 $limits->check($values, $fieldDefs, $existing ? (int) $existing->id : null, $stored);
                 // An admin's import: conflicts a question allows count as confirmed; others are refused like on the site
                 $schedule->validateScheduleSelection($values, $formDef, $fieldDefs, $existing ? (int) $existing->id : null, $stored, $parentId ?: null, null);
+                // Block-event clashes (N8): refused like on the site, when the events answer is new or changed
+                $schedule->checkBlockClashes($values, $formDef, $stored, $parentAnswers);
             } catch (ValidationException $ex) {
                 $refuse($ex->getMessage());
                 continue;

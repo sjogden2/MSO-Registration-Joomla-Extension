@@ -87,6 +87,17 @@
             }
         },
         {
+            "name": "com_regforms.block-clash",
+            "type": "script",
+            "uri": "com_regforms/block-clash.js",
+            "dependencies": [
+                "com_regforms.team-list"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.form-app",
             "type": "script",
             "uri": "com_regforms/form-app.js",
@@ -95,7 +106,8 @@
                 "com_regforms.dialogs",
                 "com_regforms.submit-responses",
                 "com_regforms.validation",
-                "com_regforms.show-rules"
+                "com_regforms.show-rules",
+                "com_regforms.block-clash"
             ],
             "attributes": {
                 "defer": true

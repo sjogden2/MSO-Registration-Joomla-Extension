@@ -23,9 +23,10 @@ RegForms.Validation = (function () {
 
         if (checkboxGroup?.length > 0) {
             const isRequired = questionContainer.querySelector('.questionTitle.required') !== null;
+            // data-custom-error: a page check the browser does not know (block-event clashes, N8)
             const message = (isRequired && checkboxGroup.filter(el => el.checked).length === 0)
                 ? 'Please select one or more of these.'
-                : '';
+                : (questionContainer.dataset.customError || '');
             checkboxGroup.forEach(el => el.setCustomValidity(message));
         }
         if (!field.checkValidity()) {

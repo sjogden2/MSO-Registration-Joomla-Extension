@@ -1,0 +1,564 @@
+{
+    "blocksFor": [
+        {
+            "name": "a team in ranges and lists, every block event it is listed in",
+            "blockEvents": [
+                {
+                    "fullName": "Rockets",
+                    "abbreviation": "RK",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:00",
+                            "teams": "4700-4705"
+                        },
+                        {
+                            "day": "Sat",
+                            "startTime": "10:00",
+                            "teams": "4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Birds",
+                    "abbreviation": "BD",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:15",
+                            "teams": "4701, 4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Fish",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:30",
+                            "teams": "4701"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Bridges",
+                    "length": 45,
+                    "timeslots": [
+                        {
+                            "day": "Sun",
+                            "startTime": "09:00",
+                            "teams": "4701"
+                        }
+                    ]
+                }
+            ],
+            "team": "4701",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ]
+        },
+        {
+            "name": "leading zeros are the same team",
+            "blockEvents": [
+                {
+                    "fullName": "Rockets",
+                    "abbreviation": "RK",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:00",
+                            "teams": "4700-4705"
+                        },
+                        {
+                            "day": "Sat",
+                            "startTime": "10:00",
+                            "teams": "4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Birds",
+                    "abbreviation": "BD",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:15",
+                            "teams": "4701, 4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Fish",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:30",
+                            "teams": "4701"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Bridges",
+                    "length": 45,
+                    "timeslots": [
+                        {
+                            "day": "Sun",
+                            "startTime": "09:00",
+                            "teams": "4701"
+                        }
+                    ]
+                }
+            ],
+            "team": "04701",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ]
+        },
+        {
+            "name": "a team listed in a later slot",
+            "blockEvents": [
+                {
+                    "fullName": "Rockets",
+                    "abbreviation": "RK",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:00",
+                            "teams": "4700-4705"
+                        },
+                        {
+                            "day": "Sat",
+                            "startTime": "10:00",
+                            "teams": "4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Birds",
+                    "abbreviation": "BD",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:15",
+                            "teams": "4701, 4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Fish",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:30",
+                            "teams": "4701"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Bridges",
+                    "length": 45,
+                    "timeslots": [
+                        {
+                            "day": "Sun",
+                            "startTime": "09:00",
+                            "teams": "4701"
+                        }
+                    ]
+                }
+            ],
+            "team": "4710",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 10:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                }
+            ]
+        },
+        {
+            "name": "no team number: no block times",
+            "blockEvents": [
+                {
+                    "fullName": "Rockets",
+                    "abbreviation": "RK",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:00",
+                            "teams": "4700-4705"
+                        },
+                        {
+                            "day": "Sat",
+                            "startTime": "10:00",
+                            "teams": "4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Birds",
+                    "abbreviation": "BD",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:15",
+                            "teams": "4701, 4710"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Fish",
+                    "length": 30,
+                    "timeslots": [
+                        {
+                            "day": "Sat",
+                            "startTime": "09:30",
+                            "teams": "4701"
+                        }
+                    ]
+                },
+                {
+                    "fullName": "Bridges",
+                    "length": 45,
+                    "timeslots": [
+                        {
+                            "day": "Sun",
+                            "startTime": "09:00",
+                            "teams": "4701"
+                        }
+                    ]
+                }
+            ],
+            "team": " ",
+            "blocks": []
+        },
+        {
+            "name": "a slot without a day",
+            "blockEvents": [
+                {
+                    "fullName": "Rockets",
+                    "length": 20,
+                    "timeslots": [
+                        {
+                            "startTime": "13:05",
+                            "teams": "1"
+                        }
+                    ]
+                }
+            ],
+            "team": "1",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "13:05",
+                    "length": 20
+                }
+            ]
+        }
+    ],
+    "find": [
+        {
+            "name": "two ticked events that overlap",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [
+                "Rockets",
+                "Birds"
+            ],
+            "clashes": [
+                {
+                    "first": "Rockets",
+                    "firstStart": "Sat 09:00",
+                    "second": "Birds",
+                    "secondStart": "Sat 09:15"
+                }
+            ]
+        },
+        {
+            "name": "one ends as the other starts: no clash (overlap only, no passing time)",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [
+                "Rockets",
+                "Fish"
+            ],
+            "clashes": []
+        },
+        {
+            "name": "three events: each overlapping pair, earliest first",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [
+                "Fish",
+                "Birds",
+                "Rockets"
+            ],
+            "clashes": [
+                {
+                    "first": "Rockets",
+                    "firstStart": "Sat 09:00",
+                    "second": "Birds",
+                    "secondStart": "Sat 09:15"
+                },
+                {
+                    "first": "Birds",
+                    "firstStart": "Sat 09:15",
+                    "second": "Fish",
+                    "secondStart": "Sat 09:30"
+                }
+            ]
+        },
+        {
+            "name": "same time on another day",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [
+                "Rockets",
+                "Bridges"
+            ],
+            "clashes": []
+        },
+        {
+            "name": "an event that is not a block event for the team",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 10:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                }
+            ],
+            "events": [
+                "Rockets",
+                "Birds",
+                "Oral Argument"
+            ],
+            "clashes": []
+        },
+        {
+            "name": "one event",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [
+                "Birds"
+            ],
+            "clashes": []
+        },
+        {
+            "name": "no events",
+            "blocks": [
+                {
+                    "name": "Rockets",
+                    "start": "Sat 09:00",
+                    "length": 30
+                },
+                {
+                    "name": "Birds",
+                    "start": "Sat 09:15",
+                    "length": 30
+                },
+                {
+                    "name": "Fish",
+                    "start": "Sat 09:30",
+                    "length": 30
+                },
+                {
+                    "name": "Bridges",
+                    "start": "Sun 09:00",
+                    "length": 45
+                }
+            ],
+            "events": [],
+            "clashes": []
+        }
+    ],
+    "message": [
+        {
+            "clashes": [
+                {
+                    "first": "Rockets",
+                    "firstStart": "Sat 09:00",
+                    "second": "Birds",
+                    "secondStart": "Sat 09:15"
+                }
+            ],
+            "team": "team 4701",
+            "message": "\"Rockets\" (Sat 9:00 AM) and \"Birds\" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options."
+        },
+        {
+            "clashes": [
+                {
+                    "first": "Rockets",
+                    "firstStart": "13:05",
+                    "second": "Birds",
+                    "secondStart": "12:30"
+                },
+                {
+                    "first": "Fish",
+                    "firstStart": "00:15",
+                    "second": "Birds",
+                    "secondStart": "12:30"
+                }
+            ],
+            "team": "your team",
+            "message": "\"Rockets\" (1:05 PM) and \"Birds\" (12:30 PM) overlap for your team, so a student cannot take both. \"Fish\" (12:15 AM) and \"Birds\" (12:30 PM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options."
+        }
+    ]
+}

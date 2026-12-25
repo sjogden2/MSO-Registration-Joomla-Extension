@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Service\EmailService;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\Answers;
+use Joomla\Component\Regforms\Site\Service\BlockClash;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\OptionLimits;
 use Joomla\Component\Regforms\Site\Service\RuleCleanup;
@@ -587,6 +588,8 @@ class FormModel extends BaseDatabaseModel
                     $this->optionLimits()->check($own, $fieldDefs);
                     $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null, [],
                         $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data));
+                    // N8: two ticked events whose block times overlap for the team (its number in this request or stored)
+                    $this->getScheduleValidator()->checkBlockClashes($own, $formDef, [], $parentAnswers);
 
                     $now = Factory::getDate()->toSql();
                     $submission = (object) [
@@ -749,6 +752,50 @@ class FormModel extends BaseDatabaseModel
         return (new Answers($this->getDatabase()))->forEntry($submissionId);
     }
 
+    /**
+     * What the page needs to refuse block-event clashes live (N8): per schedule configuration whose events question is
+     * on the page, its block schedule. With the team number question on the page too, the block events with their
+     * team lists (the page checks as the number is typed); otherwise only the times of the team stored above (the
+     * team number itself is not put in the page). Empty when no events question on the page has block events.
+     *
+     * @param int[] $formIds the forms on the page (main section and its sub-forms)
+     */
+    public function getBlockClashPage(int $tournamentId, array $formIds, ?string $aboveUuid, ?string $editUuid): array
+    {
+        $configs = $this->getScheduleValidator()->blockClashConfigs($tournamentId);
+        if (!$configs) {
+            return [];
+        }
+        $validator = $this->getSubmissionValidator();
+        $onPage = [];
+        foreach ($formIds as $formId) {
+            $onPage += array_flip(array_keys($validator->getFields((int) $formId)));
+        }
+        $out = [];
+        $above = null;
+        foreach ($configs as $cfg) {
+            if (!isset($onPage[$cfg['eventsFieldId']])) {
+                continue;
+            }
+            if (isset($onPage[$cfg['teamFieldId']])) {
+                $out[] = ['eventsFieldId' => $cfg['eventsFieldId'], 'teamFieldId' => $cfg['teamFieldId'],
+                    'blockEvents' => array_map(fn ($be) => ['fullName' => (string) ($be['fullName'] ?? ''), 'length' => (int) ($be['length'] ?? 0),
+                        'timeslots' => array_map(fn ($ts) => ['day' => (string) ($ts['day'] ?? ''), 'startTime' => (string) ($ts['startTime'] ?? ''),
+                            'teams' => (string) ($ts['teams'] ?? '')], $be['timeslots'] ?? [])], $cfg['blockEvents'])];
+                continue;
+            }
+            if ($above === null) {
+                $aboveId = $aboveUuid ? $this->getSubmissionIdByUuid($aboveUuid)
+                    : ($editUuid ? (int) ($this->getSubmissionByUuid($editUuid)->parent_submission_id ?? 0) : 0);
+                $above = $aboveId ? $this->ruleCleanup()->chainAnswers($aboveId) : [];
+            }
+            $out[] = ['eventsFieldId' => $cfg['eventsFieldId'], 'teamFieldId' => 0, 'teamLabel' => 'your team',
+                'blocks' => BlockClash::blocksFor($cfg['blockEvents'], (string) ($above[$cfg['teamFieldId']] ?? ''))];
+        }
+
+        return $out;
+    }
+
     private function getSubmissionIdByUuid(string $uuid): int
     {
         $db = $this->getDatabase();
@@ -847,6 +894,7 @@ class FormModel extends BaseDatabaseModel
                 $this->optionLimits()->check($own, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous,
                     (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data));
+                $this->getScheduleValidator()->checkBlockClashes($own, $formDef, $previous, $parentAnswers);   // N8, when the events change
 
                 // Stored, with a history row per changed answer (#81); answers of questions a show rule now
                 // hides are removed (#6), here and in the entries below this one; Write back answers go to the

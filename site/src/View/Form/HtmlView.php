@@ -26,6 +26,9 @@ class HtmlView extends BaseHtmlView
     public $primaryFormData;
     public $subFormStructures;
     public $existingSubFormEntries;
+    /** Block schedules for the live block-clash check (N8, FormModel::getBlockClashPage()). */
+    public array $blockClash = [];
+
     /** TournamentStatus::MODE_* — live, test (draft, managers), locked (closed) or manager (closed, managers). */
     public $displayMode = TournamentStatus::MODE_LIVE;
     /** Whether this visitor's submit / edit / delete requests are accepted (summary buttons). */
@@ -177,6 +180,12 @@ class HtmlView extends BaseHtmlView
                     $this->subFormStructures[$child->id] = $model->getFormStructure((int) $child->id, null, null, true, $this->fkValue ?: null);
                 }
             }
+        }
+
+        // Block-event clashes on the events question (N8), checked live on pages that can submit
+        if ($this->canWrite) {
+            $this->blockClash = $model->getBlockClashPage((int) $this->tournament->id, array_merge([$this->formDefinitionId], array_keys($this->subFormStructures)),
+                $this->fkValue ?: null, $this->isEdit ? $this->submissionUuid : null);
         }
 
         // Set page title
