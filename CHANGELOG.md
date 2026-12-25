@@ -17,7 +17,8 @@ A more compact Submissions table (plan Phase 11b, N37). No database change.
 - **A cut answer** ends in "…" and is a button: clicking it (or Enter / Space) opens the row and brings the answer
   into view, highlighted.
 - **The expanded row starts with Answers:** the entry's own answered questions in full, in form order, then its
-  linked forms and sub-forms (nested entries alike). It stays in the visible part of a table scrolled sideways.
+  linked forms and sub-forms (nested entries alike). Opening a row at a cut answer scrolls a table that was scrolled
+  sideways back to its left edge, where the Answers start.
 - The sort saved in a page link (`#sort=<n>.asc`) counts columns from the arrow, so a link saved before this version
   sorts by the column to the left of the one it used to.
 

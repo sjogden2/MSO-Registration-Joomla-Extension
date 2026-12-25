@@ -254,23 +254,10 @@
     margin-left: 0.25rem;
 }
 
-/* The expanded row's Answers: label and full answer, in form order. It follows the horizontal scroll of its
-   table (--rf-scroll-left, set by admin-submissions.js), so a cut answer opened from a column far right is on screen. */
-.submissions-hierarchy .table-responsive {
-    --rf-scroll-left: 0px;
-    --rf-scroll-width: 60rem;
-}
+/* The expanded row's Answers: label and full answer, in form order. Opening a row at an answer scrolls the table
+   back to its left edge, where they start (admin-submissions.js openAt). */
 .expanded-cell > .rf-answers-section {
-    display: inline-block;
-    max-width: min(60rem, calc(var(--rf-scroll-width) - 3.5rem));
-    transform: translateX(var(--rf-scroll-left));
-}
-/* the rest of the row's text (linked forms, sub-form headings) follows it; the nested tables scroll with the table */
-.expanded-cell > .linked-forms-section,
-.expanded-cell > .subform-group > h6,
-.expanded-cell > .subform-group > p {
-    width: fit-content;
-    transform: translateX(var(--rf-scroll-left));
+    max-width: min(60rem, 80vw);
 }
 .rf-answers {
     display: grid;

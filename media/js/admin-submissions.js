@@ -123,12 +123,8 @@ document.addEventListener('DOMContentLoaded', function () {
             : '';
     }
 
-    // Mark the answers that do not fit in 2 lines: they become a button that shows them in full. Also gives each table's
-    // scroller its visible width (CSS --rf-scroll-width: the expanded rows' text is no wider)
+    // Mark the answers that do not fit in 2 lines: they become a button that shows them in full
     function markCut(scope) {
-        scope.querySelectorAll('.table-responsive').forEach((box) => box.style.setProperty('--rf-scroll-width', box.clientWidth + 'px'));
-        const own = scope.closest?.('.table-responsive');
-        if (own) own.style.setProperty('--rf-scroll-width', own.clientWidth + 'px');
         scope.querySelectorAll('td.rf-answer > .rf-clamp').forEach((div) => {
             if (div.offsetParent === null) return;   // in a closed row: measured when it opens
             const cut = div.scrollHeight > div.clientHeight + 1;
@@ -155,10 +151,13 @@ document.addEventListener('DOMContentLoaded', function () {
         (isOpen ? Promise.resolve() : handleToggle(btn)).then(() => {
             const item = row.nextElementSibling?.querySelector(`:scope > td > .rf-answers-section .rf-answer-item[data-answer-col="${col}"]`);
             if (!item) return;
-            // Vertical only: the section is sticky (scrollIntoView would also move the table sideways), and the item is
-            // display: contents (no box), so measure its label
-            const box = item.firstElementChild.getBoundingClientRect();
-            window.scrollBy({ top: box.top - window.innerHeight / 2, behavior: 'smooth' });
+            // The Answers start at the row's left edge: scroll the tables (a nested one and the root's) back to it, and the
+            // page to the answer. The item is display: contents (no box), so measure its label.
+            for (let box = item.closest('.table-responsive'); box; box = box.parentElement.closest('.table-responsive')) {
+                box.scrollTo({ left: 0, behavior: 'smooth' });
+            }
+            const label = item.firstElementChild.getBoundingClientRect();
+            window.scrollBy({ top: label.top - window.innerHeight / 2, behavior: 'smooth' });
             item.classList.remove('rf-answer-target');
             void item.offsetWidth;   // restart the highlight
             item.classList.add('rf-answer-target');
@@ -176,14 +175,6 @@ document.addEventListener('DOMContentLoaded', function () {
         e.preventDefault();
         openAt(div.parentElement);
     });
-    // A table's horizontal scroll, for its expanded rows' Answers (CSS --rf-scroll-left)
-    document.addEventListener('scroll', (e) => {
-        const box = e.target;
-        if (box instanceof Element && box.matches('.submissions-hierarchy .table-responsive')) {
-            box.style.setProperty('--rf-scroll-left', box.scrollLeft + 'px');
-        }
-    }, true);
-
     let resizeTimer = null;
     window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);

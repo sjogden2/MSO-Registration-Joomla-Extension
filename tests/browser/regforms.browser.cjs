@@ -2645,15 +2645,18 @@ function collectErrors(page, sink) {
             const head = await admin.locator('#rootSubmissionsTable thead th.rf-col-answer .rf-th-text').first().evaluate((e) => [getComputedStyle(e).webkitLineClamp, parseFloat(getComputedStyle(e).minWidth) / parseFloat(getComputedStyle(document.documentElement).fontSize)]);
             assert(head[0] === '3' && head[1] === 7, 'header clamp / width: ' + head.join(' '));
 
-            // A narrow window scrolls the table sideways: the Answers stay in its visible part
+            // A narrow window scrolls the table sideways: opening at an answer scrolls it back to the Answers
             await admin.setViewportSize({ width: 900, height: vp.height });
             try {
                 const scroller = admin.locator('#rootSubmissionsTable').locator('xpath=ancestor::div[contains(@class, "table-responsive")][1]');
                 await scroller.evaluate((b) => { b.scrollLeft = b.scrollWidth; });
                 await admin.waitForTimeout(200);
-                const [box2, sec] = await Promise.all([scroller.boundingBox(), admin.locator('tr.expanded-row .rf-answers-section').first().boundingBox()]);
                 assert(await scroller.evaluate((b) => b.scrollLeft) > 0, 'the table does not scroll at 900 px');
-                assert(sec.x >= box2.x && sec.x + sec.width <= box2.x + box2.width + 1, `Answers outside the visible table: ${JSON.stringify(sec)} in ${JSON.stringify(box2)}`);
+                await note.focus();
+                await admin.keyboard.press('Enter');
+                await admin.waitForTimeout(800);
+                const [box2, sec] = await Promise.all([scroller.boundingBox(), admin.locator('tr.expanded-row .rf-answers-section').first().boundingBox()]);
+                assert(sec.x >= box2.x && sec.x < box2.x + box2.width - 100, `Answers not in the visible table: ${JSON.stringify(sec)} in ${JSON.stringify(box2)}`);
             } finally {
                 await admin.setViewportSize(vp);
             }

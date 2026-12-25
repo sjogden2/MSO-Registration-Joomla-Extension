@@ -550,8 +550,8 @@ something else is refused, naming the other change.
     one ends in "…", is underlined dotted and is a button (click, or Enter / Space): it opens the row and brings that
     answer into view, highlighted. Search still finds the whole answer.
   - **Expanded row** (1.54.0, N37): starts with **Answers**, the entry's own answered questions in full, in form
-    order; then its linked forms and sub-forms. Nested entries alike. The text of the expanded row stays in the visible
-    part of a wide table that is scrolled sideways.
+    order; then its linked forms and sub-forms. Nested entries alike. Opening a row at a cut answer scrolls a table that
+    was scrolled sideways back to its left edge, where the Answers start.
   - The sort in the URL (`#sort=<column>.<asc|desc>`) counts columns from the arrow: Flags moved every column one to
     the right in 1.54.0, so a link saved before sorts by the column to the left of the one it used to.
   - **A linked form's column** (1.30.0, replaces the single *Linked* count): where an entry has at most one (a linked
