@@ -255,9 +255,12 @@
 }
 
 /* The expanded row's Answers: label and full answer, in form order. Opening a row at an answer scrolls the table
-   back to its left edge, where they start (admin-submissions.js openAt). */
+   back to its left edge, where they start (admin-submissions.js openAt); no wider than the table's visible part. */
+.submissions-hierarchy .table-responsive {
+    container-type: inline-size;
+}
 .expanded-cell > .rf-answers-section {
-    max-width: min(60rem, 80vw);
+    max-width: min(60rem, calc(100cqw - 3.5rem));
 }
 .rf-answers {
     display: grid;
