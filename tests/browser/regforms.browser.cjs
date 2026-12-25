@@ -2093,6 +2093,63 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: a multi-column Team Number Field - pair and cutoff inputs suggest its rows, a pair shows its rows (or Not a row), a timeslot picks its teams from the rows', async () => {
+        const json = JSON.stringify;
+        const run = path.join(__dirname, '../integration/run.php');
+        const x = JSON.parse(execFileSync('php', [run, '--pair-fixture', 'browser-rows', 'rows']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const chip = (i, which) => admin.locator('.pair-row').nth(i).locator('.pr-' + which + '-row');
+        try {
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+            await admin.locator('details#scheduleConfigDetails summary').click();
+            // Suggestions: the key column, each labelled with its row
+            const options = await admin.locator('#teamRowsList option').evaluateAll((os) => os.map((o) => o.value + '=' + o.label));
+            assert(json(options) === json(['1=School 1 — 1', '2=School 2 — 2', '3=School 3 — 3', '4=School 4 — 4', '5=School 5 — 5', '6=School 6 — 6', '7 B=School 7 — 7 B']), 'suggestions: ' + json(options));
+            await admin.locator('#addSolverCutoffBtn').click();   // an added row gets them too
+            for (const sel of ['.pr-main', '.pr-alt', '.sc-maxTeam']) {
+                const lists = await admin.locator(sel).evaluateAll((els) => els.map((e) => e.getAttribute('list')));
+                assert(lists.length > 0 && lists.every((l) => l === 'teamRowsList'), sel + ' list: ' + json(lists));
+            }
+            // The stored pair shows its rows; a number the table lacks is flagged, and the chip follows typing
+            assert(await chip(0, 'main').textContent() === 'School 3 — 3' && await chip(0, 'alt').textContent() === 'School 4 — 4', 'pair rows');
+            await admin.locator('.pair-row').first().locator('.pr-alt').fill('99');
+            assert(await chip(0, 'alt').textContent() === 'Not a row' && /rf-pending/.test(await chip(0, 'alt').getAttribute('class')), 'not a row: ' + await chip(0, 'alt').textContent());
+            await admin.locator('.pair-row').first().locator('.pr-alt').fill('6');
+            assert(await chip(0, 'alt').textContent() === 'School 6 — 6', 'typed: ' + await chip(0, 'alt').textContent());
+            await admin.locator('.solver-cutoff-row .remove-solver-row-btn').click();
+            await admin.locator('#addPairBtn').click();
+            assert(await admin.locator('.pair-row').nth(1).locator('.pr-main').getAttribute('list') === 'teamRowsList' && await chip(1, 'main').count() === 0, 'an added empty pair');
+
+            // Pick teams: ticked = the slot's list; a key with a space cannot be listed; OK writes the ticked keys in table order
+            const slot = admin.locator('.timeslot-row').first();
+            await slot.locator('.ts-pick').click();
+            const dialog = admin.locator('.rf-team-pick-dialog');
+            assert(await dialog.evaluate((d) => d.open), 'the dialog is not open');
+            const boxes = () => dialog.locator('.form-check').evaluateAll((els) => els.map((e) => (e.querySelector('input').disabled ? '(-) ' : e.querySelector('input').checked ? '[x] ' : '[ ] ') + e.querySelector('label').textContent));
+            assert(json(await boxes()) === json(['[x] School 1 — 1', '[ ] School 2 — 2', '[x] School 3 — 3', '[ ] School 4 — 4', '[ ] School 5 — 5', '[ ] School 6 — 6',
+                '(-) School 7 — 7 B (its key holds a space or comma: not usable in a team list)']), 'boxes: ' + json(await boxes()));
+            await dialog.locator('.form-check-input').nth(0).uncheck();
+            await dialog.locator('.form-check-input').nth(4).check();
+            if (process.env.SHOT_13B4) await admin.screenshot({ path: process.env.SHOT_13B4 + '-dialog.png' });
+            await dialog.locator('.rf-team-pick-ok').click();
+            assert(await slot.locator('.ts-teams').inputValue() === '3, 5' && !(await dialog.evaluate((d) => d.open)), 'picked: ' + await slot.locator('.ts-teams').inputValue());
+            await slot.locator('.ts-pick').click();
+            await dialog.locator('.rf-team-pick-cancel').click();
+            assert(await slot.locator('.ts-teams').inputValue() === '3, 5' && !(await dialog.evaluate((d) => d.open)), 'cancel changed the list or left the dialog open');
+            if (process.env.SHOT_13B4) await admin.locator('#scheduleConfigDetails').screenshot({ path: process.env.SHOT_13B4 + '-settings.png' });
+
+            // Another Team Number Field (not multi-column): no suggestions, chips or Pick buttons
+            await admin.locator('#schedRefTeamNumber').selectOption(String(x.f_name));
+            assert(await admin.locator('.pr-main').first().getAttribute('list') === null && await admin.locator('.pr-main-row, .pr-alt-row, .ts-pick').count() === 0, 'decorations left');
+            await admin.locator('#schedRefTeamNumber').selectOption(String(x.f_number));
+            assert(await admin.locator('.ts-pick').count() === 1 && await chip(0, 'main').textContent() === 'School 3 — 3', 'decorations not back');
+            await admin.evaluate(() => { Joomla.submitbutton('formdefinition.cancel'); });
+            await admin.waitForLoadState();
+        } finally {
+            execFileSync('php', [run, '--pair-fixture', 'browser-rows', 'delete']);
+        }
+    });
+
     await test('admin: paired teams and solver settings — rows, the form\'s Schedule questions, allowed combinations; Save blocked with the server\'s wording', async () => {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--solver-fixture', 'browser-settings', 'settings']).toString());

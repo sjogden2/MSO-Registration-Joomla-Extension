@@ -234,6 +234,13 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
 - **Schedule Solver settings** (same section, under the paired teams; only the Schedule Solver reads them): team-number
   cutoffs (highest team number + latest start time). Rows with nothing in them are not saved; a half-filled row blocks
   Save with the same message the server refuses it with (`SolverConfig`).
+- **Teams from the rows** (1.62.0, plan Phase 13b step 4): when the Team Number Field is a multi-column question, the
+  pair inputs and the cutoffs' *highest team number* suggest its key column (each labelled with its row); each pair
+  input shows its row after it, or **Not a row** (amber) for a number the table lacks — kept, since teams are text. Each
+  block-event timeslot gets a **Pick teams** button (`icon-list`): a dialog of the rows, the slot's teams ticked; OK
+  replaces the list with the ticked keys in table order, Cancel leaves it. A row whose key holds a space or a comma is
+  shown but cannot be ticked (a team list cannot hold it). Choosing another Team Number Field removes all of it.
+  The self-schedule page's pairing note names a partner that has not registered yet by its row too.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)). Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.

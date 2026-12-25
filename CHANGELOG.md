@@ -2,6 +2,19 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.62.0] - Unreleased
+
+Teams picked from the rows of a multi-column Team Number Field (plan Phase 13b step 4). No database change.
+
+### Added
+- **Schedule settings:** with a multi-column Team Number Field, the pair and cutoff inputs suggest its key column, each
+  pair input shows its row (or **Not a row**), and each block-event timeslot has a **Pick teams** dialog that ticks rows
+  into its team list (rows whose key holds a space or comma cannot be listed).
+
+### Changed
+- The self-schedule page's pairing note names a partner that has not registered yet by its row (*School 6 — 6*) instead
+  of *team 6*, when the table has it.
+
 ## [1.61.0] - Unreleased
 
 The multi-column question in emails and CSV (plan Phase 13b step 3). No database change.

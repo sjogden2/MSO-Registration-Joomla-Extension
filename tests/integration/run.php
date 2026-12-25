@@ -771,6 +771,11 @@ if ($filter === '--pair-fixture') {
         q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-solver-pair-$tag'");
         exit(0);
     }
+    // "rows": the team number is a multi-column question (13b step 4) and a block event lists teams 1 and 3
+    if (($argv[3] ?? '') === 'rows') {
+        echo json_encode(pairRowsFixture($tag)), "\n";
+        exit(0);
+    }
     // "apart": coaches may not break it, only "no overlap, alternate after main" is allowed, team 3 (main) picked 10:00 and team 4 nothing
     echo json_encode(($argv[3] ?? '') === 'apart'
         ? pairFixture($tag, false, null, '10:00', ['overlapAfter' => false, 'apartAfter' => true, 'overlapBefore' => false])
@@ -797,6 +802,7 @@ if ($filter === '--seed') {
     $f['mc'] = mcFixture('gate');
     $f['mcTeam'] = mcFixture('gate-team', 'open', true);
     // Paired teams (Phase 13a): team 3 picked 11:40, which breaks the rule with its alternate (team 4, 10:20)
+    $f['pairRows'] = pairRowsFixture('gate-rows');   // 13b step 4: teams picked from a multi-column team field's rows
     $f['pair'] = pairFixture('gate');
     $pairEntry = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['pair']['t'], 'form_definition_id' => $f['pair']['sched'],
         'parent_submission_id' => $f['pair']['sub']['3'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
@@ -3272,6 +3278,29 @@ function pairFixture(string $tag, bool $mayBreak = true, ?string $altPick = '10:
     return $x;
 }
 
+/**
+ * The pair fixture with a multi-column team number (School n — n, rows 1–6 and "7 B", whose key holds a space) and a
+ * block event whose timeslot lists teams 1 and 3: picking teams from the rows (13b step 4).
+ */
+function pairRowsFixture(string $tag): array
+{
+    $x = pairFixture($tag);
+    $rows = array_map(fn ($n) => ['1' => "School $n", '2' => (string) $n], [1, 2, 3, 4, 5, 6]);
+    $rows[] = ['1' => 'School 7', '2' => '7 B'];
+    $x['table'] = ['columns' => [['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'Team Number', 'code' => 'team-number']],
+        'key' => 2, 'nextId' => 3, 'rows' => $rows];
+    q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $x['table']]) . "' WHERE id = {$x['f_number']}");
+    foreach (q("SELECT submission_id, value FROM jos_regforms_submission_values WHERE field_id = {$x['f_number']}")->fetch_all(MYSQLI_ASSOC) as $v) {
+        $n = trim($v['value']);
+        q("UPDATE jos_regforms_submission_values SET value = '" . json_encode(['1' => "School $n", '2' => $n]) . "' WHERE submission_id = {$v['submission_id']} AND field_id = {$x['f_number']}");
+    }
+    $x['config']['blockEvents'] = [['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 20, 'passingTime' => 0,
+        'timeslots' => [['day' => '', 'startTime' => '09:00', 'teams' => '1, 3']]]];
+    q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config']) . "' WHERE id = {$x['sched']}");
+
+    return $x;
+}
+
 /** A self-schedule entry for team $n of the pair fixture through the public API; $accepted: the confirmed breaks posted. */
 function pairSubmit(array $x, string $n, string $time, ?array $accepted = null): array
 {
@@ -3304,6 +3333,13 @@ $T('[13a-2] the self-schedule page gets the pair rule of a paired question: the 
         q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_number']}");
         q("UPDATE jos_regforms_submission_values SET value = '{\"1\":\"School 4\",\"2\":\"4\"}' WHERE submission_id = {$x['sub']['4']} AND field_id = {$x['f_number']}");
         check($ctx($x['f_bridge'], '3')['pairs'][0]['partner'] === 'School 4 — 4', 'partner as its row: ' . json_encode($ctx($x['f_bridge'], '3')['pairs']));
+        // 13b step 4: a partner not registered yet shows as its row too; one the table lacks as "team <number>"
+        $table['rows'][] = ['1' => 'School 6', '2' => '6'];
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_number']}");
+        $x['config']['pairing']['pairs'] = [['main' => '3', 'alternate' => '4'], ['main' => '1', 'alternate' => '6'], ['main' => '2', 'alternate' => '9']];
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config']) . "' WHERE id = {$x['sched']}");
+        check($ctx($x['f_bridge'], '1')['pairs'][0]['partner'] === 'School 6 — 6', 'unregistered partner: ' . json_encode($ctx($x['f_bridge'], '1')['pairs']));
+        check($ctx($x['f_bridge'], '2')['pairs'][0]['partner'] === 'team 9', 'partner not in the table: ' . json_encode($ctx($x['f_bridge'], '2')['pairs']));
     } finally {
         dropSolverFixture($x);
     }
