@@ -2,6 +2,15 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.51.0] - Unreleased
+
+"Family" wording (plan Phase 11, N23). No database change; text only.
+
+### Changed
+- Help text and docs that used "parent" for a person say "family" instead: the Relationship Type help (a linked form
+  is e.g. a *family form*), the component description, and the docs' access and workflow notes. "Parent" keeps
+  meaning the form or entry above; `tech_docs/OVERVIEW.md` "Terms" says so.
+
 ## [1.50.0] - Unreleased
 
 A `[[#changes]]` email placeholder: what an edit changed (plan Phase 11, N34). No database change.

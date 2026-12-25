@@ -23,13 +23,20 @@ com_regforms is a Joomla 5 component for building dynamic, hierarchical registra
 - **Tournament export/import** — Export a full tournament definition (settings, form definitions, fields, email templates) as JSON. Import creates a new draft tournament with the full structure reconstructed.
 - **Light/dark mode** — Full light and dark mode support via CSS custom properties (`vars.css`), respecting `prefers-color-scheme` and Joomla Atum's `[data-bs-theme="dark"]`.
 - **Linked form redirect** — When a user visits a linked form URL that has already been submitted, they are automatically redirected to the linked form's submission summary page.
-- **Access by link** — No accounts for coaches/parents: each emailed link grants access to one submission and its descendants only. All answers are re-validated server-side; public endpoints are rate-limited and new registrations can require a captcha. See [SECURITY.md](SECURITY.md).
+- **Access by link** — No accounts for coaches or families: each emailed link grants access to one submission and its descendants only. All answers are re-validated server-side; public endpoints are rate-limited and new registrations can require a captcha. See [SECURITY.md](SECURITY.md).
+
+### Terms
+
+- **Parent** means the form or entry above another (a sub-form's or linked form's parent form; an entry's parent
+  entry), never a person.
+- **Family form**: a form the students' families fill in (usually a linked form under the student, such as a
+  permission slip). People are *families*, *coaches* and *directors* in help text and docs.
 
 ### Typical workflow
 
 1. Admin creates a tournament with a root form (e.g., "Team Registration") and child forms (sub-form "Student Registration", linked form "Permission Slip").
 2. Tournament status set to `open`.
 3. Coach fills out the root form, adds N students inline as sub-form entries, and submits.
-4. `on_submit` email sent to coach, including linked form URLs (e.g., for each student's parent to access the "Permission Slip" form, or a self-schedule link for the coach).
+4. `on_submit` email sent to coach, including linked form URLs (e.g., for each student's family to access the "Permission Slip" form, or a self-schedule link for the coach).
 5. Parent clicks link, fills out permission form — a new submission linked to the student's submission. Questions set to *Fill from* the student's or team's answers start with them.
 6. Admin views submissions in hierarchical accordion view, drills into sub-form and linked form entries, or exports CSV with selectable form columns.

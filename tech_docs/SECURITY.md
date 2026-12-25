@@ -7,7 +7,7 @@ and the guards around it. Read this before changing a site controller, view, or 
 
 ## Access by capability link
 
-Coaches and parents have no Joomla accounts. Access is granted by **holding a submission UUID**,
+Coaches and families have no Joomla accounts. Access is granted by **holding a submission UUID**,
 delivered in email links:
 
 | Link | Grants |
