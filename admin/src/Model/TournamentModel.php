@@ -10,6 +10,7 @@ use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
@@ -331,11 +332,14 @@ class TournamentModel extends AdminModel
      * Rewrite schedule_config.fieldRefs (*FieldId keys) through an old => new field ID map.
      * References that cannot be mapped are set to 0.
      *
-     * @return array{0: array, 1: int} [config, number of references that could not be mapped]
+     * The paired questions of the pair settings follow the same map; one with no copy is left out.
+     *
+     * @return array{0: array, 1: int, 2: int} [config, number of references that could not be mapped, paired questions left out]
      */
     public static function remapScheduleFieldRefs(array $config, array $fieldIdMap): array
     {
         $unmapped = 0;
+        [$config, $lostPaired] = PairConfig::remapFieldIds($config, $fieldIdMap);
 
         foreach (($config['fieldRefs'] ?? []) as $key => $oldId) {
             if (!(int) $oldId) {
@@ -349,7 +353,7 @@ class TournamentModel extends AdminModel
             }
         }
 
-        return [$config, $unmapped];
+        return [$config, $unmapped, $lostPaired];
     }
 
     /**
@@ -411,7 +415,10 @@ class TournamentModel extends AdminModel
             //     (recipient_fields rows with "bcc": true; missing = To)
             // v8: an email template's Failures and bounces section (failure_enabled, failure_subject, failure_body,
             //     failure_recipient_fields like recipient_fields, failure_fixed_to, failure_fixed_bcc; missing = off, empty)
-            'version' => '8',
+            // v9: a self-schedule form's pair settings (schedule_config.pairing: pairs of main/alternate team, the paired
+            //     questions as field refs, the allowed combinations of times) replace solverConfig.pairings and
+            //     pairingRequiredEvents; older files are converted on import (PairConfig::migrateDatabase)
+            'version' => '9',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -718,7 +725,11 @@ class TournamentModel extends AdminModel
                 }
 
                 if (!empty($fdData['schedule_config']) && is_array($fdData['schedule_config'])) {
-                    [$config, $unmapped] = self::remapScheduleFieldRefs($fdData['schedule_config'], $fieldIdMap);
+                    [$config, $unmapped, $lostPaired] = self::remapScheduleFieldRefs($fdData['schedule_config'], $fieldIdMap);
+                    if ($lostPaired) {
+                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": ' . $lostPaired
+                            . ' paired question(s) are not in the file and were left out of its pair settings.';
+                    }
                     if ($unmapped) {
                         $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": ' . $unmapped
                             . ' schedule field reference(s) could not be mapped (file exported before v2). Re-select them in the form\'s schedule settings.';
@@ -749,6 +760,12 @@ class TournamentModel extends AdminModel
             foreach ($lost['fills'] as $label) {
                 $this->importWarnings[] = 'Question "' . $label . '": the question it fills from is not in the file. '
                     . 'It is kept, flagged; choose it in the field editor (until then nothing is filled in).';
+            }
+            // Files before format 9 kept pairs under solverConfig: convert as an update does
+            if ((int) ($data['version'] ?? 1) < 9) {
+                foreach (PairConfig::migrateDatabase($db, (int) $newTournamentId)['dropped'] as $line) {
+                    $this->importWarnings[] = $line;
+                }
             }
             // Files before format 5 had no Fill from: linked forms were filled by field code. Convert as an update does.
             if ((int) ($data['version'] ?? 1) < 5) {

@@ -11,6 +11,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Administrator\Service\SolverPins;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
@@ -280,8 +281,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         // Solver settings (checked on save: SolverConfig)
         $solverConf = is_array($schedConfig['solverConfig'] ?? null) ? $schedConfig['solverConfig'] : [];
         $cutoffs = [];
-        $listOf = fn (string $key) => is_array($solverConf[$key] ?? null) ? array_filter($solverConf[$key], 'is_array') : [];
-        foreach ($listOf('teamCutoffs') as $c) {
+        foreach (is_array($solverConf['teamCutoffs'] ?? null) ? array_filter($solverConf['teamCutoffs'], 'is_array') : [] as $c) {
             $max = (int) ($c['maxTeamNumber'] ?? 0);
             $latest = SolverConfig::minutes((string) ($c['latestStartTime'] ?? ''));
             if ($max > 0 && $latest !== null) {
@@ -289,29 +289,26 @@ class SchedulesolverModel extends BaseDatabaseModel
             }
         }
 
-        $pairings = [];
-        foreach ($listOf('pairings') as $p) {
-            $a = TeamList::key((string) ($p['teamA'] ?? ''));
-            $b = TeamList::key((string) ($p['teamB'] ?? ''));
-            if ($a === '' || $b === '' || $a === $b) continue;
-            $pairings[] = [$a, $b];
-            foreach ([$a, $b] as $team) {
+        // Pair settings (PairConfig; checked on save): main -> alternate, the paired questions and the allowed combinations
+        $pairing = PairConfig::of($schedConfig);
+        $pairs = [];
+        foreach ($pairing['pairs'] as $p) {
+            $main = TeamList::key($p['main']);
+            $alt = TeamList::key($p['alternate']);
+            if ($main === '' || $alt === '' || $main === $alt) continue;
+            $pairs[] = [$main, $alt];
+            foreach ([$main, $alt] as $team) {
                 if (!isset($teams[$team])) {
-                    $report['warnings'][] = 'Pairing ' . $a . ' + ' . $b . ': team ' . $team . ' has not registered, so the pairing has no effect.';
+                    $report['warnings'][] = 'Pair ' . $main . ' + ' . $alt . ': team ' . $team . ' has not registered, so the pair has no effect.';
                 }
             }
         }
-
-        $known = array_flip(array_column($events, 'fullName'));
-        $pairingRequiredEvents = [];
-        foreach (is_array($solverConf['pairingRequiredEvents'] ?? null) ? $solverConf['pairingRequiredEvents'] : [] as $name) {
-            if (!is_scalar($name)) continue;
-            $name = trim((string) $name);
-            if ($name === '') continue;
-            if (isset($known[$name])) {
-                $pairingRequiredEvents[] = $name;
+        $pairEvents = [];
+        foreach ($pairing['fieldIds'] as $id) {
+            if (isset($events[(string) $id])) {
+                $pairEvents[] = (string) $id;
             } else {
-                $report['warnings'][] = 'Pairing-overlap event "' . $name . '" has no schedule field on "' . $selfScheduleForm->title . '", so it has no effect.';
+                $report['warnings'][] = 'Paired question ' . $id . ' is not a schedule question of "' . $selfScheduleForm->title . '", so it has no effect.';
             }
         }
 
@@ -327,8 +324,10 @@ class SchedulesolverModel extends BaseDatabaseModel
             'teams' => $solverTeams,
             'blockedIntervalsByTeam' => $blockedByTeam,
             'cutoffs' => $cutoffs,
-            'pairings' => $pairings,
-            'pairingRequiredEvents' => $pairingRequiredEvents,
+            'pairs' => $pairs,
+            'pairEvents' => $pairEvents,
+            'pairAllow' => $pairing['allow'],
+            'closerElsewhere' => $pairing['closerElsewhere'],
             'pins' => $pins,
         ];
         $report['solverInput'] = $solverInput;

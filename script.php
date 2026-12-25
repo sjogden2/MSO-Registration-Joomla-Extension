@@ -26,7 +26,7 @@ class Com_regformsInstallerScript
 
         // The classes are read from the files the installer has just copied (the namespace map may not know them yet)
         $dir = JPATH_ROOT . '/components/com_regforms/src/Service/';
-        foreach (['SubmissionValidator', 'RecipientFields', 'FillFrom'] as $class) {
+        foreach (['SubmissionValidator', 'RecipientFields', 'FillFrom', 'PairRule', 'PairConfig'] as $class) {
             if (class_exists('Joomla\\Component\\Regforms\\Site\\Service\\' . $class, false)) {
                 continue;
             }
@@ -67,6 +67,21 @@ class Com_regformsInstallerScript
         if ($fill['mismatch']) {
             $app->enqueueMessage('com_regforms: ' . implode(' ', $fill['mismatch']), 'warning');
             Log::add('Fill from conversion (1.26.0): ' . implode(' ', $fill['mismatch']), Log::WARNING, 'com_regforms');
+        }
+
+        try {
+            $pairs = \Joomla\Component\Regforms\Site\Service\PairConfig::migrateDatabase(Factory::getContainer()->get(DatabaseInterface::class));
+        } catch (\Throwable $e) {
+            $app->enqueueMessage('com_regforms: converting the solver pairings to pair settings failed: ' . $e->getMessage(), 'error');
+
+            return false;
+        }
+        if ($pairs['converted'] > 0) {
+            $app->enqueueMessage('com_regforms: ' . $pairs['converted'] . ' schedule configuration(s) now keep their paired teams in the pair settings (main and alternate team, the paired events, the allowed combinations of times; today\'s rule: overlap in either order).', 'message');
+        }
+        if ($pairs['dropped']) {
+            $app->enqueueMessage('com_regforms: ' . implode(' ', $pairs['dropped']), 'warning');
+            Log::add('Pair settings conversion (1.59.0): ' . implode(' ', $pairs['dropped']), Log::WARNING, 'com_regforms');
         }
 
         return true;

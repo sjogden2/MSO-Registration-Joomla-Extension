@@ -1997,50 +1997,50 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
-    await test('admin: schedule solver settings — rows, pairing events from the Student Events Field, flagged non-choice, Save blocked with the server\'s wording', async () => {
+    await test('admin: paired teams and solver settings — rows, the form\'s Schedule questions, allowed combinations; Save blocked with the server\'s wording', async () => {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--solver-fixture', 'browser-settings', 'settings']).toString());
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
-        const pairEvents = () => admin.locator('#solverPairEvents .form-check').evaluateAll((els) => els.map((e) => (e.querySelector('input').checked ? '[x] ' : '[ ] ') + e.querySelector('label').textContent));
+        const pairEvents = () => admin.locator('#pairEvents .form-check').evaluateAll((els) => els.map((e) => (e.querySelector('input').checked ? '[x] ' : '[ ] ') + e.querySelector('label').textContent.trim()));
+        const allow = () => admin.locator('#pairAllow .pair-allow').evaluateAll((els) => els.map((e) => (e.checked ? '[x] ' : '[ ] ') + e.value));
+        const pairs = () => admin.locator('.pair-row').evaluateAll((rows) => rows.map((r) => r.querySelector('.pr-main').value + '+' + r.querySelector('.pr-alt').value));
         const tryApply = () => admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formdefinition.apply'); return window.__alerts; });
         const saveAndWait = () => Promise.all([admin.waitForNavigation(), admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); })]);
 
         await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
         await admin.locator('details#scheduleConfigDetails summary').click();
         assert(await admin.locator('.solver-cutoff-row .sc-maxTeam').inputValue() === '40' && await admin.locator('.solver-cutoff-row .sc-latestStart').inputValue() === '12:30', 'stored cutoff not shown');
-        assert(await admin.locator('.solver-pairing-row .sp-teamA').inputValue() === '3', 'stored pairing not shown');
-        assert(json(await pairEvents()) === json(['[ ] Oral Argument', '[ ] Written Advocacy', '[x] Rocks', '[x] ⚠ Oral argument (not a choice)']), 'pair events: ' + json(await pairEvents()));
-        assert(await admin.locator('#solverPairEvents .rf-event-missing').count() === 1, 'no Not a choice chip');
+        assert(json(await pairs()) === json(['3+4']), 'stored pair: ' + json(await pairs()));
+        assert(json(await pairEvents()) === json(['[ ] Oral Argument', '[x] Rocks']), 'paired events: ' + json(await pairEvents()));
+        assert(json(await allow()) === json(['[x] overlapAfter', '[ ] apartAfter', '[x] overlapBefore']) && await admin.locator('#pairCloserElsewhere').isChecked(), 'allowed combinations: ' + json(await allow()));
 
-        // The stale name blocks Save with the server's message; unticking it fixes that
-        await admin.locator('.solver-pairing-row .sp-teamB').fill('5');   // a change, so Save is enabled
+        // Nothing ticked with a pair and a paired event blocks Save with the server's message
+        await admin.locator('#pairAllow-overlapAfter').uncheck();
+        await admin.locator('#pairAllow-overlapBefore').uncheck();
         let alerts = await tryApply();
-        assert(alerts.length === 1 && alerts[0].includes('Pairing-overlap events: "Oral argument" is not a choice of the Student Events Field "Events".'), 'not blocked: ' + json(alerts));
-        await admin.locator('#solverPairEvents .form-check:has(.rf-event-missing) input').uncheck();
+        assert(alerts.length === 1 && alerts[0].includes('Paired events: tick at least one allowed combination of times.'), 'not blocked: ' + json(alerts));
+        await admin.locator('#pairAllow-apartAfter').check();
 
         // A half-filled cutoff and a team paired with itself block Save; an empty added row does not
         await admin.locator('#addSolverCutoffBtn').click();
         await admin.locator('.solver-cutoff-row').nth(1).locator('.sc-maxTeam').fill('12');
-        await admin.locator('#addSolverPairingBtn').click();
-        await admin.locator('.solver-pairing-row').nth(1).locator('.sp-teamA').fill('007');
-        await admin.locator('.solver-pairing-row').nth(1).locator('.sp-teamB').fill('7');
-        await admin.locator('#addSolverPairingBtn').click();   // stays empty
+        await admin.locator('#addPairBtn').click();
+        await admin.locator('.pair-row').nth(1).locator('.pr-main').fill('007');
+        await admin.locator('.pair-row').nth(1).locator('.pr-alt').fill('7');
+        await admin.locator('#addPairBtn').click();   // stays empty
         alerts = await tryApply();
-        assert(alerts.length === 1 && alerts[0].includes('Cutoff rule 2: enter both the highest team number and the latest start time.') && alerts[0].includes('Pairing 2: a team cannot be paired with itself.'), 'not blocked: ' + json(alerts));
+        assert(alerts.length === 1 && alerts[0].includes('Cutoff rule 2: enter both the highest team number and the latest start time.') && alerts[0].includes('Pair 2: a team cannot be paired with itself.'), 'not blocked: ' + json(alerts));
         await admin.locator('.solver-cutoff-row').nth(1).locator('.remove-solver-row-btn').click();
-        await admin.locator('.solver-pairing-row').nth(1).locator('.sp-teamB').fill('8');
-
-        // Choices follow the selected Student Events Field; ticked names survive the switch
-        await admin.locator('#solverPairEvents input[value="Oral Argument"]').check();
-        await admin.locator('#schedRefStudentEvents').selectOption('0');
-        assert(json(await pairEvents()) === json(['[x] ⚠ Oral Argument (not a choice)', '[x] ⚠ Rocks (not a choice)']), 'no ref: ' + json(await pairEvents()));
-        await admin.locator('#schedRefStudentEvents').selectOption(String(x.f_events));
+        await admin.locator('.pair-row').nth(1).locator('.pr-alt').fill('8');
+        await admin.locator('#pairEvents input').first().check();
+        await admin.locator('#pairCloserElsewhere').uncheck();
 
         await saveAndWait();
         await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
         await admin.locator('details#scheduleConfigDetails summary').click();
-        assert(json(await pairEvents()) === json(['[x] Oral Argument', '[ ] Written Advocacy', '[x] Rocks']), 'after save: ' + json(await pairEvents()));
-        assert(json(await admin.locator('.solver-pairing-row').evaluateAll((rows) => rows.map((r) => r.querySelector('.sp-teamA').value + '+' + r.querySelector('.sp-teamB').value))) === json(['3+5', '007+8']), 'pairings after save');
+        assert(json(await pairEvents()) === json(['[x] Oral Argument', '[x] Rocks']), 'after save: ' + json(await pairEvents()));
+        assert(json(await pairs()) === json(['3+4', '007+8']), 'pairs after save: ' + json(await pairs()));
+        assert(json(await allow()) === json(['[ ] overlapAfter', '[x] apartAfter', '[ ] overlapBefore']) && !(await admin.locator('#pairCloserElsewhere').isChecked()), 'allowed combinations after save: ' + json(await allow()));
         assert(await admin.locator('.solver-cutoff-row').count() === 1, 'removed cutoff row came back');
         await toolbar('formdefinition.cancel');
     });

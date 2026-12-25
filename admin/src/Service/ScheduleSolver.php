@@ -4,13 +4,15 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Site\Service\PairRule;
+
 /**
  * Constraint solver for self-schedule events (tech_docs/ADMIN.md, "Schedule Solver").
  *
  * Given teams, events, student participation, pre-assigned block events, capacity limits, team-number cutoffs
- * and pairing constraints, proposes (team, event) -> timeslot.
+ * and the pair rule, proposes (team, event) -> timeslot.
  *
- * Rules: capacity; cutoffs; paired teams overlap; a student's events (self-scheduled and block) are at least the
+ * Rules: capacity; cutoffs; paired teams follow the pair rule (PairRule: main and alternate team, the combinations ticked); a student's events (self-scheduled and block) are at least the
  * larger of their two passing times apart (clashes()).
  *
  * Allowed conflicts (plan U10; an event's `allowConflicts`, between two events when either allows it): the search
@@ -57,7 +59,7 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /** need(): the team needs the event / none of its students has it / its entry's show rule hides the question */
     public const NEEDED = 'needed';
@@ -83,8 +85,9 @@ class ScheduleSolver
     /** @var int[][] i => static domain (slot indices) */ private array $vDom = [];
     /** @var int[][] i => vars sharing a student */ private array $nb = [];
     /** @var array[] i => j => true, the same as a set */ private array $nbSet = [];
-    /** @var int[][] i => vars it must overlap (pair-required) */ private array $partners = [];
-    /** @var int[][] i => vars it prefers to overlap (other pair events) */ private array $hints = [];
+    /** @var array[] i => [[partner var, whether var i is the main team's cell], ...] (the pair rule holds between them) */ private array $partners = [];
+    /** @var int[][] i => vars it prefers closer start times to (the paired teams' other events) */ private array $hints = [];
+    /** @var array<string, bool> the allowed combinations of the pair rule (PairRule) */ private array $allow = [];
     /** @var array[] e => k => [start, end, cap] */ private array $slots = [];
     /** @var int[] */ private array $evLen = [];
     /** @var int[] */ private array $evPass = [];
@@ -141,8 +144,10 @@ class ScheduleSolver
      *                              'eventFullName' => string, 'startTime' => string (display only) ], ... ] ]
      *   cutoffs = [ [ 'maxTeamNumber' => int, 'latestStartMin' => int (minutes after midnight) ], ... ]
      *             (a team numbered <= maxTeamNumber may not start after latestStartMin on any day)
-     *   pairings = [ [teamA, teamB], ... ]       (team numbers as strings)
-     *   pairingRequiredEvents = [ fullName, ... ] (paired teams must share >= 1/4 of these events)
+     *   pairs = [ [main, alternate], ... ]       (team numbers as strings)
+     *   pairEvents = [ eventKey, ... ]           (in these events paired teams must follow the pair rule, PairRule)
+     *   pairAllow = [ overlapAfter, apartAfter, overlapBefore => bool ]   (PairRule::allow(); missing = overlap, either order)
+     *   closerElsewhere = bool (default true: paired teams also prefer closer start times in the other events)
      *   pins = [ '<teamNumber>' => [ '<eventKey>' => startTime, ... ] ] (optional, U11: cells fixed to a timeslot; the
      *          team must need the event; \InvalidArgumentException otherwise)
      *
@@ -158,8 +163,9 @@ class ScheduleSolver
         $teams = $input['teams'] ?? [];
         $blockedByTeam = $input['blockedIntervalsByTeam'] ?? [];
         $cutoffs = $input['cutoffs'] ?? [];
-        $pairings = $input['pairings'] ?? [];
-        $requiredPairEvents = $input['pairingRequiredEvents'] ?? [];
+        $pairs = $input['pairs'] ?? [];
+        $pairEvents = array_map('strval', $input['pairEvents'] ?? []);
+        $allow = PairRule::allow($input['pairAllow'] ?? null);
         $pins = self::checkPins($input);
 
         // Pins, as the search sees them: their places taken, their times busy for their students (a block event of
@@ -172,7 +178,7 @@ class ScheduleSolver
                     'eventFullName' => (string) $events[$evKey]['fullName'], 'startTime' => $pinStart, 'pin' => true];
             }
         }
-        $pinnedPartners = [];   // vkey => [[partner team, its pinned start], ...]
+        $pinnedPartners = [];   // vkey => [[partner team, its pinned start, whether this cell's team is the main team], ...]
 
         // ── 1. Cells: (team, event) the team needs (need()) and the admin has not pinned.
         $variables = [];
@@ -195,14 +201,14 @@ class ScheduleSolver
             }
         }
 
-        foreach ($pairings as $pair) {
+        foreach ($pairs as $pair) {
             if (count($pair) !== 2) continue;
-            foreach ($events as $evKey => $ev) {
-                if (!in_array((string) ($ev['fullName'] ?? ''), $requiredPairEvents, true)) continue;
-                foreach ([[(string) $pair[0], (string) $pair[1]], [(string) $pair[1], (string) $pair[0]]] as [$x, $y]) {
-                    $vkey = $this->varKey($x, (string) $evKey);
-                    if (isset($pins[$y][(string) $evKey], $variables[$vkey])) {
-                        $pinnedPartners[$vkey][] = [$y, $pins[$y][(string) $evKey]];
+            foreach ($pairEvents as $evKey) {
+                if (!isset($events[$evKey])) continue;
+                foreach ([[(string) $pair[0], (string) $pair[1], true], [(string) $pair[1], (string) $pair[0], false]] as [$x, $y, $xMain]) {
+                    $vkey = $this->varKey($x, $evKey);
+                    if (isset($pins[$y][$evKey], $variables[$vkey])) {
+                        $pinnedPartners[$vkey][] = [$y, $pins[$y][$evKey], $xMain];
                     }
                 }
             }
@@ -229,8 +235,8 @@ class ScheduleSolver
                     $g = max($evPass, self::passingOf($bi));
                     if ($sStart < $bi['end'] + $g && $bi['start'] < $sEnd + $g) continue 2;
                 }
-                foreach ($pinnedPartners[$vkey] ?? [] as [, $pinStart]) {
-                    if (!self::shareAQuarter($ev, $ts, self::slotOf($ev, $pinStart))) {
+                foreach ($pinnedPartners[$vkey] ?? [] as [, $pinStart, $xMain]) {
+                    if (!self::pairOk($ev, $ts, self::slotOf($ev, $pinStart), $xMain, $allow)) {
                         $unpaired++;
                         continue 2;
                     }
@@ -239,17 +245,18 @@ class ScheduleSolver
             }
             if (!$dom) {
                 $conflicts[$v['teamNumber']][$v['eventKey']] = $unpaired
-                    ? 'No timeslot left that shares a quarter of the event with paired team ' . implode(', ', array_column($pinnedPartners[$vkey], 0)) . '\'s pinned time.'
+                    ? 'No timeslot left that follows the pair rule with paired team ' . implode(', ', array_column($pinnedPartners[$vkey], 0)) . '\'s pinned time.'
                     : $this->explainNoDomain($ev, $cutoffMin, $blocked, isset(array_column($this->pinsOf($pins), null, 1)[$v['eventKey']]));
                 continue;
             }
             $domains[$vkey] = $dom;
         }
 
-        [$pairConstraints, $pairingWarnings] = $this->buildPairConstraints($pairings, $requiredPairEvents, $events, $variables);
+        [$pairConstraints, $pairingWarnings] = $this->buildPairConstraints($pairs, $pairEvents, $events, $variables);
 
         // ── 3. Search, then repair when the search stopped without proving its result.
-        $this->buildModel($searchEvents, $teams, $blockedByTeam, $variables, $domains, $pairConstraints, $pairings);
+        $this->allow = $allow;
+        $this->buildModel($searchEvents, $teams, $blockedByTeam, $variables, $domains, $pairConstraints, $pairs, ($input['closerElsewhere'] ?? true) !== false);
         $fixed = ['required' => 0, 'optional' => 0];
         foreach ($variables as $vkey => $v) {
             if (!isset($domains[$vkey])) $fixed[$v['required'] ? 'required' : 'optional']++;
@@ -280,7 +287,7 @@ class ScheduleSolver
                 $proposals[$teamNumber][$evKey] = $pinStart;
             }
         }
-        $inConflict = $this->placeInConflict($input, $variables, $pairConstraints, $pinnedPartners, $proposals);
+        $inConflict = $this->placeInConflict($input, $variables, $pairConstraints, $pinnedPartners, $proposals, $allow);
         foreach ($inConflict as $vkey => $_) {
             unset($conflicts[$variables[$vkey]['teamNumber']][$variables[$vkey]['eventKey']]);
         }
@@ -362,8 +369,8 @@ class ScheduleSolver
     /**
      * Rule check of a proposal, independent of the search: every placed cell is a timeslot of its event, keeps the
      * team's cutoff, its students' other events (block events and placed events) are at least the larger of the two
-     * passing times away, no timeslot is over capacity, and paired teams share at least a quarter of each
-     * pairing-overlap event they both have.
+     * passing times away, no timeslot is over capacity, and paired teams follow the pair rule (PairRule) in each
+     * paired event they both have.
      *
      * @return string[] one message per broken rule
      */
@@ -518,18 +525,21 @@ class ScheduleSolver
                 }
             }
         }
-        foreach ($input['pairings'] ?? [] as $pair) {
-            foreach ($events as $evKey => $ev) {
-                if (!in_array($ev['fullName'], $input['pairingRequiredEvents'] ?? [], true)) continue;
+        $pairAllow = PairRule::allow($input['pairAllow'] ?? null);
+        foreach ($input['pairs'] ?? [] as $pair) {
+            foreach (array_map('strval', $input['pairEvents'] ?? []) as $evKey) {
+                if (!isset($events[$evKey])) continue;
+                $ev = $events[$evKey];
                 $a = $proposals[(string) $pair[0]][$evKey] ?? null;
                 $b = $proposals[(string) $pair[1]][$evKey] ?? null;
                 if ($a === null || $b === null) continue;
-                $ta = $slotOf((string) $evKey, $a);
-                $tb = $slotOf((string) $evKey, $b);
+                $ta = $slotOf($evKey, $a);
+                $tb = $slotOf($evKey, $b);
                 if ($ta === null || $tb === null) continue;   // reported above
-                if (!self::shareAQuarter($ev, $ta, $tb)) {
-                    $issue("pair {$pair[0]}+{$pair[1]}: $evKey at $a and $b share less than a quarter.", [[(string) $pair[0], (string) $evKey], [(string) $pair[1], (string) $evKey]],
-                        '"' . ($ev['label'] ?? $evKey) . "\" at $a (team {$pair[0]}) and at $b (team {$pair[1]}): paired teams share less than a quarter of the event.");
+                if (!self::pairOk($ev, $ta, $tb, true, $pairAllow)) {
+                    $made = PairRule::describe(PairRule::scenario((int) $ta['startMin'], (int) $ta['endMin'], (int) $tb['startMin'], (int) $tb['endMin'], (int) ($ev['length'] ?? 0)));
+                    $issue("pair {$pair[0]}+{$pair[1]}: $evKey at $a and $b break the pair rule ($made).", [[(string) $pair[0], $evKey], [(string) $pair[1], $evKey]],
+                        '"' . ($ev['label'] ?? $evKey) . "\" at $a (main team {$pair[0]}) and at $b (alternate team {$pair[1]}): the times break the pair rule ($made is not allowed).");
                 }
             }
         }
@@ -597,7 +607,7 @@ class ScheduleSolver
 
     // ── model ─────────────────────────────────────────────────────────────
 
-    private function buildModel(array $events, array $teams, array $blockedByTeam, array $variables, array $domains, array $pairConstraints, array $pairings): void
+    private function buildModel(array $events, array $teams, array $blockedByTeam, array $variables, array $domains, array $pairConstraints, array $pairs, bool $closerElsewhere): void
     {
         $evIdx = [];
         $nOptional = 0;
@@ -674,27 +684,22 @@ class ScheduleSolver
         }
         foreach ($pairConstraints as $pc) {
             if (!isset($index[$pc['a']], $index[$pc['b']])) continue;   // one of them cannot be placed at all
-            [$a, $b] = [$index[$pc['a']], $index[$pc['b']]];
-            $this->partners[$a][] = $b;
-            $this->partners[$b][] = $a;
+            [$a, $b] = [$index[$pc['a']], $index[$pc['b']]];   // a: the main team's cell, b: its alternate's
+            $this->partners[$a][] = [$b, true];
+            $this->partners[$b][] = [$a, false];
             $this->vTier[$a] = $this->vTier[$b] = 0;
         }
-        foreach ($pairings as $pair) {
+        // Paired teams' cells in the events the rule does not cover: closer start times are only preferred
+        foreach ($closerElsewhere ? $pairs : [] as $pair) {
             if (count($pair) !== 2) continue;
             foreach ($events as $evKey => $_) {
                 $a = $index[$this->varKey((string) $pair[0], (string) $evKey)] ?? null;
                 $b = $index[$this->varKey((string) $pair[1], (string) $evKey)] ?? null;
-                if ($a === null || $b === null || in_array($b, $this->partners[$a], true)) continue;
+                if ($a === null || $b === null || in_array($b, array_column($this->partners[$a], 0), true)) continue;
                 $this->hints[$a][] = $b;
                 $this->hints[$b][] = $a;
             }
         }
-    }
-
-    /** The two slots overlap in time (paired teams). */
-    private function overlaps(int $e, int $k, int $f, int $l): bool
-    {
-        return $this->slots[$e][$k][0] < $this->slots[$f][$l][1] && $this->slots[$f][$l][0] < $this->slots[$e][$k][1];
     }
 
     /** One student cannot take both: they overlap or leave less than the larger of the two passing times between them. */
@@ -705,12 +710,12 @@ class ScheduleSolver
         return $this->slots[$e][$k][0] < $this->slots[$f][$l][1] + $g && $this->slots[$f][$l][0] < $this->slots[$e][$k][1] + $g;
     }
 
-    /** Paired teams share at least a quarter of the event. */
-    private function pairCompatible(int $e, int $k, int $l): bool
+    /** Slot $k of a cell and slot $l of its partner follow the pair rule; $iAmMain: the cell is the main team's. */
+    private function pairCompatible(int $e, int $k, int $l, bool $iAmMain): bool
     {
-        $ov = min($this->slots[$e][$k][1], $this->slots[$e][$l][1]) - max($this->slots[$e][$k][0], $this->slots[$e][$l][0]);
+        [$m, $a] = $iAmMain ? [$k, $l] : [$l, $k];
 
-        return $this->evLen[$e] > 0 && 4 * $ov >= $this->evLen[$e];
+        return PairRule::allowed($this->slots[$e][$m][0], $this->slots[$e][$m][1], $this->slots[$e][$a][0], $this->slots[$e][$a][1], $this->evLen[$e], $this->allow);
     }
 
     // ── branch and bound ──────────────────────────────────────────────────
@@ -924,7 +929,7 @@ class ScheduleSolver
     }
 
     /**
-     * Feasible values by preference: fewer paired-team misses; then more spare time (beyond the passing time, up to
+     * Feasible values by preference: closer to the paired teams' start times; then more spare time (beyond the passing time, up to
      * GAP_PREFERENCE_CAP) between this event and the students' other events, block and placed; then the least used
      * slot; then time.
      */
@@ -950,24 +955,28 @@ class ScheduleSolver
                     $spare = min($spare, max($js - $t, $s - $je) - max($pass, $this->evPass[$f]));
                 }
             }
-            $miss = 0;
-            foreach ($this->hints[$i] as $j) {
+            // Paired teams: the distance between start times (to the partner's placed time, else its nearest possible)
+            $dist = 0;
+            foreach (array_merge(array_column($this->partners[$i], 0), $this->hints[$i]) as $j) {
                 $l = $this->assign[$j];
-                if ($l >= 0 ? !$this->overlaps($e, $k, $e, $l) : !$this->anyOverlap($e, $k, $this->vDom[$j])) $miss++;
+                $dist += $l >= 0 ? abs($s - $this->slots[$e][$l][0]) : $this->nearestStart($e, $s, $this->vDom[$j]);
             }
-            $scored[] = [$miss, -$spare, $this->used[$e][$k], $k];
+            $scored[] = [$dist, -$spare, $this->used[$e][$k], $k];
         }
         usort($scored, fn ($a, $b) => $a <=> $b);
 
         return array_column($scored, 3);
     }
 
-    private function anyOverlap(int $e, int $k, array $dom): bool
+    /** The smallest distance between start $s and the start of one of the slots $dom of event $e (0 when there is none). */
+    private function nearestStart(int $e, int $s, array $dom): int
     {
+        $best = null;
         foreach ($dom as $l) {
-            if ($this->overlaps($e, $k, $e, $l)) return true;
+            $d = abs($s - $this->slots[$e][$l][0]);
+            if ($best === null || $d < $best) $best = $d;
         }
-        return false;
+        return $best ?? 0;
     }
 
     private function block(int $j, int $l): void
@@ -1001,10 +1010,10 @@ class ScheduleSolver
                 if ($this->clashes($e, $k, $f, $l)) $this->block($j, $l);
             }
         }
-        foreach ($this->partners[$i] as $j) {
+        foreach ($this->partners[$i] as [$j, $iAmMain]) {
             if ($this->assign[$j] !== -2) continue;
             foreach ($this->vDom[$j] as $l) {
-                if (!$this->pairCompatible($e, $k, $l)) $this->block($j, $l);
+                if (!$this->pairCompatible($e, $k, $l, $iAmMain)) $this->block($j, $l);
             }
         }
         return $mark;
@@ -1053,7 +1062,7 @@ class ScheduleSolver
      *
      * @return array<string, true> the cells placed (vkey)
      */
-    private function placeInConflict(array $input, array $variables, array $pairConstraints, array $pinnedPartners, array &$proposals): array
+    private function placeInConflict(array $input, array $variables, array $pairConstraints, array $pinnedPartners, array &$proposals, array $allow): array
     {
         $events = $input['events'] ?? [];
         if (!array_filter($events, fn ($ev) => self::allows($ev))) {
@@ -1081,8 +1090,8 @@ class ScheduleSolver
                 $start = (string) $ts['startTime'];
                 if ($cutoff !== null && (int) $ts['startMin'] % 1440 > $cutoff) continue;
                 if ((int) $ts['capacity'] > 0 && ($used[$evKey][$start] ?? 0) >= (int) $ts['capacity']) continue;   // a full slot: refused by the check below
-                foreach ($pinnedPartners[$vkey] ?? [] as [, $pinned]) {
-                    if (!self::shareAQuarter($ev, $ts, self::slotOf($ev, $pinned))) continue 2;
+                foreach ($pinnedPartners[$vkey] ?? [] as [, $pinned, $iAmMain]) {
+                    
                 }
                 foreach ($pairConstraints as $pc) {
                     $partner = $pc['a'] === $vkey ? $pc['b'] : ($pc['b'] === $vkey ? $pc['a'] : null);
@@ -1090,8 +1099,7 @@ class ScheduleSolver
                     if ($other === null) continue;
                     foreach ($ev['timeslots'] as $ots) {
                         if ($ots['startTime'] !== $other) continue;
-                        $ov = min((int) $ts['endMin'], (int) $ots['endMin']) - max((int) $ts['startMin'], (int) $ots['startMin']);
-                        if ((int) $ev['length'] <= 0 || 4 * $ov < (int) $ev['length']) continue 3;
+                        if (!self::pairOk($ev, $ts, $ots, $pc['a'] === $vkey, $allow)) continue 3;
                     }
                 }
                 $trial = $proposals[$team];
@@ -1157,8 +1165,8 @@ class ScheduleSolver
         foreach ($this->nb[$i] as $j) {
             if ($j !== $ignore && $assign[$j] >= 0 && $this->clashes($e, $k, $this->vEv[$j], $assign[$j])) return false;
         }
-        foreach ($this->partners[$i] as $j) {
-            if ($assign[$j] >= 0 && !$this->pairCompatible($e, $k, $assign[$j])) return false;
+        foreach ($this->partners[$i] as [$j, $iAmMain]) {
+            if ($assign[$j] >= 0 && !$this->pairCompatible($e, $k, $assign[$j], $iAmMain)) return false;
         }
         return true;
     }
@@ -1223,40 +1231,28 @@ class ScheduleSolver
     // ── input helpers ─────────────────────────────────────────────────────
 
     /**
-     * For each (pair × required-event-fullName), create one constraint per
-     * matching event phase. Multiple SCHEDULE fields sharing a fullName each
-     * get their own constraint — teams paired on "Bridging the Gap" must
-     * overlap in every phase of that event they both participate in.
+     * One constraint per (pair × paired event): the main team's cell and its alternate's. Each SCHEDULE field of a
+     * multi-phase event is its own paired event, ticked on its own.
+     *
+     * @return array{0: array, 1: string[]} [constraints, warnings]
      */
-    private function buildPairConstraints(array $pairings, array $requiredEvents, array $events, array $variables): array
+    private function buildPairConstraints(array $pairs, array $pairEvents, array $events, array $variables): array
     {
         $constraints = [];
         $warnings = [];
-
-        // fullName => [eventKey, ...]
-        $byFullName = [];
-        foreach ($events as $evKey => $ev) {
-            $fn = (string) ($ev['fullName'] ?? '');
-            if ($fn === '') continue;
-            $byFullName[$fn][] = (string) $evKey;
+        foreach ($pairEvents as $evKey) {
+            if (!isset($events[$evKey])) {
+                $warnings[] = "Paired event '$evKey' not present on the schedule.";
+            }
         }
-
-        foreach ($pairings as $pair) {
+        foreach ($pairs as $pair) {
             if (count($pair) !== 2) continue;
-            [$a, $b] = [(string) $pair[0], (string) $pair[1]];
-
-            foreach ($requiredEvents as $evFullName) {
-                if (empty($byFullName[$evFullName])) {
-                    $warnings[] = "Required pair event '$evFullName' not present on the schedule.";
-                    continue;
-                }
-                foreach ($byFullName[$evFullName] as $evKey) {
-                    $aKey = $this->varKey($a, $evKey);
-                    $bKey = $this->varKey($b, $evKey);
-                    if (!isset($variables[$aKey]) || !isset($variables[$bKey])) {
-                        continue;
-                    }
-                    $constraints[] = ['a' => $aKey, 'b' => $bKey, 'eventKey' => $evKey];
+            [$main, $alt] = [(string) $pair[0], (string) $pair[1]];
+            foreach ($pairEvents as $evKey) {
+                $mKey = $this->varKey($main, $evKey);
+                $aKey = $this->varKey($alt, $evKey);
+                if (isset($events[$evKey], $variables[$mKey], $variables[$aKey])) {
+                    $constraints[] = ['a' => $mKey, 'b' => $aKey, 'eventKey' => $evKey];
                 }
             }
         }
@@ -1405,12 +1401,12 @@ class ScheduleSolver
         return null;
     }
 
-    /** Two timeslots of an event share at least a quarter of it (paired teams). */
-    private static function shareAQuarter(array $ev, array $a, array $b): bool
+    /** Timeslot $mine of a paired team and timeslot $theirs of its partner follow the pair rule; $iAmMain: $mine is the main team's. */
+    private static function pairOk(array $ev, array $mine, array $theirs, bool $iAmMain, array $allow): bool
     {
-        $ov = min((int) $a['endMin'], (int) $b['endMin']) - max((int) $a['startMin'], (int) $b['startMin']);
+        [$m, $a] = $iAmMain ? [$mine, $theirs] : [$theirs, $mine];
 
-        return (int) ($ev['length'] ?? 0) > 0 && 4 * $ov >= (int) $ev['length'];
+        return PairRule::allowed((int) $m['startMin'], (int) $m['endMin'], (int) $a['startMin'], (int) $a['endMin'], (int) ($ev['length'] ?? 0), $allow);
     }
 
     private function varKey(string $teamNumber, string $eventKey): string

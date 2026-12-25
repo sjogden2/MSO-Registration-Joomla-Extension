@@ -105,7 +105,7 @@ const SCREENS = (site, f) => {
             await p.locator('#applyProposalBtn').click();
             await p.locator('#applyProposalDialog[open] #applyProposalConfirm').waitFor({ timeout: 10000 });
         }],
-        ['form definition (schedule solver settings, a pairing event that is not a choice)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
+        ['form definition (paired teams and schedule solver settings)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
         }],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips

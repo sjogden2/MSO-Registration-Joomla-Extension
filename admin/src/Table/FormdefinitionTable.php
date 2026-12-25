@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -139,9 +140,10 @@ class FormdefinitionTable extends Table
     }
 
     /**
-     * The schedule configuration must be JSON, each block event and solver pairing-overlap event must name a
-     * choice of the Student Events Field it refers to (ScheduleEvents, SolverConfig), and its team lists must parse with no team in two timeslots of one block
-     * event (TeamList::blockEventErrors). Empty = no schedule configuration.
+     * The schedule configuration must be JSON, each block event must name a choice of the Student Events Field it
+     * refers to (ScheduleEvents), its solver cutoffs and pair settings must be complete (SolverConfig, PairConfig), and its
+     * team lists must parse with no team in two timeslots of one block event (TeamList::blockEventErrors). Empty = no
+     * schedule configuration.
      */
     private function checkScheduleConfig(): bool
     {
@@ -172,7 +174,7 @@ class FormdefinitionTable extends Table
         }
         $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
         $solverConfig = is_array($config['solverConfig'] ?? null) ? $config['solverConfig'] : [];
-        $events = ($blockEvents || $solverConfig) ? ScheduleEvents::eventsField($this->getDbo(), $config) : null;
+        $events = $blockEvents ? ScheduleEvents::eventsField($this->getDbo(), $config) : null;
         if ($blockEvents) {
             if ($errors = array_merge(ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? ''),
                 ScheduleEvents::blockEventPassingErrors($blockEvents))) {
@@ -180,9 +182,23 @@ class FormdefinitionTable extends Table
                 return false;
             }
         }
-        if ($errors = SolverConfig::errors($solverConfig, $events['options'] ?? null, $events['label'] ?? '')) {
+        if ($errors = SolverConfig::errors($solverConfig)) {
             $this->setError('Schedule solver: ' . implode(' ', $errors));
             return false;
+        }
+        if (is_array($config['pairing'] ?? null)) {
+            $questions = [];
+            if ((int) $this->id) {
+                foreach ($db->setQuery($db->getQuery(true)->select($db->quoteName(['id', 'label']))->from($db->quoteName('#__regforms_form_fields'))
+                    ->where($db->quoteName('form_definition_id') . ' = ' . (int) $this->id)
+                    ->where($db->quoteName('field_type') . ' = ' . $db->quote('SCHEDULE')))->loadObjectList() ?: [] as $q) {
+                    $questions[(int) $q->id] = (string) $q->label;
+                }
+            }
+            if ($errors = PairConfig::errors($config['pairing'], $questions)) {
+                $this->setError('Pairs: ' . implode(' ', $errors));
+                return false;
+            }
         }
         $errors = TeamList::blockEventErrors($blockEvents);
         if ($errors) {

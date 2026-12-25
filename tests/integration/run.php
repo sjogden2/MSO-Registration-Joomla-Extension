@@ -496,12 +496,12 @@ if ($filter === '--import-fixture') {
 }
 
 if ($filter === '--solver-fixture') {
-    // Browser tests: a fresh Schedule Solver tournament (it-solver-<tag>, solverFixture()); with "settings", it has
-    // solver settings whose pairing-overlap events include "Oral argument", which is not a choice
+    // Browser tests: a fresh Schedule Solver tournament (it-solver-<tag>, solverFixture()); with "settings", it has a
+    // cutoff and the pair settings (team 3 main, team 4 alternate, Rocks paired, overlap in either order)
     $x = solverFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'));
     if (($argv[3] ?? '') === 'settings') {
-        $x['config']['solverConfig'] = ['teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => '12:30']], 'pairings' => [['teamA' => '3', 'teamB' => '4']],
-            'pairingRequiredEvents' => ['Rocks', 'Oral argument']];
+        $x['config']['solverConfig'] = ['teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => '12:30']]];
+        $x['config']['pairing'] = ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_rocks']], 'allow' => ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true], 'closerElsewhere' => true];
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . $db->real_escape_string(json_encode($x['config'])) . "' WHERE id = " . $x['sched']);
     }
     if (($argv[3] ?? '') === 'rules') {
@@ -1031,7 +1031,7 @@ $T('[B5] tournament export / import / duplicate remap schedule field refs and re
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '8', 'export not v8');
+    check(($data['version'] ?? '') === '9', 'export not v9');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -2292,7 +2292,7 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         // Export v7 carries both boxes and the BCC flag; import checks them like the editor
         $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '8', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '9', 'export version ' . ($data['version'] ?? ''));
         $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
         check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
@@ -2489,7 +2489,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '8', 'export not v8');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '9', 'export not v9');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -3383,7 +3383,7 @@ $T('[Solver] Apply waits for the tournament lock that public submissions take, a
     }
 });
 
-$T('[Solver] settings: the form-definition save refuses incomplete cutoffs and pairings and a pairing event that is not a choice; a cutoff applies', function () {
+$T('[Solver] settings: the form-definition save refuses incomplete cutoffs; a cutoff applies', function () {
     [$jar, $token] = adminSession();
     $x = solverFixture('settings');
     $stored = fn () => one('SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = ' . $x['sched'])['schedule_config'];
@@ -3391,29 +3391,125 @@ $T('[Solver] settings: the form-definition save refuses incomplete cutoffs and p
         'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'max_instances' => 1, 'schedule_config' => json_encode($x['config'] + ['solverConfig' => $solver])]), ENT_QUOTES);
     try {
         $before = $stored();
-        foreach ([
-            'half a cutoff' => [['teamCutoffs' => [['maxTeamNumber' => 10, 'latestStartTime' => '']]], 'Schedule solver: Cutoff rule 1: enter both the highest team number and the latest start time.'],
-            'half a pairing' => [['pairings' => [['teamA' => '3', 'teamB' => '']]], 'Pairing 1: enter both teams.'],
-            'a team with itself' => [['pairings' => [['teamA' => '03', 'teamB' => '3']]], 'Pairing 1: a team cannot be paired with itself.'],
-            'not a choice' => [['pairingRequiredEvents' => ['Oral argument']], 'Pairing-overlap events: "Oral argument" is not a choice of the Student Events Field "Events".'],
-        ] as $what => [$solver, $message]) {
-            check(str_contains($save($solver), $message), "$what: message '$message' missing");
-            check($stored() === $before, "$what: stored anyway");
-        }
+        $message = 'Schedule solver: Cutoff rule 1: enter both the highest team number and the latest start time.';
+        check(str_contains($save(['teamCutoffs' => [['maxTeamNumber' => 10, 'latestStartTime' => '']]]), $message), "half a cutoff: message '$message' missing");
+        check($stored() === $before, 'half a cutoff: stored anyway');
         // Teams up to 10 may start at 09:00 at the latest: team 1 (Written Advocacy at 09:00) cannot do Oral at all
-        $save(['teamCutoffs' => [['maxTeamNumber' => 10, 'latestStartTime' => '09:00']], 'pairings' => [['teamA' => '3', 'teamB' => '4']], 'pairingRequiredEvents' => ['Oral Argument']]);
+        $save(['teamCutoffs' => [['maxTeamNumber' => 10, 'latestStartTime' => '09:00']]]);
         $config = json_decode($stored(), true);
-        check(($config['solverConfig']['pairings'][0] ?? null) === ['teamA' => '3', 'teamB' => '4'], 'not stored: ' . $stored());
+        check(($config['solverConfig']['teamCutoffs'][0]['latestStartTime'] ?? null) === '09:00', 'not stored: ' . $stored());
         $cells = solverCells(solverPage($jar, $x['t']));
         check($cells['1'][$x['f_oral']]['slot'] === null && str_contains($cells['1'][$x['f_oral']]['text'], 'cutoff'), 'team 1 Oral: ' . json_encode($cells['1'][$x['f_oral']]));
         check(count(array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], $cells))) === 1, 'only 09:00 is open to teams up to 10: ' . json_encode($cells));
-
-        // Removing the choice lists the pairing event in the field editor's save preview
-        $preview = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_events'], 'name' => 'events', 'label' => 'Events', 'field_type' => 'CHECKBOX',
-            'options' => json_encode(['Written Advocacy', 'Rocks'])]])['data'];
-        $text = json_encode($preview, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        check(str_contains($text, 'the solver\'s pairing-overlap events of \"Schedule\"'), 'preview lacks the pairing event: ' . $text);
     } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[13a] pair settings: the form-definition save refuses an incomplete pair, a team with itself, a question that is no Schedule question here and no ticked combination; what is valid is stored and the solver reads it', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('pairs');
+    $stored = fn () => one('SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = ' . $x['sched'])['schedule_config'];
+    $save = fn (array $pairing) => html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'],
+        'relationship_type' => 'linked', 'title' => 'Schedule', 'code' => 'schedule', 'max_instances' => 1, 'schedule_config' => json_encode($x['config'] + ['pairing' => $pairing])]), ENT_QUOTES);
+    $all = ['overlapAfter' => true, 'apartAfter' => true, 'overlapBefore' => true];
+    try {
+        $before = $stored();
+        foreach ([
+            'half a pair' => [['pairs' => [['main' => '3', 'alternate' => '']]], 'Pairs: Pair 1: enter both teams.'],
+            'a team with itself' => [['pairs' => [['main' => '03', 'alternate' => '3']]], 'Pairs: Pair 1: a team cannot be paired with itself.'],
+            'not a question here' => [['fieldIds' => [$x['f_events']], 'allow' => $all], 'Paired events: question ' . $x['f_events'] . ' is not a schedule question of this form.'],
+            'nothing ticked' => [['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral']], 'allow' => []], 'Paired events: tick at least one allowed combination of times.'],
+        ] as $what => [$pairing, $message]) {
+            check(str_contains($save($pairing), $message), "$what: message '$message' missing");
+            check($stored() === $before, "$what: stored anyway");
+        }
+
+        // Valid: stored as posted; the solver names a pair whose team has not registered and a question that went
+        $save(['pairs' => [['main' => '3', 'alternate' => '4'], ['main' => '9', 'alternate' => '1']], 'fieldIds' => [$x['f_oral']], 'allow' => ['apartAfter' => true]]);
+        $pairing = json_decode($stored(), true)['pairing'] ?? null;
+        check(($pairing['pairs'][1] ?? null) === ['main' => '9', 'alternate' => '1'] && ($pairing['fieldIds'] ?? null) === [$x['f_oral']] && ($pairing['allow']['apartAfter'] ?? null) === true, 'not stored: ' . $stored());
+        $page = html_entity_decode(solverPage($jar, $x['t']), ENT_QUOTES);
+        check(str_contains($page, 'Pair 9 + 1: team 9 has not registered, so the pair has no effect.'), 'no warning for the unregistered team');
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.fieldIds', JSON_ARRAY(999999)) WHERE id = {$x['sched']}");
+        $page = html_entity_decode(solverPage($jar, $x['t']), ENT_QUOTES);
+        check(str_contains($page, 'Paired question 999999 is not a schedule question of "Schedule", so it has no effect.'), 'no warning for the stale question');
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.fieldIds', JSON_ARRAY({$x['f_oral']})) WHERE id = {$x['sched']}");
+
+        // Oral slots are 20 minutes apart for a 15-minute event: teams 3 and 4 never overlap, so only "no overlap, alternate after main" fits
+        $cells = solverCells(solverPage($jar, $x['t']));
+        $slot = fn ($team) => $cells[$team][$x['f_oral']]['slot'];
+        check($slot('3') === null || $slot('4') === null || $slot('3') < $slot('4'), 'main team 3 is not before its alternate 4: ' . json_encode([$slot('3'), $slot('4')]));
+
+        // Who is the main team matters: pair the earlier of two placed teams as main and the later as its alternate (no overlap,
+        // alternate after main only): both stay placed, main first. With the roles swapped no time would fit (the rule would
+        // need the later team to come first), so one of them would be left out.
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config']) . "' WHERE id = {$x['sched']}");
+        $placed = array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], solverCells(solverPage($jar, $x['t']))));
+        asort($placed);
+        $teamsPlaced = array_keys($placed);
+        check(count($teamsPlaced) >= 2, 'fewer than two teams placed without pairs: ' . json_encode($placed));
+        [$early, $late] = [(string) $teamsPlaced[0], (string) end($teamsPlaced)];
+        $save(['pairs' => [['main' => $early, 'alternate' => $late]], 'fieldIds' => [$x['f_oral']], 'allow' => ['apartAfter' => true]]);
+        $cells = solverCells(solverPage($jar, $x['t']));
+        $slot = fn ($team) => $cells[$team][$x['f_oral']]['slot'];
+        check($slot($early) !== null && $slot($late) !== null && $slot($early) < $slot($late),
+            "main team $early is not placed before its alternate $late: " . json_encode([$slot($early), $slot($late)]));
+        $save(['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral']], 'allow' => ['apartAfter' => true]]);
+
+        // A paired question stays a Schedule question; deleting it names the pair settings and takes it out of them
+        $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_oral'], 'form_definition_id' => $x['sched'], 'field_type' => 'TEXT', 'label' => 'oral', 'name' => 'oral']]);
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'is a paired event in the pair settings of its form'), 'type change: ' . json_encode($r));
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_oral']]);
+        check(($r['data']['needsConfirmation'] ?? false) && str_contains(json_encode($r['data']['references']), 'Paired event'), 'delete preview: ' . json_encode($r));
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_oral'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? false) && (json_decode($stored(), true)['pairing']['fieldIds'] ?? null) === [], 'delete: ' . json_encode($r) . ' ' . $stored());
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[13a] pair settings of older definition files are converted on import; a file of this version keeps them, pointing at the copies of its questions', function () {
+    [$jar, $token] = adminSession();
+    $x = solverFixture('pairconv');
+    try {
+        $config = ['pairing' => ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral'], 999999], 'allow' => ['apartAfter' => true], 'closerElsewhere' => false]];
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config'] + $config) . "' WHERE id = {$x['sched']}");
+        $file = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        check(($file['version'] ?? '') === '9', 'export version: ' . ($file['version'] ?? '?'));
+        $newConfig = function (string $slug) {
+            $row = one("SELECT fd.id, fd.schedule_config FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug = '$slug' AND fd.code = 'schedule'");
+            return [json_decode($row['schedule_config'], true), (int) $row['id']];
+        };
+        $oralOf = fn (int $form) => (int) one("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = $form AND name = 'oral'")['id'];
+
+        // This version: the ids follow the copies; a question the file lacks is left out, said so
+        $file['tournament']['slug'] = 'it-solver-pairconv-a';
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($file)), ENT_QUOTES);
+        [$c, $form] = $newConfig('it-solver-pairconv-a');
+        check(($c['pairing']['fieldIds'] ?? null) === [$oralOf($form)] && ($c['pairing']['allow']['apartAfter'] ?? null) === true && ($c['pairing']['closerElsewhere'] ?? null) === false, 'imported pairing: ' . json_encode($c['pairing'] ?? null));
+        check(str_contains($page, 'Form "Schedule": 1 paired question(s) are not in the file and were left out of its pair settings.'), 'no warning: ' . substr(strip_tags($page), 0, 400));
+
+        // A file of format 8: solverConfig.pairings and pairingRequiredEvents (event names) become the pair settings
+        $old = $file;
+        $old['version'] = '8';
+        $old['tournament']['slug'] = 'it-solver-pairconv-b';
+        foreach ($old['form_definitions'] as &$fd) {
+            if (($fd['code'] ?? '') === 'schedule') {
+                unset($fd['schedule_config']['pairing']);
+                $fd['schedule_config']['solverConfig'] = ['teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => '12:30']],
+                    'pairings' => [['teamA' => '3', 'teamB' => '4'], ['teamA' => '7', 'teamB' => '']], 'pairingRequiredEvents' => ['Oral Argument', 'Nope']];
+            }
+        }
+        unset($fd);
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($old)), ENT_QUOTES);
+        [$c, $form] = $newConfig('it-solver-pairconv-b');
+        check(($c['pairing']['pairs'] ?? null) === [['main' => '3', 'alternate' => '4']] && ($c['pairing']['fieldIds'] ?? null) === [$oralOf($form)]
+            && ($c['pairing']['allow'] ?? null) === ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true], 'converted pairing: ' . json_encode($c['pairing'] ?? null));
+        check(array_keys($c['solverConfig'] ?? []) === ['teamCutoffs'], 'solverConfig after conversion: ' . json_encode($c['solverConfig'] ?? null));
+        check(str_contains($page, 'the pairing-overlap event(s) "Nope" have no schedule question'), 'no message for the name with no question: ' . substr(strip_tags($page), 0, 400));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-solver-pairconv-%'");
         dropSolverFixture($x);
     }
 });
@@ -3609,7 +3705,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '8' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '9' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -4822,7 +4918,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '8', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '9', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');

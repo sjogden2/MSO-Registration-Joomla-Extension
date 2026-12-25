@@ -117,7 +117,7 @@ final class ScheduleEvents
 
     /**
      * Where a tournament's schedules use any of $names as an event name of Student Events Field $fieldId:
-     * [name => ['schedule field "Label" of "Form"', 'block event 2 (R) of "Form"', "the solver's pairing-overlap events of \"Form\"", …]].
+     * [name => ['schedule field "Label" of "Form"', 'block event 2 (R) of "Form"', …]].
      */
     public static function usages(DatabaseInterface $db, int $tournamentId, int $fieldId, array $names): array
     {
@@ -150,13 +150,6 @@ final class ScheduleEvents
                 if (in_array($name, $names, true)) {
                     $abbr = trim((string) ($be['abbreviation'] ?? ''));
                     $found[$name][] = 'block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : '') . ' of "' . $form->title . '"';
-                }
-            }
-            $pairEvents = $config['solverConfig']['pairingRequiredEvents'] ?? [];
-            foreach (is_array($pairEvents) ? $pairEvents : [] as $name) {
-                $name = trim((string) $name);
-                if (in_array($name, $names, true)) {
-                    $found[$name][] = 'the solver\'s pairing-overlap events of "' . $form->title . '"';
                 }
             }
         }

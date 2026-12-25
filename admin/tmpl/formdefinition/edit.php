@@ -120,6 +120,8 @@ $viewOrEdit = fn (string $what) => $this->locked
     $fieldRefs = $schedConfig['fieldRefs'] ?? [];
     $blockEvents = $schedConfig['blockEvents'] ?? [];
     $solverConfig = is_array($schedConfig['solverConfig'] ?? null) ? $schedConfig['solverConfig'] : [];
+    $pairing = \Joomla\Component\Regforms\Site\Service\PairConfig::of($schedConfig);
+    $pairQuestions = array_values(array_filter($this->fields ?? [], fn ($f) => $f->field_type === 'SCHEDULE'));
     ?>
     <div class="row mt-4<?php if (empty($this->item->schedule_config)) echo ' regforms-hidden'; ?>" id="scheduleConfigSection">
         <div class="col-12">
@@ -280,6 +282,55 @@ $viewOrEdit = fn (string $what) => $this->locked
                 </button>
 
                 <hr>
+                <h5>Paired teams</h5>
+                <p class="text-muted mb-2">A school's <strong>main team</strong> and its <strong>alternate team</strong>. In the paired events ticked below, their times must follow the combinations allowed here; the Schedule Solver keeps to them, and the Schedule report flags times that break them. Team numbers are text: the teams may not have registered yet.</p>
+                <div id="pairRowsContainer">
+                    <?php foreach ($pairing['pairs'] as $pr) : ?>
+                    <div class="pair-row rf-dense-row">
+                        <input type="text" class="form-control form-control-sm solver-team-input pr-main" placeholder="Main team" aria-label="Main team" value="<?php echo $this->escape($pr['main']); ?>">
+                        <input type="text" class="form-control form-control-sm solver-team-input pr-alt" placeholder="Alternate team" aria-label="Alternate team" value="<?php echo $this->escape($pr['alternate']); ?>">
+                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-pair-row-btn" title="Remove pair" aria-label="Remove pair"><span class="icon-trash" aria-hidden="true"></span></button>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary mt-1 mb-3" id="addPairBtn">
+                    <span class="icon-plus" aria-hidden="true"></span> Add Pair
+                </button>
+
+                <h6 class="mt-3">Paired events</h6>
+                <p class="small text-muted mb-1">The Schedule questions of this form the rule applies to (a multi-phase event has one question per phase).</p>
+                <div id="pairEvents" class="pair-events mb-3">
+                    <?php foreach ($pairQuestions as $q) : ?>
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input pair-event" id="pairEvent<?php echo (int) $q->id; ?>" value="<?php echo (int) $q->id; ?>"<?php echo in_array((int) $q->id, $pairing['fieldIds'], true) ? ' checked' : ''; ?>>
+                        <label class="form-check-label" for="pairEvent<?php echo (int) $q->id; ?>"><?php echo $this->escape($q->label); ?><?php
+                            $full = trim((string) (($q->field_config ?? [])['fullName'] ?? ''));
+                            echo $full !== '' && $full !== $q->label ? ' <span class="text-muted">(' . $this->escape($full) . ')</span>' : ''; ?></label>
+                    </div>
+                    <?php endforeach; ?>
+                    <?php if (!$pairQuestions) : ?>
+                        <p class="small text-muted mb-0">This form has no Schedule questions yet.</p>
+                    <?php endif; ?>
+                </div>
+
+                <h6 class="mt-3">Allowed combinations</h6>
+                <p class="small text-muted mb-1">Two times <em>overlap</em> when they share at least a quarter of the event. Times that start together count as the alternate team being after.</p>
+                <div id="pairAllow" class="mb-3">
+                    <?php foreach (['overlapAfter' => 'Overlap, alternate team after the main team', 'apartAfter' => 'No overlap, alternate team after the main team', 'overlapBefore' => 'Overlap, alternate team before the main team'] as $key => $text) : ?>
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input pair-allow" id="pairAllow-<?php echo $key; ?>" value="<?php echo $key; ?>"<?php echo $pairing['allow'][$key] ? ' checked' : ''; ?>>
+                        <label class="form-check-label" for="pairAllow-<?php echo $key; ?>"><?php echo $text; ?></label>
+                    </div>
+                    <?php endforeach; ?>
+                    <p class="small text-muted mt-1 mb-0">The first and third are the old rule (overlap, either order). Alternate before the main team without overlap is never allowed.</p>
+                </div>
+                <div class="form-check mb-3">
+                    <input type="checkbox" class="form-check-input" id="pairCloserElsewhere"<?php echo $pairing['closerElsewhere'] ? ' checked' : ''; ?>>
+                    <label class="form-check-label" for="pairCloserElsewhere">Also prefer closer start times in the other self-schedule events</label>
+                    <div class="small text-muted">The Schedule Solver tries to put paired teams close together in events that are not ticked above too. Paired events always prefer it.</div>
+                </div>
+
+                <hr>
                 <h5>Schedule Solver</h5>
                 <p class="text-muted">Used by the Schedule Solver (tournament toolbar) when it proposes a timeslot for every team and self-schedule event. Families do not see these settings.</p>
 
@@ -297,25 +348,6 @@ $viewOrEdit = fn (string $what) => $this->locked
                 <button type="button" class="btn btn-sm btn-primary mt-1 mb-3" id="addSolverCutoffBtn">
                     <span class="icon-plus" aria-hidden="true"></span> Add Cutoff Rule
                 </button>
-
-                <h6 class="mt-3">Team pairings</h6>
-                <p class="small text-muted mb-1">Paired teams are scheduled together: in the pairing-overlap events below they must share at least a quarter of the event; in other events it is preferred.</p>
-                <div id="solverPairingsContainer">
-                    <?php foreach (array_filter(is_array($solverConfig['pairings'] ?? null) ? $solverConfig['pairings'] : [], 'is_array') as $pr) : ?>
-                    <div class="solver-pairing-row rf-dense-row">
-                        <input type="text" class="form-control form-control-sm solver-team-input sp-teamA" placeholder="Team" aria-label="Team" value="<?php echo $this->escape((string) ($pr['teamA'] ?? '')); ?>">
-                        <input type="text" class="form-control form-control-sm solver-team-input sp-teamB" placeholder="Paired with team" aria-label="Paired with team" value="<?php echo $this->escape((string) ($pr['teamB'] ?? '')); ?>">
-                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-solver-row-btn" title="Remove pairing" aria-label="Remove pairing"><span class="icon-trash" aria-hidden="true"></span></button>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-                <button type="button" class="btn btn-sm btn-primary mt-1 mb-3" id="addSolverPairingBtn">
-                    <span class="icon-plus" aria-hidden="true"></span> Add Pairing
-                </button>
-
-                <h6 class="mt-3">Pairing-overlap events</h6>
-                <p class="small text-muted mb-1">Events in which paired teams must overlap. Choices of the Student Events Field above.</p>
-                <div id="solverPairEvents" class="solver-pair-events mb-3" data-value="<?php echo $this->escape(json_encode(array_values(array_map('strval', array_filter(is_array($solverConfig['pairingRequiredEvents'] ?? null) ? $solverConfig['pairingRequiredEvents'] : [], 'is_scalar'))))); ?>"></div>
 
                 </details>
 

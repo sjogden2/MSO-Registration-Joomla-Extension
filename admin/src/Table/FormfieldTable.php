@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -97,6 +98,15 @@ class FormfieldTable extends Table
             unset($config['optionLimits']);
             $this->field_config = json_encode($config);
             $this->options = null;
+        }
+
+        // A paired question (the form's pair settings) stays a schedule question: untick it there first
+        if ((int) $this->id && $this->field_type !== 'SCHEDULE') {
+            $paired = PairConfig::of(ScheduleEvents::configOfForm($db, (int) $this->form_definition_id))['fieldIds'];
+            if (in_array((int) $this->id, $paired, true)) {
+                $this->setError('This question is a paired event in the pair settings of its form: it must stay a Schedule question. Untick it there first.');
+                return false;
+            }
         }
 
         // A form's team field stays a one-choice question (TeamField)
@@ -205,8 +215,18 @@ class FormfieldTable extends Table
         }
 
         $id = (int) ($pk ?? $this->id);
+        $formId = (int) $db->setQuery($db->getQuery(true)->select($db->quoteName('form_definition_id'))
+            ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . $id))->loadResult();
         if (!parent::delete($pk)) {
             return false;
+        }
+        // A deleted paired question leaves the form's pair settings (the delete dialog says so: DefinitionReferences)
+        $config = ScheduleEvents::configOfForm($db, $formId);
+        if (in_array($id, PairConfig::of($config)['fieldIds'], true)) {
+            $db->setQuery($db->getQuery(true)
+                ->update($db->quoteName('#__regforms_form_definitions'))
+                ->set($db->quoteName('schedule_config') . ' = ' . $db->quote(json_encode(PairConfig::withoutField($config, $id))))
+                ->where($db->quoteName('id') . ' = ' . $formId))->execute();
         }
         // A deleted team field leaves its form without one (the delete dialog says so: DefinitionReferences)
         $db->setQuery($db->getQuery(true)
