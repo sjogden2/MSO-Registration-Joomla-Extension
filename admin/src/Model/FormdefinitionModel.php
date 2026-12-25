@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 
 class FormdefinitionModel extends AdminModel
 {
@@ -165,6 +166,26 @@ class FormdefinitionModel extends AdminModel
         foreach ($rows as $row) {
             $options = json_decode((string) $row->options, true);
             $out[(int) $row->id] = ['label' => (string) $row->label, 'options' => is_array($options) ? array_values(array_map('strval', $options)) : []];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The rows of the tournament's multi-column questions, for picking teams in the schedule settings (Phase 13b step 4):
+     * field id => [['key' => the key column's value, 'text' => the row as shown], …] in table order.
+     */
+    public function getTeamRows(int $tournamentId): array
+    {
+        $db = $this->getDatabase();
+        $out = [];
+        foreach ($db->setQuery($db->getQuery(true)
+            ->select(['ff.id', 'ff.field_config'])
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON fd.id = ff.form_definition_id')
+            ->where('fd.tournament_id = ' . $tournamentId)
+            ->where('ff.field_type = ' . $db->quote(MultiColumn::TYPE)))->loadObjectList() ?: [] as $row) {
+            $out[(int) $row->id] = array_map(fn ($c) => ['key' => $c['value'], 'text' => $c['text']], MultiColumn::choices(MultiColumn::table($row->field_config)));
         }
 
         return $out;

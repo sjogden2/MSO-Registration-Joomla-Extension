@@ -6,7 +6,9 @@ defined('_JEXEC') or die;
 
 /**
  * Show rules (#6): "Show only when <source question> is / is not / includes / does not include <option>",
- * stored as field_config.showWhen. Joomla-free; the twin media/js/show-rules.js is held to the same cases
+ * stored as field_config.showWhen. On a multi-column question (13b step 5) the rule names a column too
+ * ("column": its id) and tests that column's cell of the answer's row; the readers attach the source's table
+ * ("table") so matches() can find the cell. Joomla-free; the twin media/js/show-rules.js is held to the same cases
  * (tests/Unit/show-rule-cases.json). Design: tech_docs/design/dependent-fields.md.
  */
 final class ShowRules
@@ -24,6 +26,7 @@ final class ShowRules
         'LIST' => ['is', 'is_not'],
         'DROPDOWN' => ['is', 'is_not'],
         'CHECKBOX' => ['includes', 'excludes', 'matches', 'not_matches'],
+        'MULTI_COLUMN' => ['is', 'is_not'],
     ];
 
     /** The conditions a question of $type offers as a source ([] = it cannot be a source). */
@@ -36,7 +39,8 @@ final class ShowRules
      * The rule in a field's config (array or JSON), or null when there is none or it is incomplete
      * (an incomplete rule shows its question; the editors flag it).
      *
-     * @return array{fieldId: int, op: string, value: string|string[]}|null  value: a list for SET_OPS
+     * @return array{fieldId: int, op: string, value: string|string[], column?: int}|null  value: a list for SET_OPS;
+     *         column: the multi-column question's column the rule tests
      */
     public static function rule(mixed $fieldConfig): ?array
     {
@@ -59,13 +63,18 @@ final class ShowRules
         if ($fieldId <= 0 || !isset(self::OPS[$op]) || $value === '' || $value === []) {
             return null;
         }
+        $column = (int) ($r['column'] ?? 0);
 
-        return ['fieldId' => $fieldId, 'op' => $op, 'value' => $value];
+        return ['fieldId' => $fieldId, 'op' => $op, 'value' => $value] + ($column > 0 ? ['column' => $column] : []);
     }
 
     /** Whether an answer of the source shows the question. An unanswered source never does. */
     public static function matches(array $rule, ?string $answer): bool
     {
+        // A multi-column source: the answer (its key or stored row) stands for the rule's column of that row
+        if (isset($rule['column'], $rule['table'])) {
+            $answer = MultiColumn::cell($rule['table'], (string) $answer, (int) $rule['column']);
+        }
         $answer = trim((string) $answer);
         if ($answer === '') {
             return false;

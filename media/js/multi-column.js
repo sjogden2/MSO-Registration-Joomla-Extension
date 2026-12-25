@@ -115,6 +115,45 @@ RegForms.MultiColumn = (function () {
         return (t.columns || []).map((c) => String(row[c.id] == null ? '' : row[c.id]).trim()).filter((v) => v !== '').join(SEPARATOR);
     }
 
+    /** A stored answer's cells by column id ({"1":"Oakbrook",…}), or null when it is not a stored row. */
+    function cells(stored) {
+        stored = String(stored == null ? '' : stored).trim();
+        if (stored === '' || stored[0] !== '{') return null;
+        let decoded;
+        try { decoded = JSON.parse(stored); } catch (e) { return null; }
+        if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded) || !Object.keys(decoded).length) return null;
+        const out = {};
+        Object.keys(decoded).forEach((id) => {
+            const v = decoded[id];
+            out[parseInt(id, 10) || 0] = typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? String(v).trim() : '';
+        });
+        return out;
+    }
+
+    /** The table's row whose key is exactly $key (trimmed), or null. */
+    function rowByKey(t, key) {
+        key = String(key == null ? '' : key).trim();
+        if (key === '') return null;
+        return (t.rows || []).find((row) => String(row[t.key] == null ? '' : row[t.key]).trim() === key) || null;
+    }
+
+    /** What a stored answer (or a bare key) is: {key, row: the table's row for that key, else the stored cells, known}. */
+    function resolve(t, stored) {
+        const c = cells(stored);
+        const key = c !== null ? (c[t.key] || '') : String(stored == null ? '' : stored).trim();
+        if (key === '') return { key: '', row: c, known: false };
+        const row = rowByKey(t, key);
+        return { key, row: row || c, known: row !== null };
+    }
+
+    /** One cell of an answer: the table's current cell for its key, else the stored cell. */
+    function cell(t, stored, columnId) {
+        if (String(stored == null ? '' : stored).trim() === '') return '';
+        const r = resolve(t, stored);
+        if (r.row === null) return columnId === t.key ? r.key : '';
+        return String(r.row[columnId] == null ? '' : r.row[columnId]).trim();
+    }
+
     /** A column code from its label (lowercase letters, numbers, hyphens), as the field code editor makes them. */
     function slug(label) {
         return String(label).toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
@@ -134,5 +173,5 @@ RegForms.MultiColumn = (function () {
         };
     }
 
-    return { table, problems, shown, slug, toConfig, column, SEPARATOR };
+    return { table, problems, shown, slug, toConfig, column, cells, rowByKey, resolve, cell, SEPARATOR };
 })();

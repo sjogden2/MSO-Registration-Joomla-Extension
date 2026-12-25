@@ -1819,6 +1819,102 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('site: paired event - the note, a time that breaks the rule marked and picked with a warning, the dialog, Submit anyway; greyed out when coaches may not break it; the JS rule matches the server\'s cases', async () => {
+        const json = JSON.stringify;
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--pair-fixture', 'browser'));
+        const slot = (time) => page.locator(`.schedule-question[data-field-id="${x.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        const q = (sel) => page.locator(`.schedule-question[data-field-id="${x.f_bridge}"] ${sel}`);
+        try {
+            // Main team 3; its alternate (team 4) picked 10:20
+            await page.goto(`${SITE}/registration/${x.slug}?linked_to=${x.uuid['3']}&form=${x.sched}`);
+            await slot('11:40 AM').waitFor({ timeout: 15000 });
+
+            // The JS twin of the rule on the server's case file
+            const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/pair-rule-cases.json'), 'utf8'));
+            const got = await page.evaluate((c) => ({
+                scenarios: c.scenarios.map((x) => RegForms.PairRule.scenario(x.main[0], x.main[1], x.alt[0], x.alt[1], x.length)),
+                allow: c.allow.map((x) => RegForms.PairRule.allow(x.stored)),
+            }), cases);
+            cases.scenarios.forEach((c, i) => assert(got.scenarios[i] === c.scenario, `${c.name}: ${got.scenarios[i]}`));
+            cases.allow.forEach((c, i) => assert(json(got.allow[i]) === json(c.allow), `allow ${i}: ${json(got.allow[i])}`));
+
+            assert(await q('.schedule-pair-note').innerText() === 'Paired event: team 4 picked 10:20 AM. Your time must overlap 10:20 AM by at least a quarter of the event; other times are marked; you can still pick one, but you must then move team 4.',
+                'note: ' + json(await q('.schedule-pair-note').innerText()));
+            for (const t of ['10:00 AM', '10:20 AM', '10:40 AM']) {
+                assert(!/pair_break/.test(await slot(t).getAttribute('class')), t + ' marked: ' + await slot(t).getAttribute('class'));
+            }
+            assert(/dp-evt-slot--pair_break/.test(await slot('11:40 AM').getAttribute('class')) && await slot('11:40 AM').getAttribute('title') === 'Breaks the pair rule with team 4 (10:20 AM)',
+                '11:40: ' + await slot('11:40 AM').getAttribute('class') + ' ' + await slot('11:40 AM').getAttribute('title'));
+            const legend = await q('.dp-schedule-legend').innerText();
+            assert(legend.includes('Breaks the pair rule') && !legend.includes('Not allowed (paired event)'), 'legend: ' + legend);
+            assert(await q('.schedule-pair-break-note').isHidden(), 'break note before a pick');
+
+            await slot('11:40 AM').click();
+            assert(await page.inputValue(`.schedule-question[data-field-id="${x.f_bridge}"] .schedule-value`) === '11:40:selected', 'not picked');
+            assert(await q('.schedule-pair-break-note').innerText() === 'This time breaks the pair rule with team 4 (10:20 AM). You must change team 4\'s time so both times follow the rule.',
+                'break note: ' + json(await q('.schedule-pair-break-note').innerText()));
+
+            await page.click('#submitBtn');
+            const dialog = page.locator('dialog[open]');
+            await dialog.waitFor({ timeout: 10000 });
+            assert(await dialog.locator('h2').innerText() === 'Submit with a broken pair rule?', 'title: ' + await dialog.locator('h2').innerText());
+            assert(json(await dialog.locator('ul.schedule-pair-break-list li').allInnerTexts()) === json(['"Bridge" at 11:40 AM breaks the pair rule with team 4 (10:20 AM)']), 'items');
+            await confirmDialog(page, 'Submit anyway');
+            const uuid = await waitForSummary(page);
+            assert(JSON.parse(run('--answers', uuid))[x.f_bridge] === '11:40:selected', 'not stored');
+
+            // The alternate's own page: the main team has picked 11:40 now (10:20 is "apart, alternate before": marked)
+            await page.goto(`${SITE}/registration/${x.slug}?edit_form=${x.alt_entry}`);
+            await slot('10:20 AM').waitFor({ timeout: 15000 });
+            assert((await q('.schedule-pair-note').innerText()).startsWith('Paired event: team 3 picked 11:40 AM. Your time must overlap 11:40 AM'), 'alternate note');
+            // 10:00 and 10:20 are apart and before it; the stored pick (10:20) shows as Selected, with the warning under the grid
+            assert(/pair_break/.test(await slot('10:00 AM').getAttribute('class')) && !/pair_break/.test(await slot('11:40 AM').getAttribute('class')), 'alternate slots');
+            assert(/--selected/.test(await slot('10:20 AM').getAttribute('class')), 'stored pick: ' + await slot('10:20 AM').getAttribute('class'));
+            await page.waitForFunction((id) => !document.querySelector(`.schedule-question[data-field-id="${id}"] .schedule-pair-break-note`).hidden, x.f_bridge, { timeout: 10000 });
+            assert((await q('.schedule-pair-break-note').innerText()).startsWith('This time breaks the pair rule with team 3 (11:40 AM).'), 'stored break note');
+        } finally {
+            run('--pair-fixture', 'browser', 'delete');
+        }
+
+        // Coaches may not break the rule: greyed out, a tap says why and picks nothing
+        const y = JSON.parse(run('--pair-fixture', 'browser-nobreak', 'nobreak'));
+        const slot2 = (time) => page.locator(`.schedule-question[data-field-id="${y.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        try {
+            await page.goto(`${SITE}/registration/${y.slug}?linked_to=${y.uuid['3']}&form=${y.sched}`);
+            await slot2('11:40 AM').waitFor({ timeout: 15000 });
+            const q2 = (sel) => page.locator(`.schedule-question[data-field-id="${y.f_bridge}"] ${sel}`);
+            assert((await q2('.schedule-pair-note').innerText()).endsWith('other times are greyed out. To move both teams: first move one to a time that still follows the rule with the other\'s, then move the other.'), 'note');
+            assert(/dp-evt-slot--pair_blocked/.test(await slot2('11:40 AM').getAttribute('class')), 'not greyed out');
+            await slot2('11:40 AM').click();
+            assert(await page.inputValue(`.schedule-question[data-field-id="${y.f_bridge}"] .schedule-value`) === '', 'a greyed-out time was picked');
+            assert(await q2('.schedule-blocked-note').innerText() === '11:40 AM is not allowed with team 4\'s 10:20 AM (paired event).', 'blocked note: ' + await q2('.schedule-blocked-note').innerText());
+            // The alternate's page when the main team has not picked
+            await page.goto(`${SITE}/registration/${y.slug}?edit_form=${y.alt_entry}`);
+            await slot2('10:00 AM').waitFor({ timeout: 15000 });
+            assert(await q2('.schedule-pair-note').innerText() === 'Paired event: your main team is team 3. Your time must overlap theirs by at least a quarter of the event. Whichever team picks first can pick any time.',
+                'free note: ' + await q2('.schedule-pair-note').innerText());
+        } finally {
+            run('--pair-fixture', 'browser-nobreak', 'delete');
+        }
+
+        // Only "no overlap, alternate after main": the alternate's page with the main team at 10:00 - 10:40 and 11:40
+        // are open, 10:00 and 10:20 (overlapping) greyed out
+        const z = JSON.parse(run('--pair-fixture', 'browser-apart', 'apart'));
+        const slot3 = (time) => page.locator(`.schedule-question[data-field-id="${z.f_bridge}"] .dp-evt-slot`, { hasText: time });
+        try {
+            await page.goto(`${SITE}/registration/${z.slug}?linked_to=${z.uuid['4']}&form=${z.sched}`);
+            await slot3('10:40 AM').waitFor({ timeout: 15000 });
+            const states = {};
+            for (const t of ['10:00 AM', '10:20 AM', '10:40 AM', '11:40 AM']) states[t] = /pair_blocked/.test(await slot3(t).getAttribute('class'));
+            assert(json(states) === json({ '10:00 AM': true, '10:20 AM': true, '10:40 AM': false, '11:40 AM': false }), 'alternate after and apart: ' + json(states));
+            assert((await page.locator(`.schedule-question[data-field-id="${z.f_bridge}"] .schedule-pair-note`).innerText())
+                .startsWith('Paired event: team 3 picked 10:00 AM. Your time must start after 10:00 AM and share less than a quarter of the event with it;'), 'apart note');
+        } finally {
+            run('--pair-fixture', 'browser-apart', 'delete');
+        }
+    });
+
     await test('admin: Submissions conflict chips carry the conflicts as text in their titles (quotes and markup in a name)', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--conflict-fixture', 'titles', 'hostile'));
@@ -1997,6 +2093,62 @@ function collectErrors(page, sink) {
         await toolbar('formdefinition.cancel');
     });
 
+    await test('admin: a multi-column Team Number Field - pair and cutoff inputs suggest its rows, a pair shows its rows (or Not a row), a timeslot picks its teams from the rows', async () => {
+        const json = JSON.stringify;
+        const run = path.join(__dirname, '../integration/run.php');
+        const x = JSON.parse(execFileSync('php', [run, '--pair-fixture', 'browser-rows', 'rows']).toString());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const chip = (i, which) => admin.locator('.pair-row').nth(i).locator('.pr-' + which + '-row');
+        try {
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+            await admin.locator('details#scheduleConfigDetails summary').click();
+            // Suggestions: the key column, each labelled with its row
+            const options = await admin.locator('#teamRowsList option').evaluateAll((os) => os.map((o) => o.value + '=' + o.label));
+            assert(json(options) === json(['1=School 1 — 1', '2=School 2 — 2', '3=School 3 — 3', '4=School 4 — 4', '5=School 5 — 5', '6=School 6 — 6', '7 B=School 7 — 7 B']), 'suggestions: ' + json(options));
+            await admin.locator('#addSolverCutoffBtn').click();   // an added row gets them too
+            for (const sel of ['.pr-main', '.pr-alt', '.sc-maxTeam']) {
+                const lists = await admin.locator(sel).evaluateAll((els) => els.map((e) => e.getAttribute('list')));
+                assert(lists.length > 0 && lists.every((l) => l === 'teamRowsList'), sel + ' list: ' + json(lists));
+            }
+            // The stored pair shows its rows; a number the table lacks is flagged, and the chip follows typing
+            assert(await chip(0, 'main').textContent() === 'School 3 — 3' && await chip(0, 'alt').textContent() === 'School 4 — 4', 'pair rows');
+            await admin.locator('.pair-row').first().locator('.pr-alt').fill('99');
+            assert(await chip(0, 'alt').textContent() === 'Not a row' && /rf-pending/.test(await chip(0, 'alt').getAttribute('class')), 'not a row: ' + await chip(0, 'alt').textContent());
+            await admin.locator('.pair-row').first().locator('.pr-alt').fill('6');
+            assert(await chip(0, 'alt').textContent() === 'School 6 — 6', 'typed: ' + await chip(0, 'alt').textContent());
+            await admin.locator('.solver-cutoff-row .remove-solver-row-btn').click();
+            await admin.locator('#addPairBtn').click();
+            assert(await admin.locator('.pair-row').nth(1).locator('.pr-main').getAttribute('list') === 'teamRowsList' && await chip(1, 'main').count() === 0, 'an added empty pair');
+
+            // Pick teams: ticked = the slot's list; a key with a space cannot be listed; OK writes the ticked keys in table order
+            const slot = admin.locator('.timeslot-row').first();
+            await slot.locator('.ts-pick').click();
+            const dialog = admin.locator('.rf-team-pick-dialog');
+            assert(await dialog.evaluate((d) => d.open), 'the dialog is not open');
+            const boxes = () => dialog.locator('.form-check').evaluateAll((els) => els.map((e) => (e.querySelector('input').disabled ? '(-) ' : e.querySelector('input').checked ? '[x] ' : '[ ] ') + e.querySelector('label').textContent));
+            assert(json(await boxes()) === json(['[x] School 1 — 1', '[ ] School 2 — 2', '[x] School 3 — 3', '[ ] School 4 — 4', '[ ] School 5 — 5', '[ ] School 6 — 6',
+                '(-) School 7 — 7 B (its key holds a space or comma: not usable in a team list)']), 'boxes: ' + json(await boxes()));
+            await dialog.locator('.form-check-input').nth(0).uncheck();
+            await dialog.locator('.form-check-input').nth(4).check();
+            if (process.env.SHOT_13B4) await admin.screenshot({ path: process.env.SHOT_13B4 + '-dialog.png' });
+            await dialog.locator('.rf-team-pick-ok').click();
+            assert(await slot.locator('.ts-teams').inputValue() === '3, 5' && !(await dialog.evaluate((d) => d.open)), 'picked: ' + await slot.locator('.ts-teams').inputValue());
+            await slot.locator('.ts-pick').click();
+            await dialog.locator('.rf-team-pick-cancel').click();
+            assert(await slot.locator('.ts-teams').inputValue() === '3, 5' && !(await dialog.evaluate((d) => d.open)), 'cancel changed the list or left the dialog open');
+            if (process.env.SHOT_13B4) await admin.locator('#scheduleConfigDetails').screenshot({ path: process.env.SHOT_13B4 + '-settings.png' });
+
+            // Another Team Number Field (not multi-column): no suggestions, chips or Pick buttons
+            await admin.locator('#schedRefTeamNumber').selectOption(String(x.f_name));
+            assert(await admin.locator('.pr-main').first().getAttribute('list') === null && await admin.locator('.pr-main-row, .pr-alt-row, .ts-pick').count() === 0, 'decorations left');
+            await admin.locator('#schedRefTeamNumber').selectOption(String(x.f_number));
+            assert(await admin.locator('.ts-pick').count() === 1 && await chip(0, 'main').textContent() === 'School 3 — 3', 'decorations not back');
+            await toolbar('formdefinition.cancel');
+        } finally {
+            execFileSync('php', [run, '--pair-fixture', 'browser-rows', 'delete']);
+        }
+    });
+
     await test('admin: paired teams and solver settings — rows, the form\'s Schedule questions, allowed combinations; Save blocked with the server\'s wording', async () => {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--solver-fixture', 'browser-settings', 'settings']).toString());
@@ -2034,6 +2186,8 @@ function collectErrors(page, sink) {
         await admin.locator('.pair-row').nth(1).locator('.pr-alt').fill('8');
         await admin.locator('#pairEvents input').first().check();
         await admin.locator('#pairCloserElsewhere').uncheck();
+        assert(await admin.locator('#pairCoachesMayBreak').isChecked(), 'coaches may break the rule: on by default');
+        await admin.locator('#pairCoachesMayBreak').uncheck();
 
         await saveAndWait();
         await admin.locator('joomla-alert[type="success"], .alert-success').first().waitFor({ timeout: 10000 });
@@ -2041,6 +2195,7 @@ function collectErrors(page, sink) {
         assert(json(await pairEvents()) === json(['[x] Oral Argument', '[x] Rocks']), 'after save: ' + json(await pairEvents()));
         assert(json(await pairs()) === json(['3+4', '007+8']), 'pairs after save: ' + json(await pairs()));
         assert(json(await allow()) === json(['[ ] overlapAfter', '[x] apartAfter', '[ ] overlapBefore']) && !(await admin.locator('#pairCloserElsewhere').isChecked()), 'allowed combinations after save: ' + json(await allow()));
+        assert(!(await admin.locator('#pairCoachesMayBreak').isChecked()), 'coaches may break the rule after save');
         assert(await admin.locator('.solver-cutoff-row').count() === 1, 'removed cutoff row came back');
         await toolbar('formdefinition.cancel');
     });
@@ -3034,9 +3189,84 @@ function collectErrors(page, sink) {
                 return RegForms.MultiColumn.problems(RegForms.MultiColumn.table({ table: t }));
             }),
             shown: c.shown.map((x) => RegForms.MultiColumn.shown(RegForms.MultiColumn.table({ table: x.table }), x.row)),
+            cell: c.cell.map((x) => RegForms.MultiColumn.cell(RegForms.MultiColumn.table({ table: x.table }), x.stored, x.column)),
         }), cases);
+        cases.cell.forEach((c, i) => assert(got.cell[i] === c.cell, `cell "${c.name}": ${json(got.cell[i])}`));
         cases.problems.forEach((c, i) => assert(json(got.problems[i]) === json(c.problems), `${c.name}: ${json(got.problems[i])}`));
         cases.shown.forEach((c, i) => assert(got.shown[i] === c.shown, `shown ${i}: ${got.shown[i]}`));
+        await toolbar('formfield.cancel');
+    });
+
+    await test('multi-column show rule: the page shows a question for the rows whose column has the value; the field editor picks the column, then its values; no column or a column that is gone blocks Save', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const json = JSON.stringify;
+        const x = mcFixture('browser-rule');
+        const rule = { fieldId: x.f_team, op: 'is', value: 'Alternate', column: 3 };
+        run(['--field-config', String(x.f_note), json({ showWhen: rule })]);
+
+        // The page: Note shows for the Alternate row only
+        await page.goto(`${SITE}/registration/${x.slug}`);
+        const note = page.locator(`.question[data-field-id="${x.f_note}"]`);
+        const team = page.locator(`.question[data-field-id="${x.f_team}"] select`);
+        assert(!(await note.isVisible()), 'shown before a team is chosen');
+        await team.selectOption('30');
+        assert(await note.isVisible(), 'hidden for the Alternate row');
+        await team.selectOption('29');
+        assert(!(await note.isVisible()), 'shown for a Main row');
+
+        // The editor: the stored rule with its column; the values follow the column
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const stored = () => JSON.parse(run(['--field-config', String(x.f_note)])).showWhen;
+        const values = () => admin.locator('#showRuleValue option').evaluateAll((os) => os.map((o) => o.value));
+        const tryApply = async () => {
+            await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
+            await admin.waitForTimeout(500);
+            return admin.evaluate(() => window.__alerts);
+        };
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_note}&form_definition_id=${x.team}`);
+        assert(await admin.locator('#showRuleColumnWrap').isVisible() && await admin.inputValue('#showRuleColumn') === '3' && await admin.inputValue('#showRuleValue') === 'Alternate', 'stored rule not shown');
+        assert(json(await admin.locator('#showRuleColumn option').allInnerTexts()) === json(['— Select column —', 'School Name', 'Team Number', 'Main/Alternate']), 'columns');
+        assert(json(await admin.locator('#showRuleOp option').allInnerTexts()) === json(['is', 'is not']), 'conditions');
+        assert(json(await values()) === json(['', 'Main', 'Alternate']), 'values: ' + json(await values()));
+        await admin.selectOption('#showRuleColumn', '1');
+        assert(json(await values()) === json(['', 'Oakbrook', 'Oakbrook Second', 'Lakeview']), 'school values: ' + json(await values()));
+        await admin.selectOption('#showRuleColumn', '');
+        assert((await tryApply()).some((a) => a.includes('Show only when: choose the column it depends on.')), 'Save not blocked without a column');
+        await admin.selectOption('#showRuleColumn', '1');
+        await admin.selectOption('#showRuleOp', 'is_not');
+        await admin.selectOption('#showRuleValue', 'Lakeview');
+        await toolbar('formfield.apply');
+        assert(json(stored()) === json({ fieldId: x.f_team, op: 'is_not', value: 'Lakeview', column: 1 }), 'saved: ' + json(stored()));
+
+        // A column that is gone: flagged and blocks Save; Always shown hides the Column select
+        run(['--field-config', String(x.f_note), json({ showWhen: { ...rule, column: 9 } })]);
+        await admin.goto(`${A}&view=formfield&layout=edit&id=${x.f_note}&form_definition_id=${x.team}`);
+        assert(await admin.locator('#showRuleColumnWrap .rf-rule-missing').count() === 1, 'no Not available chip on the column');
+        await admin.fill('#jform_help_text', 'changed');   // the save checks run on a changed form
+        const goneAlerts = await tryApply();
+        assert(goneAlerts.some((a) => a.includes('Show only when: the column it depends on is no longer in that question. Choose another.')), 'Save not blocked with a column that is gone: ' + json(goneAlerts));
+        await admin.selectOption('#showRuleSource', '');
+        assert(!(await admin.locator('#showRuleColumnWrap').isVisible()), 'Column shown without a multi-column question');
+        await toolbar('formfield.cancel');
+    });
+
+    await test('admin: multi-column editor - a Limit per row, kept through sort and a key change, saved by key', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = mcFixture('browser-limits');
+        const config = JSON.parse(run(['--field-config', String(x.f_team)]));
+        run(['--field-config', String(x.f_team), JSON.stringify({ ...config, optionLimits: { 30: 2 } })]);
+        const limits = () => admin.locator('#mcRowsTable tbody .rf-mc-limit').evaluateAll((is) => is.map((i) => i.value));
+        await admin.goto(mcEditUrl(x));
+        assert(JSON.stringify(await limits()) === JSON.stringify(['', '2', '']), 'stored limits: ' + JSON.stringify(await limits()));
+        await admin.locator('#mcRowsTable tbody tr').nth(2).locator('.rf-mc-limit').fill('5');
+        await admin.selectOption('#mcSortColumn', '1');
+        await admin.click('#mcSort');
+        assert(JSON.stringify((await mcRows()).map((r) => r[1])) === JSON.stringify(['31', '29', '30']) && JSON.stringify(await limits()) === JSON.stringify(['5', '', '2']), 'after sort: ' + JSON.stringify(await limits()));
+        await admin.locator('#mcRowsTable tbody tr').nth(2).locator('.rf-mc-cell').nth(1).fill('32');
+        await toolbar('formfield.apply');
+        const saved = JSON.parse(run(['--field-config', String(x.f_team)]));
+        assert(JSON.stringify(saved.optionLimits) === JSON.stringify({ 31: 5, 32: 2 }), 'saved limits: ' + JSON.stringify(saved.optionLimits));
+        assert(JSON.stringify(await limits()) === JSON.stringify(['5', '', '2']), 'reloaded limits: ' + JSON.stringify(await limits()));
         await toolbar('formfield.cancel');
     });
 

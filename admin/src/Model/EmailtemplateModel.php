@@ -108,7 +108,7 @@ class EmailtemplateModel extends AdminModel
 
         // Get fields from this form definition (code + label)
         $query = $db->getQuery(true)
-            ->select('ff.name, ff.label')
+            ->select('ff.name, ff.label, ff.field_type, ff.field_config')
             ->from($db->quoteName('#__regforms_form_fields', 'ff'))
             ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $formDefinitionId)
             ->order($db->quoteName('ff.sort_order') . ' ASC');
@@ -129,7 +129,7 @@ class EmailtemplateModel extends AdminModel
             }
 
             $query = $db->getQuery(true)
-                ->select('ff.name, ff.label')
+                ->select('ff.name, ff.label, ff.field_type, ff.field_config')
                 ->from($db->quoteName('#__regforms_form_fields', 'ff'))
                 ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $parentDef->id)
                 ->order($db->quoteName('ff.sort_order') . ' ASC');
@@ -156,7 +156,7 @@ class EmailtemplateModel extends AdminModel
         $children = [];
         foreach ($childFormDefs as $childDef) {
             $query = $db->getQuery(true)
-                ->select('ff.name, ff.label')
+                ->select('ff.name, ff.label, ff.field_type, ff.field_config')
                 ->from($db->quoteName('#__regforms_form_fields', 'ff'))
                 ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $childDef->id)
                 ->order($db->quoteName('ff.sort_order') . ' ASC');

@@ -53,7 +53,7 @@ class HtmlView extends BaseHtmlView
             }
             if (!empty($f['showWhen'])) {
                 $rule = ShowRules::rule(['showWhen' => $f['showWhen']]);
-                $source = $rule ? ($check->fields[$rule['fieldId']]['label'] ?? null) : null;
+                $source = $rule ? $check->ruleSourceLabel($rule) : null;
                 $rules[$id] = [
                     'text' => $rule && $source !== null ? ShowRules::describe($rule, $source) : 'Shown only for some answers',
                     'problem' => $problems['rule'][$id] ?? null,
@@ -128,6 +128,8 @@ class HtmlView extends BaseHtmlView
                 . (int) $this->item->id . '&' . Session::getFormToken() . '=1',
             // Block-event names (N9): the choices of whichever field is selected as Student Events Field
             'eventOptions' => (object) $model->getChoiceFieldOptions((int) $tournamentId),
+            // Phase 13b step 4: the rows of multi-column questions, to pick teams from when one is the Team Number Field
+            'teamRows' => (object) $model->getTeamRows((int) $tournamentId),
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');

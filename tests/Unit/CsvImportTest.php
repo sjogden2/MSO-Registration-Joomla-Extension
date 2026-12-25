@@ -171,4 +171,42 @@ class CsvImportTest extends TestCase
         $orphan[5][6] = 'Answer without entry';
         $this->assertSame(['Row 6: answers for "Student" but no UUID.'], $build($orphan)['problems']);
     }
+
+    /** A multi-column question (Phase 13b): mapped by its columns, answered by the key column's cell. */
+    public function testAMultiColumnQuestionIsMappedByItsColumnsAndAnsweredByItsKey(): void
+    {
+        $catalog = [['id' => 1, 'code' => 'team', 'title' => 'Team', 'parent' => 0, 'relationship' => 'root', 'fields' => [
+            ['id' => 10, 'code' => 'team', 'label' => 'Team', 'type' => 'MULTI_COLUMN', 'copy' => null, 'required' => true, 'columns' => [
+                ['id' => 1, 'code' => 'school', 'label' => 'School', 'key' => false], ['id' => 2, 'code' => 'number', 'label' => 'Team Number', 'key' => true]]],
+        ]]];
+        $file = CsvImportFile::parse(self::csv([
+            ['uuid:team', 'field:team:team.school', 'field:team:team.number'],
+            ['Team', '', ''],
+            ['UUID', 'Team — School', 'Team — Team Number'],
+            [self::T, 'Oakbrook', '30'],
+        ]));
+        $mapping = CsvImportMapping::auto($file['columns'], $catalog);
+        $this->assertSame(['uuid:1', 'field:10.1', 'field:10.2'], array_column($mapping, 'target'));
+        $this->assertSame(['code', 'code', 'code'], array_column($mapping, 'how'), 'matched by the codes row');
+        $this->assertSame([], CsvImportMapping::problems($mapping, $catalog));
+        $entries = CsvImportEntries::build($file['rows'], $mapping, $catalog)['entries'];
+        $this->assertSame([10 => '30'], $entries[0]['values'], 'the key column answers');
+
+        // By label (no codes row) the same
+        $byLabel = CsvImportFile::parse(self::csv([['Team', '', ''], ['UUID', 'Team — School', 'Team — Team Number'], [self::T, 'Oakbrook', '30']]));
+        $this->assertSame(['uuid:1', 'field:10.1', 'field:10.2'], array_column(CsvImportMapping::auto($byLabel['columns'], $catalog), 'target'));
+        $this->assertSame(['label', 'label', 'label'], array_column(CsvImportMapping::auto($byLabel['columns'], $catalog), 'how'));
+
+        // The key column left out: refused; the whole answer and a column both mapped: refused
+        $this->assertSame(['"Team": map its key column "Team — Team Number"; the other columns are read from the question\'s table.'],
+            CsvImportMapping::problems([0 => ['target' => 'uuid:1'], 1 => ['target' => 'field:10.1']], $catalog));
+        $this->assertSame(['Columns B and C both hold "Team": map one of them.'],
+            CsvImportMapping::problems([0 => ['target' => 'uuid:1'], 1 => ['target' => 'field:10'], 2 => ['target' => 'field:10.2']], $catalog));
+        // An older export holds the whole answer in one column: still read
+        $old = CsvImportFile::parse(self::csv([['uuid:team', 'field:team:team'], ['Team', ''], ['UUID', 'Team'], [self::T, '{"1":"Oakbrook","2":"30"}']]));
+        $m = CsvImportMapping::auto($old['columns'], $catalog);
+        $this->assertSame(['uuid:1', 'field:10'], array_column($m, 'target'));
+        $this->assertSame([10 => '{"1":"Oakbrook","2":"30"}'], CsvImportEntries::build($old['rows'], $m, $catalog)['entries'][0]['values']);
+        $this->assertContains(['group' => 'Team', 'value' => 'field:10.2', 'label' => 'Team — Team Number'], CsvImportMapping::targets($catalog));
+    }
 }

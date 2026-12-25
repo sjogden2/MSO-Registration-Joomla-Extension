@@ -61,6 +61,22 @@
     white-space: pre-line;
 }
 
+/* ── Paired events (Phase 13a): the rule above the grid; a picked time that breaks it, under the grid ── */
+
+.com-regforms .schedule-pair-note {
+    margin: 0 0 6px;
+    font-size: 0.9rem;
+    white-space: pre-line;
+}
+
+.com-regforms .schedule-pair-break-note {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--rf-error);
+    white-space: pre-line;
+}
+
 /* ── Blocked / passing events ── */
 
 .dp-evt-blocked {
@@ -114,6 +130,8 @@
 .dp-schedule-legend-swatch--conflicted    { background: var(--rf-schedule-conflicted); }
 .dp-schedule-legend-swatch--cross_blocked { background: var(--rf-schedule-cross-blocked); }
 .dp-schedule-legend-swatch--conflict_allowed { background: var(--rf-schedule-conflict-allowed); }
+.dp-schedule-legend-swatch--pair_break    { background: var(--rf-schedule-conflict-allowed); }
+.dp-schedule-legend-swatch--pair_blocked  { background: var(--rf-schedule-cross-blocked); }
 .dp-schedule-legend-swatch--passing       { background: var(--rf-schedule-passing-slot-bg); }
 .dp-schedule-legend-swatch--full          { background: var(--rf-schedule-full); }
 .dp-schedule-legend-swatch--open          { background: var(--rf-accent-light); }
