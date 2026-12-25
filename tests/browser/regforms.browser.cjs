@@ -2143,8 +2143,7 @@ function collectErrors(page, sink) {
             assert(await admin.locator('.pr-main').first().getAttribute('list') === null && await admin.locator('.pr-main-row, .pr-alt-row, .ts-pick').count() === 0, 'decorations left');
             await admin.locator('#schedRefTeamNumber').selectOption(String(x.f_number));
             assert(await admin.locator('.ts-pick').count() === 1 && await chip(0, 'main').textContent() === 'School 3 — 3', 'decorations not back');
-            await admin.evaluate(() => { Joomla.submitbutton('formdefinition.cancel'); });
-            await admin.waitForLoadState();
+            await toolbar('formdefinition.cancel');
         } finally {
             execFileSync('php', [run, '--pair-fixture', 'browser-rows', 'delete']);
         }
