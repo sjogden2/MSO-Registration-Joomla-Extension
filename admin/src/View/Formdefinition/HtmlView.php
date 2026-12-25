@@ -77,6 +77,13 @@ class HtmlView extends BaseHtmlView
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
         $this->fieldTypes = FormfieldModel::getFieldTypes();
+        // N41: who reads what (a sub-form's description is not shown; the editor swaps the chip when the type changes)
+        RegformsHelper::audienceLabel($this->form, 'display_title', RegformsHelper::AUDIENCE_FAMILIES);
+        RegformsHelper::audienceLabel($this->form, 'description', $this->form->getValue('relationship_type') === 'sub_form'
+            ? RegformsHelper::AUDIENCE_NONE : RegformsHelper::AUDIENCE_FAMILIES);
+        foreach (['COM_REGFORMS_AUDIENCE_FAMILIES', 'COM_REGFORMS_AUDIENCE_NONE', 'COM_REGFORMS_AUDIENCE_NONE_DESC'] as $key) {
+            Text::script($key);
+        }
 
         $model = $this->getModel();
         $tournamentId = $this->item->tournament_id

@@ -69,6 +69,31 @@ class RegformsHelper
                 . 'there on this site. To use it, ' . $fix . ' Until then the page is “not found” for you too.';
     }
 
+    /** Who reads a text field (N41): a chip after its label. */
+    public const AUDIENCE_FAMILIES = 'families';
+    public const AUDIENCE_ADMIN = 'admin';
+    public const AUDIENCE_NONE = 'none';
+
+    /**
+     * Put an audience chip after a field's label (N41): "Shown to families", "Admin only" or "Not shown" (with the
+     * reason as its tooltip). One place, so the editors say it alike; the chip is part of the label's text.
+     */
+    public static function audienceLabel(Form $form, string $field, string $audience): void
+    {
+        [$text, $tip] = match ($audience) {
+            self::AUDIENCE_FAMILIES => ['COM_REGFORMS_AUDIENCE_FAMILIES', ''],
+            self::AUDIENCE_ADMIN => ['COM_REGFORMS_AUDIENCE_ADMIN', ''],
+            self::AUDIENCE_NONE => ['COM_REGFORMS_AUDIENCE_NONE', 'COM_REGFORMS_AUDIENCE_NONE_DESC'],
+        };
+        $label = (string) $form->getFieldAttribute($field, 'label');
+        if ($label === '') {
+            throw new \LogicException("audienceLabel(): no field '$field' with a label");
+        }
+        $chip = '<span class="badge rf-chip rf-tag rf-audience ms-2" data-audience="' . $audience . '"'
+            . ($tip !== '' ? ' title="' . htmlspecialchars(Text::_($tip), ENT_QUOTES, 'UTF-8') . '"' : '') . '>' . Text::_($text) . '</span>';
+        $form->setFieldAttribute($field, 'label', htmlspecialchars(Text::_($label), ENT_QUOTES, 'UTF-8') . $chip);
+    }
+
     public static function lockEditor(Form $form, int $tournamentId, array $keep = []): bool
     {
         if (!$tournamentId || TournamentLock::lockError(Factory::getContainer()->get(DatabaseInterface::class), $tournamentId) === null) {

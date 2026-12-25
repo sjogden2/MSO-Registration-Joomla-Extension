@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_form_definitions` (
     `parent_form_id` INT UNSIGNED DEFAULT NULL COMMENT 'FK to parent form definition (NULL for root forms)',
     `relationship_type` ENUM('root', 'sub_form', 'linked') NOT NULL DEFAULT 'root',
     `title` VARCHAR(255) NOT NULL DEFAULT '',
+    `display_title` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Shown to families instead of title when set (N35)',
     `code` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'URL-safe identifier for email placeholders',
     `description` TEXT,
     `sort_order` INT NOT NULL DEFAULT 0,

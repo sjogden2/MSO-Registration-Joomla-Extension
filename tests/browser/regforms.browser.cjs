@@ -1319,6 +1319,29 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
+    await test('admin: description fields say who reads them (N41): tournament Admin only, form and field Shown to families, a sub-form Not shown (swaps with the type)', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--block-clash-fixture', 'n41'));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const chip = (id) => admin.locator(`#${id}-lbl .rf-audience`);
+        try {
+            await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
+            assert(await chip('jform_description').innerText() === 'Admin only', 'tournament description');
+            await admin.goto(`${A}&task=formfield.edit&id=${x.f_number}&form_definition_id=${x.team}`);
+            assert(await chip('jform_help_text').innerText() === 'Shown to families', 'help text');
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.team}`);
+            assert(await chip('jform_description').innerText() === 'Shown to families' && await chip('jform_display_title').innerText() === 'Shown to families', 'root form');
+            await admin.selectOption('#jform_relationship_type', 'sub_form');
+            assert(await chip('jform_description').innerText() === 'Not shown' && await chip('jform_description').getAttribute('title') === 'Sub-forms show no description', 'swapped to sub-form');
+            await admin.selectOption('#jform_relationship_type', 'linked');
+            assert(await chip('jform_description').innerText() === 'Shown to families' && await chip('jform_description').getAttribute('title') === null, 'swapped to linked');
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.student}`);
+            assert(await chip('jform_description').innerText() === 'Not shown', 'sub-form');
+        } finally {
+            run('--block-clash-fixture', 'n41', 'delete');
+        }
+    });
+
     await test('block-event clashes (N8): the page checks exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/block-clash-cases.json'), 'utf8'));

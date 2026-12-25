@@ -2,6 +2,24 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.48.0] - Unreleased
+
+Forms get a Display Name, and the admin says who reads each description field (plan Phase 11, N35 + N41). Database
+change: `#__regforms_form_definitions.display_title` (`sql/updates/mysql/1.48.0.sql`).
+
+### Added
+- **Display Name** on a form (N35). The form's title is now labelled **Name** (still required) and stays what the
+  admin shows: lists, pickers, the form tree, the Submissions page, the CSV export and messages. Families see the
+  Display Name: the page heading, a sub-form's headings and its Add / Remove buttons, the summary page and the
+  messages on the form. Empty, they see the Name as before, so nothing changes until one is set. The browser tab
+  keeps the tournament title. Export, import and Duplicate carry it; an older export imports with it empty.
+- **"Shown to families" / "Not shown" / "Admin only" chips** after the labels of the text fields (N41): a root or
+  linked form's Description, the Display Name and a field's Help Text are shown to families; a sub-form's Description
+  is not shown (the chip follows the Relationship Type as it changes); the tournament's Description is admin only.
+
+### Changed
+- The delete-form dialog asks to type the form's name (was "title"); the Form Code help says it is made from the Name.
+
 ## [1.47.0] - Unreleased
 
 *Show in results* is removed (plan Phase 11, N33). Database change: `#__regforms_form_fields.show_in_results` dropped

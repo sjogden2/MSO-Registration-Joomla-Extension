@@ -16,6 +16,7 @@ use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\BlockClash;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\FormName;
 use Joomla\Component\Regforms\Site\Service\OptionLimits;
 use Joomla\Component\Regforms\Site\Service\RuleCleanup;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
@@ -432,7 +433,7 @@ class FormModel extends BaseDatabaseModel
         }
 
         return [
-            'formTitle' => $formDef->title,
+            'formTitle' => FormName::shown($formDef),
             'formDescription' => $formDef->description ?? '',
             'formDefinitionId' => $formDef->id,
             'relationshipType' => $formDef->relationship_type,
@@ -562,7 +563,7 @@ class FormModel extends BaseDatabaseModel
 
                     if ($formDef->relationship_type === 'linked'
                         && $this->getLinkedSubmission((int) $parentSubmissionId, (int) $formDef->id)) {
-                        throw new ValidationException('"' . $formDef->title . '" has already been submitted for this registration.');
+                        throw new ValidationException('"' . FormName::shown($formDef) . '" has already been submitted for this registration.');
                     }
 
                     if ($formDef->relationship_type === 'sub_form') {
@@ -572,7 +573,7 @@ class FormModel extends BaseDatabaseModel
                             ? 0
                             : count($this->getChildSubmissionsByFormDef((int) $parentSubmissionId, (int) $formDef->id));
                         if ($existing + $pendingChildren[$key] > (int) $formDef->max_instances) {
-                            throw new ValidationException('No more than ' . (int) $formDef->max_instances . ' "' . $formDef->title . '" entries are allowed.');
+                            throw new ValidationException('No more than ' . (int) $formDef->max_instances . ' "' . FormName::shown($formDef) . '" entries are allowed.');
                         }
                     }
 
@@ -967,7 +968,7 @@ class FormModel extends BaseDatabaseModel
         $db = $this->getDatabase();
 
         $query = $db->getQuery(true)
-            ->select('s.*, fd.title AS form_title, fd.relationship_type, fd.id AS form_def_id')
+            ->select('s.*, fd.title AS form_title, fd.display_title AS form_display_title, fd.relationship_type, fd.id AS form_def_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
             ->where($db->quoteName('s.uuid') . ' = ' . $db->quote($submissionUuid))
@@ -1003,14 +1004,14 @@ class FormModel extends BaseDatabaseModel
                     $entries[] = $this->buildSummaryNode($childSub);
                 }
                 $subFormGroups[] = [
-                    'formTitle' => $childDef->title,
+                    'formTitle' => FormName::shown($childDef),
                     'formDefinitionId' => (int) $childDef->id,
                     'entries' => $entries,
                 ];
             } elseif ($childDef->relationship_type === 'linked') {
                 $linkedSub = $this->getLinkedSubmission((int) $submission->id, (int) $childDef->id);
                 $linkedForms[] = [
-                    'formTitle' => $childDef->title,
+                    'formTitle' => FormName::shown($childDef),
                     'formDefinitionId' => (int) $childDef->id,
                     'submitted' => $linkedSub !== null,
                     'submissionUuid' => $linkedSub ? $linkedSub->uuid : null,
@@ -1021,7 +1022,7 @@ class FormModel extends BaseDatabaseModel
 
         return [
             'uuid' => $submission->uuid,
-            'formTitle' => $submission->form_title,
+            'formTitle' => FormName::shown((object) ['title' => $submission->form_title, 'display_title' => $submission->form_display_title]),
             'formDefinitionId' => (int) $submission->form_def_id,
             'relationshipType' => $submission->relationship_type,
             'status' => $submission->status,
@@ -1038,7 +1039,7 @@ class FormModel extends BaseDatabaseModel
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('s.*, fd.title AS form_title, fd.relationship_type, fd.id AS form_def_id')
+            ->select('s.*, fd.title AS form_title, fd.display_title AS form_display_title, fd.relationship_type, fd.id AS form_def_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'fd') . ' ON ' . $db->quoteName('fd.id') . ' = ' . $db->quoteName('s.form_definition_id'))
             ->where($db->quoteName('s.parent_submission_id') . ' = ' . (int) $parentSubmissionId)

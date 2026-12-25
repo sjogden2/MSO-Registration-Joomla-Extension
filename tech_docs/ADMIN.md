@@ -160,7 +160,16 @@ List of all tournaments with status badges (hover a badge for what the status me
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
-- Relationship type, parent form selector, title, code (URL-safe identifier, auto-generated from title), description, max instances.
+- Relationship type, parent form selector, **Name**, **Display Name**, code (URL-safe identifier, auto-generated from
+  the Name), description, max instances.
+- **Name and Display Name** (1.48.0, N35): the Name is required and is what the admin shows everywhere (lists,
+  pickers, the form tree, the Submissions page, the CSV export, messages). Families see the Display Name: the page
+  heading, a sub-form's headings and Add / Remove buttons, the summary page and the messages on the form; when it is
+  empty, the Name. The browser tab keeps the tournament title. Export, import and Duplicate carry it.
+- **Who reads a text field** (1.48.0, N41): a grey chip after the label, from one helper
+  (`RegformsHelper::audienceLabel()`): **Shown to families** on a root or linked form's Description, the Display Name
+  and a field's Help Text; **Not shown** on a sub-form's Description (tooltip: sub-forms show no description; the chip
+  follows the Relationship Type as it changes); **Admin only** on the tournament's Description.
 - **Team field** (root forms, 1.30.0; Settings): a Dropdown or Multiple Choice question of this form, each of its
   choices one expected team (e.g. *Team Name*). The Submissions page then lists every team, registered or not, and
   counts teams per linked form ([Submissions View](#submissions-view-viewsubmissions)). Checkboxes are not offered

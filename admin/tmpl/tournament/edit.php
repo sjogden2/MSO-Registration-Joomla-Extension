@@ -135,7 +135,7 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
     <div class="dialog-body">
         <div id="deleteFormDialogBody"></div>
         <div id="deleteFormConfirmGroup" class="mt-3 regforms-hidden">
-            <label for="deleteFormConfirmInput" class="form-label">Type the form's title, <strong id="deleteFormConfirmTitle"></strong>, to confirm:</label>
+            <label for="deleteFormConfirmInput" class="form-label">Type the form's name, <strong id="deleteFormConfirmTitle"></strong>, to confirm:</label>
             <input type="text" id="deleteFormConfirmInput" class="form-control" autocomplete="off" spellcheck="false">
         </div>
     </div>
