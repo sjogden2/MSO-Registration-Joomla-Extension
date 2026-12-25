@@ -201,3 +201,96 @@
     border-radius: 0.25rem;
     background: var(--rf-admin-email-bg);
 }
+
+/* Table layout (N37). Headers wrap within a width per column kind, 3 lines at most (full text in the title);
+   answers wrap at 2 lines, a cut one is a button that opens the row at its answer. */
+.submissions-hierarchy .table > thead > tr > th {
+    white-space: normal;
+    vertical-align: bottom;
+}
+.submissions-hierarchy .rf-th-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: break-word;
+}
+.submissions-hierarchy th.rf-col-answer .rf-th-text {
+    min-width: 7rem;
+    max-width: 14rem;
+}
+.submissions-hierarchy th.rf-col-chip .rf-th-text {
+    min-width: 4.5rem;
+    max-width: 9rem;
+}
+/* the sort arrow stays beside the wrapped text */
+.submissions-hierarchy th.sortable .sort-btn {
+    display: inline-flex;
+    align-items: flex-end;
+    text-align: left;
+}
+.submissions-hierarchy td.rf-answer > .rf-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    max-width: 14rem;
+    overflow-wrap: anywhere;
+}
+.submissions-hierarchy td.rf-cut > .rf-clamp {
+    cursor: pointer;
+    text-decoration: underline dotted var(--rf-admin-text-muted);
+    text-underline-offset: 0.2em;
+}
+.submissions-hierarchy td.rf-cut > .rf-clamp:focus-visible {
+    outline: 2px solid var(--rf-admin-link);
+    outline-offset: 2px;
+}
+/* chips of the entry (Test, emails, conflicts): on one line, so they share the row's centre */
+.submissions-hierarchy td.rf-flags {
+    white-space: nowrap;
+}
+.submissions-hierarchy td.rf-flags > .badge + .badge {
+    margin-left: 0.25rem;
+}
+
+/* The expanded row's Answers: label and full answer, in form order. It follows the horizontal scroll of its
+   table (--rf-scroll-left, set by admin-submissions.js), so a cut answer opened from a column far right is on screen. */
+.submissions-hierarchy .table-responsive {
+    --rf-scroll-left: 0px;
+    --rf-scroll-width: 60rem;
+}
+.expanded-cell > .rf-answers-section {
+    display: inline-block;
+    max-width: min(60rem, calc(var(--rf-scroll-width) - 3.5rem));
+    transform: translateX(var(--rf-scroll-left));
+}
+/* the rest of the row's text (linked forms, sub-form headings) follows it; the nested tables scroll with the table */
+.expanded-cell > .linked-forms-section,
+.expanded-cell > .subform-group > h6,
+.expanded-cell > .subform-group > p {
+    width: fit-content;
+    transform: translateX(var(--rf-scroll-left));
+}
+.rf-answers {
+    display: grid;
+    grid-template-columns: minmax(8rem, 20rem) minmax(0, 1fr);
+    gap: 0.125rem 1rem;
+    margin: 0 0 0 0.5rem;
+    max-width: 60rem;
+}
+.rf-answer-item {
+    display: contents;
+}
+.rf-answer-item > dt {
+    font-weight: 600;
+}
+.rf-answer-item > dd {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+.rf-answer-item.rf-answer-target > * {
+    background: var(--rf-admin-hover-bg);
+    box-shadow: 0 0 0 2px var(--rf-admin-link);
+}

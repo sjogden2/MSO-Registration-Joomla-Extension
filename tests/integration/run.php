@@ -5675,7 +5675,9 @@ function overviewFixture(string $tag, string $status = 'open'): array
     $x['beta'] = $entry($x['team'], null, [$x['f_name'] => 'Beta', $x['f_tags'] => 'Blue'], true);
     $x['zeta'] = $entry($x['team'], null, [$x['f_name'] => 'Zeta', $x['f_size'] => 'Big']);
     $entry($x['sched'], $x['zeta'], [$x['f_slot'] => '10:00']);
-    $x['gamma'] = $entry($x['team'], null, [$x['f_name'] => 'Gamma', $x['f_size'] => 'Small']);
+    // A note longer than two lines of its column (N37: cut in the table, in full in the expanded row)
+    $x['gamma'] = $entry($x['team'], null, [$x['f_name'] => 'Gamma', $x['f_size'] => 'Small',
+        $x['f_notes'] => 'Please seat us near the door: two of our students use wheelchairs and one leaves at noon for an appointment, so early slots would help.']);
     $x['volunteer'] = $entry($x['vol'], null, [$x['f_vol'] => 'Val Volunteer']);
 
     return $x;
@@ -5764,13 +5766,40 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
     }
 });
 
+$T('[N37] Submissions table: the first column holds only the arrow; chips in a Flags column; headers carry their full text; answers are clamped but whole in the page', function () {
+    $x = overviewFixture('n37');
+    [$jar] = adminSession();
+    try {
+        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        $table = overviewTable($page);
+        check(array_slice($table['head'], 0, 3) === ['Expand', 'Flags', 'Status'], 'head: ' . json_encode($table['head']));
+        // Every entry row: the first cell is the arrow alone, the chips sit in the Flags cell
+        preg_match_all('#<tr class="submission-row" data-submission-id="(\d+)"[^>]*>\s*<td>(.*?)</td>\s*<td class="rf-flags">(.*?)</td>#s', $page, $m, PREG_SET_ORDER);
+        check(count($m) === 5, 'entry rows: ' . count($m));   // Alpha twice, Beta (test), Gamma, Zeta
+        foreach ($m as [, $id, $first, $flags]) {
+            check(preg_match('#^\s*<button type="button" class="[^"]*toggle-expand[^"]*" title="Expand" aria-expanded="false">\s*<span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>\s*</button>\s*$#', $first) === 1,
+                "row $id: the first cell holds more than the arrow: $first");
+            check(((int) $id === $x['beta']) === str_contains($flags, 'regforms-test-badge'), "row $id: Test chip " . ($flags ?: '(none)'));
+        }
+        // Placeholder rows keep the columns in line (an empty Flags cell)
+        check(preg_match('#<tr class="submission-row rf-placeholder-row"[^>]*>\s*<td></td>\s*<td class="rf-flags"></td>#', $page) === 1, 'placeholder row');
+        // Headers: kind class and the full text as the title; answers: a clamp holding the whole answer (search and the expanded row read it)
+        check(str_contains($page, '<th scope="col" class="rf-col-answer" data-col-key="field-' . $x['f_notes'] . '"><span class="rf-th-text" title="Notes">Notes</span></th>'), 'Notes header');
+        check(str_contains($page, '<th scope="col" class="rf-col-chip" data-col-key="linked-' . $x['perm'] . '"><span class="rf-th-text" title="Overview Permission">'), 'linked header');
+        check(str_contains($page, '<td class="rf-answer"><div class="rf-clamp">Please seat us near the door: two of our students use wheelchairs and one leaves at noon for an appointment, so early slots would help.</div></td>'), 'Gamma note not whole');
+        check(preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page) === 7 * 4, 'answer cells: ' . preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page));
+    } finally {
+        overviewCleanup(['t' => $x['t']]);
+    }
+});
+
 $T('[P7 dashboard] Submissions page: expected teams in option order, statuses, a column per linked form, stats', function () {
     $x = overviewFixture('page');
     try {
         [$jar] = adminSession();
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         $table = overviewTable($page);
-        check(array_slice($table['head'], 1, 3) === ['Status', 'Overview Permission', 'Overview Schedule'] && !in_array('Linked', $table['head'], true),
+        check(array_slice($table['head'], 1, 4) === ['Flags', 'Status', 'Overview Permission', 'Overview Schedule'] && !in_array('Linked', $table['head'], true),
             'header: ' . json_encode($table['head']));
         $rows = array_map(fn ($r) => [$r['status'], $r['cells']['Team Name'], $r['cells']['Overview Permission'], $r['cells']['Overview Schedule']], $table['rows']);
         // Within a team newest first, as the whole table was before

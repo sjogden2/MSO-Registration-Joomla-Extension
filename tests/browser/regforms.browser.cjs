@@ -2516,20 +2516,20 @@ function collectErrors(page, sink) {
         await toolbar('emailtemplate.cancel');
     });
 
-    await test('admin: submissions table has a column per linked form right after the toggle, in root and nested tables', async () => {
+    await test('admin: submissions table has a column per linked form right after the toggle and Flags, in root and nested tables', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`);
         const heads = (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
-        assert(heads.slice(1, 5).join(' | ') === 'Sort Permission | Sort Travel | Team Number | Sub-forms', 'root header order: ' + heads.join(' | '));
+        assert(heads.slice(1, 6).join(' | ') === 'Flags | Sort Permission | Sort Travel | Team Number | Sub-forms', 'root header order: ' + heads.join(' | '));
         // Team 10: one student without a permission slip (a count), its travel form (Submitted / Missing)
         const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row', { has: admin.locator('td', { hasText: /^10$/ }) });
         const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim());
-        assert(cells[1] === '0/1' && cells[2] === 'Submitted', 'linked cells: ' + cells.slice(1, 3).join(' | '));
+        assert(cells[2] === '0/1' && cells[3] === 'Submitted', 'linked cells: ' + cells.slice(2, 4).join(' | '));
         await row.locator('.toggle-expand').click();
         const nested = admin.locator('#rootSubmissionsTable .nested-table').first();
         await nested.waitFor({ timeout: 10000 });
         const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
-        assert(nHeads.slice(1, 4).join(' | ') === 'Sort Permission | Student Name | Sub-forms', 'nested header order: ' + nHeads.join(' | '));
-        assert((await nested.locator('tbody tr td').nth(1).innerText()).trim() === 'Missing', 'nested permission cell');
+        assert(nHeads.slice(1, 5).join(' | ') === 'Flags | Sort Permission | Student Name | Sub-forms', 'nested header order: ' + nHeads.join(' | '));
+        assert((await nested.locator('tbody tr td').nth(2).innerText()).trim() === 'Missing', 'nested permission cell');
     });
 
     await test('admin: change history (#81) - History buttons only on changed entries; the dialog and the values dialog list the changes', async () => {
@@ -2562,14 +2562,14 @@ function collectErrors(page, sink) {
         const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${f.t_sort}`;
         await admin.goto(url);
         const teamCol = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').evaluateAll(
-            (rows) => rows.map((r) => r.cells[3].textContent.trim())));
+            (rows) => rows.map((r) => r.cells[4].textContent.trim())));
         const original = await teamCol();
         assert(original.slice().sort().join() === ['', '10', '100', '9'].join(), 'unexpected rows: ' + original.join(','));
         const th = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' });
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === '9,10,100,', 'ascending (natural, blank last): ' + (await teamCol()).join());
         assert(await th.getAttribute('aria-sort') === 'ascending', 'aria-sort not ascending');
-        assert(new URL(admin.url()).hash === '#sort=3.asc', 'hash: ' + new URL(admin.url()).hash);
+        assert(new URL(admin.url()).hash === '#sort=4.asc', 'hash: ' + new URL(admin.url()).hash);
         await th.locator('.sort-btn').click();
         assert((await teamCol()).join() === '100,10,9,', 'descending (blank still last): ' + (await teamCol()).join());
         await th.locator('.sort-btn').click();
@@ -2588,13 +2588,89 @@ function collectErrors(page, sink) {
         await admin.locator('tr.expanded-row .nested-table').first().waitFor({ timeout: 10000 });
         await th.locator('.sort-btn').click();   // descending: 100, 10, 9, blank
         const order = await admin.locator('#rootSubmissionsTable > tbody > tr').evaluateAll(
-            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[3].textContent.trim()));
+            (rows) => rows.map((r) => r.classList.contains('expanded-row') ? 'expanded' : r.cells[4].textContent.trim()));
         assert(order.join() === '100,10,expanded,9,', 'expanded row detached from its parent: ' + order.join());
         // The hash survives a reload
-        await admin.goto(url + '#sort=3.desc');
+        await admin.goto(url + '#sort=4.desc');
         await admin.reload();
         assert((await teamCol()).join() === '100,10,9,', 'hash not applied on load: ' + (await teamCol()).join());
         assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
+    });
+
+    await test('admin: submissions table layout (N37) - arrow alone and in line, chips in Flags, a cut answer opens the row at it (click and keyboard), nested tables alike', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--overview-fixture', 'n37b', ...args]).toString();
+        const x = JSON.parse(cli());
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            const rowOf = (id) => admin.locator(`#rootSubmissionsTable > tbody > tr.submission-row[data-submission-id="${id}"]`);
+            // The arrow sits at the same place on every row, the test entry's included
+            const offsets = await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row .toggle-expand').evaluateAll(
+                (btns) => btns.map((b) => Math.round(b.getBoundingClientRect().left - b.closest('td').getBoundingClientRect().left)));
+            assert(new Set(offsets).size === 1, 'arrows not in line: ' + offsets.join(','));
+            assert(await rowOf(x.beta).locator('td.rf-flags .regforms-test-badge').count() === 1, 'Test chip not in Flags');
+
+            // Gamma's long note is cut (a button); a short answer is not
+            const note = rowOf(x.gamma).locator('td.rf-answer.rf-cut > .rf-clamp');
+            assert(await note.count() === 1 && await note.getAttribute('role') === 'button' && await note.getAttribute('tabindex') === '0', 'long note not marked cut');
+            assert(await rowOf(x.gamma).locator('td.rf-answer.rf-cut').count() === 1, 'a short answer is marked cut');
+            const box = await note.boundingBox();
+            const lh = await note.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+            assert(box.height <= 2 * lh + 1, `cut cell taller than 2 lines: ${box.height} (line ${lh})`);
+
+            // Click: the row opens with its Answers first, the note in full and highlighted
+            await note.click();
+            const target = admin.locator('tr.expanded-row .rf-answer-item.rf-answer-target');
+            await target.waitFor({ timeout: 10000 });
+            assert(await target.locator('dt').innerText() === 'Notes' && (await target.locator('dd').innerText()).endsWith('so early slots would help.'), 'target: ' + await target.innerText());
+            const labels = await admin.locator('tr.expanded-row .rf-answers dt').allInnerTexts();
+            assert(labels.join(' | ') === 'Team Name | Size | Notes', 'answers: ' + labels.join(' | '));   // in form order, answered ones only
+            assert(await rowOf(x.gamma).locator('.toggle-expand').getAttribute('aria-expanded') === 'true', 'aria-expanded');
+            await admin.waitForTimeout(600);   // smooth scroll
+            const dd = await target.locator('dd').boundingBox();
+            const vp = admin.viewportSize();
+            assert(dd.y >= 0 && dd.y + dd.height <= vp.height && dd.x >= 0 && dd.x + dd.width <= vp.width, 'answer off screen: ' + JSON.stringify(dd));
+
+            // Keyboard on an open row: Enter brings it back, the row stays open
+            await admin.evaluate(() => window.scrollTo(0, 0));
+            await note.focus();
+            await admin.keyboard.press('Enter');
+            await admin.waitForTimeout(300);
+            assert(await rowOf(x.gamma).locator('.toggle-expand').getAttribute('aria-expanded') === 'true', 'Enter closed the row');
+            assert(await admin.locator('tr.expanded-row .rf-answer-item.rf-answer-target').count() === 1, 'Enter: no highlight');
+            await admin.waitForTimeout(600);
+            const dd2 = await target.locator('dd').boundingBox();
+            assert(dd2.y >= 0 && dd2.y + dd2.height <= vp.height, 'Enter: the answer was not brought into view: ' + JSON.stringify(dd2));
+
+            // Headers: 3 lines at most, answer columns no narrower than 7rem
+            const head = await admin.locator('#rootSubmissionsTable thead th.rf-col-answer .rf-th-text').first().evaluate((e) => [getComputedStyle(e).webkitLineClamp, parseFloat(getComputedStyle(e).minWidth) / parseFloat(getComputedStyle(document.documentElement).fontSize)]);
+            assert(head[0] === '3' && head[1] === 7, 'header clamp / width: ' + head.join(' '));
+
+            // A narrow window scrolls the table sideways: the Answers stay in its visible part
+            await admin.setViewportSize({ width: 900, height: vp.height });
+            try {
+                const scroller = admin.locator('#rootSubmissionsTable').locator('xpath=ancestor::div[contains(@class, "table-responsive")][1]');
+                await scroller.evaluate((b) => { b.scrollLeft = b.scrollWidth; });
+                await admin.waitForTimeout(200);
+                const [box2, sec] = await Promise.all([scroller.boundingBox(), admin.locator('tr.expanded-row .rf-answers-section').first().boundingBox()]);
+                assert(await scroller.evaluate((b) => b.scrollLeft) > 0, 'the table does not scroll at 900 px');
+                assert(sec.x >= box2.x && sec.x + sec.width <= box2.x + box2.width + 1, `Answers outside the visible table: ${JSON.stringify(sec)} in ${JSON.stringify(box2)}`);
+            } finally {
+                await admin.setViewportSize(vp);
+            }
+
+            // Nested tables have the same columns: arrow, Flags, then the rest
+            await rowOf(x.alpha).locator('.toggle-expand').click();
+            const nested = rowOf(x.alpha).locator('xpath=following-sibling::tr[1]').locator('.nested-table');
+            await nested.waitFor({ timeout: 10000 });
+            const nHeads = (await nested.locator('thead th').allInnerTexts()).map((t) => t.trim());
+            assert(nHeads[0] === 'Expand' && nHeads[1] === 'Flags', 'nested heads: ' + nHeads.join(' | '));
+            assert(await nested.locator('tbody td.rf-answer > .rf-clamp', { hasText: 'Ann' }).count() === 1, 'nested answer cell');
+            // A nested entry opens with its own Answers
+            await nested.locator('tbody tr.submission-row').first().locator('.toggle-expand').click();
+            await nested.locator('.rf-answers dt', { hasText: 'Student Name' }).waitFor({ timeout: 10000 });
+        } finally {
+            cli('delete');
+        }
     });
 
     await test('admin: submissions with a team field - every team listed, filters (status, linked form, answer, test, search) in the URL, stat buttons, tabs', async () => {
@@ -2604,7 +2680,7 @@ function collectErrors(page, sink) {
             const url = `${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`;
             await admin.goto(url);
             const shown = () => admin.locator('#rootSubmissionsTable > tbody > tr.submission-row:not(.regforms-hidden)').evaluateAll(
-                (rows) => rows.map((r) => r.cells[4].textContent.trim() + ':' + (r.dataset.status || '')));
+                (rows) => rows.map((r) => r.cells[5].textContent.trim() + ':' + (r.dataset.status || '')));
             const count = async () => (await admin.locator('#filterCount').innerText()).trim();
             assert(await count() === 'Showing 7 of 7', 'initial: ' + await count());
             assert((await shown()).join() === 'Alpha:duplicate,Alpha:duplicate,Beta:not_registered,Beta:test,Gamma:registered,Delta:not_registered,Zeta:not_on_list',
@@ -2641,7 +2717,7 @@ function collectErrors(page, sink) {
             assert(await admin.inputValue(`#filterLinked${x.sched}`) === 'missing' && await admin.inputValue('#filterTest') === 'hide', 'stat button filters');
             assert((await shown()).length === 2, 'stat button rows: ' + (await shown()).join());
             // The hash brings the filters back on load (with the sort)
-            await admin.goto(url + `#sort=4.desc&linked-${x.sched}=missing&test=hide`);
+            await admin.goto(url + `#sort=5.desc&linked-${x.sched}=missing&test=hide`);
             await admin.reload();
             assert(await admin.inputValue(`#filterLinked${x.sched}`) === 'missing' && (await shown()).join() === 'Gamma:registered,Alpha:duplicate', 'from the hash: ' + (await shown()).join());
             await admin.click('#filterClear');
@@ -2651,7 +2727,7 @@ function collectErrors(page, sink) {
             await alpha.locator('.toggle-expand').click();
             const details = admin.locator('#rootSubmissionsTable tr.expanded-row');
             await details.locator('.nested-table').waitFor({ timeout: 10000 });
-            assert((await details.locator('.nested-table thead th').allInnerTexts()).map((t) => t.trim())[1] === 'Overview Permission', 'nested linked column');
+            assert((await details.locator('.nested-table thead th').allInnerTexts()).map((t) => t.trim())[2] === 'Overview Permission', 'nested linked column');
             await admin.selectOption('#filterStatus', 'registered');
             assert(!(await details.isVisible()), 'details of a filtered-out row still shown');
             await admin.click('#filterClear');

@@ -542,7 +542,18 @@ something else is refused, naming the other change.
   entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`). (Before 1.30.0 the
   page took one root form for the columns and listed every root entry under it, so a second root form's entries showed
   with blank answers.)
-- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand toggle, **Status** (with a team field), **one column per linked form** beneath the form, the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables (their linked forms).
+- **Hierarchical accordion table** — root submissions display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand arrow, **Flags**, **Status** (with a team field), **one column per linked form** beneath the form, the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables (their linked forms).
+  - **Layout** (1.54.0, N37): the first column holds only the arrow (left-aligned, so it is in line on every row). The
+    entry's chips (Test, email failures and bounces, schedule conflicts) are in the **Flags** column, on one line.
+    Headers wrap, at most 3 lines (the full text is the header's tooltip), within a width per column kind: answer
+    columns 7–14 rem, chip columns (Flags, Status, linked forms) 4.5–9 rem. An answer shows at most 2 lines; a longer
+    one ends in "…", is underlined dotted and is a button (click, or Enter / Space): it opens the row and brings that
+    answer into view, highlighted. Search still finds the whole answer.
+  - **Expanded row** (1.54.0, N37): starts with **Answers**, the entry's own answered questions in full, in form
+    order; then its linked forms and sub-forms. Nested entries alike. The text of the expanded row stays in the visible
+    part of a wide table that is scrolled sideways.
+  - The sort in the URL (`#sort=<column>.<asc|desc>`) counts columns from the arrow: Flags moved every column one to
+    the right in 1.54.0, so a link saved before sorts by the column to the left of the one it used to.
   - **A linked form's column** (1.30.0, replaces the single *Linked* count): where an entry has at most one (a linked
     form of the root form, or of such a linked form) it shows **Submitted** (green) or **Missing** (amber); deeper down
     (e.g. a permission slip per student) it counts them, e.g. `12/14` (green when complete). A dash when there is

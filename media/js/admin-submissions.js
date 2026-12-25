@@ -101,6 +101,95 @@ document.addEventListener('DOMContentLoaded', function () {
         return `<td class="text-center" data-linked-state="${done ? 'done' : 'missing'}"><span class="badge rf-chip ${done ? 'rf-done' : 'rf-pending'}">${text}</span></td>`;
     }
 
+    // ── Table layout (N37): headers wrap (3 lines), answers 2 lines; a cut answer opens the row at it ──
+
+    const th = (text, kind, attrs = '') =>
+        `<th scope="col" class="rf-col-${kind}"${attrs}><span class="rf-th-text" title="${escapeHtml(text)}">${escapeHtml(text)}</span></th>`;
+    const answerCell = (text) => `<td class="rf-answer"><div class="rf-clamp">${escapeHtml(text)}</div></td>`;
+
+    // The entry's own answers, in full, from its row (label: the column's header): the start of its expanded row
+    function answersSection(row) {
+        const heads = row.closest('table').tHead.rows[0].cells;
+        const items = [];
+        Array.from(row.cells).forEach((td, i) => {
+            if (!td.classList.contains('rf-answer')) return;
+            const text = td.textContent.trim();
+            if (text === '') return;
+            const label = heads[i].querySelector('.rf-th-text')?.title ?? heads[i].textContent.trim();
+            items.push(`<div class="rf-answer-item" data-answer-col="${i}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd></div>`);
+        });
+        return items.length
+            ? `<div class="rf-answers-section mb-3"><h6 class="text-muted">Answers</h6><dl class="rf-answers">${items.join('')}</dl></div>`
+            : '';
+    }
+
+    // Mark the answers that do not fit in 2 lines: they become a button that shows them in full. Also gives each table's
+    // scroller its visible width (CSS --rf-scroll-width: the expanded rows' text is no wider)
+    function markCut(scope) {
+        scope.querySelectorAll('.table-responsive').forEach((box) => box.style.setProperty('--rf-scroll-width', box.clientWidth + 'px'));
+        const own = scope.closest?.('.table-responsive');
+        if (own) own.style.setProperty('--rf-scroll-width', own.clientWidth + 'px');
+        scope.querySelectorAll('td.rf-answer > .rf-clamp').forEach((div) => {
+            if (div.offsetParent === null) return;   // in a closed row: measured when it opens
+            const cut = div.scrollHeight > div.clientHeight + 1;
+            div.parentElement.classList.toggle('rf-cut', cut);
+            if (cut) {
+                div.setAttribute('role', 'button');
+                div.tabIndex = 0;
+                div.title = 'Cut off: show in full';
+            } else {
+                div.removeAttribute('role');
+                div.removeAttribute('tabindex');
+                div.removeAttribute('title');
+            }
+        });
+    }
+
+    // Open a row's details (if closed) and bring one of its answers into view
+    function openAt(td) {
+        const row = td.closest('tr.submission-row');
+        const col = Array.from(row.cells).indexOf(td);
+        const btn = row.querySelector(':scope > td > .toggle-expand');
+        const next = row.nextElementSibling;
+        const isOpen = next && next.classList.contains('expanded-row') && !next.classList.contains('regforms-hidden');
+        (isOpen ? Promise.resolve() : handleToggle(btn)).then(() => {
+            const item = row.nextElementSibling?.querySelector(`:scope > td > .rf-answers-section .rf-answer-item[data-answer-col="${col}"]`);
+            if (!item) return;
+            // Vertical only: the section is sticky (scrollIntoView would also move the table sideways), and the item is
+            // display: contents (no box), so measure its label
+            const box = item.firstElementChild.getBoundingClientRect();
+            window.scrollBy({ top: box.top - window.innerHeight / 2, behavior: 'smooth' });
+            item.classList.remove('rf-answer-target');
+            void item.offsetWidth;   // restart the highlight
+            item.classList.add('rf-answer-target');
+        });
+    }
+
+    document.addEventListener('click', (e) => {
+        const div = e.target.closest('.submissions-hierarchy td.rf-cut > .rf-clamp');
+        if (div) openAt(div.parentElement);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const div = e.target.closest?.('.submissions-hierarchy td.rf-cut > .rf-clamp');
+        if (!div) return;
+        e.preventDefault();
+        openAt(div.parentElement);
+    });
+    // A table's horizontal scroll, for its expanded rows' Answers (CSS --rf-scroll-left)
+    document.addEventListener('scroll', (e) => {
+        const box = e.target;
+        if (box instanceof Element && box.matches('.submissions-hierarchy .table-responsive')) {
+            box.style.setProperty('--rf-scroll-left', box.scrollLeft + 'px');
+        }
+    }, true);
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => document.querySelectorAll('.submissions-hierarchy table').forEach(markCut), 150);
+    });
+
     // ── Render expanded children ────────────────────────────────
 
     function renderChildren(data, parentUuid, depth) {
@@ -142,12 +231,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 parts.push('<div class="table-responsive">');
                 parts.push('<table class="table table-sm table-bordered nested-table rf-rows-middle">');
                 parts.push('<thead><tr>');
-                parts.push('<th class="w-1"></th>');
+                parts.push('<th class="w-1"><span class="visually-hidden">Expand</span></th>');
+                parts.push(th('Flags', 'chip'));
                 for (const lf of (group.linkedForms || [])) {
-                    parts.push(`<th class="text-center">${escapeHtml(lf.title)}</th>`);
+                    parts.push(th(lf.title, 'chip'));
                 }
                 for (const f of group.fields) {
-                    parts.push(`<th>${escapeHtml(f.label)}</th>`);
+                    parts.push(th(f.label, 'answer'));
                 }
                 parts.push('<th class="text-center">Sub-forms</th>');
                 parts.push('<th>Created</th>');
@@ -157,19 +247,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 for (const entry of group.entries) {
                     parts.push(`<tr class="submission-row" data-submission-id="${entry.id}" data-uuid="${escapeHtml(entry.uuid)}">`);
-                    parts.push(`<td class="text-center">
-                        <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand">
+                    parts.push(`<td>
+                        <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
                             <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
                         </button>
-                        ${entry.isTest ? TEST_BADGE : ''}
-                        ${emailFlagChip(entry.emailFlag)}
-                        ${conflictChip(entry.scheduleConflict)}
                     </td>`);
+                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}</td>`);
                     for (const lf of (group.linkedForms || [])) {
                         parts.push(linkedCell(lf, entry.linked[lf.id]));
                     }
                     for (const f of group.fields) {
-                        parts.push(`<td>${escapeHtml(entry.values[f.label] ?? '')}</td>`);
+                        parts.push(answerCell(entry.values[f.label] ?? ''));
                     }
                     parts.push(`<td class="text-center">${entry.subFormCount > 0
                         ? `<span class="badge rf-chip rf-tag">${entry.subFormCount}</span>`
@@ -199,38 +287,45 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ── Accordion expand/collapse ───────────────────────────────
 
+    // Open or close a row's details; resolves once they are shown (or hidden)
     function handleToggle(btn) {
         const row = btn.closest('.submission-row');
         const submissionId = row.dataset.submissionId;
         const uuid = row.dataset.uuid;
         const icon = btn.querySelector('.toggle-icon');
         const nextRow = row.nextElementSibling;
+        const opened = (open) => {
+            icon.className = open ? 'icon-chevron-down toggle-icon' : 'icon-chevron-right toggle-icon';
+            btn.setAttribute('aria-expanded', String(open));
+            btn.title = open ? 'Collapse' : 'Expand';
+            if (open) markCut(row.nextElementSibling);
+        };
 
         // If already expanded, toggle visibility
         if (nextRow && nextRow.classList.contains('expanded-row')) {
             const isHidden = nextRow.classList.contains('regforms-hidden');
             nextRow.classList.toggle('regforms-hidden');
-            icon.className = isHidden ? 'icon-chevron-down toggle-icon' : 'icon-chevron-right toggle-icon';
-            return;
+            opened(isHidden);
+            return Promise.resolve();
         }
 
         // If cached, insert from cache
         if (childCache[submissionId]) {
             insertExpandedRow(row, childCache[submissionId], uuid);
-            icon.className = 'icon-chevron-down toggle-icon';
-            return;
+            opened(true);
+            return Promise.resolve();
         }
 
         // Fetch via AJAX
         icon.className = 'spinner-border spinner-border-sm toggle-icon';
-        ajax('getChildren', { submission_id: submissionId })
+        return ajax('getChildren', { submission_id: submissionId })
             .then(data => {
                 childCache[submissionId] = data;
                 insertExpandedRow(row, data, uuid);
-                icon.className = 'icon-chevron-down toggle-icon';
+                opened(true);
             })
             .catch(err => {
-                icon.className = 'icon-chevron-right toggle-icon';
+                opened(false);
                 alert('Failed to load children: ' + err.message);
             });
     }
@@ -243,7 +338,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const td = document.createElement('td');
         td.colSpan = colCount;
         td.className = 'expanded-cell';
-        td.innerHTML = renderChildren(data, uuid);
+        td.innerHTML = answersSection(afterRow) + renderChildren(data, uuid);
         expandedTr.appendChild(td);
 
         afterRow.after(expandedTr);
@@ -428,6 +523,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             });
             if (count) count.textContent = `Showing ${shown} of ${rows.length}`;
+            markCut(table);
             controls.forEach((c) => {
                 if (c.value) hashState.set(c.dataset.filterKey, c.value);
                 else hashState.delete(c.dataset.filterKey);
@@ -462,6 +558,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (rootTable) {
         initSorting(rootTable);
         initFilters(rootTable);
+        markCut(rootTable);
     }
 
     // ── Delete (entry + everything under it) ─────────────────────
