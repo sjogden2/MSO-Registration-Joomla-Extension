@@ -13,7 +13,8 @@ final class CsvImportFile
 {
     public const MAX_BYTES = 4 * 1024 * 1024;
 
-    /** Codes the export writes: uuid:<form>, parent_uuid:<form>, created:<form>, modified:<form>, field:<form>:<question>, test. */
+    /** Codes the export writes: uuid:<form>, parent_uuid:<form>, created:<form>, modified:<form>, field:<form>:<question>
+     * (field:<form>:<question>.<column> for each column of a multi-column question), test. */
     private const CODE = '/^(?:(uuid|parent_uuid|created|modified):([^:]+)|(field):([^:]+):(.+)|(test))$/';
 
     /**

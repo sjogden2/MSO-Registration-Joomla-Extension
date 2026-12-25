@@ -18,6 +18,7 @@ use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 
 class HtmlView extends BaseHtmlView
 {
@@ -78,7 +79,10 @@ class HtmlView extends BaseHtmlView
                 // Any question of this form (N26), except one whose own rule depends on this one (a cycle)
                 if ($f['form'] === $fid && $id !== $fieldId && !$check->dependsOn($id, $fieldId) && ShowRules::opsFor($f['type'])) {
                     $sources[] = ['id' => $id, 'label' => $f['label'], 'form' => $check->forms[$fid]['title'] ?? '',
-                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)];
+                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)]
+                        // A multi-column question: the rule picks one of its columns, then one of that column's values
+                        + ($f['table'] !== null ? ['columns' => array_map(fn ($c) => ['id' => $c['id'], 'label' => $c['label'],
+                            'values' => MultiColumn::columnValues($f['table'], $c['id'])], $f['table']['columns'])] : []);
                 }
             }
         }
@@ -110,7 +114,10 @@ class HtmlView extends BaseHtmlView
                 if ($f['form'] === $fid && DependencyCheck::hasAnswers($f['type'])) {
                     // oneCopy: itself Display only or Write back (offered for Starting value only)
                     $sources[] = ['id' => $id, 'form' => $check->formTitle($fid), 'type' => $f['type'], 'options' => $check->choicesOf($id),
-                        'oneCopy' => FillFrom::isOneCopy($f['fill']),
+                        'oneCopy' => FillFrom::isOneCopy($f['fill']), 'label' => $f['label'],
+                        // A multi-column question: its column codes and key column's code (Fill from needs the same, 13b step 5c)
+                        'columns' => $f['table'] !== null ? ['codes' => array_column($f['table']['columns'], 'code'),
+                            'key' => MultiColumn::column($f['table'], (int) $f['table']['key'])['code'] ?? null] : null,
                         'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
                 }
             }

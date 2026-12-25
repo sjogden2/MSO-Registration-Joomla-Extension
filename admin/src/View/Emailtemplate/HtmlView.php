@@ -63,11 +63,13 @@ class HtmlView extends BaseHtmlView
         $validBlock = ['#changes'];   // N34: what an edit changed (empty in other emails)
         $eachChildCodes = []; // field codes valid inside #each blocks, keyed by form code
 
-        // Own form fields, bare and with the form-code prefix
+        // Own form fields, bare and with the form-code prefix (a multi-column question also per column: code.column)
         foreach ($placeholders['own'] as $field) {
-            $validSimple[] = $field->name;
-            if (!empty($placeholders['ownCode'])) {
-                $validSimple[] = $placeholders['ownCode'] . ':' . $field->name;
+            foreach (self::keysOf($field) as $key) {
+                $validSimple[] = $key;
+                if (!empty($placeholders['ownCode'])) {
+                    $validSimple[] = $placeholders['ownCode'] . ':' . $key;
+                }
             }
         }
         $validBlock[] = '#list:' . ($placeholders['ownCode'] ?? '');
@@ -75,8 +77,10 @@ class HtmlView extends BaseHtmlView
         // Parent chain fields, bare and form-code:field-code
         foreach ($placeholders['parents'] ?? [] as $parentForm) {
             foreach ($parentForm['fields'] as $field) {
-                $validSimple[] = $field->name;
-                $validSimple[] = $parentForm['code'] . ':' . $field->name;
+                foreach (self::keysOf($field) as $key) {
+                    $validSimple[] = $key;
+                    $validSimple[] = $parentForm['code'] . ':' . $key;
+                }
             }
             $validBlock[] = '#list:' . $parentForm['code'];
         }
@@ -89,7 +93,10 @@ class HtmlView extends BaseHtmlView
             if ($child['relationshipType'] === 'sub_form') {
                 $validBlock[] = '#table:' . $child['code'];
                 $validBlock[] = '#each:' . $child['code'];
-                $eachChildCodes[$child['code']] = array_map(fn ($field) => $field->name, $child['fields']);
+                $eachChildCodes[$child['code']] = [];
+                foreach ($child['fields'] as $field) {
+                    array_push($eachChildCodes[$child['code']], ...self::keysOf($field));
+                }
             }
         }
 
@@ -104,6 +111,23 @@ class HtmlView extends BaseHtmlView
             // Recipients families can change through a Write back question (#80): warned, not refused
             'writeBack'      => (object) $this->writeBackWarnings(),
         ];
+    }
+
+    /** The placeholder keys of a question: its code, and for a multi-column question code.column-code per column. */
+    public static function keysOf(object|array $field): array
+    {
+        $field = (object) $field;
+        if (!isset($field->name)) {
+            return [];
+        }
+        $keys = [(string) $field->name];
+        if (($field->field_type ?? '') === \Joomla\Component\Regforms\Site\Service\MultiColumn::TYPE) {
+            foreach (\Joomla\Component\Regforms\Site\Service\MultiColumn::table($field->field_config ?? null)['columns'] as $c) {
+                $keys[] = $field->name . '.' . $c['code'];
+            }
+        }
+
+        return $keys;
     }
 
     /** [email question id => warning] of the tournament (WriteBackWarnings::recipients()). */

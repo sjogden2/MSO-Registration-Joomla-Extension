@@ -207,6 +207,74 @@ final class MultiColumn
         return null;
     }
 
+    /** The columns whose code changes between two versions of a table (same id, new code): old code => new code. */
+    public static function columnRenames(array $before, array $after): array
+    {
+        $out = [];
+        foreach ($before['columns'] ?? [] as $c) {
+            $now = self::column($after, $c['id']);
+            if ($now !== null && $now['code'] !== $c['code']) {
+                $out[$c['code']] = $now['code'];
+            }
+        }
+
+        return $out;
+    }
+
+    /** The column with this code, or null. */
+    public static function columnByCode(array $table, string $code): ?array
+    {
+        foreach ($table['columns'] ?? [] as $c) {
+            if ($c['code'] === $code) {
+                return $c;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * One cell of a stored answer, by column id: the table's current row for its key, else the cells it was stored
+     * with ('' when the answer is empty or the column has no cell).
+     */
+    public static function cell(array $table, string $stored, int $columnId): string
+    {
+        if (trim($stored) === '') {
+            return '';
+        }
+        $r = self::resolve($table, $stored);
+        if ($r['row'] === null) {
+            return $columnId === (int) ($table['key'] ?? 0) ? $r['key'] : '';
+        }
+
+        return trim((string) ($r['row'][$columnId] ?? ''));
+    }
+
+    /** A column's distinct non-empty values in table order: the values a show rule on that column can test (13b step 5). */
+    public static function columnValues(array $table, int $columnId): array
+    {
+        $out = [];
+        foreach ($table['rows'] ?? [] as $row) {
+            $v = trim((string) ($row[$columnId] ?? ''));
+            if ($v !== '' && !in_array($v, $out, true)) {
+                $out[] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** The table cut down to the key column and $columnIds (what the page needs to resolve a show rule's column). */
+    public static function only(array $table, array $columnIds): array
+    {
+        $keep = array_unique(array_merge([(int) ($table['key'] ?? 0)], array_map('intval', $columnIds)));
+        $columns = array_values(array_filter($table['columns'] ?? [], fn ($c) => in_array($c['id'], $keep, true)));
+        $ids = array_column($columns, 'id');
+
+        return ['columns' => $columns, 'key' => (int) ($table['key'] ?? 0),
+            'rows' => array_map(fn ($row) => array_intersect_key($row, array_flip($ids)), $table['rows'] ?? [])];
+    }
+
     /** The key column's values, in table order (the choices as other features know them). */
     public static function keys(array $table): array
     {

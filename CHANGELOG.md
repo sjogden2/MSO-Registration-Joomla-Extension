@@ -2,6 +2,85 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.65.0] - Unreleased
+
+Fill from / Write back between multi-column questions (plan Phase 13b step 5c, M7). No database change. Completes
+Phase 13b.
+
+### Added
+- **Fill from** on a multi-column question, from another one on an earlier form with the **same column codes and key
+  column** (refused otherwise, in the editor and on save). Starting value fills the row by its key when this question
+  has it; Display only shows the earlier row; Write back stores the row in the earlier question's own columns.
+
+## [1.64.0] - Unreleased
+
+Option limits on a multi-column question (plan Phase 13b step 5b, M6). No database change.
+
+### Added
+- A **Limit** per row in the multi-column question's editor: how many entries may choose that row. On the form a full
+  row shows *(Full)* and cannot be chosen; the server refuses it on submit, edit, write back and CSV import, naming the
+  row (*The option "Oakbrook Second — 30 — Alternate" has reached its capacity limit*). Limits are stored by the row's
+  key and follow the row through sorting and key changes.
+
+## [1.63.0] - Unreleased
+
+Show rules on a multi-column question (plan Phase 13b step 5, M5). No database change.
+
+### Added
+- A question can be **shown only when a column of a multi-column question** has a value (*Team — Role is
+  "Alternate"*): the field editor's Show Only When section offers a **Column** select for such a question, then that
+  column's values. The page and the server evaluate it on the answer's row (the table's current cells; the stored ones
+  for a row the table no longer has); the page gets only the key column and that column.
+- The Conditional chip, the delete dialog and the save refusals name the column.
+
+## [1.62.0] - Unreleased
+
+Teams picked from the rows of a multi-column Team Number Field (plan Phase 13b step 4). No database change.
+
+### Added
+- **Schedule settings:** with a multi-column Team Number Field, the pair and cutoff inputs suggest its key column, each
+  pair input shows its row (or **Not a row**), and each block-event timeslot has a **Pick teams** dialog that ticks rows
+  into its team list (rows whose key holds a space or comma cannot be listed).
+
+### Changed
+- The self-schedule page's pairing note names a partner that has not registered yet by its row (*School 6 — 6*) instead
+  of *team 6*, when the table has it.
+
+## [1.61.0] - Unreleased
+
+The multi-column question in emails and CSV (plan Phase 13b step 3). No database change.
+
+### Added
+- **`[[code.column-code]]`** email placeholders: one cell of a multi-column answer (also `[[form:code.column-code]]` and
+  inside `#each`). The template editor offers a button per column and accepts them. `[[code]]` stays the whole row.
+- Renaming a column's code in the field editor **rewrites** those placeholders (the save dialog lists them); a field code
+  rename keeps the column part; deleting the question lists them among the references that break.
+
+### Changed
+- **CSV export:** a multi-column question is one column per question column (`Team — School Name`), the table's current
+  cells. **CSV import** reads it from its key column (which must be mapped; refused when both the old whole-answer
+  column and the columns are mapped). Older exports, with the stored row in one column, still import.
+
+## [1.60.0] - Unreleased
+
+Paired teams on the self-schedule page (plan Phase 13a, N46, second part). No database change.
+
+### Added
+- **Self-schedule page:** a paired question shows a note above the grid: the paired team (its number, or its row when the
+  team number is a Dropdown (Several Columns) question), its time once it has picked one, and the rule in words for
+  the ticked combinations and this team's role. Whichever team picks first can pick any time.
+- **Coaches may break the pair rule (with a warning)** (form settings, on by default). On: once the paired team has a
+  time, times that break the rule are amber (*Breaks the pair rule*) and can still be picked; a red line under the
+  grid says the other team must then move, and the submit dialog **Submit with a broken pair rule?** asks to confirm
+  (one dialog with schedule conflicts when both apply). Off: those times are greyed out (*Not allowed (paired
+  event)*) and a tap says why.
+- **Server check** on submit, edit and CSV import, under the tournament lock: a new or changed pick that breaks the
+  rule with the paired team's stored pick is refused when the setting is off, and otherwise unless confirmed. A stored
+  break is not checked again until that answer changes.
+- **Pair rule** flag (amber) on the **Schedule report** (both teams' cells, counted once, in the Flags table and the
+  CSV) and on the **Submissions page** (a chip on both teams' rows, and a Problem with its filter and card).
+- `RegForms.PairRule` (`media/js/pair-rule.js`): the JS twin of `PairRule`, held to the same case file.
+
 ## [1.59.0] - Unreleased
 
 Paired teams (plan Phase 13a, N46/N47), first part: the settings, the pair rule and the Schedule Solver. The public

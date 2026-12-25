@@ -13,6 +13,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\EmailState;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\ValueWriter;
@@ -235,6 +236,15 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // Pair-rule breaks (Phase 13a): a team row carries those of its self-schedule entry
+        $pairBelow = [];
+        foreach ((new PairCheck($db))->breaksOfTournament($tournamentId) as $entryId => $texts) {
+            [$rootId] = $overview->rootOf((int) $entryId);
+            if (isset($isRow[$rootId])) {
+                $pairBelow[$rootId] = array_values(array_unique(array_merge($pairBelow[$rootId] ?? [], $texts)));
+            }
+        }
+
         // Block-event clashes (N8, stored before the refusal): a team row carries those of the entries below it, each
         // named by its first answer (the student)
         $clashesBelow = [];
@@ -292,6 +302,7 @@ class SubmissionsModel extends ListModel
                 'emailFlag' => $flag = EmailState::flag($emailItems[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
                 'blockClash' => $clashesBelow[(int) $sub->id] ?? null,
+                'pairRule' => $pairBelow[(int) $sub->id] ?? null,
                 'edited' => self::editedFlag($editedBelow[(int) $sub->id] ?? null, true),
             ];
             foreach ($flag['tokens'] ?? [] as $token) {
@@ -636,7 +647,7 @@ class SubmissionsModel extends ListModel
         // Column index per (kind, form, field), built once for the row walk
         $colIndex = [];
         foreach ($columns as $i => $col) {
-            $colIndex[$col['kind'] . ':' . $col['formDefId'] . ':' . $col['fieldId']] = $i;
+            $colIndex[$col['kind'] . ':' . $col['formDefId'] . ':' . $col['fieldId'] . (isset($col['column']) ? '.' . $col['column'] : '')] = $i;
         }
 
         // Walk from root submissions, building rows
@@ -956,6 +967,21 @@ class SubmissionsModel extends ListModel
 
             // Sequential integer keys avoid label collisions across forms with identically-named fields
             foreach ($this->getFormFieldDefs($formDefId) as $field) {
+                // A multi-column question (Phase 13b): one CSV column per question column, "field:form:code.column"
+                if ($field->field_type === MultiColumn::TYPE) {
+                    foreach (MultiColumn::table($field->field_config ?? null)['columns'] as $c) {
+                        $columns[] = [
+                            'kind' => 'field',
+                            'token' => 'field:' . $code . ':' . $field->name . '.' . $c['code'],
+                            'formDefId' => $formDefId,
+                            'fieldId' => (int) $field->id,
+                            'column' => (int) $c['id'],
+                            'formTitle' => $formDef->title,
+                            'fieldLabel' => $field->label . ' — ' . $c['label'],
+                        ];
+                    }
+                    continue;
+                }
                 $columns[] = [
                     'kind' => 'field',
                     'token' => 'field:' . $code . ':' . $field->name,
@@ -1004,6 +1030,16 @@ class SubmissionsModel extends ListModel
 
         $vals = $walk['valueMap'][(int) $submission->id] ?? [];
         foreach ($walk['allFields'][$formDefId] ?? [] as $field) {
+            if ($field->field_type === MultiColumn::TYPE) {
+                // One cell per column: the table's current row for the answer's key, else the cells it was stored with
+                $table = MultiColumn::table($field->field_config ?? null);
+                foreach ($table['columns'] as $c) {
+                    if (($i = $walk['colIndex']['field:' . $formDefId . ':' . (int) $field->id . '.' . $c['id']] ?? null) !== null) {
+                        $cells[$i] = MultiColumn::cell($table, (string) ($vals[(int) $field->id] ?? ''), $c['id']);
+                    }
+                }
+                continue;
+            }
             if (($i = $at('field', (int) $field->id)) !== null) {
                 $cells[$i] = $vals[(int) $field->id] ?? '';
             }

@@ -41,6 +41,22 @@ final class FillFrom
         return $fill !== null && in_array($fill['mode'], ['display', 'writeback'], true);
     }
 
+    /**
+     * Fill from between multi-column questions (13b step 5c, M7): both have the same column codes (in any order) and
+     * the same key column (by code), so an answer means the same row in both.
+     */
+    public static function sameColumns(array $table, array $source): bool
+    {
+        $codes = fn (array $t) => array_column($t['columns'] ?? [], 'code');
+        $keyCode = fn (array $t) => MultiColumn::column($t, (int) ($t['key'] ?? 0))['code'] ?? null;
+        $a = $codes($table);
+        $b = $codes($source);
+        sort($a);
+        sort($b);
+
+        return $a === $b && $keyCode($table) === $keyCode($source);
+    }
+
     /** Whether $value can be this question's answer: for choice questions, every choice is one of $options. */
     public static function fits(string $type, string $value, array $options): bool
     {

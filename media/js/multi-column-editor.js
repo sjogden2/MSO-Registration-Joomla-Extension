@@ -23,6 +23,13 @@ RegForms.MultiColumnEditor = (function () {
 
         function load() {
             state = MC.table(opts.configTextarea.value);
+            // Option limits (13b step 5b): one per row, stored by the row's key; kept on the row while editing
+            let limits = {};
+            try { limits = (JSON.parse(opts.configTextarea.value || '{}') || {}).optionLimits || {}; } catch (e) { limits = {}; }
+            state.rows.forEach((row) => {
+                const n = parseInt(limits[String(row[state.key] == null ? '' : row[state.key]).trim()], 10);
+                if (n > 0) row._limit = n;
+            });
             if (!state.columns.length) {
                 state = { columns: [{ id: 1, label: 'Column 1', code: 'column-1' }], key: 1, rows: [], nextId: 2 };
             }
@@ -156,6 +163,10 @@ RegForms.MultiColumnEditor = (function () {
                 }
                 tr.appendChild(th);
             });
+            const limit = el('th', 'rf-mc-limit-col', 'Limit');
+            limit.scope = 'col';
+            limit.title = 'How many entries may choose this row (empty: unlimited)';
+            tr.appendChild(limit);
             tr.appendChild(el('th', 'rf-actions-col'));
             head.appendChild(tr);
         }
@@ -179,6 +190,17 @@ RegForms.MultiColumnEditor = (function () {
                 td.appendChild(input);
                 tr.appendChild(td);
             });
+            const limitCell = el('td', 'rf-mc-limit-col');
+            const limit = el('input', 'form-control form-control-sm rf-mc-limit');
+            limit.type = 'number';
+            limit.min = '0';
+            limit.step = '1';
+            limit.placeholder = '\u221e';
+            limit.setAttribute('aria-label', 'Limit');
+            limit.value = row._limit ? String(row._limit) : '';
+            limit.addEventListener('input', () => { const n = parseInt(limit.value, 10); if (n > 0) row._limit = n; else delete row._limit; });
+            limitCell.appendChild(limit);
+            tr.appendChild(limitCell);
             const actions = el('td', 'rf-actions-col');
             const remove = iconButton('icon-trash', 'Remove row');
             remove.addEventListener('click', () => {
@@ -329,6 +351,18 @@ RegForms.MultiColumnEditor = (function () {
             serialize(config) {
                 build();
                 config.table = MC.toConfig(state);
+                const limits = {};
+                state.rows.forEach((row) => {
+                    const key = String(row[state.key] == null ? '' : row[state.key]).trim();
+                    if (key !== '' && row._limit > 0) limits[key] = row._limit;
+                });
+                if (Object.keys(limits).length) config.optionLimits = limits; else delete config.optionLimits;
+            },
+            /** The table being edited, as stored (Fill from compares its columns). */
+            table() {
+                build();
+
+                return MC.toConfig(state);
             },
             /** Problems that block the save (the server's wording). */
             problems() {

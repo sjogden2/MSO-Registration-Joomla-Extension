@@ -97,7 +97,7 @@ the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
 as in a mail client). Schedule conflicts (1.32.0): *Conflict accepted* `rf-pending` (Submissions and the solver grid),
 *Schedule conflict* `rf-error`. The Schedule report (1.33.0): *Missing pick* and *Schedule conflict* `rf-error` (their
-cells on `--rf-admin-error-bg`), *Conflict accepted*, *Passing time* and *Not submitted* `rf-pending`; cells no student
+cells on `--rf-admin-error-bg`), *Conflict accepted*, *Pair rule*, *Passing time* and *Not submitted* `rf-pending`; cells no student
 needs are hatched as in the solver; it has no primary (Export Teams / Export Students are toolbar actions).
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
@@ -227,9 +227,20 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
   Rows with nothing in them are not saved; a half-filled pair, a team paired with itself and no ticked combination
   (with pairs and paired events) block Save with the same message the server refuses it with (`PairConfig`). The
   Schedule Solver keeps the rule in every paired event (below); `schedule_config.pairing` is described in DATABASE.md.
+  **Coaches may break the pair rule (with a warning)** (1.60.0, on by default): on the self-schedule page, once the
+  paired team has a time, times that break the rule are marked and can still be picked (the coach confirms it on
+  submit; FRONTEND.md "Paired events"); off, they are greyed out and the server refuses them. Either way the Schedule
+  report and the Submissions page flag every stored break as **Pair rule**.
 - **Schedule Solver settings** (same section, under the paired teams; only the Schedule Solver reads them): team-number
   cutoffs (highest team number + latest start time). Rows with nothing in them are not saved; a half-filled row blocks
   Save with the same message the server refuses it with (`SolverConfig`).
+- **Teams from the rows** (1.62.0, plan Phase 13b step 4): when the Team Number Field is a multi-column question, the
+  pair inputs and the cutoffs' *highest team number* suggest its key column (each labelled with its row); each pair
+  input shows its row after it, or **Not a row** (amber) for a number the table lacks — kept, since teams are text. Each
+  block-event timeslot gets a **Pick teams** button (`icon-list`): a dialog of the rows, the slot's teams ticked; OK
+  replaces the list with the ticked keys in table order, Cancel leaves it. A row whose key holds a space or a comma is
+  shown but cannot be ticked (a team list cannot hold it). Choosing another Team Number Field removes all of it.
+  The self-schedule page's pairing note names a partner that has not registered yet by its row too.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)). Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
@@ -284,8 +295,9 @@ them), from the entries as they are now. Opening it writes nothing.
   accepted** chip with the students, and the summary counts the cells (*1 placed in an allowed conflict*). Non-required SCHEDULE
   fields (marked *optional* in the column header) are placed too, but only in time the required ones leave:
   one more required event beats any number of optional ones. Apply writes both. Preferences order the choices:
-  sharing with the paired team in other events, then more spare time between a student's events (beyond the
-  passing time, up to 30 minutes), then spreading teams over the slots.
+  closer start times with the paired team (1.59.0; in other events only with *Also prefer closer start times*), then
+  more spare time between a student's events (beyond the passing time, up to 30 minutes), then spreading teams over
+  the slots.
 - **Schedule questions with a show rule** (#6, 1.24.0): a team needs an event when one of its students has it
   and the team's answers show the question — read from the team entry and its self-schedule entry. The solver
   proposes nothing for a hidden question, and its places go to other teams. Where the question it depends on has
@@ -369,6 +381,9 @@ Solver's; a tournament with more than one schedule form gets a link per form. Al
   **Flags** table above the grid:
   - **Missing pick** — a required question the team needs (a student has the event, the question is shown) has no
     time, or *Will not participate* was stored before a student added the event. Only for submitted entries.
+  - **Pair rule** (1.60.0, amber) — the stored picks of a pair in a paired question break the pair rule: *"Bridge": main
+    team 3 at 11:40, alternate team 4 at 10:20 (no overlap, alternate before main, not allowed)*. On both teams' cells
+    (whoever moved last), counted once in the summary. Each team is read from its latest self-schedule entry.
   - **Schedule conflict** — two of a student's times overlap and nothing allows it: a pick and a block event or
     another pick (allowed by neither question), or two block events (set by the block schedule; the solver lists
     those too).
@@ -497,7 +512,14 @@ something else is refused, naming the other change.
     number in messages.
   - Problems (a repeated or blank key, a bad code, no key chosen…) show under the table in the server's words and
     block Save. The save dialog lists the rows that saved answers use and the new table lacks.
-  - Fill from is not offered for this type yet; the Required toggle works as for a Dropdown.
+  - **Fill from** (1.65.0): from another multi-column question on an earlier form with the same column codes and the
+    same key column (by code; order, ids and labels may differ). The editor blocks Save otherwise, with the server's
+    message. The Required toggle works as for a Dropdown.
+  - **Limit** (1.64.0): each row has an optional capacity limit (how many entries may choose it; empty is unlimited),
+    as a Dropdown's options do. It stays with its row through sorting, dragging and a key change. On the form a full
+    row shows *(Full)* and cannot be chosen, except by the entry that already holds it.
+  - Changing a column's **code** rewrites the `[[question.column]]` placeholders that use it (1.61.0); the save dialog
+    lists them first.
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
   form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
   question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;
@@ -507,6 +529,11 @@ something else is refused, naming the other change.
   removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
   **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
   Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
+  **A multi-column question as the Question** (1.63.0): a *Column* select appears beside it; the Condition is `is` /
+  `is not` and the Choice list is that column's values (*Team — Role is "Alternate"*). A stored column that is no longer
+  in the question is flagged **Not available**, a value no longer in the column **Not a choice**; both block Save, and so
+  does no column. Saving the question's table without that column, or without any row holding that value, is refused
+  with the rule named. The Conditional chip and the delete dialog name the column (*"Team — Role" is "Alternate"*).
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
 - **Fill From an Earlier Form** (#79, collapsed when the question has none): *Question* — a question **of the same
@@ -688,6 +715,7 @@ its chips already carry:
 | Not on the list | amber | the answer to the team field is not one of its choices |
 | Schedule conflict | red | a conflict of the entry or one below it that no question allows |
 | Conflict accepted | amber (a warning) | conflicts every one of which a question allows |
+| Pair rule | amber (a warning) | (1.60.0) the team's self-schedule pick and its paired team's break the pair rule (the reason as on the Schedule report, then *Move one of the two teams so both times follow the rule.*); on both teams' rows |
 | Block clash | red | a student's events whose block-event times overlap for the team (N8 refuses new ones; entries stored before, or whose team's block slots moved since, keep theirs). On the team row the reason names the student (its first answer); the student's own row has the chip too |
 | Email failed / Bounced (… · notified) | red, amber once notified | the entry's or a lower entry's failed and bounced emails |
 
@@ -696,7 +724,7 @@ Not registered teams and test entries are not problems. Where they show:
   the chip, the reason in full, and a **Show** button that scrolls to the row and outlines it (clearing the filters
   first when they hide it).
 - **Problem filter** in the filter bar: *Any problem* or one kind (with counts); in the URL like the other filters
-  (`problem=any|duplicate|not-on-list|conflict|conflict-accepted|block-clash|email`).
+  (`problem=any|duplicate|not-on-list|conflict|conflict-accepted|pair-rule|block-clash|email`).
 - **Problems card** in the stats: the number of entries, the count per kind, and **Show only these**.
 
 ### Reminders (`view=reminders`)

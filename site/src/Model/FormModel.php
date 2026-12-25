@@ -11,6 +11,7 @@ use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
+use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
@@ -349,7 +350,8 @@ class FormModel extends BaseDatabaseModel
             if (isset($rules[(int) $field->id])) {
                 $rule = $rules[(int) $field->id];
                 if (isset($onPage[$rule['fieldId']])) {
-                    $q['showWhen'] = $rule;
+                    // A multi-column source: the page gets its key column and the rule's column only
+                    $q['showWhen'] = isset($rule['table']) ? ['table' => MultiColumn::only($rule['table'], [$rule['column']])] + $rule : $rule;
                 } elseif (!ShowRules::matches($rule, $storedAbove[$rule['fieldId']] ?? '')) {
                     $q['ruleHidden'] = true;
                 }
@@ -372,7 +374,13 @@ class FormModel extends BaseDatabaseModel
             if ($fill && $fill['mode'] === 'start' && (string) ($q['answer'] ?? '') === '') {
                 $chainAbove ??= $aboveId() ? $this->shownAnswers()->chainValues($aboveId()) : [];
                 $value = (string) ($chainAbove[$fill['fieldId']] ?? '');
-                if ($value !== '' && FillFrom::fits((string) $field->field_type, $value, is_array($options) ? $options : [])) {
+                if ($field->field_type === MultiColumn::TYPE) {
+                    // The source's row by its key (same column codes): filled when this question's table has that key
+                    $key = MultiColumn::keyOf(MultiColumn::table($validator->fieldById($fill['fieldId'])->config ?? []), $value);
+                    if ($key !== '' && MultiColumn::rowByKey(MultiColumn::table((string) $field->field_config), $key) !== null) {
+                        $q['answer'] = $key;
+                    }
+                } elseif ($value !== '' && FillFrom::fits((string) $field->field_type, $value, is_array($options) ? $options : [])) {
                     $q['answer'] = $value;
                 }
             }
@@ -395,7 +403,7 @@ class FormModel extends BaseDatabaseModel
                 if ($fill['mode'] === 'display') {
                     $q['displayOnly'] = true;
                     $q['required'] = false;
-                    $q['displayValue'] = ShownAnswers::text((string) $field->field_type, $value);
+                    $q['displayValue'] = ShownAnswers::text((string) $field->field_type, $value, $source->config ?? null);
                 } elseif ($source) {
                     $q['answer'] = $value;
                     $options = $source->optionsList ?: null;
@@ -439,13 +447,15 @@ class FormModel extends BaseDatabaseModel
             }
 
             // Option limits and usage counts for choice fields; an edited submission's own
-            // selection does not count against it (same rule as the server-side check)
-            if (!empty($config['optionLimits']) && !empty($options)) {
+            // selection does not count against it (same rule as the server-side check). A multi-column question's
+            // limits are by row key (13b step 5b).
+            $multi = $field->field_type === MultiColumn::TYPE;
+            if (!empty($config['optionLimits']) && (!empty($options) || $multi)) {
                 $excludeSubmissionId ??= $submissionUuid ? ($this->getSubmissionIdByUuid($submissionUuid) ?: 0) : 0;
                 $q['optionLimits'] = $config['optionLimits'];
                 // A Write back question counts the question it fills from, without the entry it writes to
                 $q['optionCounts'] = $this->optionLimits()->counts($limitsOf, $field->field_type,
-                    $limitsOf === (int) $field->id ? ($excludeSubmissionId ?: null) : $limitsExclude);
+                    $limitsOf === (int) $field->id ? ($excludeSubmissionId ?: null) : $limitsExclude, $multi ? MultiColumn::table($config) : null);
             }
 
             $questions[] = $q;
@@ -607,7 +617,7 @@ class FormModel extends BaseDatabaseModel
 
                     $this->optionLimits()->check($own, $fieldDefs);
                     $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, null, [],
-                        $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data));
+                        $parentSubmissionId ? (int) $parentSubmissionId : null, ScheduleValidator::acceptedFrom($data), PairCheck::acceptedFrom($data));
                     // N8: two ticked events whose block times overlap for the team (its number in this request or stored)
                     $this->getScheduleValidator()->checkBlockClashes($own, $formDef, [], $parentAnswers);
 
@@ -915,7 +925,7 @@ class FormModel extends BaseDatabaseModel
                 $own = $validator->keepStoredRows($formDef, $own, $previous);
                 $this->optionLimits()->check($own, $fieldDefs, (int) $submission->id, $previous);
                 $this->getScheduleValidator()->validateScheduleSelection($own, $formDef, $fieldDefs, (int) $submission->id, $previous,
-                    (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data));
+                    (int) $submission->parent_submission_id ?: null, ScheduleValidator::acceptedFrom($data), PairCheck::acceptedFrom($data));
                 $this->getScheduleValidator()->checkBlockClashes($own, $formDef, $previous, $parentAnswers);   // N8, when the events change
 
                 // Stored, with a history row per changed answer (#81); answers of questions a show rule now

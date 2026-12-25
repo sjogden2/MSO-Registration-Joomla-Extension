@@ -95,7 +95,13 @@ class FormfieldTable extends Table
             }
             $config = is_array($config) ? $config : [];
             $config['table'] = MultiColumn::toConfig($table);
-            unset($config['optionLimits']);
+            // Option limits (13b step 5b): one per row, by its key; a limit whose row is gone is dropped
+            $limits = array_filter(array_intersect_key(is_array($config['optionLimits'] ?? null) ? $config['optionLimits'] : [],
+                array_flip(MultiColumn::keys($table))), fn ($n) => is_numeric($n) && (int) $n > 0);
+            $config['optionLimits'] = (object) array_map('intval', $limits);   // an object even for keys "0", "1", …
+            if (!$limits) {
+                unset($config['optionLimits']);
+            }
             $this->field_config = json_encode($config);
             $this->options = null;
         }
@@ -129,7 +135,12 @@ class FormfieldTable extends Table
         $this->renamePlan = null;
         if ((int) $this->id) {
             $tournamentId = DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id);
-            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name);
+            // A multi-column question's columns whose code changes (same column id, new code): [[code.column]] follows
+            $columns = $this->field_type !== MultiColumn::TYPE ? [] : MultiColumn::columnRenames(
+                MultiColumn::table((string) $db->setQuery($db->getQuery(true)->select($db->quoteName('field_config'))
+                    ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . (int) $this->id))->loadResult()),
+                MultiColumn::table(is_string($this->field_config) ? $this->field_config : (array) $this->field_config));
+            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name, $columns);
             if ($plan['refusals']) {
                 $this->setError('The field code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
                 return false;

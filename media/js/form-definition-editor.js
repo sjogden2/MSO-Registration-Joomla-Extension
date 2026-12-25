@@ -274,7 +274,7 @@ document.addEventListener('DOMContentLoaded', function() {
             config.solverConfig = solver;
         }
         const pairing = readPairing();
-        if (pairing.pairs.length || pairing.fieldIds.length || !pairing.closerElsewhere
+        if (pairing.pairs.length || pairing.fieldIds.length || !pairing.closerElsewhere || !pairing.coachesMayBreak
             || pairing.allow.overlapAfter !== true || pairing.allow.apartAfter !== false || pairing.allow.overlapBefore !== true) {
             config.pairing = pairing;   // otherwise today's defaults apply (no pairs, overlap in either order)
         }
@@ -375,6 +375,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const pairEvents = document.getElementById('pairEvents');
     const pairAllow = document.getElementById('pairAllow');
     const pairCloser = document.getElementById('pairCloserElsewhere');
+    const pairMayBreak = document.getElementById('pairCoachesMayBreak');
 
     if (pairRows) {
         document.getElementById('addPairBtn')?.addEventListener('click', function() {
@@ -402,6 +403,7 @@ document.addEventListener('DOMContentLoaded', function() {
             fieldIds: Array.from(pairEvents ? pairEvents.querySelectorAll('.pair-event:checked') : []).map((i) => parseInt(i.value, 10)),
             allow: allow,
             closerElsewhere: pairCloser ? pairCloser.checked : true,
+            coachesMayBreak: pairMayBreak ? pairMayBreak.checked : true,
         };
     }
 
@@ -579,6 +581,124 @@ document.addEventListener('DOMContentLoaded', function() {
         loadRegistrations();
     }
     RegForms.DirtyForm.addCheck(teamListProblems);
+
+    // --- Teams picked from the rows (plan Phase 13b step 4): when the Team Number Field is a multi-column question,
+    //     the pair and cutoff inputs suggest its keys, each pair input shows its row (or that it is not one), and a
+    //     block-event timeslot gets a Pick button that ticks rows into its team list. ---
+    const teamRowsOf = function() {
+        const id = parseInt(document.getElementById('schedRefTeamNumber')?.value) || 0;
+        const all = pageOpts.teamRows || {};
+        return id && all[id] ? all[id] : null;
+    };
+    const teamList = document.createElement('datalist');
+    teamList.id = 'teamRowsList';
+    document.body.appendChild(teamList);
+    const pickDialog = document.createElement('dialog');
+    pickDialog.className = 'regforms-admin-dialog rf-team-pick-dialog';
+    pickDialog.setAttribute('closedby', 'any');
+    pickDialog.innerHTML = `<div class="dialog-header"><h5>Pick teams</h5><button type="button" class="btn-close" aria-label="Close"></button></div>
+        <div class="dialog-body"><p class="small text-muted mb-2">Tick the teams of this timeslot. OK replaces the list with the ticked teams, in table order.</p><div class="rf-team-pick-list"></div></div>
+        <div class="dialog-footer"><button type="button" class="btn rf-btn rf-team-pick-cancel">Cancel</button><button type="button" class="btn btn-primary rf-team-pick-ok">OK</button></div>`;
+    document.body.appendChild(pickDialog);
+    let pickTarget = null;
+
+    function decorateTeams() {
+        const rows = teamRowsOf();
+        const byKey = new Map((rows || []).map((r) => [TL.key(r.key), r.text]));
+        teamList.replaceChildren(...(rows || []).map((r) => { const o = document.createElement('option'); o.value = r.key; o.label = r.text; return o; }));
+        document.querySelectorAll('.pr-main, .pr-alt, .sc-maxTeam').forEach(function(input) {
+            if (rows) input.setAttribute('list', 'teamRowsList'); else input.removeAttribute('list');
+        });
+        document.querySelectorAll('.pair-row').forEach(function(row) {
+            ['.pr-main', '.pr-alt'].forEach(function(sel) {
+                const input = row.querySelector(sel);
+                let hint = row.querySelector(sel + '-row');
+                const value = input.value.trim();
+                const text = rows && value !== '' ? (byKey.get(TL.key(value)) ?? null) : '';
+                if (!rows || value === '') {
+                    if (hint) hint.remove();
+                    return;
+                }
+                if (!hint) {
+                    hint = document.createElement('span');
+                    hint.className = 'badge rf-chip ' + sel.slice(1) + '-row';
+                    input.after(hint);
+                }
+                hint.classList.toggle('rf-tag', text !== null);
+                hint.classList.toggle('rf-pending', text === null);
+                hint.textContent = text !== null ? text : 'Not a row';
+                hint.title = text !== null ? '' : '"' + value + '" is not a value of the key column of the Team Number Field. Teams may not have registered yet; check the number.';
+            });
+        });
+        document.querySelectorAll('.timeslot-row').forEach(function(row) {
+            let btn = row.querySelector('.ts-pick');
+            if (!rows) {
+                if (btn) btn.remove();
+                return;
+            }
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-sm rf-btn rf-icon-btn ts-pick';
+                btn.title = 'Pick teams';
+                btn.setAttribute('aria-label', 'Pick teams');
+                btn.innerHTML = '<span class="icon-list" aria-hidden="true"></span>';
+                row.querySelector('.ts-teams').after(btn);
+            }
+        });
+    }
+    function openPick(input) {
+        const rows = teamRowsOf() || [];
+        const ticked = new Set(TL.parse(input.value).teams.map(TL.key));
+        const list = pickDialog.querySelector('.rf-team-pick-list');
+        list.replaceChildren(...rows.map(function(r, i) {
+            const wrap = document.createElement('div');
+            wrap.className = 'form-check';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'form-check-input';
+            cb.id = 'teamPick' + i;
+            cb.value = r.key;
+            cb.checked = ticked.has(TL.key(r.key));
+            const label = document.createElement('label');
+            label.className = 'form-check-label';
+            label.htmlFor = cb.id;
+            label.textContent = r.text;
+            // A team list is comma-separated and refuses spaces: a key holding either cannot be listed
+            if (/[\s,]/.test(r.key)) {
+                cb.disabled = true;
+                cb.checked = false;
+                label.textContent += ' (its key holds a space or comma: not usable in a team list)';
+            }
+            wrap.append(cb, label);
+            return wrap;
+        }));
+        pickTarget = input;
+        pickDialog.showModal();
+    }
+    pickDialog.querySelector('.rf-team-pick-ok').addEventListener('click', function() {
+        if (pickTarget) {
+            pickTarget.value = Array.from(pickDialog.querySelectorAll('.rf-team-pick-list input:checked')).map((cb) => cb.value).join(', ');
+            pickTarget.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        pickDialog.close();
+    });
+    pickDialog.querySelectorAll('.btn-close, .rf-team-pick-cancel').forEach((b) => b.addEventListener('click', () => pickDialog.close()));
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('.ts-pick');
+        if (btn) openPick(btn.closest('.timeslot-row').querySelector('.ts-teams'));
+    });
+    document.getElementById('schedRefTeamNumber')?.addEventListener('change', decorateTeams);
+    document.addEventListener('input', function(e) {
+        if (e.target.matches('.pr-main, .pr-alt')) decorateTeams();
+    });
+    ['pairRowsContainer', 'solverCutoffsContainer', 'blockEventsContainer'].forEach(function(id) {
+        const el = document.getElementById(id);
+        if (el) new MutationObserver(function(muts) {
+            if (muts.some((m) => Array.from(m.addedNodes).some((n) => n.nodeType === 1 && !n.matches('.ts-pick, .pr-main-row, .pr-alt-row')))) decorateTeams();
+        }).observe(el, { childList: true, subtree: true });
+    });
+    decorateTeams();
 
     // Serialize before form submission, and before every save-state comparison
     RegForms.DirtyForm.addSerializer(serializeScheduleConfig);

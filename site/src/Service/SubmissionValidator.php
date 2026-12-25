@@ -200,10 +200,25 @@ class SubmissionValidator
         $rules = [];
         foreach ($fields as $id => $field) {
             $rule = ShowRules::rule($field->config);
-            $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $rule : null];
+            $rules[] = [$id, $rule !== null && isset($allowed[$rule['fieldId']]) ? $this->withSourceTable($rule) : null];
         }
 
         return $rules;
+    }
+
+    /**
+     * A rule on a multi-column question carries the question's table (ShowRules::matches() reads the column's cell);
+     * a column rule whose source is not multi-column, or a multi-column source without a column, is broken: null.
+     */
+    private function withSourceTable(array $rule): ?array
+    {
+        $source = $this->fieldById((int) $rule['fieldId']);
+        $multi = $source !== null && $source->field_type === MultiColumn::TYPE;
+        if ($multi !== isset($rule['column'])) {
+            return $source === null ? $rule : null;
+        }
+
+        return $multi ? $rule + ['table' => MultiColumn::table($source->config)] : $rule;
     }
 
     /** Ids of the questions of the forms above $formDef (parent, grandparent, ...). */
@@ -317,10 +332,12 @@ class SubmissionValidator
             }
         }
 
-        // A multi-column answer is stored as the whole row it names (a rejected one stays as given: the import lists it)
+        // A multi-column answer is stored as the whole row it names (a rejected one stays as given: the import lists it);
+        // a Write back answer as a row of the question it fills from, whose table it is (13b step 5c)
         foreach ($values as $fieldId => $answer) {
             if ($fields[$fieldId]->field_type === MultiColumn::TYPE && trim($answer) !== '') {
-                $values[$fieldId] = MultiColumn::answerToStored(MultiColumn::table($fields[$fieldId]->config), $answer) ?? $answer;
+                $owner = $this->oneCopyMode($fields[$fieldId]) === 'writeback' ? ($this->writeBackField($fields[$fieldId]) ?? $fields[$fieldId]) : $fields[$fieldId];
+                $values[$fieldId] = MultiColumn::answerToStored(MultiColumn::table($owner->config), $answer) ?? $answer;
             }
         }
 
