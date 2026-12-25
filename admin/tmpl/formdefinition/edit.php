@@ -57,6 +57,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                 </div>
 
                 <?php echo $this->form->renderField('title'); ?>
+                <?php echo $this->form->renderField('display_title'); ?>
                 <?php echo $this->form->renderField('code'); ?>
                 <?php echo $this->form->renderField('description'); ?>
             </fieldset>

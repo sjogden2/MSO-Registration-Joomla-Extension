@@ -2328,6 +2328,88 @@ $T('[N33] "Show in results" is gone: no column, the export leaves the key out, a
     }
 });
 
+$T('[N35] a form\'s Display Name is what families see (page heading, sub-form headings and buttons, the summary page, messages on the form); empty, the Name; export, import and Duplicate carry it; the admin keeps the Name', function () {
+    [$jar, $token] = adminSession();
+    $x = blockClashFixture('n35');
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n35-%'");
+    $now = date('Y-m-d H:i:s');
+    try {
+        q("UPDATE jos_regforms_form_definitions SET title = 'Team 2026 internal', display_title = 'Team Registration' WHERE id = {$x['team']}");
+        q("UPDATE jos_regforms_form_definitions SET title = 'Student 2026 internal', display_title = '  Competitor  ' WHERE id = {$x['student']}");
+        $perm = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Permission 2026 internal', 'display_title' => 'Permission Slip',
+            'code' => 'permission', 'description' => '', 'sort_order' => 3, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+        $permField = ins('regforms_form_fields', ['form_definition_id' => $perm, 'field_type' => 'TEXT', 'label' => 'Signed by', 'name' => 'signed-by', 'help_text' => '',
+            'required' => 0, 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
+        $internal = fn (string $page) => (bool) preg_match('/(Team|Student|Permission) 2026 internal/', $page);
+
+        // The registration page: heading, sub-form title (Add button and the page's config for the headings)
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}")['body'], ENT_QUOTES);
+        check(str_contains($page, '<h1 id="formTitle">Team Registration</h1>') && preg_match('#Add\s+Competitor\s*</button>#', $page) === 1 && !$internal($page), 'registration page');
+        check(preg_match('/window\.RegFormsConfig = (\{.*?\});\s*\n/', $page, $m) === 1 && str_contains($m[1], '"title":"Competitor"'), 'sub-form title in the page config');
+
+        // Messages on the form: too many sub-form entries; a linked form already submitted
+        rejected(blockClashSubmit($x, '15', ['Rockets', 'Birds', 'Fish', 'Bridges'])[2], 'No more than 3 "Competitor" entries are allowed.', 'max entries');
+        [$root, $kids, $r] = blockClashSubmit($x, '15', ['Rockets']);
+        ok($r, 'submit');
+        $linked = fn () => api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $perm, 'uuid' => uuid(), 'parent_uuid' => $root,
+            'fields' => answers([$permField => 'Pat'])]]]);
+        ok($linked(), 'linked form');
+        rejected($linked(), '"Permission Slip" has already been submitted for this registration.', 'linked twice');
+
+        // The summary page: heading, sub-form group, linked form status
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
+        check(str_contains($page, '<h1>Team Registration</h1>') && str_contains($page, '<h2>Competitor (1)</h2>') && preg_match('#Permission Slip:\s*<span class="status-submitted">#', $page) === 1
+            && !$internal($page), 'summary page: ' . (preg_match('#<h1>.*?</h1>#s', $page, $h) ? $h[0] : '(no h1)'));
+        // A student's own page
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit_form={$kids[0]}")['body'], ENT_QUOTES);
+        check(str_contains($page, '<h1 id="formTitle">Competitor</h1>') && !$internal($page), 'student page');
+
+        // No Display Name: the Name
+        q("UPDATE jos_regforms_form_definitions SET display_title = '' WHERE id = {$x['student']}");
+        $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
+        check(str_contains($page, '<h2>Student 2026 internal (1)</h2>'), 'summary without a Display Name');
+        q("UPDATE jos_regforms_form_definitions SET display_title = 'Competitor' WHERE id = {$x['student']}");
+
+        // The admin keeps the Name: the form editor shows both, the Submissions page the Name
+        http('GET', "/administrator/index.php?option=com_regforms&task=formdefinition.edit&id={$x['student']}", null, [], $jar);
+        $editor = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=formdefinition&layout=edit&id={$x['student']}", null, [], $jar)['body'], ENT_QUOTES);
+        // N41: the Display Name and a sub-form's Description carry who reads them
+        check(str_contains($editor, 'value="Student 2026 internal"') && str_contains($editor, 'value="Competitor"')
+            && preg_match('#id="jform_display_title-lbl"[^>]*>\s*Display Name<span class="badge rf-chip rf-tag rf-audience ms-2" data-audience="families">Shown to families</span>#', $editor) === 1
+            && preg_match('#id="jform_description-lbl"[^>]*>\s*Description<span[^>]*data-audience="none" title="Sub-forms show no description">Not shown</span>#', $editor) === 1, 'form editor');
+        http('GET', "/administrator/index.php?option=com_regforms&task=formdefinition.cancel&id={$x['student']}&" . $token . '=1', null, [], $jar);
+        $subs = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        check(str_contains($subs, 'Team 2026 internal') && !str_contains($subs, 'Team Registration'), 'Submissions page uses the Name');
+
+        // Export, import, Duplicate
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        $byCode = fn (array $d) => array_column($d['form_definitions'], 'display_title', 'code');
+        check($byCode($data) === ['team' => 'Team Registration', 'student' => 'Competitor', 'schedule' => '', 'permission' => 'Permission Slip'], 'export: ' . json_encode($byCode($data)));
+        $data['tournament']['slug'] = 'it-n35-imp';
+        $data['form_definitions'][1]['display_title'] = '  Spaced  ';
+        importDefinition($jar, $token, json_encode($data));
+        $stored = fn (string $slug) => q("SELECT fd.code, fd.display_title FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug LIKE '$slug%'")->fetch_all(MYSQLI_ASSOC);
+        $stored = fn (string $slug) => array_column($stored($slug), 'display_title', 'code');
+        $imp = $stored('it-n35-imp');
+        check(($imp['team'] ?? null) === 'Team Registration' && in_array('Spaced', $imp, true) && ($imp['schedule'] ?? null) === '', 'import: ' . json_encode($imp));
+        // An export from before 1.48.0 (no key): Display Name empty
+        foreach ($data['form_definitions'] as &$fd) {
+            unset($fd['display_title']);
+        }
+        unset($fd);
+        $data['tournament']['slug'] = 'it-n35-old';
+        importDefinition($jar, $token, json_encode($data));
+        check(array_unique(array_values($stored('it-n35-old'))) === [''], 'old import: ' . json_encode($stored('it-n35-old')));
+        http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $x['t'], [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $dup = (int) one("SELECT id FROM jos_regforms_tournaments WHERE title = 'IT Block clash n35 (Copy)' ORDER BY id DESC LIMIT 1")['id'];
+        q("UPDATE jos_regforms_tournaments SET slug = 'it-n35-dup' WHERE id = $dup");
+        check(($stored('it-n35-dup')['team'] ?? null) === 'Team Registration', 'duplicate: ' . json_encode($stored('it-n35-dup')));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n35-%'");
+        blockClashCleanup('n35');
+    }
+});
+
 $T('[N19] a v2 export (recipients by code) imports with the codes resolved to ids; a code that matches nothing is flagged and reported', function () {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");

@@ -72,6 +72,14 @@ Sections are ordered parent-first so that parent UUIDs resolve correctly during 
 
 ---
 
+### Form names
+
+A form has a Name (`title`, admin) and an optional Display Name (`display_title`, 1.48.0, N35). Every public place
+reads `FormName::shown()`, the Display Name or else the Name: the page heading (`formTitle`), a sub-form's headings and
+Add / Remove buttons (the page config's sub-form `title`), the summary page (headings, sub-form groups, linked form
+status, Add buttons) and the messages on the form (already submitted, too many entries). A row without
+`display_title` fails there rather than quietly showing the Name. The browser tab keeps the tournament title.
+
 ### Shown answers (what a family sees of an entry)
 
 The summary page, the email placeholders and *Fill from* read answers through one service,

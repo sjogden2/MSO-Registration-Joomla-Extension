@@ -17,6 +17,15 @@ document.addEventListener('DOMContentLoaded', function() {
             if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'root');
             if (maxInstancesGroup) maxInstancesGroup.classList.toggle('regforms-hidden', relType.value !== 'sub_form');
             if (teamFieldGroup) teamFieldGroup.classList.toggle('regforms-hidden', relType.value !== 'root');
+            // N41: a sub-form's description is not shown to families
+            const chip = document.querySelector('#jform_description-lbl .rf-audience');
+            if (chip) {
+                const none = relType.value === 'sub_form';
+                chip.dataset.audience = none ? 'none' : 'families';
+                chip.textContent = Joomla.Text._(none ? 'COM_REGFORMS_AUDIENCE_NONE' : 'COM_REGFORMS_AUDIENCE_FAMILIES');
+                if (none) chip.title = Joomla.Text._('COM_REGFORMS_AUDIENCE_NONE_DESC');
+                else chip.removeAttribute('title');
+            }
         });
     }
 

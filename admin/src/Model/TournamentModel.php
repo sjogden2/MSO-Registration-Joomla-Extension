@@ -438,6 +438,7 @@ class TournamentModel extends AdminModel
         foreach ($formDefs as $fd) {
             $formDefExport = [
                 'title' => $fd->title,
+                'display_title' => (string) ($fd->display_title ?? ''),
                 'code' => $fd->code,
                 'description' => $fd->description,
                 'relationship_type' => $fd->relationship_type,
@@ -597,6 +598,7 @@ class TournamentModel extends AdminModel
                     'parent_form_id' => null, // remapped in second pass
                     'relationship_type' => $fdData['relationship_type'] ?? 'root',
                     'title' => $fdData['title'] ?? '',
+                    'display_title' => trim((string) ($fdData['display_title'] ?? '')),
                     'code' => $fdData['code'] ?? '',
                     'description' => $fdData['description'] ?? '',
                     'sort_order' => $fdData['sort_order'] ?? 0,

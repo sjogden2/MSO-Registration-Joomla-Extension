@@ -29,8 +29,18 @@
         <field
             name="title"
             type="text"
-            label="COM_REGFORMS_FIELD_TITLE"
+            label="COM_REGFORMS_FIELD_FORM_NAME"
+            description="COM_REGFORMS_FIELD_FORM_NAME_DESC"
             required="true"
+            size="60"
+        />
+        <field
+            name="display_title"
+            type="text"
+            label="COM_REGFORMS_FIELD_FORM_DISPLAY_NAME"
+            description="COM_REGFORMS_FIELD_FORM_DISPLAY_NAME_DESC"
+            filter="trim"
+            maxlength="255"
             size="60"
         />
         <field

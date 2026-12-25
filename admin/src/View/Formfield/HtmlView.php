@@ -34,6 +34,7 @@ class HtmlView extends BaseHtmlView
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
         $this->fieldTypes = FormfieldModel::getFieldTypes();
+        RegformsHelper::audienceLabel($this->form, 'help_text', RegformsHelper::AUDIENCE_FAMILIES);   // N41
 
         $this->formDefinitionId = $this->item->form_definition_id
             ?? Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
