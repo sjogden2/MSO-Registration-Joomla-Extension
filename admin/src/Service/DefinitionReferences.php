@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -121,6 +122,10 @@ class DefinitionReferences
             if ((int) ($form->team_field_id ?? 0) === $fieldId) {
                 $references[] = ['where' => 'settings of "' . $form->title . '"',
                     'what' => 'Team field (the Submissions page stops listing teams that have not registered)'];
+            }
+            if (in_array($fieldId, PairConfig::of($form->schedule_config ? (json_decode((string) $form->schedule_config, true) ?: []) : [])['fieldIds'], true)) {
+                $references[] = ['where' => 'schedule configuration of "' . $form->title . '"',
+                    'what' => 'Paired event (the pair rule stops applying to it)'];
             }
         }
         foreach ($def->templates as $tpl) {

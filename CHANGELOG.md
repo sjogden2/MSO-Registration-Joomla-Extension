@@ -2,6 +2,31 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.59.0] - Unreleased
+
+Paired teams (plan Phase 13a, N46/N47), first part: the settings, the pair rule and the Schedule Solver. The public
+self-schedule page, the coach override and the Schedule report flag follow in the next release.
+
+### Changed
+- **Paired teams** replace "Team pairings" and "Pairing-overlap events" in the form definition's schedule configuration:
+  - a pair is a **main team** and an **alternate team** (it had two unordered teams);
+  - the **paired events** are ticked from the form's own **Schedule questions** (they were the Student Events choices, by
+    name, which was not what the self-schedule form shows);
+  - the **allowed combinations of times** are ticked on their own: *overlap, alternate after the main team*; *no overlap,
+    alternate after*; *overlap, alternate before*. Overlap means sharing at least a quarter of the event; equal start
+    times count as after. Today's rule (overlap, either order) stays the default;
+  - **Also prefer closer start times in the other self-schedule events** (on) replaces the "prefer overlap" preference.
+  Saving with pairs and paired events but no combination ticked is refused. A paired Schedule question cannot change
+  type; deleting one lists it in the delete dialog and takes it out of the settings.
+- **Schedule Solver:** the ticked combinations are a hard rule in every paired event (the solver, its rule check, pins,
+  and the placement of cells in an allowed conflict). Among the choices that keep the rules it now prefers paired teams'
+  start times **closer together** first (it preferred overlap), then more spare time between a student's events. The
+  rule check names the combination that was made ("no overlap, alternate after main").
+- **Updating converts the stored settings** (installer message): `teamA`/`teamB` become main/alternate, pairing-overlap
+  event names become the Schedule questions with that name (a name with no question is dropped and named), and the
+  allowed combinations are overlap in either order, as before. Definition files of format 8 or older are converted the
+  same way on import. Exports are format 9; Duplicate and import point the paired questions at the copies.
+
 ## [1.58.0] - Unreleased
 
 The multi-column question as a team (plan Phase 13b step 2, N48): it can be a root form's **team field** and the

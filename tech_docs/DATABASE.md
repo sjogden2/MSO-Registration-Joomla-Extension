@@ -421,9 +421,14 @@ Stored on `form_definitions.schedule_config`. Shared configuration for all SCHED
     }
   ],
   "solverConfig": {                    // optional: Schedule Solver settings
-    "teamCutoffs": [ { "maxTeamNumber": 40, "latestStartTime": "12:32" } ],
-    "pairings": [ { "teamA": "12", "teamB": "73" } ],
-    "pairingRequiredEvents": ["Bridging the Gap"]
+    "teamCutoffs": [ { "maxTeamNumber": 40, "latestStartTime": "12:32" } ]
+  },
+  "pairing": {                         // optional (1.59.0): paired teams, see below
+    "pairs": [ { "main": "12", "alternate": "73" } ],
+    "fieldIds": [ 311, 312 ],
+    "allow": { "overlapAfter": true, "apartAfter": false, "overlapBefore": true },
+    "closerElsewhere": true,
+    "coachesMayBreak": true
   }
 }
 ```
@@ -433,10 +438,25 @@ Stored on `form_definitions.schedule_config`. Shared configuration for all SCHED
 - **`solverConfig`** (optional; only the Schedule Solver reads it, checked on save by `admin/src/Service/SolverConfig.php`):
   - `teamCutoffs`: teams numbered up to `maxTeamNumber` may not start after `latestStartTime` (a time of
     day, any day). Both values required.
-  - `pairings`: pairs of team numbers (text; the teams may not have registered yet; compared like team
+- **`pairing`** (optional, 1.59.0; read through `site/src/Service/PairConfig.php`, checked on save by `PairConfig::errors()`):
+  a self-schedule form's paired teams. It replaces `solverConfig.pairings` and `solverConfig.pairingRequiredEvents`
+  (teamA/teamB were unordered and the events were Student Events choices by name).
+  - `pairs`: `main` and `alternate` team numbers (text; the teams may not have registered yet; compared like team
     lists, `012` = `12`). A team cannot be paired with itself.
-  - `pairingRequiredEvents`: event names (choices of the Student Events Field, like block events). In these
-    events paired teams must share at least a quarter of the event; in other events it is only preferred.
+  - `fieldIds`: the form's SCHEDULE questions the rule applies to (field ids; a multi-phase event has one per phase).
+    Remapped on Duplicate and import; a deleted question leaves the list; a paired question cannot change type.
+  - `allow`: the combinations of times that follow the rule, `PairRule` (`site/src/Service/PairRule.php`, Joomla-free,
+    JS twin to come, cases in `tests/Unit/pair-rule-cases.json`). Two times *overlap* when they share at least a
+    quarter of the event; the alternate starts *after* the main team at or after its start. `overlapAfter` (overlap,
+    alternate after), `apartAfter` (no overlap, alternate after), `overlapBefore` (overlap, alternate before); no overlap
+    with the alternate before the main team is never allowed. Missing = overlapAfter + overlapBefore (the rule that was).
+    With pairs and paired events, at least one must be ticked.
+  - `closerElsewhere`: the solver also prefers closer start times for paired teams in the other events (missing = on).
+  - `coachesMayBreak`: the public page lets a coach choose a time that breaks the rule, with a warning (missing = on;
+    read from the next release on).
+  - **Conversion:** `PairConfig::migrateDatabase()` converts stored configurations on an update (`script.php`) and
+    files of export format 8 or older on import: `teamA` → `main`, event names → the form's SCHEDULE questions with that
+    full name (a name with no question is dropped and named in the message), `allow` = overlapAfter + overlapBefore.
 - **`blockEvents`**: Pre-assigned schedule events. Each has timeslots with a team list as typed: comma-separated team numbers and inclusive ranges (`1-15, 22`), parsed by `site/src/Service/TeamList.php`. A team appears in at most one timeslot of a block event (checked on save and import). Used to compute student conflicts.
 
 ## Schedule `field_config`

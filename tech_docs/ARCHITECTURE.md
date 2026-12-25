@@ -52,7 +52,7 @@ com_regforms/
 │   │   │   ├── TeamRegistrations.php    # Per team, the events its students registered for (block-event counts)
 │   │   │   ├── ScheduleEvents.php       # Schedule event names must be choices of the Student Events Field; where a choice is used
 │   │   │   ├── ScheduleSolver.php       # Schedule Solver: proposes a timeslot per team and self-schedule event (Joomla-free)
-│   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (cutoffs, pairings, pairing events)
+│   │   │   ├── SolverConfig.php         # Schedule Solver settings: save checks (team-number cutoffs)
 │   │   │   ├── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   │   ├── SubmissionOverview.php   # Submissions page: expected teams, a column per linked form, stats (Joomla-free)
 │   │   │   ├── Reminders.php            # Reminders: invitations to a linked form, hourly limit, ticks (Joomla-free)
@@ -121,6 +121,8 @@ com_regforms/
 │   │   │   ├── Placeholders.php         # The one email placeholder syntax: patterns, tokens(), rewrite()
 │   │   │   ├── RecipientFields.php      # Email recipients as field ids: decode/encode/remap, code → id migration (Joomla-free core)
 │   │   │   ├── TeamList.php             # Block-event team lists: ranges (1-15, 22), team keys, duplicate/save check (Joomla-free)
+│   │   │   ├── PairRule.php             # The pair rule: main/alternate team times, the ticked combinations (Joomla-free)
+│   │   │   ├── PairConfig.php           # schedule_config.pairing: read, save check, conversion of the old settings, remap
 │   │   │   ├── TournamentSender.php     # A tournament's From / sender name / Reply-To: allowed domains, save checks, mailer setup
 │   │   │   ├── ValueWriter.php          # The only writer of stored answers; records answer history (#81)
 │   │   │   ├── OptionLimits.php         # Choice option limits: counts and the check (submit, edit, write back, CSV import)

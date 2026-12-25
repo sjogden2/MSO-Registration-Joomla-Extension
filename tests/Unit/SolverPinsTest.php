@@ -1,6 +1,7 @@
 <?php
 
 use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
+use Joomla\Component\Regforms\Site\Service\PairRule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -112,17 +113,17 @@ class SolverPinsTest extends TestCase
         $input = [
             'events' => ['a' => self::event('A', 40, ['09:00' => 1, '09:20' => 1, '10:00' => 1])],
             'teams' => ['3' => self::team(['C' => ['A']]), '4' => self::team(['D' => ['A']])],
-            'pairings' => [['3', '4']],
-            'pairingRequiredEvents' => ['A'],
+            'pairs' => [['3', '4']],
+            'pairEvents' => ['a'],
         ];
         $r = self::solve($input + ['pins' => ['3' => ['a' => '10:00']]]);
         $this->assertSame(['3' => ['a' => '10:00'], '4' => ['a' => null]], $r['proposals']);
-        $this->assertSame('No timeslot left that shares a quarter of the event with paired team 3\'s pinned time.', $r['conflicts'][4]['a']);
+        $this->assertSame('No timeslot left that follows the pair rule with paired team 3\'s pinned time.', $r['conflicts'][4]['a']);
         $r = self::solve($input + ['pins' => ['3' => ['a' => '09:00']]]);
         $this->assertSame('09:20', $r['proposals'][4]['a']);
         // Both pinned apart: the pair rule is the pins' problem
         $r = self::solve($input + ['pins' => ['3' => ['a' => '09:00'], '4' => ['a' => '10:00']]]);
-        $text = '"A" at 09:00 (team 3) and at 10:00 (team 4): paired teams share less than a quarter of the event.';
+        $text = '"A" at 09:00 (main team 3) and at 10:00 (alternate team 4): the times break the pair rule (no overlap, alternate after main is not allowed).';
         $this->assertSame(['3' => ['a' => [$text]], '4' => ['a' => [$text]]], $r['pinProblems']);
     }
 
@@ -225,8 +226,8 @@ class SolverPinsTest extends TestCase
                     }
                 }
             }
-            $input = ['events' => $events, 'teams' => $teams, 'blockedIntervalsByTeam' => $blocked, 'pairings' => $rng->getInt(0, 1) ? [['1', '2']] : [],
-                'pairingRequiredEvents' => ['A'], 'cutoffs' => [['maxTeamNumber' => 1, 'latestStartMin' => 580]], 'pins' => $pins];
+            $input = ['events' => $events, 'teams' => $teams, 'blockedIntervalsByTeam' => $blocked, 'pairs' => $rng->getInt(0, 1) ? [['1', '2']] : [],
+                'pairEvents' => ['e0'], 'pairAllow' => ['overlapAfter' => (bool) $rng->getInt(0, 1), 'apartAfter' => (bool) $rng->getInt(0, 1), 'overlapBefore' => (bool) $rng->getInt(0, 1)], 'cutoffs' => [['maxTeamNumber' => 1, 'latestStartMin' => 580]], 'pins' => $pins];
             $r = self::solve($input);
             foreach ($pins as $t => $byEvent) {
                 foreach ($byEvent as $ek => $start) {
@@ -297,12 +298,13 @@ class SolverPinsTest extends TestCase
                 if (($s2 >= $f1 ? $s2 - $f1 : $s1 - $f2) < max($p1, $p2)) return false;   // one student per team here
             }
         }
-        foreach ($input['pairings'] ?? [] as [$a, $b]) {
+        foreach ($input['pairs'] ?? [] as [$a, $b]) {
             $sa = $proposals[$a]['e0'] ?? null;
             $sb = $proposals[$b]['e0'] ?? null;
             if ($sa === null || $sb === null || ($isPin($a, 'e0') && $isPin($b, 'e0'))) continue;
-            $min = fn ($s) => array_values(array_filter($input['events']['e0']['timeslots'], fn ($x) => $x['startTime'] === $s))[0]['startMin'];
-            if (4 * (20 - abs($min($sa) - $min($sb))) < 20) return false;
+            $slot = fn ($s) => array_values(array_filter($input['events']['e0']['timeslots'], fn ($x) => $x['startTime'] === $s))[0];
+            [$ma, $mb] = [$slot($sa), $slot($sb)];
+            if (!PairRule::allowed($ma['startMin'], $ma['endMin'], $mb['startMin'], $mb['endMin'], 20, PairRule::allow($input['pairAllow'] ?? null))) return false;
         }
         return true;
     }

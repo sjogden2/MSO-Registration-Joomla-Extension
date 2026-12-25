@@ -1,0 +1,236 @@
+{
+ "note": "PairRule cases: an event of `length` minutes, the main team's slot [start,end) and the alternate's, minutes on one clock. `scenario` is the combination the two times make; `allowedBy` lists the ticked sets (a = overlapAfter, b = apartAfter, c = overlapBefore) that allow it.",
+ "scenarios": [
+  {
+   "name": "same time",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    600,
+    640
+   ],
+   "scenario": "overlapAfter"
+  },
+  {
+   "name": "alternate starts later, overlaps by half",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    620,
+    660
+   ],
+   "scenario": "overlapAfter"
+  },
+  {
+   "name": "overlap of exactly a quarter counts",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    630,
+    670
+   ],
+   "scenario": "overlapAfter"
+  },
+  {
+   "name": "overlap just under a quarter does not",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    631,
+    671
+   ],
+   "scenario": "apartAfter"
+  },
+  {
+   "name": "back to back",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    640,
+    680
+   ],
+   "scenario": "apartAfter"
+  },
+  {
+   "name": "a long gap after",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    900,
+    940
+   ],
+   "scenario": "apartAfter"
+  },
+  {
+   "name": "alternate earlier, overlap of exactly a quarter",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    570,
+    610
+   ],
+   "scenario": "overlapBefore"
+  },
+  {
+   "name": "alternate earlier by 1 minute",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    599,
+    639
+   ],
+   "scenario": "overlapBefore"
+  },
+  {
+   "name": "alternate earlier, overlap just under a quarter",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    569,
+    609
+   ],
+   "scenario": "apartBefore"
+  },
+  {
+   "name": "alternate earlier, back to back",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    560,
+    600
+   ],
+   "scenario": "apartBefore"
+  },
+  {
+   "name": "another day, later",
+   "length": 40,
+   "main": [
+    600,
+    640
+   ],
+   "alt": [
+    2040,
+    2080
+   ],
+   "scenario": "apartAfter"
+  },
+  {
+   "name": "another day, earlier",
+   "length": 40,
+   "main": [
+    2040,
+    2080
+   ],
+   "alt": [
+    600,
+    640
+   ],
+   "scenario": "apartBefore"
+  },
+  {
+   "name": "an event of no length is never shared",
+   "length": 0,
+   "main": [
+    600,
+    600
+   ],
+   "alt": [
+    600,
+    600
+   ],
+   "scenario": "apartAfter"
+  }
+ ],
+ "sets": {
+  "a": [
+   "overlapAfter"
+  ],
+  "b": [
+   "apartAfter"
+  ],
+  "c": [
+   "overlapBefore"
+  ],
+  "ac": [
+   "overlapAfter",
+   "overlapBefore"
+  ],
+  "ab": [
+   "overlapAfter",
+   "apartAfter"
+  ],
+  "abc": [
+   "overlapAfter",
+   "apartAfter",
+   "overlapBefore"
+  ],
+  "none": []
+ },
+ "allow": [
+  {
+   "stored": null,
+   "allow": {
+    "overlapAfter": true,
+    "apartAfter": false,
+    "overlapBefore": true
+   }
+  },
+  {
+   "stored": "x",
+   "allow": {
+    "overlapAfter": true,
+    "apartAfter": false,
+    "overlapBefore": true
+   }
+  },
+  {
+   "stored": {
+    "overlapAfter": 1,
+    "apartAfter": "yes"
+   },
+   "allow": {
+    "overlapAfter": true,
+    "apartAfter": true,
+    "overlapBefore": false
+   }
+  },
+  {
+   "stored": {},
+   "allow": {
+    "overlapAfter": false,
+    "apartAfter": false,
+    "overlapBefore": false
+   }
+  }
+ ]
+}

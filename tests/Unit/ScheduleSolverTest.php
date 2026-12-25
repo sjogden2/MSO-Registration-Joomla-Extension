@@ -3,6 +3,7 @@
 use Joomla\Component\Regforms\Administrator\Model\SchedulesolverModel;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleSolver;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
+use Joomla\Component\Regforms\Site\Service\PairRule;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -216,7 +217,7 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame('Sat 10:00', $r['proposals'][20]['e'], 'team 20 is above the cutoff');
     }
 
-    public function testPairedTeamsShareAtLeastAQuarterOfARequiredPairEvent(): void
+    public function testPairedTeamsOverlapInEitherOrderUnderTheDefaultRule(): void
     {
         // 20-minute event, a slot every 6 minutes, one team per slot: a pair may start at most 15 minutes apart
         $slots = [];
@@ -230,8 +231,8 @@ class ScheduleSolverTest extends TestCase
         $r = self::solve([
             'events' => ['b' => self::event('Bridge', 20, $slots)],
             'teams' => $teams,
-            'pairings' => [['1', '8'], ['2', '7']],
-            'pairingRequiredEvents' => ['Bridge'],
+            'pairs' => [['1', '8'], ['2', '7']],
+            'pairEvents' => ['b'],
         ]);
         // The greedy pass left a team out here; the search places all eight
         $this->assertSame('solved', $r['status']);
@@ -249,16 +250,81 @@ class ScheduleSolverTest extends TestCase
         $this->assertGreaterThan(0, $pairs, 'no pair was placed');
     }
 
+    public function testTheTickedCombinationsDecideWhichOrderAndGapAPairMayHave(): void
+    {
+        // 20-minute event, slots at 09:00 and 10:00 (one team each): the only pair of times is apart, in either order
+        $base = ['events' => ['e' => self::event('E', 20, ['09:00' => 1, '10:00' => 1])], 'teams' => ['1' => self::team(['A' => ['E']]), '2' => self::team(['B' => ['E']])],
+            'pairs' => [['1', '2']], 'pairEvents' => ['e']];
+        // No overlap, alternate after main (b): the main team takes 09:00, its alternate 10:00
+        $r = self::solve($base + ['pairAllow' => ['overlapAfter' => false, 'apartAfter' => true, 'overlapBefore' => false]]);
+        $this->assertSame(['1' => ['e' => '09:00'], '2' => ['e' => '10:00']], $r['proposals']);
+        // Overlap only (the old rule): two slots an hour apart cannot both be used, one team is left out
+        $r = self::solve($base + ['pairAllow' => PairRule::DEFAULT_ALLOW]);
+        $this->assertCount(1, array_filter([$r['proposals'][1]['e'], $r['proposals'][2]['e']], fn ($t) => $t !== null));
+        // Nothing ticked: no pair of times is allowed
+        $r = self::solve($base + ['pairAllow' => ['overlapAfter' => false, 'apartAfter' => false, 'overlapBefore' => false]]);
+        $this->assertCount(1, array_filter([$r['proposals'][1]['e'], $r['proposals'][2]['e']], fn ($t) => $t !== null));
+        // The rule check names the combination that was made
+        $in = $base + ['pairAllow' => ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true]];
+        $this->assertSame(['pair 1+2: e at 09:00 and 10:00 break the pair rule (no overlap, alternate after main).'],
+            ScheduleSolver::violations($in, ['1' => ['e' => '09:00'], '2' => ['e' => '10:00']]));
+        $roomy = ['events' => ['e' => self::event('E', 20, ['09:00' => 2, '10:00' => 2])]] + $in;
+        $this->assertSame([], ScheduleSolver::violations($roomy, ['1' => ['e' => '10:00'], '2' => ['e' => '10:00']]));
+        $this->assertSame(['pair 1+2: e at 10:00 and 09:00 break the pair rule (no overlap, alternate before main).'],
+            ScheduleSolver::violations($in, ['1' => ['e' => '10:00'], '2' => ['e' => '09:00']]));
+    }
+
+    public function testACellPlacedInAnAllowedConflictStillFollowsThePairRule(): void
+    {
+        // Team 1 (main) can only take E where it clashes with its own F, and E allows conflicts: the search leaves it for
+        // the conflict pass. Team 2 (alternate) takes one of the two slots; the other is 10 minutes away, so the times
+        // overlap, and only "no overlap, alternate after main" is ticked: the conflict pass must not place team 1 there.
+        $e = self::event('E', 20, ['09:00' => 1, '09:10' => 1]);
+        $e['allowConflicts'] = true;
+        $input = ['events' => ['e' => $e, 'f' => self::event('F', 20, ['09:00' => 1])],
+            'teams' => ['1' => self::team(['A' => ['E', 'F']]), '2' => self::team(['B' => ['E']])],
+            'pairs' => [['1', '2']], 'pairEvents' => ['e'], 'pairAllow' => ['overlapAfter' => false, 'apartAfter' => true, 'overlapBefore' => false]];
+        $r = self::solve($input);
+        $this->assertNull($r['proposals'][1]['e'], 'team 1 was placed against the pair rule');
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        // With overlap allowed it is placed, in the allowed conflict
+        $r = self::solve(['pairAllow' => PairRule::DEFAULT_ALLOW] + $input);
+        $this->assertNotNull($r['proposals'][1]['e']);
+        $this->assertSame([], ScheduleSolver::violations(['pairAllow' => PairRule::DEFAULT_ALLOW] + $input, $r['proposals']));
+    }
+
+    public function testPairedTeamsGetTheClosestStartTimesTheRuleAllows(): void
+    {
+        // The alternate could take 12:00 (k order) or 09:30 (30 minutes after the main team, overlapping a quarter of the event)
+        $r = self::solve(['events' => ['e' => self::event('E', 40, ['09:00' => 1, '12:00' => 1, '09:30' => 1])],
+            'teams' => ['1' => self::team(['A' => ['E']]), '2' => self::team(['B' => ['E']])],
+            'pairs' => [['1', '2']], 'pairEvents' => ['e'], 'pairAllow' => ['overlapAfter' => true, 'apartAfter' => true, 'overlapBefore' => false]]);
+        $this->assertSame(['1' => ['e' => '09:00'], '2' => ['e' => '09:30']], $r['proposals']);
+    }
+
+    public function testCloserTimesInOtherEventsAreAPreferenceThatCanBeSwitchedOff(): void
+    {
+        // Event f (not paired): unlimited places, 12:00 listed first. A preference to be close puts the pair in one slot;
+        // without it the less used slot wins and the two teams are apart
+        $input = ['events' => ['e' => self::event('E', 20, ['09:00' => 1, '09:10' => 1]), 'f' => self::event('F', 20, ['12:00' => 0, '09:30' => 0])],
+            'teams' => ['1' => self::team(['A1' => ['E'], 'A2' => ['F']]), '2' => self::team(['B1' => ['E'], 'B2' => ['F']])],   // other students: no spare-time preference between E and F
+            'pairs' => [['1', '2']], 'pairEvents' => ['e'], 'pairAllow' => PairRule::DEFAULT_ALLOW];
+        $r = self::solve($input);
+        $this->assertSame($r['proposals'][1]['f'], $r['proposals'][2]['f'], 'closer times in the other events (the default)');
+        $r = self::solve($input + ['closerElsewhere' => false]);
+        $this->assertNotSame($r['proposals'][1]['f'], $r['proposals'][2]['f'], 'the preference is off');
+    }
+
     public function testMultiPhaseEventsAreSeparateAndAnUnknownPairEventIsReported(): void
     {
         $r = self::solve([
             'events' => ['build' => self::event('Crash Car', 25, ['09:00' => 0]), 'test' => self::event('Crash Car', 20, ['10:00' => 1])],
             'teams' => ['1' => self::team(['A' => ['Crash Car']])],
-            'pairings' => [['1', '2']],
-            'pairingRequiredEvents' => ['Nope'],
+            'pairs' => [['1', '2']],
+            'pairEvents' => ['Nope'],
         ]);
         $this->assertSame(['build' => '09:00', 'test' => '10:00'], $r['proposals'][1]);
-        $this->assertSame(["Required pair event 'Nope' not present on the schedule."], $r['pairingWarnings']);
+        $this->assertSame(["Paired event 'Nope' not present on the schedule."], $r['pairingWarnings']);
     }
 
     public function testAnOptionalEventNeverTakesARequiredEventsTime(): void
@@ -325,8 +391,9 @@ class ScheduleSolverTest extends TestCase
             'teams' => $teams,
             'blockedIntervalsByTeam' => $blocked,
             'cutoffs' => [['maxTeamNumber' => 2, 'latestStartMin' => 600]],
-            'pairings' => [['3', '4']],
-            'pairingRequiredEvents' => ['A'],
+            'pairs' => [['3', '4']],
+            'pairEvents' => ['e0'],
+            'pairAllow' => ['overlapAfter' => true, 'apartAfter' => (bool) $rng->getInt(0, 1), 'overlapBefore' => (bool) $rng->getInt(0, 1)],
         ];
     }
 
@@ -374,15 +441,16 @@ class ScheduleSolverTest extends TestCase
                 $count++;
             }
         }
-        foreach ($in['pairings'] as [$a, $b]) {
+        foreach ($in['pairs'] as [$a, $b]) {
             foreach ($in['events'] as $ek => $ev) {
                 $sa = $r['proposals'][$a][$ek] ?? null;
                 $sb = $r['proposals'][$b][$ek] ?? null;
-                if ($sa === null || $sb === null || !in_array($ev['fullName'], $in['pairingRequiredEvents'], true)) {
+                if ($sa === null || $sb === null || !in_array($ek, $in['pairEvents'], true)) {
                     continue;
                 }
-                $start = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0]['startMin'];
-                $this->assertGreaterThanOrEqual($ev['length'], 4 * ($ev['length'] - abs($start($sa) - $start($sb))), "$ctx: pair $a+$b in $ek overlap under a quarter");
+                $slot = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0];
+                [$ma, $mb] = [$slot($sa), $slot($sb)];
+                $this->assertTrue(PairRule::allowed($ma['startMin'], $ma['endMin'], $mb['startMin'], $mb['endMin'], $ev['length'], $in['pairAllow']), "$ctx: pair $a+$b in $ek breaks the pair rule");
             }
         }
 
@@ -431,7 +499,8 @@ class ScheduleSolverTest extends TestCase
             foreach (range(1, $rng->getInt(2, 4)) as $t) {
                 $teams[(string) $t] = self::team(["S$t" => array_values(array_filter(['A', 'B', 'C'], fn () => $rng->getInt(0, 1) === 1))]);
             }
-            $input = ['events' => $events, 'teams' => $teams, 'pairings' => $rng->getInt(0, 1) ? [['1', '2']] : [], 'pairingRequiredEvents' => ['A']];
+            $input = ['events' => $events, 'teams' => $teams, 'pairs' => $rng->getInt(0, 1) ? [['1', '2']] : [], 'pairEvents' => ['e0'],
+                'pairAllow' => ['overlapAfter' => (bool) $rng->getInt(0, 1), 'apartAfter' => (bool) $rng->getInt(0, 1), 'overlapBefore' => (bool) $rng->getInt(0, 1)]];
             $cells = [];
             foreach ($teams as $t => $team) {
                 foreach ($events as $ek => $ev) {
@@ -492,14 +561,15 @@ class ScheduleSolverTest extends TestCase
                 }
             }
         }
-        foreach ($input['pairings'] ?? [] as [$a, $b]) {
+        foreach ($input['pairs'] ?? [] as [$a, $b]) {
             foreach ($input['events'] as $ek => $ev) {
-                if (!in_array($ev['fullName'], $input['pairingRequiredEvents'] ?? [], true)) continue;
+                if (!in_array($ek, $input['pairEvents'] ?? [], true)) continue;
                 $sa = $proposals[$a][$ek] ?? null;
                 $sb = $proposals[$b][$ek] ?? null;
                 if ($sa === null || $sb === null) continue;
-                $min = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0]['startMin'];
-                if (4 * ($ev['length'] - abs($min($sa) - $min($sb))) < $ev['length']) return false;
+                $slot = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0];
+                [$ma, $mb] = [$slot($sa), $slot($sb)];
+                if (!PairRule::allowed($ma['startMin'], $ma['endMin'], $mb['startMin'], $mb['endMin'], $ev['length'], PairRule::allow($input['pairAllow'] ?? null))) return false;
             }
         }
         return true;
@@ -758,26 +828,17 @@ class ScheduleSolverTest extends TestCase
         $this->assertSame([], SolverConfig::errors([], null, ''));
         $this->assertSame([], SolverConfig::errors([
             'teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => '12:32']],
-            'pairings' => [['teamA' => '12', 'teamB' => '73']],
-            'pairingRequiredEvents' => ['Oral Argument'],
         ], $options, 'Events'));
 
         $this->assertSame([
             'Cutoff rule 1: enter both the highest team number and the latest start time.',
             'Cutoff rule 2: "1.5" is not a team number (a whole number from 1).',
             'Cutoff rule 3: "25:00" is not a time (HH:MM).',
-            'Pairing 1: enter both teams.',
-            'Pairing 2: a team cannot be paired with itself.',
-            'Pairing-overlap events: "Oral argument" is not a choice of the Student Events Field "Events". Choose one of its choices.',
         ], SolverConfig::errors([
             'teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => ''], ['maxTeamNumber' => '1.5', 'latestStartTime' => '9:00'], ['maxTeamNumber' => 3, 'latestStartTime' => '25:00']],
-            'pairings' => [['teamA' => '12', 'teamB' => ''], ['teamA' => '012', 'teamB' => '12']],
-            'pairingRequiredEvents' => ['Oral argument'],
         ], $options, 'Events'));
 
-        $this->assertSame(["Pairing-overlap events: set the Student Events Field in the form's schedule configuration first."],
-            SolverConfig::errors(['pairingRequiredEvents' => ['Oral Argument']], null, ''));
-        $this->assertSame(['The solver settings are not valid (not lists).'], SolverConfig::errors(['pairings' => 'x'], $options, 'Events'));
+        $this->assertSame(['The solver settings are not valid (not lists).'], SolverConfig::errors(['teamCutoffs' => 'x']));
         $this->assertSame(570, SolverConfig::minutes('9:30'));
         $this->assertNull(SolverConfig::minutes('9.30'));
     }

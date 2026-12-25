@@ -215,13 +215,21 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
     references selected on the page (`formdefinitions.teamRegistrations`, read on load and when they
     change) and the lists as typed. Test entries count only while the tournament is a draft. Without the
     Team Number or Student Events field the chips show the team count and the line says what to set.
-- **Schedule Solver settings** (same section, under the block events; only the Schedule Solver reads them):
-  team-number cutoffs (highest team number + latest start time), team pairings (two team numbers, text:
-  the teams may not have registered yet) and pairing-overlap events (checkboxes of the Student Events
-  Field's choices; a stored name that is not a choice stays, flagged **Not a choice**, and blocks Save,
-  as for block events). Rows with nothing in them are not saved; a half-filled row, a team paired with
-  itself or a non-choice blocks Save with the same message the server refuses it with (`SolverConfig`).
-  Removing or renaming a choice that is a pairing-overlap event is listed in the field editor's save dialog.
+- **Paired teams** (1.59.0, plan Phase 13a, N46/N47; same section, under the block events): a school's **main team**
+  and its **alternate team**, entered as two team numbers (text: the teams may not have registered yet; `012` = `12`),
+  the **paired events** — checkboxes of *this form's Schedule questions* (a multi-phase event has one question per
+  phase), not the Student Events choices — and the **allowed combinations of times**, ticked on their own: *overlap,
+  alternate after the main team*; *no overlap, alternate after the main team*; *overlap, alternate before the main
+  team*. Two times *overlap* when they share at least a quarter of the event; equal start times count as "after".
+  The first and third are the rule that was (overlap, either order) and are ticked by default. **Also prefer closer
+  start times in the other self-schedule events** (on by default). A paired Schedule question cannot be changed to
+  another type (untick it first); deleting one lists *Paired event* in the delete dialog and takes it out of the settings.
+  Rows with nothing in them are not saved; a half-filled pair, a team paired with itself and no ticked combination
+  (with pairs and paired events) block Save with the same message the server refuses it with (`PairConfig`). The
+  Schedule Solver keeps the rule in every paired event (below); `schedule_config.pairing` is described in DATABASE.md.
+- **Schedule Solver settings** (same section, under the paired teams; only the Schedule Solver reads them): team-number
+  cutoffs (highest team number + latest start time). Rows with nothing in them are not saved; a half-filled row blocks
+  Save with the same message the server refuses it with (`SolverConfig`).
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
 - Embedded field list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)). Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
@@ -265,8 +273,10 @@ them), from the entries as they are now. Opening it writes nothing.
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
 - **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
   events the student is registered for; block-event team lists take ranges) are at least the larger of their two
-  passing times apart, so never at once; team-number cutoffs; paired teams overlap by at least a quarter of each
-  pairing-overlap event. The site only warns families about passing time; the solver keeps it. **Allowed
+  passing times apart, so never at once; team-number cutoffs; paired teams follow the pair rule (main team and alternate team, the
+  ticked combinations of times) in each paired event. Among the choices that keep the rules the search prefers paired
+  teams' start times closer together (first; in the paired events always, in other events when *Also prefer closer
+  start times* is ticked), then more spare time between a student's events. The site only warns families about passing time; the solver keeps it. **Allowed
   conflicts** (1.32.0, [above](#schedule-conflicts)): after the search, each cell it could not place whose event
   allows conflicts (or that clashes only with events that do) is placed in the time with room, within its cutoff and
   pairing, with the fewest conflicts; nothing already placed moves, so the rest of the proposal is the one without
