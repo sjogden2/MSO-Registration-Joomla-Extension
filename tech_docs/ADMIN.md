@@ -474,6 +474,19 @@ something else is refused, naming the other change.
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
+- **Dropdown (Several Columns)** (1.57.0, plan Phase 13b; [data model](DATABASE.md#multi-column-question-field_configtable)):
+  two sections, **Columns** and **Rows**, in place of the options list.
+  - *Columns*: one line per column — label, code (follows the label until edited by hand), the **Key** radio (the
+    column that identifies the row; values must be unique) and a remove button (asks first when the column holds
+    data; removing the key column makes the first column the key). Drag to reorder; **Add Column**. A new question
+    starts with one column, "Column 1", as the key.
+  - *Rows*: a table with a cell per column; **Add Row**; drag a row by its handle; **Sort by** any column (numbers
+    sort as numbers); **Paste from Spreadsheet** (columns in the order shown, separated by tabs; Replace or Append;
+    a line with more cells than columns refuses the paste and says which line). Empty lines are ignored but keep their
+    number in messages.
+  - Problems (a repeated or blank key, a bad code, no key chosen…) show under the table in the server's words and
+    block Save. The save dialog lists the rows that saved answers use and the new table lacks.
+  - Fill from is not offered for this type yet; the Required toggle works as for a Dropdown.
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
   form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
   question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;

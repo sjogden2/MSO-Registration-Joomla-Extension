@@ -285,6 +285,7 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 | `MULTIPLE_CHOICE` | Radio buttons | String array | — | Select one |
 | `CHECKBOX` | Checkboxes | String array | — | Select multiple. Stored pipe-delimited |
 | `LIST` | `<select>` | String array | — | Dropdown, select one |
+| `MULTI_COLUMN` | `<select>` | — | `table` | Dropdown whose choices are rows of several columns (1.57.0). See [Multi-column question](#multi-column-question-field_configtable) |
 | `GRID` | Radio grid table | — | `rows` (array), `columns` (array) | Matrix with radio per row. Stored `Row: Column | Row: Column` |
 | `CHECKBOX_GRID` | Checkbox grid table | — | `rows`, `columns` | Matrix with checkboxes. Stored `Row: A, B | Row: C` |
 | `SCALE` | Radio scale | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Linear scale |
@@ -311,6 +312,38 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 - `TIMESTAMP` — Hidden field injected automatically on root and linked forms. Contains submission time.
 
 ---
+
+## Multi-column question (`field_config.table`)
+
+A Dropdown whose choices are rows of several columns, "School Name — Team Number — Main/Alternate" (plan Phase 13b, N48;
+1.57.0). Stored in the question's `field_config`; `options` stays empty:
+
+```json
+"table": { "columns": [ {"id": 1, "label": "School Name", "code": "school-name"}, {"id": 2, "label": "Team Number", "code": "team-number"} ],
+           "key": 2, "nextId": 3,
+           "rows": [ {"1": "Oakbrook Second", "2": "30"}, {"1": "Lakeview", "2": "31"} ] }
+```
+
+- **Columns** have a stable `id` (never reused: `nextId`), a `label` and a `code` (lowercase letters, numbers, hyphens,
+  unique in the question; used by placeholders). Nothing stored points at a label or a code, so both can be renamed.
+- **`key`** is the id of the key column. Its values are unique (ignoring case and spaces) and not blank in any row;
+  features that identify a team read it. Any column can be the key, and it can be changed.
+- **Rows** are cells by column id. A row with no cell filled is dropped on save. At most 10 columns, 5,000 rows,
+  255 characters a cell, no line breaks or tabs.
+- **The stored answer** (`submission_values.value`) is the whole chosen row as JSON by column id, in column order:
+  `{"1":"Oakbrook Second","2":"30"}`. The public form sends the **key**; the server stores the row.
+  It is matched to the table by the key column's value, so a school renamed in the table shows renamed on every
+  entry, and a row deleted from the table leaves its entries showing the row they were answered with (flagged on the
+  Submissions page, and the edit page asks the family to choose again). An answer that is not JSON (a Dropdown question
+  changed to this type) is read as a key. An edit that sends the same key keeps the stored row, so cells the admin
+  edited in the table meanwhile are not a change the family made.
+- **Read through `MultiColumn`** (`site/src/Service/MultiColumn.php`, Joomla-free; JS twin `media/js/multi-column.js`,
+  one case file `tests/Unit/multi-column-cases.json`): `table()`, `problems()` (the save check; the same words in the
+  editor), `resolve()` / `text()` (an answer as shown, "School — 30 — Alternate", non-empty cells in column order),
+  `answerToStored()`, `keepStored()`, `keys()`, `choices()`.
+- Checked on every save path: the field editor (`FormfieldTable::check()`) and the definition import. Not yet supported
+  on this type (the editor says so): Fill from, show rules on it, option limits, CSV export and import as columns,
+  `[[code.column-code]]` placeholders, team field and schedule team-number field (later steps of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 

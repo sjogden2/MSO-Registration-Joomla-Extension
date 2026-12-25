@@ -12,6 +12,7 @@ use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\EmailState;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\ValueWriter;
@@ -261,7 +262,7 @@ class SubmissionsModel extends ListModel
         foreach ($submissions as $sub) {
             $values = [];
             foreach ($fields as $field) {
-                $values[$field->label] = $valuesMap[$sub->id][$field->id] ?? '';
+                $values[$field->label] = self::shown($field, (string) ($valuesMap[$sub->id][$field->id] ?? ''), true);
             }
             $result[(int) $sub->id] = [
                 'id' => (int) $sub->id,
@@ -372,14 +373,14 @@ class SubmissionsModel extends ListModel
         $rows = [];
         if ($answers) {
             $query = $db->getQuery(true)
-                ->select('ff.id, ff.label, ff.field_type')
+                ->select('ff.id, ff.label, ff.field_type, ff.field_config')
                 ->from($db->quoteName('#__regforms_form_fields', 'ff'))
                 ->whereIn($db->quoteName('ff.id'), array_keys($answers))
                 ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
                 ->order($db->quoteName('ff.sort_order') . ' ASC');
             $rows = $db->setQuery($query)->loadObjectList() ?: [];
             foreach ($rows as $row) {
-                $row->value = $answers[(int) $row->id];
+                $row->value = self::shown($row, (string) $answers[(int) $row->id], true);
             }
         }
         // Answers changed at least once (#81)
@@ -412,7 +413,7 @@ class SubmissionsModel extends ListModel
     {
         $db = $this->getDatabase();
         $rows = $db->setQuery($db->getQuery(true)
-            ->select('h.changed_at, h.old_value, h.new_value, h.source, h.user_id, ff.label, u.name AS user_name, fd.title AS via_form')
+            ->select('h.changed_at, h.old_value, h.new_value, h.source, h.user_id, ff.label, ff.field_type, ff.field_config, u.name AS user_name, fd.title AS via_form')
             ->from($db->quoteName('#__regforms_value_history', 'h'))
             ->join('INNER', $db->quoteName('#__regforms_form_fields', 'ff') . ' ON ' . $db->quoteName('ff.id') . ' = ' . $db->quoteName('h.field_id'))
             ->join('LEFT', $db->quoteName('#__users', 'u') . ' ON ' . $db->quoteName('u.id') . ' = ' . $db->quoteName('h.user_id'))
@@ -431,8 +432,8 @@ class SubmissionsModel extends ListModel
             return [
                 'when' => $r->changed_at,
                 'field' => $r->label,
-                'before' => $r->old_value,
-                'after' => $r->new_value,
+                'before' => $r->old_value === null ? null : self::shown($r, (string) $r->old_value),
+                'after' => $r->new_value === null ? null : self::shown($r, (string) $r->new_value),
                 'by' => $who !== null ? $who . ' · ' . $how : $how,
             ];
         }, $rows);
@@ -636,6 +637,21 @@ class SubmissionsModel extends ListModel
     // ──────────────────────────────────────────────────────────────
 
     /**
+     * An answer as the admin reads it: a multi-column answer as its row ("School — 30 — Alternate"), others as stored.
+     * With $flag, a row the question's table no longer has is marked "(not on the list)" (History shows rows as they were).
+     */
+    private static function shown(object $field, string $value, bool $flag = false): string
+    {
+        if ($field->field_type !== MultiColumn::TYPE) {
+            return $value;
+        }
+        $table = MultiColumn::table($field->field_config ?? null);
+        $text = MultiColumn::text($table, $value);
+
+        return $flag && $text !== '' && !MultiColumn::resolve($table, $value)['known'] ? $text . ' (not on the list)' : $text;
+    }
+
+    /**
      * Get form field definitions (excluding display-only types), ordered by sort_order.
      */
     private function getFormFieldDefs(int $formDefId): array
@@ -644,7 +660,7 @@ class SubmissionsModel extends ListModel
         $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
 
         $query = $db->getQuery(true)
-            ->select('ff.id, ff.label, ff.name, ff.field_type, ff.options')
+            ->select('ff.id, ff.label, ff.name, ff.field_type, ff.options, ff.field_config')
             ->from($db->quoteName('#__regforms_form_fields', 'ff'))
             ->where($db->quoteName('ff.form_definition_id') . ' = ' . (int) $formDefId)
             ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
@@ -713,7 +729,7 @@ class SubmissionsModel extends ListModel
         foreach ($childSubs as $sub) {
             $values = [];
             foreach ($fields as $field) {
-                $values[$field->label] = $valuesMap[(int) $sub->id][(int) $field->id] ?? '';
+                $values[$field->label] = self::shown($field, (string) ($valuesMap[(int) $sub->id][(int) $field->id] ?? ''), true);
             }
             $entries[] = [
                 'id' => (int) $sub->id,
@@ -817,7 +833,7 @@ class SubmissionsModel extends ListModel
         $out = [];
         foreach ($forms as $id => $formId) {
             foreach ($fields[$formId] ??= $this->getFormFieldDefs((int) $formId) as $field) {
-                $v = trim((string) ($values[$id][(int) $field->id] ?? ''));
+                $v = trim(self::shown($field, (string) ($values[$id][(int) $field->id] ?? '')));
                 if ($v !== '') {
                     $out[(int) $id] = $v;
                     break;

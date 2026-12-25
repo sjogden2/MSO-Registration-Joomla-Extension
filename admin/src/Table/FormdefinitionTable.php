@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Administrator\Service\ListOrder;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -157,6 +158,17 @@ class FormdefinitionTable extends Table
         if (!is_array($config)) {
             $this->setError('The schedule configuration is not valid (not JSON). Nothing was saved.');
             return false;
+        }
+        // The multi-column question is not yet a team number, student name or events question (Phase 13b step 2)
+        $db = $this->getDbo();
+        $refs = is_array($config['fieldRefs'] ?? null) ? $config['fieldRefs'] : [];
+        foreach (['teamNumberFieldId' => 'Team Number Field', 'studentNameFieldId' => 'Student Name Field', 'studentEventsFieldId' => 'Student Events Field'] as $key => $label) {
+            $id = (int) ($refs[$key] ?? 0);
+            if ($id && $db->setQuery($db->getQuery(true)->select($db->quoteName('field_type'))->from($db->quoteName('#__regforms_form_fields'))
+                ->where($db->quoteName('id') . ' = ' . $id))->loadResult() === MultiColumn::TYPE) {
+                $this->setError('The ' . $label . ' cannot be a Dropdown (Several Columns) question yet. Nothing was saved.');
+                return false;
+            }
         }
         $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
         $solverConfig = is_array($config['solverConfig'] ?? null) ? $config['solverConfig'] : [];

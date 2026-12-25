@@ -12,6 +12,7 @@ use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Table\TournamentTable;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\Database\DatabaseInterface;
 
@@ -111,6 +112,28 @@ class SaveImpact
                 $lines[] = 'Those answers stay as they were. Editing such an entry no longer offers the removed choice, '
                     . 'and an edit that keeps it is refused — the entrant has to choose again.';
                 $out['impacts'][] = ['title' => 'Removing choices that saved answers use:', 'lines' => $lines];
+            }
+        }
+
+        // Multi-column question: rows (or a key column) that saved answers use and the new table does not have
+        if ($row->field_type === MultiColumn::TYPE && $newType === MultiColumn::TYPE && isset($jform['field_config'])) {
+            $old = MultiColumn::table($row->field_config);
+            $new = MultiColumn::table((string) $jform['field_config']);
+            $lost = [];
+            foreach ($answers as $answer) {
+                $before = MultiColumn::resolve($old, $answer);
+                if ($before['known'] && !MultiColumn::resolve($new, $answer)['known']) {
+                    $lost[$before['key']] = ($lost[$before['key']] ?? 0) + 1;
+                }
+            }
+            if ($lost) {
+                $lines = [];
+                foreach ($lost as $key => $n) {
+                    $lines[] = '"' . MultiColumn::text($old, (string) $key) . '": ' . $n . ' saved ' . ($n === 1 ? 'answer' : 'answers');
+                }
+                $lines[] = 'Those answers stay as they were and still show the row they were answered with, but the table no longer has '
+                    . 'that row: the Submissions page flags them, and an edit that keeps one is refused — the entrant has to choose again.';
+                $out['impacts'][] = ['title' => 'Removing or changing rows that saved answers use:', 'lines' => $lines];
             }
         }
 

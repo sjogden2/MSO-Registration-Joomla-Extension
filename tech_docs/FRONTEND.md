@@ -98,7 +98,8 @@ The summary page, the email placeholders and *Fill from* read answers through on
   text). Hidden is decided from the stored answers when read, so a rule added after answers were stored hides them.
 - **Tables** (summary page, `[[#table]]`): a column for every question shown in at least one entry, in form order;
   blank where an entry does not show it (`ShownAnswers::table()`).
-- **Values**: a picked timeslot reads as its time (`09:00:selected` → `09:00 AM`), on the page and in emails;
+- **Values**: a picked timeslot reads as its time (`09:00:selected` → `09:00 AM`), on the page and in emails; a
+  multi-column answer as its row, "School — 30 — Alternate" (`MultiColumn::text()`, the table's current cells);
   other answers as stored (`ShownAnswers::text()`).
 - **Which questions**: every question the entry shows, on the summary page and in the email blocks alike (no
   *Show in results* switch since 1.47.0, N33).
@@ -111,6 +112,14 @@ The summary page, the email placeholders and *Fill from* read answers through on
   stored answer above (`ShownAnswers::chainValues()`, from the parent link's entry on a new page, from the entry's
   own parent on an edit page; `FormModel::getFormStructure()`). Hidden answers and choices the question lacks are
   not filled in. The server resolves the entry above itself, so no ancestor UUID reaches the page.
+
+### Multi-column question (`multi_column.php`)
+
+A `<select>` of the table's rows: the option **value is the row's key**, the text is the row as shown. The browser
+sends the key (`submit-responses.js`, like a Dropdown); `SubmissionValidator` checks it against the question's table
+and stores the whole row (`MultiColumn::answerToStored()`). On an edit page the stored row's key is pre-selected; when
+the table no longer has that row nothing is selected and the page says "Your saved answer, … is no longer on the
+list. Please choose again." (`FormModel::getFormStructure()`: `choices`, `staleText`).
 
 ## Form Rendering
 

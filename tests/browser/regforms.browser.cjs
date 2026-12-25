@@ -2991,6 +2991,187 @@ function collectErrors(page, sink) {
         assert(declared.length > 0 && declared.every((n) => n.startsWith('--rf-')), 'vars.css declares tokens outside --rf-');
     });
 
+    // ── multi-column question (plan Phase 13b) ──
+    const mcFixture = (tag, status = 'open') => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--mc-fixture', tag, status]).toString());
+    const mcEditUrl = (x) => `${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_team}&form_definition_id=${x.team}`;
+    const mcRows = () => admin.locator('#mcRowsTable tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('input.rf-mc-cell')).map((i) => i.value)));
+    const mcColumns = () => admin.locator('#mcColumns .rf-mc-column').evaluateAll((rows) => rows.map((r) => ({ label: r.querySelector('.rf-mc-label').value, code: r.querySelector('.rf-mc-code').value, key: r.querySelector('input[type=radio]').checked })));
+    const mcProblems = () => admin.locator('#mcRowProblems div').allInnerTexts();
+
+    await test('admin: the multi-column editor checks a table exactly as the server does (shared cases)', async () => {
+        const json = JSON.stringify;
+        const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/multi-column-cases.json'), 'utf8'));
+        const x = mcFixture('browser-cases');
+        await admin.goto(mcEditUrl(x));
+        const got = await admin.evaluate((c) => ({
+            problems: c.problems.map((x) => {
+                const t = JSON.parse(JSON.stringify(x.table), (k, v) => (typeof v === 'string' && /^@x\d+$/.test(v) ? 'x'.repeat(parseInt(v.slice(2), 10)) : v));
+                return RegForms.MultiColumn.problems(RegForms.MultiColumn.table({ table: t }));
+            }),
+            shown: c.shown.map((x) => RegForms.MultiColumn.shown(RegForms.MultiColumn.table({ table: x.table }), x.row)),
+        }), cases);
+        cases.problems.forEach((c, i) => assert(json(got.problems[i]) === json(c.problems), `${c.name}: ${json(got.problems[i])}`));
+        cases.shown.forEach((c, i) => assert(got.shown[i] === c.shown, `shown ${i}: ${got.shown[i]}`));
+        await toolbar('formfield.cancel');
+    });
+
+    await test('admin: multi-column editor - columns, key, rows, paste, sort by any column, drag; problems block Save; the saved table is canonical', async () => {
+        const x = mcFixture('browser-edit');
+        await admin.goto(mcEditUrl(x));
+        await admin.locator('#mcColumns .rf-mc-column').first().waitFor();
+        assert(await admin.locator('#optionsSection').isHidden() && await admin.locator('#tableColumnsSection').isVisible() && await admin.locator('#tableRowsSection').isVisible(), 'sections for the type');
+        const cols = await mcColumns();
+        assert(cols.map((c) => c.label + '/' + c.code + '/' + c.key).join() === 'School Name/school-name/false,Team Number/team-number/true,Main/Alternate/main-alternate/false', 'columns: ' + JSON.stringify(cols));
+        assert((await mcRows()).length === 3 && (await mcRows())[1].join('|') === 'Oakbrook Second|30|Alternate', 'rows: ' + JSON.stringify(await mcRows()));
+        assert((await admin.locator('#mcRowsTable thead th').allInnerTexts()).join('|').includes('Team Number Key'), 'Key chip: ' + await admin.locator('#mcRowsTable thead').innerText());
+        assert(await admin.locator('#mcRowCount').innerText() === '3 rows', 'row count');
+
+        // A new column: the code follows the label until it is edited by hand; every row gets the cell
+        await admin.locator('#mcAddColumn').click();
+        const last = admin.locator('#mcColumns .rf-mc-column').last();
+        await last.locator('.rf-mc-label').fill('Coach Name');
+        assert(await last.locator('.rf-mc-code').inputValue() === 'coach-name', 'code from the label');
+        await last.locator('.rf-mc-code').fill('coach');
+        await last.locator('.rf-mc-label').fill('Head Coach');
+        assert(await last.locator('.rf-mc-code').inputValue() === 'coach', 'a code edited by hand stays');
+        assert((await mcRows())[0].length === 4, 'the new column has no cell in the rows');
+
+        // Paste: a line with more cells than columns refuses the whole paste
+        await admin.locator('#mcTogglePaste').click();
+        assert((await admin.locator('#mcPasteHelp').innerText()).includes('School Name, Team Number, Main/Alternate, Head Coach'), 'paste help');
+        await admin.locator('#mcPasteInput').fill('Maple\t41\tMain\tAnn\nBirch\t12\tAlternate\tBob\tOops');
+        await admin.locator('#mcPasteReplace').click();
+        assert((await admin.locator('#mcPasteError').innerText()).startsWith('Line 2 has 5 cells, but the question has 4 columns') && (await mcRows()).length === 3, 'too many cells: ' + await admin.locator('#mcPasteError').innerText());
+        await admin.locator('#mcPasteInput').fill('Maple\t41\tMain\tAnn\r\n\r\nBirch\t12\tAlternate\tBob\nOak\t7');
+        await admin.locator('#mcPasteReplace').click();
+        assert(JSON.stringify(await mcRows()) === JSON.stringify([['Maple', '41', 'Main', 'Ann'], ['Birch', '12', 'Alternate', 'Bob'], ['Oak', '7', '', '']]), 'pasted rows: ' + JSON.stringify(await mcRows()));
+        await admin.locator('#mcTogglePaste').click();
+        await admin.locator('#mcPasteInput').fill('Fir\t3\tMain\tCy');
+        await admin.locator('#mcPasteAppend').click();
+        assert((await mcRows()).length === 4 && (await mcRows())[3][0] === 'Fir', 'append');
+
+        // Sort by any column; numbers sort as numbers
+        await admin.selectOption('#mcSortColumn', { label: 'School Name' });
+        await admin.locator('#mcSort').click();
+        assert((await mcRows()).map((r) => r[0]).join() === 'Birch,Fir,Maple,Oak', 'sorted by school: ' + JSON.stringify(await mcRows()));
+        await admin.selectOption('#mcSortColumn', { label: 'Team Number' });
+        await admin.locator('#mcSort').click();
+        assert((await mcRows()).map((r) => r[1]).join() === '3,7,12,41', 'sorted by number: ' + JSON.stringify(await mcRows()));
+
+        // Drag a row by its handle (dispatched as the browser does: dragstart, dragover another row, dragend, no drop)
+        await admin.evaluate(() => {
+            const rows = document.querySelectorAll('#mcRowsTable tbody tr');
+            const dt = new DataTransfer();
+            rows[0].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+            const r = rows[2].getBoundingClientRect();
+            rows[2].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: r.bottom - 1, dataTransfer: dt }));
+            rows[0].dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+        });
+        assert((await mcRows()).map((r) => r[1]).join() === '7,12,3,41', 'dragged row: ' + JSON.stringify(await mcRows()));
+
+        // Drag a column: the cells follow
+        await admin.evaluate(() => {
+            const cols = document.querySelectorAll('#mcColumns .rf-mc-column');
+            const dt = new DataTransfer();
+            cols[3].dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+            const r = cols[0].getBoundingClientRect();
+            cols[0].dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY: r.top + 1, dataTransfer: dt }));
+            cols[3].dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+        });
+        assert((await mcColumns()).map((c) => c.label).join() === 'Head Coach,School Name,Team Number,Main/Alternate' && (await mcRows())[0].join('|') === '|Oak|7|', 'column drag: ' + JSON.stringify(await mcColumns()) + JSON.stringify(await mcRows()));
+        assert((await admin.locator('#mcRowsTable thead th').allInnerTexts()).slice(1, 5).join('|').startsWith('Head Coach|School Name|Team Number'), 'header after a column drag: ' + await admin.locator('#mcRowsTable thead').innerText());
+
+        // The key can be any column: the chip moves with it, and a repeated value in the new key column is a problem
+        const keyChip = () => admin.locator('#mcRowsTable thead th', { has: admin.locator('.rf-chip') }).innerText();
+        await admin.locator('#mcColumns .rf-mc-column').nth(1).locator('input[type=radio]').check();
+        assert((await keyChip()).startsWith('School Name') && (await mcColumns()).find((c) => c.key).label === 'School Name', 'key moved to School Name: ' + await keyChip());
+        await admin.locator('#mcColumns .rf-mc-column').nth(2).locator('input[type=radio]').check();
+        assert((await keyChip()).startsWith('Team Number') && (await mcProblems()).length === 0, 'key back to Team Number: ' + await keyChip());
+
+        // A repeated key blocks Save, with the server's words; nothing is sent
+        const cell = admin.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(2);
+        await cell.fill('7');
+        assert((await mcProblems()).join(' ') === 'The key column "Team Number" must be unique: "7" is in rows 1 and 2.', 'problems: ' + JSON.stringify(await mcProblems()));
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        const url = admin.url();
+        await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
+        await admin.waitForFunction(() => window.__alerts.length > 0, null, { timeout: 5000 });
+        const alerts = await admin.evaluate(() => window.__alerts);
+        assert(alerts.join(' ').includes('must be unique: "7" is in rows 1 and 2.') && admin.url() === url, 'Save not blocked: ' + JSON.stringify(alerts));
+        await cell.fill('12');
+        // Removing a column asks first when it holds data; the key column hands the key to the first column
+        // (confirm() is stubbed in the page: a dialog listener of an earlier test stays on this page and would double-handle it)
+        await admin.evaluate(() => { window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return true; }; });
+        await admin.locator('#mcColumns .rf-mc-column').nth(2).locator('button.rf-btn-danger').click();
+        const dialogs = await admin.evaluate(() => window.__confirms);
+        assert(dialogs.length === 1 && dialogs[0].startsWith('Remove the column "Team Number"? Its 4 filled cells'), 'confirm: ' + JSON.stringify(dialogs));
+        assert((await mcColumns()).find((c) => c.key).label === 'Head Coach', 'key after removing the key column: ' + JSON.stringify(await mcColumns()));
+        // Put the table back to something sound and save it
+        await admin.locator('#mcColumns .rf-mc-column').nth(0).locator('input[type=radio]').check();
+        const rows = await mcRows();
+        for (let i = 0; i < rows.length; i++) await admin.locator('#mcRowsTable tbody tr').nth(i).locator('input.rf-mc-cell').nth(0).fill(`coach ${i + 1}`);
+        await admin.locator('#mcAddRow').click();
+        assert((await mcRows()).length === 5, 'a blank row added');
+        assert((await mcProblems()).length === 0, 'a blank row is not a problem: ' + JSON.stringify(await mcProblems()));
+        await toolbar('formfield.apply');
+        const saved = JSON.parse(await admin.locator('#jform_field_config').inputValue());
+        assert(saved.table.columns.map((c) => c.id + c.code).join() === '4coach,1school-name,3main-alternate' && saved.table.key === 4 && saved.table.nextId === 5 && saved.table.rows.length === 4, 'saved: ' + JSON.stringify(saved.table));
+        assert(!('optionLimits' in saved) && (await admin.locator('#jform_options').inputValue()) === '', 'options');
+        await toolbar('formfield.cancel');
+    });
+
+    await test('admin: a new multi-column question starts with one key column; changing the type away drops the table', async () => {
+        const x = mcFixture('browser-new');
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.add&form_definition_id=${x.team}`);
+        await admin.selectOption('#jform_field_type', 'MULTI_COLUMN');
+        assert(JSON.stringify(await mcColumns()) === JSON.stringify([{ label: 'Column 1', code: 'column-1', key: true }]) && (await mcRows()).length === 0, 'start: ' + JSON.stringify(await mcColumns()));
+        await admin.fill('#jform_label', 'Table Q');
+        await admin.locator('#mcAddRow').click();
+        await admin.locator('#mcRowsTable tbody tr input.rf-mc-cell').first().fill('Only choice');
+        await toolbar('formfield.apply');
+        const id = new URL(admin.url()).searchParams.get('id');
+        assert((await mcRows()).join() === 'Only choice' && await admin.locator('#jform_field_type').inputValue() === 'MULTI_COLUMN', 'saved new question: ' + admin.url());
+        // To a plain Dropdown: the table leaves the config
+        await admin.selectOption('#jform_field_type', 'LIST');
+        assert(await admin.locator('#tableColumnsSection').isHidden() && await admin.locator('#optionsSection').isVisible(), 'sections after the type change');
+        await admin.locator('#addOptionBtn').click();
+        await admin.locator('#optionsList .option-input').last().fill('A');
+        await toolbar('formfield.apply');
+        assert(!('table' in JSON.parse((await admin.locator('#jform_field_config').inputValue()) || '{}')), 'table kept after the type change');
+        await toolbar('formfield.cancel');
+    });
+
+    await test('site: a multi-column question - choose a row, the summary shows it, the edit page pre-selects it', async () => {
+        const x = mcFixture('browser-site');
+        const p = await ctx.newPage();
+        collectErrors(p, jsErrors);
+        try {
+            await p.goto(`${SITE}/registration/${x.slug}`);
+            const labels = await p.locator('#primary-q0 option').allInnerTexts();
+            assert(labels.join('|') === '|Oakbrook — 29 — Main|Oakbrook Second — 30 — Alternate|Lakeview — 31', 'options: ' + JSON.stringify(labels));
+            await p.click('#submitBtn');
+            assert(await p.locator('#primary-q0').evaluate((el) => !el.checkValidity()), 'required select accepted empty');
+            await p.selectOption('#primary-q0', { label: 'Oakbrook Second — 30 — Alternate' });
+            assert(await p.locator('#primary-q0').inputValue() === '30', 'the option value is the key');
+            await p.fill('#primary-q1', 'mc-browser@example.org');
+            if (process.env.CAPTCHA_PLUGIN) await p.fill('#regformsCaptchaContainer input', 'pass');
+            await p.click('#submitBtn');
+            await confirmDialog(p);
+            const uuid = await waitForSummary(p);
+            assert((await p.locator('.summary-section').innerText()).includes('Oakbrook Second — 30 — Alternate'), 'summary: ' + await p.locator('.summary-section').innerText());
+            await p.goto(`${SITE}/registration/${x.slug}?edit_form=${uuid}`);
+            await p.waitForSelector('#regForm');
+            assert(await p.locator('#primary-q0').inputValue() === '30', 'edit page: not pre-selected');
+            await p.selectOption('#primary-q0', '31');
+            await p.click('#submitBtn');
+            await confirmDialog(p);
+            await waitForSummary(p);
+            assert((await p.locator('.summary-section').innerText()).includes('Lakeview — 31'), 'summary after the edit');
+        } finally {
+            await p.close();
+        }
+    });
+
     await require('./admin-ui.cjs').run(browser, { site: SITE, fixture: f, test, assert, watch: (p) => collectErrors(p, jsErrors) });
 
     await test('no JavaScript errors on any page', async () => {

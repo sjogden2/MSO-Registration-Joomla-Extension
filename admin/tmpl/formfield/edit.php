@@ -119,6 +119,73 @@ if (!empty($this->item->field_config)) {
                 <textarea name="jform[options]" id="jform_options" class="d-none"><?php echo $this->escape($existingOptions); ?></textarea>
             </fieldset>
 
+            <!-- Multi-column question (MULTI_COLUMN): columns and rows, stored in field_config.table by media/js/multi-column-editor.js -->
+            <fieldset class="options-form mt-3 regforms-hidden" id="tableColumnsSection">
+                <legend>Columns</legend>
+                <p class="small text-muted">
+                    The question is a dropdown whose choices are rows of these columns, shown as “first — second — third”.
+                    The <strong>key column</strong> identifies the row: its values must be unique, and features that identify
+                    a team read it. Each column has a code for email placeholders.
+                </p>
+                <div id="mcColumns"></div>
+                <div class="mt-2 d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-primary" id="mcAddColumn">
+                        <span class="icon-plus" aria-hidden="true"></span> Add Column
+                    </button>
+                </div>
+            </fieldset>
+
+            <fieldset class="options-form mt-3 regforms-hidden" id="tableRowsSection">
+                <legend>Rows</legend>
+                <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+                    <button type="button" class="btn btn-sm btn-primary" id="mcAddRow">
+                        <span class="icon-plus" aria-hidden="true"></span> Add Row
+                    </button>
+                    <button type="button" class="btn btn-sm rf-btn" id="mcTogglePaste" title="Paste rows from a spreadsheet">
+                        <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
+                    </button>
+                    <label for="mcSortColumn" class="small ms-2 mb-0">Sort by</label>
+                    <select id="mcSortColumn" class="form-select form-select-sm w-auto"></select>
+                    <button type="button" class="btn btn-sm rf-btn" id="mcSort" title="Sort the rows by this column">Sort</button>
+                </div>
+
+                <div id="mcPastePanel" class="rf-panel mb-3 p-3 rounded regforms-hidden">
+                    <h6>Paste Rows from Spreadsheet</h6>
+                    <p class="small text-muted mb-2" id="mcPasteHelp"></p>
+                    <div class="row mb-2">
+                        <div class="col-md-6">
+                            <label for="mcPasteSeparator" class="form-label small">Column separator</label>
+                            <select id="mcPasteSeparator" class="form-select form-select-sm">
+                                <option value="tab">Tab (copied from a spreadsheet)</option>
+                                <option value="comma">Comma</option>
+                                <option value="semicolon">Semicolon</option>
+                                <option value="pipe">Pipe (|)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <textarea id="mcPasteInput" class="form-control mb-2" rows="5"></textarea>
+                    <p class="small rf-admin-warning-text regforms-hidden" id="mcPasteError"></p>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary" id="mcPasteReplace">
+                            <span class="icon-upload" aria-hidden="true"></span> Replace
+                        </button>
+                        <button type="button" class="btn btn-sm rf-btn" id="mcPasteAppend">
+                            <span class="icon-plus" aria-hidden="true"></span> Append
+                        </button>
+                        <button type="button" class="btn btn-sm rf-btn" id="mcPasteCancel">Cancel</button>
+                    </div>
+                </div>
+
+                <div class="rf-mc-scroll">
+                    <table class="table table-sm rf-mc-table" id="mcRowsTable">
+                        <thead></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <p class="small text-muted mt-1 mb-0" id="mcRowCount"></p>
+                <div id="mcRowProblems" class="small rf-admin-warning-text mt-2 regforms-hidden"></div>
+            </fieldset>
+
             <!-- Number editor (for number fields) -->
             <fieldset class="options-form mt-3 regforms-hidden" id="numberSection">
                 <legend>Number Configuration</legend>

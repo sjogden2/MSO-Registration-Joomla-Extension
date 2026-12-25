@@ -21,6 +21,7 @@ function renderQuestion(array $question, string $prefix, bool $isTemplate = fals
         'DATE' => 'date', 'DATETIME' => 'datetime', 'TIME' => 'time', 'DURATION' => 'duration',
         'MULTIPLE_CHOICE' => 'multiple_choice', 'CHECKBOX' => 'checkbox',
         'DROPDOWN' => 'dropdown', 'LIST' => 'dropdown',
+        'MULTI_COLUMN' => 'multi_column',
         'RANK' => 'rank',
         'GRID' => 'grid', 'CHECKBOX_GRID' => 'grid',
         'SCALE' => 'scale', 'RATING' => 'scale',

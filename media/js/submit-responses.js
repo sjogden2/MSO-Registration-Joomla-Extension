@@ -23,6 +23,7 @@ RegForms.Responses = (function () {
             case 'TIME':
             case 'DURATION':
             case 'DROPDOWN':
+            case 'MULTI_COLUMN':
             case 'LIST': {
                 const input = qEl.querySelector('input, textarea, select');
                 return {

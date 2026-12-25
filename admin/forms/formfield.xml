@@ -24,6 +24,7 @@
             <option value="MULTIPLE_CHOICE">Multiple Choice</option>
             <option value="CHECKBOX">Checkboxes</option>
             <option value="LIST">Dropdown</option>
+            <option value="MULTI_COLUMN">Dropdown (Several Columns)</option>
             <option value="RANK">Rank (Sortable)</option>
             <option value="GRID">Grid (Radio)</option>
             <option value="CHECKBOX_GRID">Grid (Checkbox)</option>

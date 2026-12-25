@@ -280,3 +280,47 @@
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+/* ---- multi-column question editor (media/js/multi-column-editor.js) ----------------------------- */
+.rf-dense-row .rf-mc-label,
+.rf-dense-row .rf-mc-code {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.rf-mc-key {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: 0 0 auto;
+    margin: 0;
+    line-height: 1;
+}
+.rf-mc-key .form-check-input {
+    float: none;
+    margin: 0;
+}
+/* the rows table scrolls inside its box: a wide table must not widen the page */
+.rf-mc-scroll {
+    overflow: auto;
+    max-height: 32rem;
+    contain: inline-size;
+}
+.rf-mc-table > tbody > tr > td {
+    padding-block: 0.125rem;
+    vertical-align: middle;
+}
+.rf-mc-table > thead > tr > th {
+    position: sticky;
+    top: 0;
+    background: var(--rf-admin-panel-bg);
+    white-space: nowrap;
+}
+.rf-mc-table .rf-mc-cell {
+    min-width: 9rem;
+}
+.rf-mc-handle-col {
+    width: 2rem;
+}
+.rf-mc-row.dragging {
+    opacity: 0.5;
+}
