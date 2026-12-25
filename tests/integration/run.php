@@ -678,7 +678,13 @@ if ($filter === '--overview-fixture') {
         }
         exit(0);
     }
-    echo json_encode(overviewFixture($tag)), "\n";
+    $x = overviewFixture($tag);
+    if (($argv[3] ?? '') === 'edited') {
+        // N40: the family edited Alpha's first student through the public form
+        ins('regforms_value_history', ['submission_id' => $x['alpha_kid1'], 'field_id' => $x['f_student'], 'old_value' => 'Ann', 'new_value' => 'Ann',
+            'changed_at' => '2026-03-02 15:30:00', 'source' => 'edit', 'user_id' => null]);
+    }
+    echo json_encode($x), "\n";
     exit(0);
 }
 
@@ -5763,6 +5769,66 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
         check(($r['success'] ?? false) && $teamFieldOf($x['team']) === null, 'delete: ' . json_encode($r));
     } finally {
         overviewCleanup($x);
+    }
+});
+
+$T('[N40] Edited: a chip and a filter for entries the family changed through the public form (on the team row for an entry below it too); managers\', solver and import changes do not count; history off: nothing', function () {
+    $o = overviewFixture('n40');
+    [$jar, $token] = adminSession();
+    $page = fn () => http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$o['t']}", null, [], $jar)['body'];
+    $hist = fn (int $id, string $source, ?int $user, string $when) => ins('regforms_value_history', ['submission_id' => $id, 'field_id' => $o['f_notes'],
+        'old_value' => 'a', 'new_value' => 'b', 'changed_at' => $when, 'source' => $source, 'user_id' => $user]);
+    $row = function (string $p, int $id): string {
+        preg_match('#<tr class="submission-row" data-submission-id="' . $id . '"[^>]*>.*?</tr>#s', $p, $m);
+        return $m[0] ?? '';
+    };
+    try {
+        $p = $page();
+        check(!str_contains($p, 'regforms-edited') && !str_contains($p, 'id="filterEdited"'), 'edited with no edits');
+
+        // Alpha: its student was edited by the family (twice: the later one counts); Alpha 2: only a manager's edit;
+        // Gamma: solver and import; Zeta: the family edited the team entry itself
+        $hist($o['alpha_kid1'], 'edit', null, '2026-03-01 10:00:00');
+        $hist($o['alpha_kid1'], 'edit', null, '2026-03-02 15:30:00');
+        $hist($o['alpha2'], 'edit', 42, '2026-03-03 09:00:00');
+        $hist($o['gamma'], 'solver', null, '2026-03-03 09:00:00');
+        $hist($o['gamma'], 'import', 42, '2026-03-03 09:00:00');
+        $hist($o['zeta'], 'edit', null, '2026-03-04 08:00:00');
+        $p = $page();
+        foreach ([$o['alpha'] => true, $o['alpha2'] => false, $o['gamma'] => false, $o['zeta'] => true, $o['beta'] => false] as $id => $want) {
+            $r = $row($p, $id);
+            check(str_contains($r, 'data-edited="1"') === $want && str_contains($r, '>Edited</span>') === $want, "row $id edited: " . ($want ? 'missing' : 'unexpected'));
+        }
+        check(preg_match('#<span class="badge rf-chip rf-tag regforms-edited" title="Last edited by the family 2 Mar 2026, \d\d:30 \(this entry or one below it\)">Edited</span>#', $row($p, $o['alpha'])) === 1,
+            'Alpha chip: ' . (preg_match('#regforms-edited[^>]*>#', $row($p, $o['alpha']), $c) ? $c[0] : '(none)'));
+        check(str_contains($p, '<select class="form-select form-select-sm" id="filterEdited" data-filter-key="edited"'), 'filter missing');
+        check(!str_contains($p, 'data-problem="edited"'), 'Edited is not a problem');
+
+        // In the expanded team: the student has its own chip (no "below"), the other student none
+        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $o['alpha']], 'GET')['data']['subFormGroups'][0]['entries'] ?? [];
+        $byId = array_column($kids, 'edited', 'id');
+        check(str_starts_with($byId[$o['alpha_kid1']]['title'] ?? '', 'Last edited by the family 2 Mar 2026') && !str_contains($byId[$o['alpha_kid1']]['title'], 'below')
+            && array_key_exists($o['alpha_kid2'], $byId) && $byId[$o['alpha_kid2']] === null, 'students: ' . json_encode($byId));
+
+        // A real edit through the public form (no login) counts
+        $x = rulesFixture('n40');
+        try {
+            [$root, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team E', $x['f_bus'] => 'No bus'], []);
+            ok($r, 'submit');
+            $p2 = fn () => http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+            check(!str_contains($p2(), 'regforms-edited'), 'edited right after submit');
+            ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team E2', $x['f_bus'] => 'No bus'])]), 'edit');
+            check(str_contains($p2(), '>Edited</span>'), 'a public edit is not marked');
+            // History off: nothing (it cannot tell who changed what)
+            q("UPDATE jos_regforms_tournaments SET track_history = 0 WHERE id = {$x['t']}");
+            q("DELETE h FROM jos_regforms_value_history h JOIN jos_regforms_submissions s ON s.id = h.submission_id WHERE s.tournament_id = {$x['t']}");
+            ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team E3', $x['f_bus'] => 'No bus'])]), 'edit, history off');
+            check(!str_contains($p2(), 'regforms-edited'), 'history off: marked');
+        } finally {
+            q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+        }
+    } finally {
+        overviewCleanup(['t' => $o['t']]);
     }
 });
 

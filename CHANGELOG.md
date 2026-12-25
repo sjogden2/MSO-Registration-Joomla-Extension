@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.56.0] - Unreleased
+
+Entries the family changed are marked (plan Phase 11b, N40). No database change.
+
+### Added
+- **Edited** chip in the Submissions table's Flags column: the family changed the entry (or, on a team row, an entry
+  below it) through the public form after submitting it. The tooltip gives the last such edit. Managers', solver,
+  import, rule and Write back changes don't count (they are in History). An **Edited** filter. Needs answer history:
+  with *Record answer history* off nothing is marked.
+
 ## [1.55.0] - Unreleased
 
 Problems on the Submissions page (plan Phase 11b, N36). No database change.

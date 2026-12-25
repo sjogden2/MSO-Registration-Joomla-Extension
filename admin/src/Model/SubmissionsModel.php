@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\EmailState;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\ValueWriter;
 use Joomla\Database\QueryInterface;
 
 class SubmissionsModel extends ListModel
@@ -247,6 +248,15 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // Family edits (N40): a team row carries the latest of its entry and the entries below it
+        $editedBelow = [];
+        foreach ($this->familyEdits(null, $tournamentId) as $entryId => $last) {
+            [$rootId] = $overview->rootOf((int) $entryId);
+            if (isset($isRow[$rootId]) && ($editedBelow[$rootId] ?? '') < $last) {
+                $editedBelow[$rootId] = $last;
+            }
+        }
+
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
@@ -269,6 +279,7 @@ class SubmissionsModel extends ListModel
                 'emailFlag' => $flag = EmailState::flag($emailItems[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
                 'blockClash' => $clashesBelow[(int) $sub->id] ?? null,
+                'edited' => self::editedFlag($editedBelow[(int) $sub->id] ?? null, true),
             ];
             foreach ($flag['tokens'] ?? [] as $token) {
                 $emailRows[$token]++;
@@ -425,6 +436,43 @@ class SubmissionsModel extends ListModel
                 'by' => $who !== null ? $who . ' · ' . $how : $how,
             ];
         }, $rows);
+    }
+
+    /**
+     * When each entry was last edited by its family (N40): a history row of source edit without a logged-in user, i.e.
+     * a change through the public form after submit. Managers', solver, import, rule and write-back changes are left
+     * out (they show in History). Nothing with answer history off.
+     *
+     * @param int[]|null $submissionIds null: every entry of $tournamentId
+     * @return array<int, string> entry id => last edit (UTC)
+     */
+    private function familyEdits(?array $submissionIds, int $tournamentId = 0): array
+    {
+        if ($submissionIds === []) {
+            return [];
+        }
+        $db = $this->getDatabase();
+        $q = $db->getQuery(true)
+            ->select([$db->quoteName('h.submission_id'), 'MAX(' . $db->quoteName('h.changed_at') . ') AS ' . $db->quoteName('last')])
+            ->from($db->quoteName('#__regforms_value_history', 'h'))
+            ->where($db->quoteName('h.source') . ' = ' . $db->quote(ValueWriter::EDIT))
+            ->where($db->quoteName('h.user_id') . ' IS NULL')
+            ->group($db->quoteName('h.submission_id'));
+        if ($submissionIds === null) {
+            $q->join('INNER', $db->quoteName('#__regforms_submissions', 's') . ' ON ' . $db->quoteName('s.id') . ' = ' . $db->quoteName('h.submission_id'))
+                ->where($db->quoteName('s.tournament_id') . ' = ' . $tournamentId);
+        } else {
+            $q->whereIn($db->quoteName('h.submission_id'), array_map('intval', $submissionIds));
+        }
+
+        return $db->setQuery($q)->loadAssocList('submission_id', 'last') ?: [];
+    }
+
+    /** The Edited chip's data (N40), or null: the last family edit of the entry or one below it, in the admin's time */
+    private static function editedFlag(?string $last, bool $below = false): ?array
+    {
+        return $last === null ? null : ['when' => $last, 'title' => 'Last edited by the family ' . self::emailTime($last)
+            . ($below ? ' (this entry or one below it)' : '')];
     }
 
     /** Number of history rows per submission id (#81). */
@@ -659,6 +707,7 @@ class SubmissionsModel extends ListModel
         $emails = (new EmailLog($db))->summary($childIds);
         $emailState = (new EmailState($db))->ofEntries($childIds);
         $conflicts = (new ScheduleValidator($db))->conflictsOfEntries($childIds);
+        $edited = $this->familyEdits(array_map('intval', $childIds));
 
         $entries = [];
         foreach ($childSubs as $sub) {
@@ -682,6 +731,7 @@ class SubmissionsModel extends ListModel
                 'emailFlag' => EmailState::flag($emailState[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflicts[(int) $sub->id] ?? []),
                 'blockClash' => self::clashLines($clashes[(int) $sub->id] ?? []),
+                'edited' => self::editedFlag($edited[(int) $sub->id] ?? null),
             ];
         }
 
@@ -727,6 +777,7 @@ class SubmissionsModel extends ListModel
             'emailFlag' => $linked ? EmailState::flag($emailState[(int) $linked->id] ?? [], self::emailTime(...)) : null,
             'scheduleConflict' => $linked ? self::conflictFlag($conflicts[(int) $linked->id] ?? []) : null,
             'blockClash' => $linked ? self::clashLines($clashes[(int) $linked->id] ?? []) : null,
+            'edited' => $linked ? self::editedFlag($this->familyEdits([(int) $linked->id])[(int) $linked->id] ?? null) : null,
         ];
     }
 

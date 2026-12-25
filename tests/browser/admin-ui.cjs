@@ -303,7 +303,7 @@ async function adminPage(browser, site, scheme, watch) {
 /** One test per screen; each covers light and dark. `watch(page)` sees each page (e.g. to collect JS errors). */
 async function run(browser, { site, fixture, test, assert, watch }) {
     const cli = (...args) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString());
-    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags'),
+    fixture = { ...fixture, lock: cli('--del-fixture', 'gate-lock', 'hidden'), solver: cli('--solver-fixture', 'gate', 'settings'), solverRules: cli('--solver-fixture', 'gate-rules', 'rules'), overview: cli('--overview-fixture', 'gate', 'edited'), reminders: cli('--reminder-fixture', 'gate-reminders', 'flags'),
         conflicts: cli('--conflict-fixture', 'gate', 'flags'), conflictSolver: cli('--conflict-fixture', 'gate-solver', 'solver'),
         report: cli('--report-fixture', 'gate-report', 'gate'), pins: cli('--pins-fixture', 'gate-pins', 'gate') };
     const pages = {};

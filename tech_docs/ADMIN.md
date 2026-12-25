@@ -638,6 +638,15 @@ something else is refused, naming the other change.
   - Security and the full list of checks: `SECURITY.md` "CSV import".
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.
 
+#### Edited
+
+An **Edited** chip (grey, a label: not a problem; 1.56.0, N40) in the Flags column marks an entry its family changed
+through the public form after submitting it: a history row of source *edit* made without a logged-in user. On a team
+row it covers the entry and every entry below it; the tooltip gives the last edit. Managers' changes (also through the
+public form), solver Apply, CSV import, show-rule clean-up and Write back don't count; they show in History. The
+**Edited** filter (Edited by the family / Not edited) is in the URL like the others. With **Record answer history** off
+there is nothing to tell who changed an answer, so no entry is marked.
+
 #### Problems
 
 What needs a look on a tournament's Submissions page (1.55.0, N36; `SubmissionProblems`), per root row, from the data
