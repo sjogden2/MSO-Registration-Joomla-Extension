@@ -212,7 +212,7 @@ function seed(): array
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null, ?array $config = null)
         => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '',
-            'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
 
     $f['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team Registration', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_team_number'] = $ff($f['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
@@ -477,7 +477,7 @@ if ($filter === '--import-fixture') {
     $t = ins('regforms_tournaments', ['title' => 'IT Import ' . $tag, 'slug' => 'it-import-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $label, string $name) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => 'TEXT', 'label' => $label, 'name' => $name,
-        'help_text' => '', 'required' => 1, 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'help_text' => '', 'required' => 1, 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
     $team = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Import Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $number = $ff($team, 'Team Number', 'team-number');
     $student = $fd(['parent_form_id' => $team, 'relationship_type' => 'sub_form', 'title' => 'Import Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
@@ -507,7 +507,7 @@ if ($filter === '--solver-fixture') {
         // ... Rocks shown only when "Will you bring a Rocks collection?" is Yes; team 3 (the Rocks student) answered No
         $now = date('Y-m-d H:i:s');
         $bring = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
-            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => -1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => -1, 'created' => $now, 'modified' => $now]);
         q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.showWhen', JSON_OBJECT('fieldId', $bring, 'op', 'is', 'value', 'Yes')) WHERE id = {$x['f_rocks']}");
         $s3 = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $x['t'], 'form_definition_id' => $x['sched'], 'parent_submission_id' => $x['sub']['3'], 'status' => 'submitted', 'is_test' => 0, 'created' => $now, 'modified' => $now]);
         ins('regforms_submission_values', ['submission_id' => $s3, 'field_id' => $bring, 'value' => 'No']);
@@ -565,7 +565,7 @@ if ($filter === '--solver-rules-fixture') {
     $now = date('Y-m-d H:i:s');
     q("UPDATE jos_regforms_form_fields SET sort_order = sort_order + 1 WHERE form_definition_id = {$x['sched']}");
     $x['f_bring'] = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
-        'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fullName' => 'Rocks', 'abbreviation' => 'R', 'length' => 20, 'passingTime' => 0,
         'timeslots' => [['day' => '', 'startTime' => '09:00', 'capacity' => 0]], 'showWhen' => ['fieldId' => $x['f_bring'], 'op' => 'is', 'value' => 'Yes']]) . "' WHERE id = {$x['f_rocks']}");
     q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = 'Oral Argument | Rocks'
@@ -1098,7 +1098,7 @@ $T('[B6] resend with no recipient is an error', function () use ($f) {
 $T('[B7] deleting a field with answers needs explicit confirmation', function () use ($f) {
     [$jar, $token] = adminSession();
     $now = date('Y-m-d H:i:s');
-    $fid = ins('regforms_form_fields', ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Temp', 'name' => 'temp', 'help_text' => '', 'required' => 0, 'sort_order' => 99, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+    $fid = ins('regforms_form_fields', ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Temp', 'name' => 'temp', 'help_text' => '', 'required' => 0, 'sort_order' => 99, 'created' => $now, 'modified' => $now]);
     $sub = one("SELECT id FROM jos_regforms_submissions WHERE tournament_id={$f['t']} AND form_definition_id={$f['team']} LIMIT 1");
     ins('regforms_submission_values', ['submission_id' => $sub['id'], 'field_id' => $fid, 'value' => 'answer']);
     $r = http('POST', '/administrator/index.php?option=com_regforms&task=formfields.deleteField&format=json', ['field_id' => $fid, $token => 1], [], $jar);
@@ -1779,7 +1779,7 @@ function delFixture(string $tag, string $status = 'open'): array
     $t = ins('regforms_tournaments', ['title' => 'IT Delete ' . $tag, 'slug' => 'it-del-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
-        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $tpl = fn (int $form, string $subject, string $body, string $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
         'recipient_fields' => json_encode(recipients($form, [$to])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
@@ -1947,7 +1947,7 @@ $T('[N14] deleting a field lists the references that would break, even without s
 
         // A field nobody uses and nobody answered is deleted at once, as before
         $now = date('Y-m-d H:i:s');
-        $lone = ins('regforms_form_fields', ['form_definition_id' => $x['root'], 'field_type' => 'TEXT', 'label' => 'Lone', 'name' => 'lone', 'help_text' => '', 'required' => 0, 'sort_order' => 9, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        $lone = ins('regforms_form_fields', ['form_definition_id' => $x['root'], 'field_type' => 'TEXT', 'label' => 'Lone', 'name' => 'lone', 'help_text' => '', 'required' => 0, 'sort_order' => 9, 'created' => $now, 'modified' => $now]);
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $lone]);
         check(($r['success'] ?? false) === true && rowCount('form_fields', "id = $lone") === 0, 'unused field: ' . json_encode($r));
 
@@ -1977,7 +1977,7 @@ function renameFixture(string $tag): array
     $t = ins('regforms_tournaments', ['title' => 'IT Rename ' . $tag, 'slug' => 'it-ren-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $name, int $sort, bool $req = false) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
-        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $tpl = fn (int $form, string $subject, string $body, array $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
         'recipient_fields' => json_encode(recipients($form, $to)), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
@@ -2303,6 +2303,31 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
     }
 });
 
+$T('[N33] "Show in results" is gone: no column, the export leaves the key out, and an older export that has it still imports', function () use ($f) {
+    [$jar, $token] = adminSession();
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n33%'");
+    try {
+        check(q("SHOW COLUMNS FROM jos_regforms_form_fields LIKE 'show_in_results'")->num_rows === 0, 'the column is still there');
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar)['body'], true);
+        $fields = 0;
+        foreach ($data['form_definitions'] as &$fd) {
+            foreach ($fd['fields'] as &$field) {
+                check(!array_key_exists('show_in_results', $field), 'export writes show_in_results: ' . $field['name']);
+                $field['show_in_results'] = 0;   // as in an export from before 1.47.0
+                $fields++;
+            }
+        }
+        unset($fd, $field);
+        $data['tournament']['slug'] = 'it-n33-imp';
+        importDefinition($jar, $token, json_encode($data));
+        $imported = one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-n33-imp%' ORDER BY id DESC LIMIT 1");
+        check($imported !== null, 'an older export with show_in_results did not import');
+        check($fields > 0 && rowCount('form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id', "fd.tournament_id = {$imported['id']}") === $fields, 'imported field count');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n33%'");
+    }
+});
+
 $T('[N19] a v2 export (recipients by code) imports with the codes resolved to ids; a code that matches nothing is flagged and reported', function () {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");
@@ -2396,9 +2421,9 @@ $T('[N16-C] save preview: field rename, removed choices and type change, with th
     $now = date('Y-m-d H:i:s');
     try {
         $size = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'name' => 'shirt-size', 'help_text' => '',
-            'required' => 0, 'options' => json_encode(['S', 'M', 'L']), 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'required' => 0, 'options' => json_encode(['S', 'M', 'L']), 'sort_order' => 5, 'created' => $now, 'modified' => $now]);
         $events = ins('regforms_form_fields', ['form_definition_id' => $x['student'], 'field_type' => 'CHECKBOX', 'label' => 'Events', 'name' => 'events', 'help_text' => '',
-            'required' => 0, 'options' => json_encode(['Oral Argument', 'Written']), 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'required' => 0, 'options' => json_encode(['Oral Argument', 'Written']), 'sort_order' => 5, 'created' => $now, 'modified' => $now]);
         resetThrottle();
         $root = uuid();
         $kid = uuid();
@@ -2619,7 +2644,7 @@ function teamFixture(string $tag, array $teams = [], string $status = 'open'): a
     $t = ins('regforms_tournaments', ['title' => 'IT Teams ' . $tag, 'slug' => 'it-team-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
-        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'team-number', 0);
@@ -2909,7 +2934,7 @@ $T('[N9] removing or renaming an event choice lists the schedule fields and bloc
     $x = teamFixture('n9i');
     $now = date('Y-m-d H:i:s');
     $wa = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE', 'label' => 'WA Self', 'name' => 'wa-self', 'help_text' => '', 'required' => 0,
-        'field_config' => json_encode(['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 15, 'passingTime' => 0, 'timeslots' => []]), 'sort_order' => 1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_config' => json_encode(['fullName' => 'Written Advocacy', 'abbreviation' => 'WA', 'length' => 15, 'passingTime' => 0, 'timeslots' => []]), 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
     try {
         // "Written Advocacy" renamed to "Written Argument", "Rocks" removed
         $preview = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_events'], 'name' => 'events', 'label' => 'Events', 'field_type' => 'CHECKBOX',
@@ -2952,7 +2977,7 @@ function solverFixture(string $tag, string $status = 'open'): array
     $t = ins('regforms_tournaments', ['title' => 'IT Solver ' . $tag, 'slug' => 'it-solver-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null, string $label = '') => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
-        'label' => $label ?: ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'label' => $label ?: ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'team-number', 0);
@@ -3316,7 +3341,7 @@ $T('[Solver] Apply is not offered, and refused, when it cannot tell who is regis
         // A choice field with the same choices, but on the team form: no student answer would be read
         'Student Events Field on the team form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.studentEventsFieldId', "
             . ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'CHECKBOX', 'label' => 'Team Events', 'name' => 'team-events', 'help_text' => '', 'required' => 0,
-                'options' => ['Oral Argument', 'Written Advocacy', 'Rocks'], 'field_config' => null, 'sort_order' => 9, 'show_in_results' => 1, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')])
+                'options' => ['Oral Argument', 'Written Advocacy', 'Rocks'], 'field_config' => null, 'sort_order' => 9, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')])
             . ") WHERE id = {$x['sched']}"),
             'The Student Events field must be a field of a sub-form of the team form "Team"'],
         'Team Number Field on the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.teamNumberFieldId', {$x['f_name']}) WHERE id = {$x['sched']}"),
@@ -3629,7 +3654,7 @@ $T('[#6][Solver] a schedule question with a show rule: the solver proposes it on
         // "Will you bring a Rocks collection?" (Yes / No) before the Rocks check-in on the schedule form (the Arthropods case)
         q("UPDATE jos_regforms_form_fields SET sort_order = sort_order + 1 WHERE form_definition_id = {$x['sched']}");
         $bring = ins('regforms_form_fields', ['form_definition_id' => $x['sched'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Will you bring a Rocks collection?', 'name' => 'bring-rocks',
-            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
 
         // The admin may now give a schedule question a rule (the field save takes it)
         $f = one("SELECT * FROM jos_regforms_form_fields WHERE id = {$x['f_rocks']}");
@@ -3683,7 +3708,7 @@ $T('[#6][Solver] a schedule question with a show rule: the solver proposes it on
         check(!str_contains(solverCells($page)['2'][$x['f_oral']]['text'], 'Assumed'), 'a question without a rule flagged');
         // A chain: the source question itself shown only when the team form says so, and that is unanswered
         $setRule($bring, $kit = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Rocks kit ordered?', 'name' => 'rocks-kit',
-            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 5, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]));
+            'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 5, 'created' => $now, 'modified' => $now]));
         $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
         check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Assumed shown'), 'chain, nothing answered: ' . json_encode($cell));
         ins('regforms_submission_values', ['submission_id' => $x['sub']['3'], 'field_id' => $kit, 'value' => 'No']);
@@ -3725,7 +3750,7 @@ function rulesFixture(string $tag): array
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null, ?array $config = null)
         => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '',
-            'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $when = fn (int $source, string $op, string $value) => ['showWhen' => ['fieldId' => $source, 'op' => $op, 'value' => $value]];
     $x = ['t' => $t, 'slug' => 'it-rules-' . $tag];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Rules Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
@@ -3980,7 +4005,7 @@ $T('[N25] the order of questions and forms is saved by the editor\'s Save with i
         // A question added elsewhere since the page opened: a changed order refuses the whole save ...
         $now = date('Y-m-d H:i:s');
         $added = ins('regforms_form_fields', ['form_definition_id' => $x['student'], 'field_type' => 'TEXT', 'label' => 'Added elsewhere', 'name' => 'added', 'help_text' => '',
-            'required' => 0, 'sort_order' => 99, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'required' => 0, 'sort_order' => 99, 'created' => $now, 'modified' => $now]);
         $impact = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => ['id' => $x['student'], 'title' => 'Rules Student 3', 'code' => 'student', 'field_order' => $before]])['data'] ?? [];
         check(in_array($refused, $impact['refusals'] ?? [], true), 'the save preview does not refuse a stale order: ' . json_encode($impact));
         $page = $save(['title' => 'Rules Student 3', 'field_order' => $before]);
@@ -4092,12 +4117,12 @@ $T('[#6] summary page: a hidden question is left out of the entry; in the sub-fo
 $T('[#6] public answers: a hidden question is left out of the summary page, the #list and #table email blocks and the linked-form auto-fill, and is blank in [[field]] and #each; the page and the email show the same columns; a rule added after the answer was stored hides it too', function () {
     $x = rulesFixture('public');
     $now = date('Y-m-d H:i:s');
-    $ff = fn (int $form, string $type, string $label, string $name, int $sort, int $inResults = 1) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label,
-        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => $inResults, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label,
+        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $coach = $ff($x['team'], 'EMAIL', 'Coach email', 'coach-email', 10);
-    // "Show in results" off: left out of the summary page and the email blocks alike
-    $note = $ff($x['team'], 'TEXT', 'Office note', 'office-note', 11, 0);
-    $kid = $ff($x['student'], 'TEXT', 'Kid office note', 'kid-office-note', 20, 0);
+    // Every question an entry shows is on the summary page and in the email blocks (N33: no "Show in results")
+    $note = $ff($x['team'], 'TEXT', 'Office note', 'office-note', 11);
+    $kid = $ff($x['student'], 'TEXT', 'Kid office note', 'kid-office-note', 20);
     // Fill from (Starting value) takes the answer above, but not a hidden one
     $filled = $ff($x['perm'], 'TEXT', 'Team name (filled)', 'team-name', 10);
     $filledCompany = $ff($x['perm'], 'TEXT', 'Bus company (filled)', 'bus-company', 11);
@@ -4126,7 +4151,7 @@ $T('[#6] public answers: a hidden question is left out of the summary page, the 
         $mail = html_entity_decode(implode("\n", newMail($before)), ENT_QUOTES);
         $list = $part($mail, 'list');
         check(str_contains($list, 'Coming by bus?:</strong> No bus') && !str_contains($list, 'Bus company'), '#list: ' . $list);
-        $want = ['Student Name', 'Events', 'Partner', 'Pair-only note'];
+        $want = ['Student Name', 'Events', 'Partner', 'Pair-only note', 'Kid office note'];
         check($heads($part($mail, 'table')) === $want, '#table columns: ' . json_encode($heads($part($mail, 'table'))));
         check($part($mail, 'simple') === 'Company=;', '[[bus-company]] of a hidden question: ' . $part($mail, 'simple'));
         check($part($mail, 'each') === '<i>Cid:</i><i>Ann:Ben</i>', '#each: ' . $part($mail, 'each'));
@@ -4136,8 +4161,9 @@ $T('[#6] public answers: a hidden question is left out of the summary page, the 
         $page = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$root")['body'], ENT_QUOTES);
         check($heads($page) === $want, 'summary columns: ' . json_encode($heads($page)));
         check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $page, $dl) === 1 && !str_contains($dl[1], 'Bus company'), 'hidden question on the summary');
-        check(str_contains($dl[1], 'Coach email') && !str_contains($page, 'Office note') && !str_contains($page, 'Paid cash') && !str_contains($page, 'Allergy list'), 'a question not shown in results on the summary page');
-        check(!str_contains($mail, 'Paid cash') && !str_contains($mail, 'Allergy list'), 'a question not shown in results in the email blocks');
+        check(str_contains($dl[1], 'Coach email') && str_contains($dl[1], 'Office note') && str_contains($page, 'Paid cash') && str_contains($page, 'Allergy list'), 'every shown question on the summary page (N33)');
+        check(str_contains($list, 'Office note:</strong> Paid cash'), '#list without a question (N33): ' . $list);
+        check(str_contains($part($mail, 'table'), 'Allergy list'), '#table without a question (N33)');
 
         // A rule added after the answers were stored (simulated: answers stored for questions No bus hides)
         $cid = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$st[0]}'")['id'];
@@ -4194,11 +4220,11 @@ $T('[#6] show rules on the page: same-page sources go to the browser as rules; a
         $travel = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Rules Travel',
             'code' => 'travel', 'description' => '', 'sort_order' => 3, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
         ins('regforms_form_fields', ['form_definition_id' => $travel, 'field_type' => 'TEXT', 'label' => 'Trip', 'name' => 'trip', 'help_text' => '', 'required' => 0,
-            'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'sort_order' => 0, 'created' => $now, 'modified' => $now]);
         $traveler = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $travel, 'relationship_type' => 'sub_form', 'title' => 'Rules Traveler',
             'code' => 'traveler', 'description' => '', 'sort_order' => 4, 'max_instances' => 3, 'created' => $now, 'modified' => $now]);
         $pref = ins('regforms_form_fields', ['form_definition_id' => $traveler, 'field_type' => 'TEXT', 'label' => 'Seat preference', 'name' => 'seat-pref', 'help_text' => '',
-            'required' => 1, 'field_config' => ['showWhen' => ['fieldId' => $x['f_bus'], 'op' => 'is', 'value' => 'Yes, by bus']], 'sort_order' => 0, 'show_in_results' => 1,
+            'required' => 1, 'field_config' => ['showWhen' => ['fieldId' => $x['f_bus'], 'op' => 'is', 'value' => 'Yes, by bus']], 'sort_order' => 0,
             'created' => $now, 'modified' => $now]);
         $trip = $page("linked_to=$root&form=$travel");
         check(preg_match('#<template id="subFormTemplate_' . $traveler . '".*?</template>#s', $trip, $tm) === 1, 'no travelers template');
@@ -4323,7 +4349,7 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         $outside = ins('regforms_form_definitions', ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Rules Travel', 'code' => 'travel',
             'description' => '', 'sort_order' => 3, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
         ins('regforms_form_fields', ['form_definition_id' => $outside, 'field_type' => 'TEXT', 'label' => 'Driver', 'name' => 'driver', 'help_text' => '', 'required' => 0,
-            'field_config' => ['showWhen' => ['fieldId' => $x['f_bus'], 'op' => 'is', 'value' => 'Yes, by bus']], 'sort_order' => 0, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+            'field_config' => ['showWhen' => ['fieldId' => $x['f_bus'], 'op' => 'is', 'value' => 'Yes, by bus']], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
         q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'includes', 'value' => 'Pair Event']]) . "' WHERE id = (SELECT id FROM (SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = $outside) t)");
         $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['student']], 'GET')['data'] ?? [];
         check(count($p['refusals'] ?? []) === 1 && str_contains($p['refusals'][0], '"Driver" (Rules Travel) is shown only when "Events"'), 'preview refusals: ' . json_encode($p['refusals'] ?? null));
@@ -4402,8 +4428,7 @@ function fillFixture(string $tag): array
     $now = date('Y-m-d H:i:s');
     $q = fn (string $type, string $label, string $name, int $sort, ?int $source, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $x['perm'],
         'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options,
-        'field_config' => $source === null ? null : ['fillFrom' => ['fieldId' => $source, 'mode' => 'start']], 'sort_order' => $sort,
-        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_config' => $source === null ? null : ['fillFrom' => ['fieldId' => $source, 'mode' => 'start']], 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x['p_student'] = $q('TEXT', 'Student (from the coach)', 'kid-name', 10, $x['f_student']);
     $x['p_team'] = $q('TEXT', 'Team (from the coach)', 'squad', 11, $x['f_name']);
     $x['p_company'] = $q('TEXT', 'Bus company (from the coach)', 'company-copy', 12, $x['f_company']);
@@ -4649,10 +4674,10 @@ function oneCopyFixture(string $tag): array
     $x = rulesFixture($tag);
     $now = date('Y-m-d H:i:s');
     $x['f_coach'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'EMAIL', 'label' => 'Coach email', 'name' => 'coach-email',
-        'help_text' => '', 'required' => 0, 'sort_order' => 10, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'help_text' => '', 'required' => 0, 'sort_order' => 10, 'created' => $now, 'modified' => $now]);
     $q = fn (string $type, string $label, string $name, int $sort, int $source, string $mode, bool $req = false) => ins('regforms_form_fields', [
         'form_definition_id' => $x['perm'], 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => 'From the coach', 'required' => $req ? 1 : 0,
-        'field_config' => ['fillFrom' => ['fieldId' => $source, 'mode' => $mode]], 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_config' => ['fillFrom' => ['fieldId' => $source, 'mode' => $mode]], 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x['w_student'] = $q('TEXT', 'Student name (check)', 'student-check', 10, $x['f_student'], 'writeback', true);
     $x['w_bus'] = $q('MULTIPLE_CHOICE', 'Bus? (check)', 'bus-check', 11, $x['f_bus'], 'writeback');
     $x['w_coach'] = $q('EMAIL', 'Coach email (check)', 'coach-check', 12, $x['f_coach'], 'writeback');
@@ -4817,15 +4842,14 @@ $T('[#78][#80] the family\'s entry everywhere shows the earlier answers of its D
         $list = $part($mail, 'l');
         check(str_contains($list, 'Team (shown):</strong> Team R') && str_contains($list, 'Student name (check):</strong> Annie'), '#list: ' . $list);
 
-        // Later changes above show everywhere; Show in results off on Events (shown): not on the summary or in the email blocks
-        q("UPDATE jos_regforms_form_fields SET show_in_results = 0 WHERE id = {$x['d_events']}");
+        // Later changes above show everywhere
         ok(api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_name'] => 'Team R2', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches',
             $x['f_coach'] => 'coach-r@example.org'])]), 'team edit');
         $summary = html_entity_decode(http('GET', "/registration/{$x['slug']}?edit=$perm")['body'], ENT_QUOTES);
         check(preg_match('#<dl class="summary-fields">(.*?)</dl>#s', $summary, $dl) === 1, 'no summary list');
         $flat = preg_replace('/\s+/', ' ', strip_tags($dl[1]));
         check(str_contains($flat, 'Team (shown) Team R2') && str_contains($flat, 'Student name (check) Annie') && str_contains($flat, 'Bus company (shown) Big Coaches'), 'summary: ' . $flat);
-        check(!str_contains($flat, 'Events (shown)'), 'a question not shown in results is on the summary');
+        check(str_contains($flat, 'Events (shown)'), 'a Display only question missing from the summary');
 
         // Admin: CSV export of the permission form, values dialog, submission view
         // (the export walks down from the team: the forms on the way are selected too)
@@ -5106,7 +5130,7 @@ function importFixture(string $tag): array
     $x = oneCopyFixture($tag);
     $now = date('Y-m-d H:i:s');
     $x['f_grid'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'GRID', 'label' => 'Times', 'name' => 'times', 'help_text' => '',
-        'required' => 0, 'field_config' => json_encode(['rows' => ['Morning', 'Afternoon'], 'columns' => ['Yes', 'No']]), 'sort_order' => 11, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'required' => 0, 'field_config' => json_encode(['rows' => ['Morning', 'Afternoon'], 'columns' => ['Yes', 'No']]), 'sort_order' => 11, 'created' => $now, 'modified' => $now]);
     [$x['bus'], $x['bus_students']] = rulesSubmit($x, [$x['f_name'] => '=SUM(1)', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => "'Acme",
         $x['f_coach'] => 'bus@example.org', $x['f_grid'] => 'Morning: Yes | Afternoon: No'],
         [[$x['f_student'] => 'Ann', $x['f_events'] => 'Pair Event', $x['f_partner'] => 'Bo', $x['f_seat'] => '12'], [$x['f_student'] => 'Cy', $x['f_events'] => 'Solo Event']]);
@@ -5447,8 +5471,7 @@ function overviewFixture(string $tag, string $status = 'open'): array
     $t = ins('regforms_tournaments', ['title' => 'IT Overview ' . $tag, 'slug' => 'it-overview-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
-        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'sort_order' => $sort,
-        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Overview Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_name'] = $ff($x['team'], 'LIST', 'Team Name', 'team-name', 0, ['Alpha', 'Beta', 'Gamma', 'Delta']);
@@ -5702,7 +5725,7 @@ function reminderFixture(string $tag, string $status = 'open'): array
     $x = overviewFixture($tag, $status);
     $now = date('Y-m-d H:i:s');
     $field = fn (int $form, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => 'EMAIL',
-        'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x['f_coach'] = $field($x['team'], 'Coach Email', 'coach-email', 9);
     $x['f_gemail'] = $field($x['student'], 'Guardian Email', 'guardian-email', 9);
     foreach (['alpha' => 'a', 'beta' => 'b', 'zeta' => 'z', 'gamma' => 'g'] as $k => $addr) {
@@ -5972,8 +5995,7 @@ function blockClashFixture(string $tag): array
     $t = ins('regforms_tournaments', ['title' => 'IT Block clash ' . $tag, 'slug' => 'it-blockclash-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
-        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'options' => $options, 'sort_order' => $sort,
-        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'options' => $options, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t, 'slug' => 'it-blockclash-' . $tag];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
@@ -6020,8 +6042,7 @@ function conflictFixture(string $tag, bool $allowOral = false, ?array $oralTimes
     $t = ins('regforms_tournaments', ['title' => 'IT Conflicts ' . $tag, 'slug' => 'it-conflicts-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
-        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort,
-        'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t, 'slug' => 'it-conflicts-' . $tag];
     $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0);
@@ -6205,7 +6226,7 @@ function reportFixture(string $tag, string $ann = 'Ann', bool $gate = false): ar
     q("UPDATE jos_regforms_form_fields SET required = 1 WHERE id IN ($oral, $mock)");
     q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.passingTime', 20) WHERE id = $mock");
     $x['f_teamname'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'LIST', 'label' => 'Team Name', 'name' => 'team-name', 'help_text' => '',
-        'required' => 0, 'options' => json_encode(['Owls', 'Hawks', 'Larks']), 'sort_order' => 1, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'required' => 0, 'options' => json_encode(['Owls', 'Hawks', 'Larks']), 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
     q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_teamname']} WHERE id = {$x['team']}");
     ins('regforms_submission_values', ['submission_id' => $x['team_id'], 'field_id' => $x['f_teamname'], 'value' => 'Owls']);
     $team = function (string $number, string $name, array $students) use ($x, $now): int {
@@ -6321,7 +6342,7 @@ function pinsEmails(array &$x): void
 {
     $now = date('Y-m-d H:i:s');
     $x['f_coach'] = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'EMAIL', 'label' => 'Coach Email', 'name' => 'coach-email', 'help_text' => '',
-        'required' => 0, 'sort_order' => 2, 'show_in_results' => 1, 'created' => $now, 'modified' => $now]);
+        'required' => 0, 'sort_order' => 2, 'created' => $now, 'modified' => $now]);
     ins('regforms_submission_values', ['submission_id' => $x['team_id'], 'field_id' => $x['f_coach'], 'value' => 'coach1@example.org']);
     ins('regforms_submission_values', ['submission_id' => $x['team2_id'], 'field_id' => $x['f_coach'], 'value' => 'coach2@example.org']);
     $tpl = fn (string $event, string $subject) => ins('regforms_email_templates', ['form_definition_id' => $x['sched'], 'event' => $event, 'subject' => $subject,
@@ -6829,7 +6850,7 @@ $T('[BN3] bounce notices: fresh only, never to the bounced address, once, never 
     q("UPDATE jos_regforms_tournaments SET bcc_emails = 'tournament-bcc@example.org, family@example.invalid' WHERE id = {$f['t']}");
     // A question whose code is one of the notice's placeholders: the notice's own value wins
     $clash = ins('regforms_form_fields', ['form_definition_id' => $f['team'], 'field_type' => 'TEXT', 'label' => 'Clash', 'name' => 'failedSubject', 'help_text' => '',
-        'required' => 0, 'sort_order' => 99, 'show_in_results' => 0, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+        'required' => 0, 'sort_order' => 99, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
     $sendOf = function (int $sid) use ($tpl) {
         $log = one("SELECT id, message_id FROM jos_regforms_email_log WHERE submission_id = $sid AND template_id = $tpl AND source <> 'notice' ORDER BY id DESC LIMIT 1");
         check(!empty($log['message_id']), 'no logged send of the notice template');

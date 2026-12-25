@@ -94,7 +94,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 
         <?php if (!empty($group['entries'])) :
             // The same columns and values as the email's [[#table]] (ShownAnswers::table)
-            $table = ShownAnswers::table(array_column($group['entries'], 'fields'), true);
+            $table = ShownAnswers::table(array_column($group['entries'], 'fields'));
             $headers = $table['columns'];
 
             // Collect linked form titles for status columns

@@ -36,7 +36,7 @@ final class ShownAnswers
 
     /**
      * The shown questions of an entry, in form order (display-only types left out), answered or not:
-     * [['fieldId', 'code', 'label', 'type', 'sort', 'inResults', 'value' (stored, '' = none), 'text' (as shown)], ...]
+     * [['fieldId', 'code', 'label', 'type', 'sort', 'value' (stored, '' = none), 'text' (as shown)], ...]
      */
     public function entry(int $submissionId): array
     {
@@ -56,7 +56,7 @@ final class ShownAnswers
             }
             $value = (string) ($shown[$id] ?? '');
             $out[] = ['fieldId' => (int) $id, 'code' => (string) $field->name, 'label' => (string) $field->label,
-                'type' => (string) $field->field_type, 'sort' => (int) $field->sort_order, 'inResults' => (bool) (int) $field->show_in_results,
+                'type' => (string) $field->field_type, 'sort' => (int) $field->sort_order,
                 'value' => $value, 'text' => self::text((string) $field->field_type, $value)];
         }
 
@@ -131,18 +131,18 @@ final class ShownAnswers
 
     /**
      * A table of entries of one form: a column for every question shown in at least one entry, in form order;
-     * '' where an entry does not show it. $resultsOnly: only questions marked "Show in results".
+     * '' where an entry does not show it.
      *
      * @param array[] $entries entry() of each entry
      * @return array{columns: array<int, string>, rows: array<int, array<int, string>>} columns: field id => label
      */
-    public static function table(array $entries, bool $resultsOnly = false): array
+    public static function table(array $entries): array
     {
         $labels = [];
         $sort = [];
         foreach ($entries as $entry) {
             foreach ($entry as $q) {
-                if (($resultsOnly && !$q['inResults']) || isset($labels[$q['fieldId']])) {
+                if (isset($labels[$q['fieldId']])) {
                     continue;
                 }
                 $labels[$q['fieldId']] = $q['label'];

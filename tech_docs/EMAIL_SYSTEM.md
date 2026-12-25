@@ -19,8 +19,8 @@
 | Syntax | Resolves To | Valid For |
 |--------|-------------|-----------|
 | `[[#each:form-code]]...[[/each]]` | Loop over child submissions matching form code. `[[field-code]]` inside resolves per child. | Sub-form children |
-| `[[#table:form-code]]` | HTML `<table>` of child submissions: the summary page's table (fields with `show_in_results=1`). A column for every such question shown in at least one entry, in form order; blank where an entry hides it. | Sub-form children |
-| `[[#list:form-code]]` | `<strong>Label:</strong> value<br>` for each field with `show_in_results=1` the entry shows (a hidden question is left out). | Own form or parent form |
+| `[[#table:form-code]]` | HTML `<table>` of child submissions: the summary page's table. A column for every question shown in at least one entry, in form order; blank where an entry hides it. | Sub-form children |
+| `[[#list:form-code]]` | `<strong>Label:</strong> value<br>` for each field the entry shows (a hidden question is left out). | Own form or parent form |
 | `[[#linkedFormURL:form-code]]` | URL to the linked form submission page with FK reference. | Linked child forms |
 
 ---

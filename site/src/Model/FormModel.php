@@ -988,8 +988,8 @@ class FormModel extends BaseDatabaseModel
     {
         $db = $this->getDatabase();
 
-        // As in the email blocks: hidden questions and those not marked "Show in results" left out
-        $fields = array_values(array_filter($this->shownAnswers()->entry((int) $submission->id), fn ($q) => $q['inResults']));
+        // As in the email blocks: questions a rule hides left out
+        $fields = $this->shownAnswers()->entry((int) $submission->id);
         $childDefs = $this->getChildFormDefinitions((int) $submission->form_def_id);
 
         $subFormGroups = [];

@@ -588,8 +588,8 @@ class EmailService
                     return '<p><em>No entries.</em></p>';
                 }
 
-                // The summary page's table (ShownAnswers::table), questions marked "Show in results"
-                $table = ShownAnswers::table(array_map(fn ($c) => $this->shownAnswers()->entry((int) $c->id), $childSubmissions), true);
+                // The summary page's table (ShownAnswers::table)
+                $table = ShownAnswers::table(array_map(fn ($c) => $this->shownAnswers()->entry((int) $c->id), $childSubmissions));
                 if (!$table['columns']) {
                     return '';
                 }
@@ -655,12 +655,10 @@ class EmailService
                     return $matches[0];
                 }
 
-                // As on the summary page (ShownAnswers::entry), questions marked "Show in results"
+                // As on the summary page (ShownAnswers::entry)
                 $html = '';
                 foreach ($this->shownAnswers()->entry($target) as $q) {
-                    if ($q['inResults']) {
-                        $html .= '<strong>' . self::escapeValue($q['label']) . ':</strong> ' . self::escapeValue($q['text']) . '<br>';
-                    }
+                    $html .= '<strong>' . self::escapeValue($q['label']) . ':</strong> ' . self::escapeValue($q['text']) . '<br>';
                 }
 
                 return $html;

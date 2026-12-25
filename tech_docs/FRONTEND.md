@@ -84,7 +84,8 @@ The summary page, the email placeholders and *Fill from* read answers through on
   blank where an entry does not show it (`ShownAnswers::table()`).
 - **Values**: a picked timeslot reads as its time (`09:00:selected` → `09:00 AM`), on the page and in emails;
   other answers as stored (`ShownAnswers::text()`).
-- **Which questions**: those marked *Show in results*, on the summary page and in the email blocks alike.
+- **Which questions**: every question the entry shows, on the summary page and in the email blocks alike (no
+  *Show in results* switch since 1.47.0, N33).
 - Admin screens (Submissions, CSV, the linked values dialog) show every stored answer.
 - **Display only** (#78, partial `display_only.php`): the earlier answer as read-only text ("—" when empty), with
   `data-display-only` (no input; `submit-responses.js` skips it). **Write back** (#80): the question renders with

@@ -326,11 +326,6 @@ if (!empty($this->item->field_config)) {
         <!-- Sidebar settings -->
         <div class="col-lg-4">
             <fieldset class="options-form">
-                <legend><?php echo Text::_('COM_REGFORMS_SETTINGS'); ?></legend>
-                <?php echo $this->form->renderField('show_in_results'); ?>
-            </fieldset>
-
-            <fieldset class="options-form mt-3">
                 <legend>Advanced</legend>
                 <details id="rawConfigDetails" class="regforms-collapsible">
                     <summary>Raw configuration (JSON)</summary>

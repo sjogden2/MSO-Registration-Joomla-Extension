@@ -62,7 +62,6 @@ CREATE TABLE IF NOT EXISTS `#__regforms_form_fields` (
     `validation_rules` JSON DEFAULT NULL COMMENT 'Custom validation config',
     `field_config` JSON DEFAULT NULL COMMENT 'Type-specific config: columns, rows, min, max, scale labels, media URL',
     `sort_order` INT NOT NULL DEFAULT 0,
-    `show_in_results` TINYINT(1) NOT NULL DEFAULT 1,
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
