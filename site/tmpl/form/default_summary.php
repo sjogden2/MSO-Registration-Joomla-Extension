@@ -39,7 +39,11 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 }
 ?>
 
-<div class="com-regforms com-regforms-summary">
+<div class="com-regforms com-regforms-summary" id="regformsSummary">
+<?php // N30: the visitor's Table / List choice, applied before the entries are drawn (CSS shows one of the two) ?>
+<script>
+    try { if (localStorage.getItem('regforms.summaryView') === 'list') document.getElementById('regformsSummary').dataset.view = 'list'; } catch (e) {}
+</script>
 
 <div id="titleSection">
     <h1><?= $this->escape($data['formTitle']) ?></h1>
@@ -47,6 +51,13 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 
 <?php if ($statusNotice !== '') : ?>
 <p class="regforms-status-notice regforms-status-notice--<?= $this->escape($this->displayMode) ?>" role="status"><?= $this->escape($statusNotice) ?></p>
+<?php endif; ?>
+
+<?php if (array_filter($data['subFormGroups'], fn ($g) => !empty($g['entries']))) : ?>
+<div class="summary-view-switch" role="group" aria-label="Show entries as" hidden>
+    <button type="button" class="btn" data-view="table" aria-pressed="true">Table</button>
+    <button type="button" class="btn" data-view="list" aria-pressed="false">List</button>
+</div>
 <?php endif; ?>
 
 <!-- Root submission values -->
@@ -107,7 +118,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                 }
             }
         ?>
-            <table class="responsive-table">
+            <table class="responsive-table summary-view-table">
                 <thead>
                     <tr>
                         <?php foreach ($headers as $header) : ?>
@@ -180,6 +191,42 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                     <?php endforeach; ?>
                 </tbody>
             </table>
+
+            <?php // List view (N30): each entry as its own list, the questions it shows, as on the root entry ?>
+            <div class="summary-view-list">
+                <?php foreach ($group['entries'] as $e => $entry) :
+                    $name = array_values($table['rows'][$e])[0] ?? '';
+                ?>
+                    <section class="summary-entry">
+                        <h3><?= $this->escape($name !== '' ? $name : $group['formTitle'] . ' ' . ($e + 1)) ?></h3>
+                        <dl class="summary-fields">
+                            <?php foreach ($entry['fields'] as $field) : ?>
+                                <dt><?= $this->escape($field['label']) ?></dt>
+                                <dd><?= $this->escape($field['text'] !== '' ? $field['text'] : "\u{2014}") ?></dd>
+                            <?php endforeach; ?>
+                            <?php foreach ($entry['linkedForms'] as $lf) : ?>
+                                <dt><?= $this->escape($lf['formTitle']) ?></dt>
+                                <dd><?php if ($lf['submitted']) : ?><span class="status-submitted">Submitted</span><?php else : ?><span class="status-not-submitted">Not submitted</span><?php endif; ?></dd>
+                            <?php endforeach; ?>
+                            <?php foreach ($entry['subFormGroups'] ?? [] as $nestedGroup) :
+                                if (empty($nestedGroup['entries'])) {
+                                    continue;
+                                }
+                            ?>
+                                <dt><?= $this->escape($nestedGroup['formTitle']) ?> (<?= count($nestedGroup['entries']) ?>)</dt>
+                                <dd><?= $this->escape(implode(', ', array_map(fn ($n) => (!empty($n['fields']) ? $n['fields'][0]['text'] : '') ?: $n['uuid'], $nestedGroup['entries']))) ?></dd>
+                            <?php endforeach; ?>
+                        </dl>
+                        <div class="summary-actions">
+                            <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $rootUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
+                            <?php if ($canWrite) : ?>
+                                <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
+                                <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
+                            <?php endif; ?>
+                        </div>
+                    </section>
+                <?php endforeach; ?>
+            </div>
         <?php else : ?>
             <p>No entries yet.</p>
         <?php endif; ?>
@@ -269,6 +316,25 @@ document.addEventListener('DOMContentLoaded', function() {
         .catch(err => {
             loadingScreen.setLoading(false);
             openErrorDialog('Failed to delete entry: ' + err.message, err.stack);
+        });
+    }
+
+    // Table / List (N30): per visitor, remembered in this browser
+    const summary = document.getElementById('regformsSummary');
+    const viewSwitch = summary.querySelector('.summary-view-switch');
+    if (viewSwitch) {
+        const show = (view) => {
+            if (view === 'list') summary.dataset.view = 'list';
+            else delete summary.dataset.view;
+            viewSwitch.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === (view === 'list' ? 'list' : 'table'))));
+        };
+        show(summary.dataset.view);
+        viewSwitch.hidden = false;
+        viewSwitch.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-view]');
+            if (!btn) return;
+            show(btn.dataset.view);
+            try { localStorage.setItem('regforms.summaryView', btn.dataset.view); } catch (err) {}
         });
     }
 

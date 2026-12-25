@@ -197,3 +197,62 @@
     margin: 0.25em 0;
     padding-left: 1.5em;
 }
+
+/* Table / List (N30): one of the two per sub-form group, by the visitor's choice */
+.com-regforms-summary:not([data-view="list"]) .summary-view-list,
+.com-regforms-summary[data-view="list"] .summary-view-table {
+    display: none;
+}
+
+.com-regforms-summary .summary-view-switch {
+    display: inline-flex;
+    margin: 0 0 1em;
+}
+
+.com-regforms-summary .summary-view-switch[hidden] {
+    display: none;
+}
+
+.com-regforms-summary .summary-view-switch .btn {
+    border-radius: 0;
+}
+
+.com-regforms-summary .summary-view-switch .btn:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+.com-regforms-summary .summary-view-switch .btn:last-child {
+    border-radius: 0 4px 4px 0;
+    border-left: none;
+}
+
+.com-regforms-summary .summary-view-switch .btn[aria-pressed="true"] {
+    background: var(--rf-accent);
+    border-color: var(--rf-accent);
+    color: var(--rf-text-white);
+}
+
+.com-regforms-summary .summary-entry {
+    border: 1px solid var(--rf-border-light);
+    border-radius: 4px;
+    padding: 0.75em 1em;
+    margin: 0.75em 0;
+}
+
+.com-regforms-summary .summary-entry:nth-child(even) {
+    background-color: var(--rf-surface);
+}
+
+.com-regforms-summary .summary-entry h3 {
+    font-size: 1.1rem;
+    margin: 0 0 0.25em;
+}
+
+.com-regforms-summary .summary-entry .summary-fields {
+    margin-bottom: 0.5em;
+}
+
+.com-regforms-summary .summary-entry .summary-actions {
+    margin-top: 0.5em;
+    flex-wrap: wrap;
+}

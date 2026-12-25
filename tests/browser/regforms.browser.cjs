@@ -1342,6 +1342,42 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('summary page: Table / List (N30) shows sub-form entries either way, remembered in this browser; table by default', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--block-clash-fixture', 'n30'));
+        const p = await ctx.newPage();
+        const errs = [];
+        collectErrors(p, errs);
+        const shown = (sel) => p.locator(sel).first().isVisible();
+        try {
+            await p.goto(`${SITE}/registration/${x.slug}?edit=${x.stored_team}`);
+            const sw = p.locator('.summary-view-switch');
+            assert(await sw.isVisible() && await sw.getAttribute('aria-label') === 'Show entries as', 'no switch');
+            assert(await shown('table.summary-view-table') && !(await shown('.summary-view-list')), 'default is not the table');
+            assert(await sw.locator('[data-view="table"]').getAttribute('aria-pressed') === 'true', 'Table not pressed');
+
+            await sw.locator('[data-view="list"]').click();
+            assert(!(await shown('table.summary-view-table')) && await shown('.summary-view-list'), 'List did not switch');
+            const entry = p.locator('.summary-entry').first();
+            assert(await entry.locator('h3').innerText() === 'Stored Kid', 'entry heading: ' + await entry.locator('h3').innerText());
+            const dl = (await entry.locator('dl').innerText()).replace(/\s+/g, ' ');
+            assert(dl.includes('Student Name Stored Kid') && dl.includes('Events Birds | Rockets'), 'entry list: ' + dl);
+            assert(await entry.locator('.btn-edit').count() === 1 && await entry.locator('.btn-delete').count() === 1, 'entry actions');
+            assert(await sw.locator('[data-view="list"]').getAttribute('aria-pressed') === 'true', 'List not pressed');
+
+            // Remembered: a reload opens as a list
+            await p.reload();
+            assert(await shown('.summary-view-list') && !(await shown('table.summary-view-table')), 'List not remembered');
+            await p.locator('.summary-view-switch [data-view="table"]').click();
+            assert(await shown('table.summary-view-table') && await p.evaluate(() => localStorage.getItem('regforms.summaryView')) === 'table', 'back to Table');
+            assert(errs.length === 0, 'JS errors: ' + errs.join('; '));
+        } finally {
+            await p.evaluate(() => localStorage.removeItem('regforms.summaryView')).catch(() => {});
+            run('--block-clash-fixture', 'n30', 'delete');
+            await p.close();
+        }
+    });
+
     await test('block-event clashes (N8): the page checks exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
         const cases = JSON.parse(require('fs').readFileSync(path.join(__dirname, '../Unit/block-clash-cases.json'), 'utf8'));
