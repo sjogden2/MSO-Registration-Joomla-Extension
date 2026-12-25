@@ -3250,6 +3250,26 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
     });
 
+    await test('admin: multi-column editor - a Limit per row, kept through sort and a key change, saved by key', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = mcFixture('browser-limits');
+        const config = JSON.parse(run(['--field-config', String(x.f_team)]));
+        run(['--field-config', String(x.f_team), JSON.stringify({ ...config, optionLimits: { 30: 2 } })]);
+        const limits = () => admin.locator('#mcRowsTable tbody .rf-mc-limit').evaluateAll((is) => is.map((i) => i.value));
+        await admin.goto(mcEditUrl(x));
+        assert(JSON.stringify(await limits()) === JSON.stringify(['', '2', '']), 'stored limits: ' + JSON.stringify(await limits()));
+        await admin.locator('#mcRowsTable tbody tr').nth(2).locator('.rf-mc-limit').fill('5');
+        await admin.selectOption('#mcSortColumn', '1');
+        await admin.click('#mcSort');
+        assert(JSON.stringify((await mcRows()).map((r) => r[1])) === JSON.stringify(['31', '29', '30']) && JSON.stringify(await limits()) === JSON.stringify(['5', '', '2']), 'after sort: ' + JSON.stringify(await limits()));
+        await admin.locator('#mcRowsTable tbody tr').nth(2).locator('.rf-mc-cell').nth(1).fill('32');
+        await toolbar('formfield.apply');
+        const saved = JSON.parse(run(['--field-config', String(x.f_team)]));
+        assert(JSON.stringify(saved.optionLimits) === JSON.stringify({ 31: 5, 32: 2 }), 'saved limits: ' + JSON.stringify(saved.optionLimits));
+        assert(JSON.stringify(await limits()) === JSON.stringify(['5', '', '2']), 'reloaded limits: ' + JSON.stringify(await limits()));
+        await toolbar('formfield.cancel');
+    });
+
     await test('admin: multi-column editor - columns, key, rows, paste, sort by any column, drag; problems block Save; the saved table is canonical', async () => {
         const x = mcFixture('browser-edit');
         await admin.goto(mcEditUrl(x));

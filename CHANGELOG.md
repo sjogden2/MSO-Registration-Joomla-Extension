@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.64.0] - Unreleased
+
+Option limits on a multi-column question (plan Phase 13b step 5b, M6). No database change.
+
+### Added
+- A **Limit** per row in the multi-column question's editor: how many entries may choose that row. On the form a full
+  row shows *(Full)* and cannot be chosen; the server refuses it on submit, edit, write back and CSV import, naming the
+  row (*The option "Oakbrook Second — 30 — Alternate" has reached its capacity limit*). Limits are stored by the row's
+  key and follow the row through sorting and key changes.
+
 ## [1.63.0] - Unreleased
 
 Show rules on a multi-column question (plan Phase 13b step 5, M5). No database change.

@@ -8342,6 +8342,43 @@ $T('[13b-5a] a show rule on a column of a multi-column question: the server and 
     }
 });
 
+$T('[13b-5b] option limits on a multi-column question: one per row by its key; a full row is refused and shown (Full) on the page; an edit keeping it is fine; the editor keeps the limits of rows in the table only', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('limit');
+    $stored = fn () => json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = {$x['f_team']}")['field_config'], true);
+    $save = fn (array $config) => editorApply($jar, $token, 'formfield', $x['f_team'], ['form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Team', 'name' => 'team',
+        'field_config' => json_encode($config)], '&form_definition_id=' . $x['team']);
+    try {
+        // The editor's save: limits of rows in the table kept (as numbers), others and 0 dropped
+        $save(['table' => mcTable(), 'optionLimits' => ['30' => '1', '29' => 0, 'gone' => 3, '31' => 2]]);
+        check(($stored()['optionLimits'] ?? null) === ['30' => 1, '31' => 2], 'stored limits: ' . json_encode($stored()['optionLimits'] ?? null));
+
+        // 30 once: the first takes it, the second is refused with the row named; 29 has no limit
+        [$first, $r] = mcSubmit($x, '30');
+        ok($r, 'first 30');
+        [, $r] = mcSubmit($x, '30');
+        rejected($r, 'The option "Oakbrook Second — 30 — Alternate" has reached its capacity limit', 'second 30');
+        ok(mcSubmit($x, '29')[1], '29 unlimited');
+        ok(mcSubmit($x, '29')[1], '29 twice');
+
+        // The page: 30 full and disabled, 31 open
+        $page = http('GET', '/registration/' . $x['slug'])['body'];
+        check(preg_match('#<option value="30" disabled>Oakbrook Second — 30 — Alternate \(Full\)</option>#u', $page) === 1, 'full row on the page');
+        check(preg_match('#<option value="31">Lakeview — 31</option>#u', $page) === 1, 'open row on the page');
+
+        // The entry holding 30 keeps it on edit; its edit page offers it (selected, not disabled)
+        ok(mcEdit($x, $first, '30'), 'edit keeping the full row');
+        $edit = http('GET', '/registration/' . $x['slug'] . '?edit_form=' . $first)['body'];
+        check(preg_match('#<option value="30" selected>Oakbrook Second — 30 — Alternate \(Full\)</option>#u', $edit) === 1, 'edit page: the held full row is not selected and enabled');
+        // ... and moving to 31 frees 30
+        ok(mcEdit($x, $first, '31'), 'move to 31');
+        ok(mcSubmit($x, '30')[1], '30 free again');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
 $T('[13b-3] [[code.column-code]] in emails (the table\'s current cells), valid in the template editor; a column code rename rewrites them; a field code rename keeps the column part', function () {
     [$jar, $token] = adminSession();
     $x = mcFixture('ph');
