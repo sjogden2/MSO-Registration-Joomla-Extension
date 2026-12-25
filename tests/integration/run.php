@@ -2412,6 +2412,62 @@ $T('[N35] a form\'s Display Name is what families see (page heading, sub-form he
     }
 });
 
+$T('[N34] [[#changes]] lists what an edit changed (shown questions, "Label: old → new"), without answers a rule cleared; empty when nothing changed, on submit and on resend; works with history off', function () {
+    $x = rulesFixture('n34');
+    $now = date('Y-m-d H:i:s');
+    $ff = fn (string $type, string $label, string $name, int $sort) => ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => $type, 'label' => $label,
+        'name' => $name, 'help_text' => '', 'required' => 0, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
+    $coach = $ff('EMAIL', 'Coach email', 'coach-email', 10);
+    $note = $ff('TEXT', 'Office note', 'office-note', 11);
+    $tpl = fn (string $event, string $subject) => ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => $event, 'subject' => $subject,
+        'body' => '<p>Hi</p><div id="changes">[[#changes]]</div>', 'recipient_fields' => json_encode(recipients($x['team'], ['coach-email'])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    $tpl('on_submit', 'N34 submitted');
+    $tpl('on_edit', 'N34 edited');
+    $changes = function (array $before): string {
+        $mail = html_entity_decode(implode("\n", newMail($before)), ENT_QUOTES);
+        return preg_match('#<div id="changes">(.*?)</div>#s', $mail, $m) ? $m[1] : '(no mail)';
+    };
+    try {
+        $before = mailFiles();
+        [$root, , $r] = rulesSubmit($x, [$x['f_name'] => 'Team C', $x['f_bus'] => 'Yes, by bus', $x['f_company'] => 'Big Coaches', $coach => 'n34-coach@example.org'], []);
+        ok($r, 'submit');
+        check($changes($before) === '', 'submit: ' . $changes($before));
+        $edit = fn (array $team) => api('form.update', ['submission_uuid' => $root, 'fields' => answers($team)]);
+
+        // Name and bus changed, a blank note answered; the bus company a rule now hides is cleared, not listed
+        $before = mailFiles();
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => 'Paid']), 'edit');
+        $want = "Team Name: Team C \u{2192} Team C2<br>Coming by bus?: Yes, by bus \u{2192} No bus<br>Office note: \u{2014} \u{2192} Paid";
+        check($changes($before) === $want, 'edit: ' . $changes($before));
+        check(rowCount('submission_values', "field_id = {$x['f_company']}") === 0, 'the hidden answer was not cleared');
+
+        // An answer is escaped like every answer in an email (no HTML, no [[placeholder]] from a family's text)
+        $before = mailFiles();
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => '<b>Paid</b> [[coach-email]]']), 'edit with markup');
+        $raw = implode("\n", newMail($before));
+        check(str_contains($raw, '&lt;b&gt;Paid&lt;/b&gt; &#91;&#91;coach-email&#93;&#93;') && !str_contains($raw, '<b>Paid'), 'not escaped: ' . (preg_match('#<div id="changes">(.*?)</div>#s', $raw, $m) ? $m[1] : $raw));
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => 'Paid']), 'edit back');
+
+        // Nothing changed: empty
+        $before = mailFiles();
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => 'Paid']), 'edit without changes');
+        check($changes($before) === '', 'unchanged: ' . $changes($before));
+
+        // History off: the same (built from the edit, not the history table); an answer removed reads "—"
+        q("UPDATE jos_regforms_tournaments SET track_history = 0 WHERE id = {$x['t']}");
+        $before = mailFiles();
+        ok($edit([$x['f_name'] => 'Team C2', $x['f_bus'] => 'No bus', $coach => 'n34-coach@example.org', $note => '']), 'edit, history off');
+        check($changes($before) === "Office note: Paid \u{2192} \u{2014}", 'history off: ' . $changes($before));
+
+        // Resend (the on_submit template): empty
+        $before = mailFiles();
+        ok(api('form.resendEmail', ['submission_uuid' => $root]), 'resend');
+        check($changes($before) === '', 'resend: ' . $changes($before));
+    } finally {
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
 $T('[N19] a v2 export (recipients by code) imports with the codes resolved to ids; a code that matches nothing is flagged and reported', function () {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-ren-v2%'");

@@ -25,6 +25,9 @@ final class Placeholders
     public const LIST = '/\[\[#list:(.+?)\]\]/';
     public const LINKED_URL = '/\[\[#linkedFormURL:(.+?)\]\]/';
 
+    /** [[#changes]]: what an edit changed (N34); a block, but names no form (tokens() reports it as 'other') */
+    public const CHANGES = '/\[\[\s*#changes\s*\]\]/';
+
     /** Block kinds that name a form code */
     public const BLOCK_KINDS = ['each', 'table', 'list', 'linkedFormURL'];
 

@@ -193,7 +193,7 @@ class EmailtemplateTable extends Table
     private function checkPlaceholders($db, string $subject, string $body): bool
     {
         // Block syntax not allowed in subject
-        $blockPatterns = ['#each', '#table', '#list', '#linkedFormURL', '#baseURL', '#editURL'];
+        $blockPatterns = ['#each', '#table', '#list', '#linkedFormURL', '#baseURL', '#editURL', '#changes'];
         foreach ($blockPatterns as $pattern) {
             if (stripos($subject, '[[' . $pattern) !== false) {
                 $this->setError("The subject line cannot contain [[{$pattern}]] blocks. These are only allowed in the email body.");
