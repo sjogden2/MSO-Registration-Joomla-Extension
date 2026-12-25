@@ -638,6 +638,28 @@ something else is refused, naming the other change.
   - Security and the full list of checks: `SECURITY.md` "CSV import".
 - Summary sub-form tables use `table-layout: fixed` with `overflow-wrap: anywhere` to constrain to parent width and wrap long strings.
 
+#### Problems
+
+What needs a look on a tournament's Submissions page (1.55.0, N36; `SubmissionProblems`), per root row, from the data
+its chips already carry:
+
+| Problem | Chip | Comes from |
+|---|---|---|
+| Duplicate | red | more than one entry chose the team (team field) |
+| Not on the list | amber | the answer to the team field is not one of its choices |
+| Schedule conflict | red | a conflict of the entry or one below it that no question allows |
+| Conflict accepted | amber (a warning) | conflicts every one of which a question allows |
+| Block clash | red | a student's events whose block-event times overlap for the team (N8 refuses new ones; entries stored before, or whose team's block slots moved since, keep theirs). On the team row the reason names the student (its first answer); the student's own row has the chip too |
+| Email failed / Bounced (… · notified) | red, amber once notified | the entry's or a lower entry's failed and bounced emails |
+
+Not registered teams and test entries are not problems. Where they show:
+- **Problems panel** above the table (collapsed, absent when there are none): the team (or the entry's first answer),
+  the chip, the reason in full, and a **Show** button that scrolls to the row and outlines it (clearing the filters
+  first when they hide it).
+- **Problem filter** in the filter bar: *Any problem* or one kind (with counts); in the URL like the other filters
+  (`problem=any|duplicate|not-on-list|conflict|conflict-accepted|block-clash|email`).
+- **Problems card** in the stats: the number of entries, the count per kind, and **Show only these**.
+
 ### Reminders (`view=reminders`)
 
 Plan Phase 7, U8 (1.31.0). Opened from **Send reminders** on a linked form's stats card on the Submissions page. Edit

@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\MVC\Model\ListModel;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
+use Joomla\Component\Regforms\Administrator\Service\SubmissionProblems;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\CMS\HTML\HTMLHelper;
@@ -232,6 +233,20 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // Block-event clashes (N8, stored before the refusal): a team row carries those of the entries below it, each
+        // named by its first answer (the student)
+        $clashesBelow = [];
+        $clashes = $this->blockClashesOf($tournamentId);
+        $labels = $this->entryLabels(array_keys($clashes));
+        foreach ($clashes as $entryId => $list) {
+            [$rootId] = $overview->rootOf($entryId);
+            if (isset($isRow[$rootId])) {
+                foreach ($list as $c) {
+                    $clashesBelow[$rootId][] = SubmissionProblems::clashLine($c, $entryId === $rootId ? '' : ($labels[$entryId] ?? 'Entry ' . $entryId));
+                }
+            }
+        }
+
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
@@ -253,6 +268,7 @@ class SubmissionsModel extends ListModel
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
                 'emailFlag' => $flag = EmailState::flag($emailItems[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
+                'blockClash' => $clashesBelow[(int) $sub->id] ?? null,
             ];
             foreach ($flag['tokens'] ?? [] as $token) {
                 $emailRows[$token]++;
@@ -317,11 +333,12 @@ class SubmissionsModel extends ListModel
         $subFormGroups = [];
         $linkedForms = [];
 
+        $clashes = $this->blockClashesOf((int) $submission->tournament_id);
         foreach ($childDefs as $childDef) {
             if ($childDef->relationship_type === 'sub_form') {
-                $subFormGroups[] = $this->buildSubFormGroup($submissionId, $childDef, $overview);
+                $subFormGroups[] = $this->buildSubFormGroup($submissionId, $childDef, $overview, $clashes);
             } elseif ($childDef->relationship_type === 'linked') {
-                $linkedForms[] = $this->buildLinkedFormStatus($submissionId, $childDef);
+                $linkedForms[] = $this->buildLinkedFormStatus($submissionId, $childDef, $clashes);
             }
         }
 
@@ -621,7 +638,7 @@ class SubmissionsModel extends ListModel
     /**
      * Build a sub-form group with all entries, field values, and nested counts.
      */
-    private function buildSubFormGroup(int $parentSubmissionId, object $childDef, SubmissionOverview $overview): array
+    private function buildSubFormGroup(int $parentSubmissionId, object $childDef, SubmissionOverview $overview, array $clashes = []): array
     {
         $db = $this->getDatabase();
 
@@ -664,6 +681,7 @@ class SubmissionsModel extends ListModel
                 'emailCount' => $emails[(int) $sub->id]['count'] ?? 0,
                 'emailFlag' => EmailState::flag($emailState[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflicts[(int) $sub->id] ?? []),
+                'blockClash' => self::clashLines($clashes[(int) $sub->id] ?? []),
             ];
         }
 
@@ -679,7 +697,7 @@ class SubmissionsModel extends ListModel
     /**
      * Build linked form status for a parent submission.
      */
-    private function buildLinkedFormStatus(int $parentSubmissionId, object $childDef): array
+    private function buildLinkedFormStatus(int $parentSubmissionId, object $childDef, array $clashes = []): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
@@ -708,7 +726,55 @@ class SubmissionsModel extends ListModel
             'emailCount' => $linked ? ($emails[(int) $linked->id]['count'] ?? 0) : 0,
             'emailFlag' => $linked ? EmailState::flag($emailState[(int) $linked->id] ?? [], self::emailTime(...)) : null,
             'scheduleConflict' => $linked ? self::conflictFlag($conflicts[(int) $linked->id] ?? []) : null,
+            'blockClash' => $linked ? self::clashLines($clashes[(int) $linked->id] ?? []) : null,
         ];
+    }
+
+    /** @var array<int, array> tournament id => ScheduleValidator::blockClashesOfTournament() */
+    private array $blockClashes = [];
+
+    /** Stored block-event clashes of a tournament (N8), once per request */
+    private function blockClashesOf(int $tournamentId): array
+    {
+        return $this->blockClashes[$tournamentId] ??= (new ScheduleValidator($this->getDatabase()))->blockClashesOfTournament($tournamentId);
+    }
+
+    /** An entry's own clashes as sentences, or null (the chip's title and the Problems panel) */
+    private static function clashLines(array $clashes): ?array
+    {
+        return $clashes ? array_map(fn ($c) => SubmissionProblems::clashLine($c), $clashes) : null;
+    }
+
+    /**
+     * What names an entry in a team row's problems: its first answer in form order (the student's name), else null.
+     *
+     * @param int[] $ids
+     * @return array<int, string>
+     */
+    private function entryLabels(array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        $db = $this->getDatabase();
+        $forms = $db->setQuery($db->getQuery(true)
+            ->select(['id', 'form_definition_id'])
+            ->from($db->quoteName('#__regforms_submissions'))
+            ->whereIn($db->quoteName('id'), array_map('intval', $ids)))->loadAssocList('id', 'form_definition_id') ?: [];
+        $values = $this->bulkLoadFieldValues(array_keys($forms));
+        $fields = [];
+        $out = [];
+        foreach ($forms as $id => $formId) {
+            foreach ($fields[$formId] ??= $this->getFormFieldDefs((int) $formId) as $field) {
+                $v = trim((string) ($values[$id][(int) $field->id] ?? ''));
+                if ($v !== '') {
+                    $out[(int) $id] = $v;
+                    break;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** A UTC time of the email log in the admin's time zone, for chip titles */

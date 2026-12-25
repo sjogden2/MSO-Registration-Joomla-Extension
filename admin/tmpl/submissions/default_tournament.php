@@ -71,6 +71,26 @@ $emailChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-c
 $conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
     ? '<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Conflict accepted</span>'
     : '<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Schedule conflict</span>');
+// Block-event clashes (N8) stored before the refusal, of the entry or one below it; the title lists them
+$clashChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-error regforms-block-clash" title="'
+    . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Block clash</span>';
+// Problems (N36): per root row, from the data its chips carry
+$teamCount = array_count_values(array_map(fn ($r) => (string) $r['team'], array_filter($rows, fn ($r) => $r['entry'] !== null && $r['team'] !== null)));
+$problems = [];
+foreach ($rows as $i => $row) {
+    $sub = $row['entry'] !== null ? $submissions[$row['entry']] : null;
+    $list = \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::of($sub, $row['status'], (string) $row['team'], $teamCount[(string) $row['team']] ?? 0);
+    if ($list && $sub !== null) {
+        $first = $fields ? (string) ($sub['values'][$fields[array_key_first($fields)]->label] ?? '') : '';
+        $problems[$sub['id']] = ['entry' => $hasTeams ? (string) $row['team'] : ($first !== '' ? $first : 'Entry ' . $sub['id']), 'list' => $list];
+    }
+}
+$problemKinds = [];
+foreach ($problems as $p) {
+    foreach ($p['list'] as $item) {
+        $problemKinds[$item['kind']] = ($problemKinds[$item['kind']] ?? 0) + 1;
+    }
+}
 $emailsButton = fn (int $id, int $count) => $count > 0
     ? '<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="' . $id . '" title="Emails (' . $count . ')" aria-label="Emails (' . $count . ')"><span class="icon-envelope" aria-hidden="true"></span></button>'
     : '';
@@ -233,6 +253,16 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             </div>
                         </div>
                     <?php endif; ?>
+                    <?php if ($problems) : ?>
+                        <div class="rf-stat rf-panel" id="problemsStat">
+                            <div class="rf-stat-label">Problems</div>
+                            <div class="rf-stat-value"><?php echo $n(count($problems)); ?> <span class="rf-stat-of"><?php echo count($problems) === 1 ? 'entry' : 'entries'; ?></span></div>
+                            <div class="rf-stat-note"><?php echo $this->escape(implode(' · ', array_map(fn ($k, $c) => \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS[$k][0] . ' ' . $c, array_keys($problemKinds), $problemKinds))); ?></div>
+                            <div class="rf-stat-actions">
+                                <?php echo $filterBtn('problem=any', 'Show only these (' . $n(count($problems)) . ')'); ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
                 <?php if (!$countTests && $hasTestEntries) : ?>
                     <p class="small text-muted" id="testEntriesNote">Test entries (made while the tournament was a draft) are not counted.</p>
@@ -244,6 +274,37 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                     <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
                 </div>
             <?php else : ?>
+              <?php if ($problems) : ?>
+                <details class="rf-problems mb-3" id="problemsPanel">
+                    <summary class="fw-semibold mb-2">Problems (<?php echo count($problems); ?> <?php echo count($problems) === 1 ? 'entry' : 'entries'; ?>)</summary>
+                    <table class="table table-sm rf-rows-middle mb-0" id="problemsTable">
+                        <thead>
+                            <tr>
+                                <th scope="col"><?php echo $hasTeams ? $this->escape($team['label']) : 'Entry'; ?></th>
+                                <th scope="col">Problem</th>
+                                <th scope="col">Details</th>
+                                <th scope="col"><span class="visually-hidden">Show</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($problems as $id => $p) : ?>
+                                <?php foreach ($p['list'] as $item) : ?>
+                                    <tr data-problem="<?php echo $item['kind']; ?>">
+                                        <td><?php echo $this->escape($p['entry']); ?></td>
+                                        <td><span class="badge rf-chip <?php echo $item['class']; ?>"><?php echo $this->escape($item['label']); ?></span></td>
+                                        <td class="rf-problem-text"><?php echo $this->escape($item['text']); ?></td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm rf-btn rf-icon-btn problem-jump" data-submission-id="<?php echo (int) $id; ?>" title="Show the entry in the table" aria-label="Show <?php echo $this->escape($p['entry']); ?> in the table">
+                                                <span class="icon-arrow-down" aria-hidden="true"></span>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </details>
+              <?php endif; ?>
               <div class="rf-filter-bar d-flex flex-wrap align-items-end gap-2 mb-2" id="submissionFilters">
                 <div>
                     <label class="form-label small mb-0" for="filterSearch">Search</label>
@@ -295,6 +356,20 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <option value="bounced">Bounced</option>
                             <option value="not-notified">Not notified</option>
                             <option value="notified">Notified</option>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <?php if ($problems) : ?>
+                    <div>
+                        <label class="form-label small mb-0" for="filterProblem">Problem</label>
+                        <select class="form-select form-select-sm" id="filterProblem" data-filter-key="problem">
+                            <option value="">Any</option>
+                            <option value="any">Any problem (<?php echo count($problems); ?>)</option>
+                            <?php foreach (\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS as $kind => [$label]) : ?>
+                                <?php if (!empty($problemKinds[$kind])) : ?>
+                                    <option value="<?php echo $kind; ?>"><?php echo $label; ?> (<?php echo (int) $problemKinds[$kind]; ?>)</option>
+                                <?php endif; ?>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                 <?php endif; ?>
@@ -351,7 +426,8 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                 <?php continue; ?>
                             <?php endif; ?>
                             <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
-                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?>>
+                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?><?php
+                                echo isset($problems[$sub['id']]) ? ' data-problems="' . implode(' ', array_unique(array_column($problems[$sub['id']]['list'], 'kind'))) . '"' : ''; ?>>
                                 <td>
                                     <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
                                         <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
@@ -361,6 +437,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                     echo $sub['isTest'] ? $testBadge : '';
                                     echo $emailChip($sub['emailFlag']);
                                     echo $conflictChip($sub['scheduleConflict']);
+                                    echo $clashChip($sub['blockClash']);
                                 ?></td>
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>

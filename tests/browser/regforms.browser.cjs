@@ -2597,6 +2597,46 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' }).getAttribute('aria-sort') === 'descending', 'aria-sort after reload');
     });
 
+    await test('admin: Problems (N36) - collapsed panel, Show clears hiding filters and points at the row, Problem filter and card in the URL, Block clash on the student', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--block-clash-fixture', 'n36b'));
+        try {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+            const panel = admin.locator('#problemsPanel');
+            assert(!(await panel.evaluate((d) => d.open)) && !(await admin.locator('#problemsTable').isVisible()), 'panel not collapsed');
+            await admin.click('#problemsPanel > summary');
+            assert(await admin.locator('#problemsTable tbody tr').count() === 1, 'panel rows');
+
+            // A search that hides the row: Show clears it and points at the row
+            await admin.fill('#filterSearch', 'nothing matches this');
+            const row = admin.locator('#rootSubmissionsTable > tbody > tr.submission-row[data-problems]');
+            assert(!(await row.isVisible()), 'search did not hide the row');
+            await admin.locator('#problemsTable .problem-jump').click();
+            await admin.waitForTimeout(600);
+            assert(await row.isVisible() && await admin.inputValue('#filterSearch') === '', 'Show did not clear the filters');
+            assert(await row.evaluate((tr) => tr.classList.contains('rf-row-target')), 'row not highlighted');
+            const box = await row.boundingBox();
+            assert(box.y >= 0 && box.y + box.height <= admin.viewportSize().height, 'row not in view');
+
+            // The card's button: Any problem, in the URL; the filter by kind
+            await admin.locator('#problemsStat .stat-filter-btn').click();
+            assert(await admin.inputValue('#filterProblem') === 'any' && new URL(admin.url()).hash.includes('problem=any'), 'card button: ' + new URL(admin.url()).hash);
+            assert(await admin.locator('#filterCount').innerText() === 'Showing 1 of 1', 'count: ' + await admin.locator('#filterCount').innerText());
+            await admin.selectOption('#filterProblem', 'block-clash');
+            assert(await row.isVisible(), 'kind filter hides the row');
+            await admin.click('#filterClear');
+
+            // The student's own chip in the expanded row
+            await row.locator('.toggle-expand').click();
+            const kid = admin.locator('tr.expanded-row .nested-table tbody tr.submission-row').first();
+            await kid.waitFor({ timeout: 10000 });
+            const title = await kid.locator('td.rf-flags .regforms-block-clash').getAttribute('title');
+            assert(/^"(Birds|Rockets)" \(.+\) and "(Birds|Rockets)" \(.+\) overlap for team 4701\.$/.test(title), 'student chip: ' + title);
+        } finally {
+            run('--block-clash-fixture', 'n36b', 'delete');
+        }
+    });
+
     await test('admin: submissions table layout (N37) - arrow alone and in line, chips in Flags, a cut answer opens the row at it (click and keyboard), nested tables alike', async () => {
         const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--overview-fixture', 'n37b', ...args]).toString();
         const x = JSON.parse(cli());
