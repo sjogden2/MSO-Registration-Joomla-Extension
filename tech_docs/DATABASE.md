@@ -341,9 +341,16 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   one case file `tests/Unit/multi-column-cases.json`): `table()`, `problems()` (the save check; the same words in the
   editor), `resolve()` / `text()` (an answer as shown, "School — 30 — Alternate", non-empty cells in column order),
   `answerToStored()`, `keepStored()`, `keys()`, `choices()`.
-- Checked on every save path: the field editor (`FormfieldTable::check()`) and the definition import. Not yet supported
-  on this type (the editor says so): Fill from, show rules on it, option limits, CSV export and import as columns,
-  `[[code.column-code]]` placeholders, team field and schedule team-number field (later steps of Phase 13b).
+- Checked on every save path: the field editor (`FormfieldTable::check()`) and the definition import.
+- **As a team** (1.58.0): the question can be a root form's **team field** and the schedule's **team number field**
+  (not its student name or events field: the form editor and the field editor refuse). The team is the **key**:
+  every reader of a stored team value goes through `TeamKeys::of($fieldId, $stored)` (`site/src/Service/TeamKeys.php`:
+  the key of a multi-column answer, a plain answer as it is, so an answer left from before a type change still
+  reads) — the schedule validator and block-event clashes, the solver, the report, team registrations, the
+  reminders. `TeamField::options()` of such a question is its key column, in table order (the expected teams).
+- Not yet supported on this type (the editor says so): Fill from, show rules on it, option limits, CSV export and import
+  as columns, `[[code.column-code]]` placeholders; pairs, block-event team lists and cutoffs picked from the rows
+  (later steps of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 

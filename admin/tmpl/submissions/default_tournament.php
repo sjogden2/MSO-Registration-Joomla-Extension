@@ -17,6 +17,10 @@ $rows = $this->rootData['rows'] ?? [];
 $team = $this->rootData['team'] ?? null;
 $stats = $this->rootData['stats'] ?? null;
 $hasTeams = $team !== null && $team['problem'] === null;
+// A multi-column team field (Phase 13b): one column per question column, at the front, in place of the one answer column
+$teamColumns = $hasTeams ? ($team['columns'] ?? null) : null;
+$teamFieldId = $teamColumns !== null ? (int) $team['fieldId'] : 0;
+$answerFields = array_values(array_filter($fields, fn ($f) => (int) $f->id !== $teamFieldId));
 $countTests = $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::DRAFT;
 $hasTestEntries = (bool) array_filter($submissions, fn ($s) => $s['isTest']);
 
@@ -44,6 +48,20 @@ $linkedCell = function (array $form, array $c): string {
 // Choice questions for the Answer filter (their options; Checkboxes hold several, separated by |)
 $choiceFields = [];
 foreach ($fields as $field) {
+    if ($field->field_type === \Joomla\Component\Regforms\Site\Service\MultiColumn::TYPE) {
+        // A multi-column question filters by what a cell holds: each column of the team field, else the row as shown
+        $table = \Joomla\Component\Regforms\Site\Service\MultiColumn::table($field->field_config ?? null);
+        if ((int) $field->id === $teamFieldId) {
+            foreach ($table['columns'] as $c) {
+                $values = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r[$c['id']] ?? '')), $table['rows']), fn ($v) => $v !== '')));
+                $choiceFields[] = ['id' => $field->id . '-c' . $c['id'], 'label' => $field->label . ' — ' . $c['label'], 'multi' => false, 'options' => $values];
+            }
+        } else {
+            $choiceFields[] = ['id' => (int) $field->id, 'label' => $field->label, 'multi' => false,
+                'options' => array_map(fn ($r) => \Joomla\Component\Regforms\Site\Service\MultiColumn::shown($table, $r), $table['rows'])];
+        }
+        continue;
+    }
     if (in_array($field->field_type, ['LIST', 'MULTIPLE_CHOICE', 'CHECKBOX'], true)) {
         $options = json_decode((string) $field->options, true);
         $choiceFields[] = ['id' => (int) $field->id, 'label' => $field->label, 'multi' => $field->field_type === 'CHECKBOX',
@@ -342,7 +360,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <select class="form-select form-select-sm" id="filterQuestion" data-filter-key="field">
                                 <option value="">Any question</option>
                                 <?php foreach ($choiceFields as $cf) : ?>
-                                    <option value="<?php echo (int) $cf['id']; ?>"><?php echo $this->escape($cf['label']); ?></option>
+                                    <option value="<?php echo $this->escape((string) $cf['id']); ?>"><?php echo $this->escape($cf['label']); ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <select class="form-select form-select-sm" id="filterAnswer" data-filter-key="answer" aria-label="Answer" disabled>
@@ -409,10 +427,13 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <?php if ($hasTeams) : ?>
                                 <?php echo $th('Status', 'chip', ' data-col-key="status"'); ?>
                             <?php endif; ?>
+                            <?php foreach ($teamColumns ?? [] as $c) : ?>
+                                <?php echo $th($c['label'], 'answer', ' data-col-key="field-' . $teamFieldId . '-c' . (int) $c['id'] . '"'); ?>
+                            <?php endforeach; ?>
                             <?php foreach ($linkedForms as $l) : ?>
                                 <?php echo $th($l['title'], 'chip', ' data-col-key="linked-' . (int) $l['id'] . '"'); ?>
                             <?php endforeach; ?>
-                            <?php foreach ($fields as $field) : ?>
+                            <?php foreach ($answerFields as $field) : ?>
                                 <?php echo $th($field->label, 'answer', ' data-col-key="field-' . (int) $field->id . '"'); ?>
                             <?php endforeach; ?>
                             <th scope="col" class="text-center">Sub-forms</th>
@@ -429,11 +450,14 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                     <td></td>
                                     <td class="rf-flags"></td>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
+                                    <?php foreach ($teamColumns ?? [] as $c) : ?>
+                                        <?php echo $answerCell((string) ($team['rowCells'][(string) $row['team']][$c['id']] ?? '')); ?>
+                                    <?php endforeach; ?>
                                     <?php foreach ($linkedForms as $l) : ?>
                                         <td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>
                                     <?php endforeach; ?>
-                                    <?php foreach ($fields as $field) : ?>
-                                        <?php echo $answerCell((int) $field->id === (int) $team['fieldId'] ? (string) $row['team'] : ''); ?>
+                                    <?php foreach ($answerFields as $field) : ?>
+                                        <?php echo $answerCell($teamColumns === null && (int) $field->id === (int) $team['fieldId'] ? (string) $row['team'] : ''); ?>
                                     <?php endforeach; ?>
                                     <td></td><td></td><td></td><td></td>
                                 </tr>
@@ -458,10 +482,13 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                 <?php if ($hasTeams) : ?>
                                     <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
                                 <?php endif; ?>
+                                <?php foreach ($teamColumns ?? [] as $c) : ?>
+                                    <?php echo $answerCell((string) ($sub['teamCells'][$c['id']] ?? '')); ?>
+                                <?php endforeach; ?>
                                 <?php foreach ($linkedForms as $l) : ?>
                                     <?php echo $linkedCell($l, $sub['linked'][$l['id']] ?? ['done' => 0, 'expected' => 0]); ?>
                                 <?php endforeach; ?>
-                                <?php foreach ($fields as $field) : ?>
+                                <?php foreach ($answerFields as $field) : ?>
                                     <?php echo $answerCell((string) ($sub['values'][$field->label] ?? '')); ?>
                                 <?php endforeach; ?>
                                 <td class="text-center">

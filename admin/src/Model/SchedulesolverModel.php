@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
+use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentMutex;
@@ -194,9 +195,10 @@ class SchedulesolverModel extends BaseDatabaseModel
         $teams = [];
         $duplicates = [];
         $withoutNumber = 0;
+        $keys = new TeamKeys($db);
         $draft = $tournament->status === 'draft';
         foreach ($this->loadRootSubmissions($tournamentId, (int) $rootForm->id, $draft) as $teamSub) {
-            $number = $teamNumberFieldId ? trim($this->loadValue((int) $teamSub->id, $teamNumberFieldId)) : '';
+            $number = $teamNumberFieldId ? $keys->of($teamNumberFieldId, $this->loadValue((int) $teamSub->id, $teamNumberFieldId)) : '';
             if ($number === '') {
                 $withoutNumber++;
                 continue;

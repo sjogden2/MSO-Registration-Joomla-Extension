@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Database\DatabaseInterface;
 
@@ -59,11 +60,12 @@ final class TeamRegistrations
             return array_column($rows, 'value', 'submission_id');
         };
         $teamOf = $values($teamFieldId);
+        $keys = new TeamKeys($db);
         $teams = [];
         foreach ($values($eventsFieldId) as $subId => $events) {
             // The nearest entry above (or the entry itself) that holds a team number
             for ($id = (int) $subId, $seen = 0; $id && !isset($teamOf[$id]) && $seen < 100; $id = $parentOf[$id] ?? 0, $seen++);
-            $team = trim((string) ($teamOf[$id] ?? ''));
+            $team = $keys->of($teamFieldId, (string) ($teamOf[$id] ?? ''));
             if ($team === '') {
                 continue;
             }

@@ -9,6 +9,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleReport;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 
 /**
@@ -78,6 +79,10 @@ class SchedulereportModel extends BaseDatabaseModel
             $out['labelTitle'] = (string) $db->setQuery($db->getQuery(true)->select($db->quoteName('label'))
                 ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . $labelFieldId))->loadResult();
             $labels = $this->values($rootIds, [$labelFieldId]);
+            $keys = new TeamKeys($db);
+            foreach ($labels as $rootId => $byField) {
+                $labels[$rootId][$labelFieldId] = $keys->text($labelFieldId, (string) ($byField[$labelFieldId] ?? ''));
+            }
         }
 
         // Each team's latest self-schedule entry (as the solver and the site read it) and its answers

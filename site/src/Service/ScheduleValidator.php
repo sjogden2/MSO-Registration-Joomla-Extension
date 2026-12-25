@@ -299,6 +299,7 @@ class ScheduleValidator
         };
 
         $teams = $values($parentIds, [$teamFieldId]);
+        $keys = new TeamKeys($db);
         $children = [];
         foreach (array_chunk($parentIds, 1000) as $chunk) {
             foreach ($db->setQuery($db->getQuery(true)
@@ -316,7 +317,7 @@ class ScheduleValidator
 
         $out = [];
         foreach ($parentIds as $parentId) {
-            $team = $teams[$parentId][$teamFieldId] ?? '';
+            $team = $keys->of($teamFieldId, (string) ($teams[$parentId][$teamFieldId] ?? ''));
             $students = [];
             foreach ($children[$parentId] ?? [] as $id) {
                 $events = $answers[$id][$eventsFieldId] ?? '';
@@ -407,7 +408,7 @@ class ScheduleValidator
                     continue;
                 }
             }
-            $team = trim((string) ($parentAnswers[$cfg['teamFieldId']] ?? $values[$cfg['teamFieldId']] ?? ''));
+            $team = (new TeamKeys($this->db))->of((int) $cfg['teamFieldId'], (string) ($parentAnswers[$cfg['teamFieldId']] ?? $values[$cfg['teamFieldId']] ?? ''));
             $clashes = BlockClash::find(BlockClash::blocksFor($cfg['blockEvents'], $team), $events);
             if ($clashes) {
                 throw new ValidationException(BlockClash::message($clashes, 'team ' . $team));
@@ -440,12 +441,13 @@ class ScheduleValidator
             // The team number: the entry's own answer (events and team on one form) or its parent's
             $ids = array_unique(array_merge(array_map(fn ($r) => (int) $r->id, $rows), array_map(fn ($r) => (int) $r->parent_submission_id, $rows)));
             $teams = [];
+            $keys = new TeamKeys($db);
             foreach ($db->setQuery($db->getQuery(true)
                 ->select(['submission_id', 'value'])
                 ->from($db->quoteName('#__regforms_submission_values'))
                 ->where($db->quoteName('field_id') . ' = ' . (int) $cfg['teamFieldId'])
                 ->whereIn($db->quoteName('submission_id'), array_values(array_filter($ids))))->loadObjectList() ?: [] as $t) {
-                $teams[(int) $t->submission_id] = trim((string) $t->value);
+                $teams[(int) $t->submission_id] = $keys->of((int) $cfg['teamFieldId'], (string) $t->value);
             }
             foreach ($rows as $r) {
                 $team = $teams[(int) $r->id] ?? $teams[(int) $r->parent_submission_id] ?? '';

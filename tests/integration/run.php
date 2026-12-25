@@ -12,7 +12,7 @@
  *        php tests/integration/run.php --n9-fixture <tag>   (browser tests: team-list tournament whose event names are not choices, JSON IDs)
  *        php tests/integration/run.php --solver-fixture <tag> [settings]   (browser tests: fresh Schedule Solver tournament it-solver-<tag>, JSON IDs)
  *        php tests/integration/run.php --team-fixture <tag>   (browser tests: fresh team-list tournament it-team-<tag> with registrations, JSON IDs)
- *        php tests/integration/run.php --mc-fixture <tag> [status]   (browser tests: fresh multi-column tournament it-mc-<tag>, JSON IDs)
+ *        php tests/integration/run.php --mc-fixture <tag> [status] [teams]   (browser tests: fresh multi-column tournament it-mc-<tag>, JSON IDs)
  *        php tests/integration/run.php --recipients <template id> <json>   (browser tests: store a recipient_fields value on an it-* template)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
@@ -530,7 +530,7 @@ if ($filter === '--team-fixture') {
 
 if ($filter === '--mc-fixture') {
     // Browser tests: a fresh multi-column tournament it-mc-<tag> (team question + coach email + note), JSON IDs
-    echo json_encode(mcFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'), preg_replace('/[^a-z]/', '', $argv[3] ?? 'open'))), "\n";
+    echo json_encode(mcFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'), preg_replace('/[^a-z]/', '', $argv[3] ?? 'open'), ($argv[4] ?? '') === 'teams')), "\n";
     exit(0);
 }
 
@@ -779,6 +779,7 @@ if ($filter === '--seed') {
     $f['fill'] = fillFixture('fill-gate');
     $f['oneCopy'] = oneCopyFixture('one-copy-gate');
     $f['mc'] = mcFixture('gate');
+    $f['mcTeam'] = mcFixture('gate-team', 'open', true);
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['fillFrom' => ['fieldId' => $f['fill']['f_photo_name'], 'mode' => 'start']]) . "' WHERE id = {$f['fill']['p_team']}");
     // A disabled template with its Failures and bounces section on (step 4b): the admin UI gate checks the open section
     $now = date('Y-m-d H:i:s');
@@ -3241,6 +3242,28 @@ $T('[Solver] the proposal keeps block events and capacity, leaves out test entri
         }
         check(str_contains($page, 'id="applyProposalBtn"') && fingerprintOf($page) !== '', 'no Apply button / fingerprint');
         check(solverSnapshot($x) === $before, 'viewing the proposal wrote something');
+    } finally {
+        dropSolverFixture($x);
+    }
+});
+
+$T('[13b-2] the solver reads a multi-column team number by its key: the same teams, slots and warnings as with plain numbers; a plain answer left from before the type change is read too', function () {
+    [$jar] = adminSession();
+    $x = solverFixture('mc2');
+    try {
+        $plain = solverCells(solverPage($jar, $x['t']));
+        $table = ['columns' => [['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'Team Number', 'code' => 'team-number']], 'key' => 2, 'nextId' => 3,
+            'rows' => array_map(fn ($n) => ['1' => "School $n", '2' => (string) $n], [1, 2, 3, 4])];
+        q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_number']}");
+        // Teams 1 and 2 keep their plain answer; 3 and 4 hold the stored row
+        foreach (['3', '4'] as $n) {
+            q("UPDATE jos_regforms_submission_values SET value = '" . json_encode(['1' => "School $n", '2' => $n]) . "' WHERE submission_id = {$x['sub'][$n]} AND field_id = {$x['f_number']}");
+        }
+        $page = solverPage($jar, $x['t']);
+        $cells = solverCells($page);
+        check(array_map('strval', array_keys($cells)) === ['1', '2', '3', '4'], 'teams shown: ' . json_encode(array_keys($cells)));
+        check(json_encode($cells) === json_encode($plain), 'a different proposal from the multi-column team number');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 team entry has no team number and is left out.') && !str_contains($page, '&quot;1&quot;'), 'warnings or stored row in the page');
     } finally {
         dropSolverFixture($x);
     }
@@ -5748,7 +5771,7 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
         $teamFieldOf = fn (int $form) => one("SELECT team_field_id v FROM jos_regforms_form_definitions WHERE id = $form")['v'];
 
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_notes']));
-        check(str_contains($page, 'must be a Dropdown or Multiple Choice question'), 'a Text question was not refused');
+        check(str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Multiple Choice question'), 'a Text question was not refused');
         check((int) $teamFieldOf($x['team']) === $x['f_name'], 'a refused save changed the team field');
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_vol']));
         check(str_contains($page, 'The team field must be a question of this form.'), 'a question of another form was not refused');
@@ -5982,7 +6005,7 @@ $T('[P7 dashboard] one root form, no team field: today\'s table plus a column pe
 
         q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_notes']} WHERE id = {$x['team']}");
         $page = http('GET', $url, null, [], $jar)['body'];
-        check(str_contains($page, 'id="teamFieldProblem"') && str_contains($page, 'must be a Dropdown or Multiple Choice question'), 'stale team field not reported');
+        check(str_contains($page, 'id="teamFieldProblem"') && str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Multiple Choice question'), 'stale team field not reported');
         // ... and not used: the entries as without a team field
         check(array_column(overviewTable($page)['rows'], 'status') === array_fill(0, 5, ''), 'a stale team field was used: ' . json_encode(array_column(overviewTable($page)['rows'], 'status')));
     } finally {
@@ -6130,6 +6153,25 @@ $T('[P7 reminders] every email send is logged: submit, edit, resend, failure, no
     check(($r = adminJson($jar, $token, 'submissions.deleteEntry', ['submission_id' => $rootId]))['success'] ?? false, 'delete: ' . json_encode($r));
     check(rowCount('email_log', "submission_id IN ($rootId, $studentId)") === 0, 'log rows outlived the entry');
     check(rowCount('email_log_recipients', "log_id = $failedId") === 0, 'recipient rows outlived the log row');
+});
+
+$T('[13b-2] reminders name and order the teams of a multi-column team field by its row and key order', function () {
+    $x = reminderFixture('mcteam');
+    try {
+        $rows = [['1' => 'Zeta', '2' => 'Zurich'], ['1' => 'Gamma', '2' => 'Galt'], ['1' => 'Beta', '2' => 'Bath'], ['1' => 'Alpha', '2' => 'Austin']];
+        $table = ['columns' => [['id' => 1, 'label' => 'Team', 'code' => 'team'], ['id' => 2, 'label' => 'City', 'code' => 'city']], 'key' => 1, 'nextId' => 3, 'rows' => $rows];
+        q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_name']}");
+        foreach ($rows as $row) {
+            q("UPDATE jos_regforms_submission_values SET value = '" . json_encode($row) . "' WHERE field_id = {$x['f_name']} AND value = '" . $row['1'] . "'");
+        }
+        [$jar] = adminSession();
+        $body = remindersPage($jar, $x, $x['sched'])['body'];
+        // Rows named by the team's row, in the table's order (Gamma before Alpha here), never by the stored JSON
+        check(str_contains($body, '>Gamma — Galt</label>') && str_contains($body, '>Alpha — Austin</label>') && !str_contains($body, '&quot;1&quot;'), 'labels: ' . substr(strip_tags($body), 0, 500));
+        check(strpos($body, '>Gamma — Galt</label>') < strpos($body, '>Alpha — Austin</label>'), 'not in the table\'s order');
+    } finally {
+        overviewCleanup($x);
+    }
 });
 
 $T('[P7 reminders] the page: missing entries by team, invitations (on submit ticked), addresses, last reminded, test entries, refusals', function () {
@@ -7587,7 +7629,7 @@ function mcTable(?array $rows = null): array
  * A tournament of its own for the multi-column tests (slug it-mc-<tag>): Team (root): team (MULTI_COLUMN, required),
  * coach-email, note; templates on submit and on edit with [[team]] and [[#changes]].
  */
-function mcFixture(string $tag, string $status = 'open'): array
+function mcFixture(string $tag, string $status = 'open', bool $teams = false): array
 {
     q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-mc-$tag%'");
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-mc-$tag%'");
@@ -7603,6 +7645,16 @@ function mcFixture(string $tag, string $status = 'open'): array
     foreach (['on_submit' => 'MC submitted', 'on_edit' => 'MC edited'] as $event => $subject) {
         ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => $event, 'subject' => $subject,
             'body' => '<div id="team">[[team]]</div><div id="changes">[[#changes]]</div>', 'recipient_fields' => json_encode(recipients($x['team'], ['coach-email'])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+    }
+
+    if ($teams) {
+        // The question is the form's team field; entries for 31 and 30 (in that order), none for 29
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_team']} WHERE id = {$x['team']}");
+        foreach ([['31', ['1' => 'Lakeview', '2' => '31', '3' => '']], ['30', ['1' => 'Oakbrook Second', '2' => '30', '3' => 'Alternate']]] as [$key, $row]) {
+            $id = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $x['team'], 'parent_submission_id' => null, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_team'], 'value' => json_encode($row)]);
+            ins('regforms_submission_values', ['submission_id' => $id, 'field_id' => $x['f_email'], 'value' => "coach$key@example.org"]);
+        }
     }
 
     return $x;
@@ -7796,31 +7848,124 @@ $T('[13b-1] multi-column answers read as the row in the admin: Submissions table
     }
 });
 
-$T('[13b-1] the multi-column question is not yet a schedule team number, student name or events question, in either editor; it is not a team field', function () {
+$T('[13b-2] the schedule\'s team number can be a multi-column question, its student name and events cannot (form editor and field editor); a refused save stores nothing', function () {
     [$jar, $token] = adminSession();
     $x = mcFixture('refs');
     try {
-        $A = '/administrator/index.php?option=com_regforms';
-        // Schedule configuration (form editor) naming it
-        $page = editorApply($jar, $token, 'formdefinition', $x['team'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1,
-            'schedule_config' => json_encode(['variant' => 'single_select', 'fieldRefs' => ['teamNumberFieldId' => $x['f_team']]])]);
-        check(str_contains($page, 'The Team Number Field cannot be a Dropdown (Several Columns) question yet'), 'schedule ref not refused: ' . substr(strip_tags($page), 0, 300));
-        check(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['schedule_config'] === null, 'a refused save stored the configuration');
+        $form = ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1];
+        $config = fn (array $refs) => ['schedule_config' => json_encode(['variant' => 'single_select', 'fieldRefs' => $refs])];
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], $form + $config(['teamNumberFieldId' => $x['f_team']]));
+        check(!str_contains($page, 'cannot be a Dropdown (Several Columns)'), 'team number refused: ' . substr(strip_tags($page), 0, 300));
+        check(str_contains((string) one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['schedule_config'], '"teamNumberFieldId":' . $x['f_team']), 'team number not stored');
+        foreach (['studentNameFieldId' => 'Student Name Field', 'studentEventsFieldId' => 'Student Events Field'] as $key => $label) {
+            q("UPDATE jos_regforms_form_definitions SET schedule_config = NULL WHERE id = {$x['team']}");
+            $page = editorApply($jar, $token, 'formdefinition', $x['team'], $form + $config([$key => $x['f_team']]));
+            check(str_contains($page, "The $label cannot be a Dropdown (Several Columns) question. Nothing was saved."), "$key not refused: " . substr(strip_tags($page), 0, 300));
+            check(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['schedule_config'] === null, 'a refused save stored the configuration');
+        }
 
-        // A question the schedule reads as the team number, changed to the type
-        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['variant' => 'single_select', 'fieldRefs' => ['teamNumberFieldId' => $x['f_note']]]) . "' WHERE id = {$x['team']}");
-        $page = editorApply($jar, $token, 'formfield', $x['f_note'], ['form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Note', 'name' => 'note',
-            'field_config' => json_encode(['table' => mcTable()])], '&form_definition_id=' . $x['team']);
-        check(str_contains($page, 'it cannot be a Dropdown (Several Columns) question yet'), 'type change not refused: ' . substr(strip_tags($page), 0, 300));
-        check(one("SELECT field_type FROM jos_regforms_form_fields WHERE id = {$x['f_note']}")['field_type'] === 'TEXT', 'the type changed');
-
-        // Not a team field either (a Dropdown or Multiple Choice question: until a later step)
-        q("UPDATE jos_regforms_form_definitions SET schedule_config = NULL WHERE id = {$x['team']}");
-        $page = editorApply($jar, $token, 'formdefinition', $x['team'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1,
-            'team_field_id' => $x['f_team']]);
-        check(str_contains($page, 'must be a Dropdown or Multiple Choice question'), 'team field not refused: ' . substr(strip_tags($page), 0, 300));
+        // A question the schedule reads, changed to the type: fine as the team number, refused as the student name
+        $change = fn (string $refKey) => (function () use ($jar, $token, $x, $refKey) {
+            q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['variant' => 'single_select', 'fieldRefs' => [$refKey => $x['f_note']]]) . "' WHERE id = {$x['team']}");
+            q("UPDATE jos_regforms_form_fields SET field_type = 'TEXT', field_config = NULL WHERE id = {$x['f_note']}");
+            $page = editorApply($jar, $token, 'formfield', $x['f_note'], ['form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Note', 'name' => 'note',
+                'field_config' => json_encode(['table' => mcTable()])], '&form_definition_id=' . $x['team']);
+            return [$page, one("SELECT field_type FROM jos_regforms_form_fields WHERE id = {$x['f_note']}")['field_type']];
+        })();
+        [$page, $type] = $change('teamNumberFieldId');
+        check($type === 'MULTI_COLUMN', 'team number question not changed: ' . substr(strip_tags($page), 0, 300));
+        [$page, $type] = $change('studentNameFieldId');
+        check($type === 'TEXT' && str_contains($page, "it cannot be a Dropdown (Several Columns) question"), 'student name question changed: ' . $type . substr(strip_tags($page), 0, 300));
     } finally {
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[13b-2] a multi-column question as the root form\'s team field: the form editor accepts it, the Submissions page has one column per question column at the front, placeholder rows carry their cells, duplicates and rows the table lost are flagged', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('team');
+    $A = '/administrator/index.php?option=com_regforms';
+    try {
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1,
+            'team_field_id' => $x['f_team']]);
+        check((int) one("SELECT team_field_id FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['team_field_id'] === $x['f_team'], 'team field not stored: ' . substr(strip_tags($page), 0, 300));
+        check(str_contains($page, '<option value="' . $x['f_team'] . '" selected>'), 'the team field is not offered in the editor');
+
+        [$a] = mcSubmit($x, '30');
+        [$b] = mcSubmit($x, '30');
+        $url = "$A&view=submissions&tournament_id={$x['t']}";
+        $html = http('GET', $url, null, [], $jar)['body'];
+        check($html !== '' && !str_contains($html, 'The team field of this form cannot be used'), 'team field problem: ' . substr(strip_tags($html), 0, 300));
+        preg_match('#<table[^>]*id="rootSubmissionsTable".*?</thead>#s', $html, $m);
+        $heads = array_map(fn ($h) => trim(html_entity_decode(strip_tags($h))), preg_split('#</th>#', $m[0] ?? ''));
+        $at = fn (string $h) => array_search($h, $heads, true);
+        check($at('School Name') !== false && $at('Team Number') === $at('School Name') + 1 && $at('Main/Alternate') === $at('Team Number') + 1, 'team columns: ' . json_encode($heads));
+        check($at('School Name') < $at('Coach email') && $at('Team') === false, 'the team columns are not in front of the answers, or the one column is kept: ' . json_encode($heads));
+
+        // Rows: 29 and 31 not registered (cells filled from the table), 30 twice (Duplicate)
+        preg_match_all('#<tr class="submission-row[^"]*"[^>]*>.*?</tr>#s', $html, $rows);
+        $text = fn (string $tr) => preg_replace('/\s*\|\s*/', '|', preg_replace('/\s+/', ' ', trim(html_entity_decode(strip_tags(str_replace('</td>', '|', $tr))))));
+        $table = array_map($text, $rows[0]);
+        $joined = implode("\n", $table);
+        check(str_contains($joined, 'Not registered|Oakbrook|29|Main|') && str_contains($joined, 'Not registered|Lakeview|31||'), 'placeholder rows: ' . $joined);
+        check(substr_count($joined, 'Duplicate') === 2 && substr_count($joined, 'Oakbrook Second|30|Alternate|') >= 2, 'duplicate rows: ' . $joined);
+
+        // The table loses row 30 afterwards: its entries keep the row they were answered with, flagged
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main'], ['1' => 'Lakeview', '2' => '31', '3' => '']])]) . "' WHERE id = {$x['f_team']}");
+        $html = http('GET', $url, null, [], $jar)['body'];
+        preg_match_all('#<tr class="submission-row[^"]*"[^>]*>.*?</tr>#s', $html, $rows);
+        $joined = implode("\n", array_map($text, $rows[0]));
+        check(substr_count($joined, 'Not on the list') === 2 && substr_count($joined, 'Oakbrook Second|30|Alternate|') === 2 && !str_contains($joined, 'Duplicate'), 'rows the table lost: ' . $joined);
+
+        // The page hands the filter the columns' values
+        preg_match('/window\.SubmissionsConfig = (\{.*?\});\s*\n/s', $html, $cfg);
+        $cf = json_decode($cfg[1] ?? 'null', true)['choiceFields'] ?? null;
+        $labels = array_column($cf ?? [], 'options', 'label');
+        check(($labels['Team — Team Number'] ?? null) === ['29', '31'] && ($labels['Team — School Name'] ?? null) === ['Oakbrook', 'Lakeview'], 'filter columns: ' . json_encode($cf));
+    } finally {
+        q('DELETE s FROM jos_regforms_submissions s WHERE s.tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[13b-2] team readers take a multi-column team number by its key: block-event clashes (submit, stored), the schedule report, and the team registrations', function () {
+    $x = blockClashFixture('mc');
+    try {
+        $table = ['columns' => [['id' => 1, 'label' => 'School', 'code' => 'school'], ['id' => 2, 'label' => 'Team Number', 'code' => 'team-number']], 'key' => 2, 'nextId' => 3,
+            'rows' => [['1' => 'Alpha', '2' => '4701'], ['1' => 'Beta', '2' => '4702']]];
+        q("UPDATE jos_regforms_form_fields SET field_type = 'MULTI_COLUMN', options = NULL, field_config = '" . json_encode(['table' => $table]) . "' WHERE id = {$x['f_number']}");
+        $msg = '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options.';
+        [$root, , $r] = blockClashSubmit($x, '4701', ['Rockets | Birds']);
+        rejected($r, $msg, 'clash for a multi-column team number');
+        check(submissionCount("uuid = '$root'") === 0, 'a refused registration was stored');
+        [$root, $kids, $r] = blockClashSubmit($x, '4701', ['Rockets | Fish']);
+        ok($r, 'back-to-back events');
+        check(str_starts_with(storedOf($root)[$x['f_number']], '{"1":"Alpha","2":"4701"}'), 'stored: ' . json_encode(storedOf($root)));
+        ok(blockClashSubmit($x, '4702', ['Rockets | Birds'])[2], 'team 4702 has no Birds slot');
+
+        // A clash stored before the check (the fixture's team 4701, a student with Birds and Rockets) is found for a team stored as a row
+        [$jar, $token] = adminSession();
+        q("UPDATE jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id SET v.value = '{\"1\":\"Alpha\",\"2\":\"4701\"}' WHERE s.uuid = '{$x['stored_team']}' AND v.field_id = {$x['f_number']}");
+        $subs = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        check(str_contains(html_entity_decode($subs, ENT_QUOTES), 'overlap for team 4701'), 'stored block clash of a multi-column team not flagged');
+
+        // The schedule report names the team by its key, not the stored row
+        $page = reportPage($jar, $x)['body'];
+        check(str_contains($page, '4701') && str_contains($page, '4702') && !str_contains($page, '&quot;1&quot;') && !str_contains($page, '{"1"'), 'report: ' . substr(strip_tags($page), 0, 400));
+        // ... and a team field that is another multi-column question shows as its row under the number
+        $school = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'School', 'name' => 'school', 'help_text' => '', 'required' => 0, 'options' => null,
+            'field_config' => json_encode(['table' => ['columns' => [['id' => 1, 'label' => 'Name', 'code' => 'name'], ['id' => 2, 'label' => 'City', 'code' => 'city']], 'key' => 1, 'nextId' => 3, 'rows' => [['1' => 'Oakbrook', '2' => 'Austin']]]]),
+            'sort_order' => 5, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = $school WHERE id = {$x['team']}");
+        ins('regforms_submission_values', ['submission_id' => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$root'")['id'], 'field_id' => $school, 'value' => '{"1":"Oakbrook","2":"Old city"}']);
+        $page = html_entity_decode(strip_tags(reportPage($jar, $x)['body']), ENT_QUOTES);
+        check(str_contains($page, 'Oakbrook — Austin') && !str_contains($page, '{"1"'), 'report label: ' . substr($page, 0, 600));
+
+        // Team registrations (block-event counts of the form editor): per team key
+        $regs = adminJson($jar, $token, 'formdefinitions.teamRegistrations', ['form_id' => $x['team'], 'team_field_id' => $x['f_number'], 'events_field_id' => $x['f_events']], 'GET');
+        check(isset($regs['data']['teams']['4701']) && !isset($regs['data']['teams']['{"1":"Alpha","2":"4701"}']), 'team registrations: ' . json_encode($regs));
+    } finally {
+        blockClashCleanup('mc');
     }
 });
 

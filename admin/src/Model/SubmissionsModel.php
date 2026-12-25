@@ -258,6 +258,17 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // A multi-column team field: its table (one Submissions column per question column) and the entries' cells
+        $teamFieldOfForm = (int) $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName('team_field_id'))->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('id') . ' = ' . (int) $rootFormDefId))->loadResult();
+        $teamTable = null;
+        foreach ($fields as $field) {
+            if ((int) $field->id === $teamFieldOfForm && $field->field_type === MultiColumn::TYPE) {
+                $teamTable = MultiColumn::table($field->field_config ?? null);
+            }
+        }
+
         $result = [];
         foreach ($submissions as $sub) {
             $values = [];
@@ -265,6 +276,7 @@ class SubmissionsModel extends ListModel
                 $values[$field->label] = self::shown($field, (string) ($valuesMap[$sub->id][$field->id] ?? ''), true);
             }
             $result[(int) $sub->id] = [
+                'teamCells' => $teamTable !== null ? self::teamCells($teamTable, (string) ($valuesMap[$sub->id][$teamFieldOfForm] ?? '')) : null,
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
                 'status' => $sub->status,
@@ -290,17 +302,23 @@ class SubmissionsModel extends ListModel
         // Team field: its options are the expected teams (TeamField; a stale setting is reported, not used)
         $team = null;
         $rows = array_map(fn ($id) => ['entry' => $id, 'team' => null, 'status' => null], array_keys($result));
-        $teamFieldId = (int) $db->setQuery($db->getQuery(true)
-            ->select($db->quoteName('team_field_id'))->from($db->quoteName('#__regforms_form_definitions'))
-            ->where($db->quoteName('id') . ' = ' . (int) $rootFormDefId))->loadResult();
+        $teamFieldId = $teamFieldOfForm;
         if ($teamFieldId) {
             $field = TeamField::load($db, $teamFieldId);
             $problem = TeamField::problem($field, $rootFormDefId);
-            $team = ['fieldId' => $teamFieldId, 'label' => $field->label ?? '', 'problem' => $problem];
+            $team = ['fieldId' => $teamFieldId, 'label' => $field->label ?? '', 'problem' => $problem, 'columns' => null, 'rowCells' => []];
             if ($problem === null) {
                 $answers = [];
                 foreach ($result as $id => $sub) {
-                    $answers[$id] = [(string) ($valuesMap[$id][$teamFieldId] ?? ''), $countTests || !$sub['isTest']];
+                    // A multi-column answer is matched by its key; a row the table lost keeps its stored key (Not on the list)
+                    $stored = (string) ($valuesMap[$id][$teamFieldId] ?? '');
+                    $answers[$id] = [$teamTable !== null ? MultiColumn::keyOf($teamTable, $stored) : $stored, $countTests || !$sub['isTest']];
+                }
+                if ($teamTable !== null) {
+                    $team['columns'] = array_map(fn ($c) => ['id' => $c['id'], 'label' => $c['label'], 'key' => $c['id'] === $teamTable['key']], $teamTable['columns']);
+                    foreach ($teamTable['rows'] as $row) {
+                        $team['rowCells'][trim((string) ($row[$teamTable['key']] ?? ''))] = self::teamCells($teamTable, MultiColumn::stored($teamTable, $row));
+                    }
                 }
                 $rows = SubmissionOverview::teamRows(TeamField::options($field), $answers);
             }
@@ -316,6 +334,23 @@ class SubmissionsModel extends ListModel
                 + ['emails' => ['entries' => $flaggedEntries, 'rows' => count($emailItems), 'byFilter' => $emailRows,
                     'tournament' => array_map(fn ($i) => $i + ['whenText' => self::emailTime($i['when'])], $emailState['tournament'])]],
         ];
+    }
+
+    /**
+     * The cells of a multi-column answer by column id, as the Submissions table shows them: the table's current row
+     * for its key, else the cells it was stored with (a row the table lost: flagged Not on the list).
+     *
+     * @return array<int, string>
+     */
+    private static function teamCells(array $table, string $stored): array
+    {
+        $row = MultiColumn::resolve($table, $stored)['row'] ?? [];
+        $out = [];
+        foreach ($table['columns'] as $c) {
+            $out[$c['id']] = trim((string) ($row[$c['id']] ?? ''));
+        }
+
+        return $out;
     }
 
     /**

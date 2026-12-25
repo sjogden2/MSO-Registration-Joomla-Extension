@@ -2992,11 +2992,36 @@ function collectErrors(page, sink) {
     });
 
     // ── multi-column question (plan Phase 13b) ──
-    const mcFixture = (tag, status = 'open') => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--mc-fixture', tag, status]).toString());
+    const mcFixture = (tag, status = 'open', teams = false) => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--mc-fixture', tag, status, teams ? 'teams' : '']).toString());
     const mcEditUrl = (x) => `${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_team}&form_definition_id=${x.team}`;
     const mcRows = () => admin.locator('#mcRowsTable tbody tr').evaluateAll((trs) => trs.map((tr) => Array.from(tr.querySelectorAll('input.rf-mc-cell')).map((i) => i.value)));
     const mcColumns = () => admin.locator('#mcColumns .rf-mc-column').evaluateAll((rows) => rows.map((r) => ({ label: r.querySelector('.rf-mc-label').value, code: r.querySelector('.rf-mc-code').value, key: r.querySelector('input[type=radio]').checked })));
     const mcProblems = () => admin.locator('#mcRowProblems div').allInnerTexts();
+
+    await test('admin: a multi-column team field - one Submissions column per question column at the front, sortable (numbers as numbers), filterable by a column\'s value', async () => {
+        const x = mcFixture('browser-team', 'open', true);
+        await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
+        const heads = async () => (await admin.locator('#rootSubmissionsTable thead th').allInnerTexts()).map((t) => t.trim());
+        const h = await heads();
+        assert(h.slice(1, 6).join('|') === 'Flags|Status|School Name|Team Number|Main/Alternate' && h.includes('Coach email') && !h.includes('Team'), 'headers: ' + h.join('|'));
+        const col = async (name) => { const i = (await heads()).indexOf(name); return admin.locator('#rootSubmissionsTable > tbody > tr.submission-row').evaluateAll((rows, n) => rows.map((r) => r.cells[n].textContent.trim()), i); };
+        assert((await col('Team Number')).join() === '29,30,31', 'rows (placeholder 29 first, table order): ' + (await col('Team Number')).join());
+        assert((await col('School Name')).join() === 'Oakbrook,Oakbrook Second,Lakeview', 'cells: ' + (await col('School Name')).join());
+        const th = admin.locator('#rootSubmissionsTable thead th', { hasText: 'Team Number' });
+        await th.locator('.sort-btn').click();
+        await th.locator('.sort-btn').click();
+        assert((await col('Team Number')).join() === '31,30,29' && await th.getAttribute('aria-sort') === 'descending', 'descending: ' + (await col('Team Number')).join());
+        await th.locator('.sort-btn').click();
+        // Filter: a column of the team field is a question of the Answer filter, with its values
+        const options = await admin.locator('#filterQuestion option').allInnerTexts();
+        assert(options.includes('Team \u2014 Main/Alternate') && options.includes('Team \u2014 Team Number'), 'filter questions: ' + options.join('|'));
+        await admin.selectOption('#filterQuestion', { label: 'Team \u2014 Main/Alternate' });
+        assert((await admin.locator('#filterAnswer option').allInnerTexts()).join() === 'Any answer,Main,Alternate', 'answers: ' + (await admin.locator('#filterAnswer option').allInnerTexts()).join());
+        await admin.selectOption('#filterAnswer', 'Alternate');
+        const shown = async () => (await admin.locator('#rootSubmissionsTable > tbody > tr.submission-row:not(.regforms-hidden)').evaluateAll((rows) => rows.map((r) => r.cells[4].textContent.trim())));
+        assert((await shown()).join() === '30', 'Main/Alternate = Alternate: ' + (await shown()).join());
+        await admin.click('#filterClear');
+    });
 
     await test('admin: the multi-column editor checks a table exactly as the server does (shared cases)', async () => {
         const json = JSON.stringify;
