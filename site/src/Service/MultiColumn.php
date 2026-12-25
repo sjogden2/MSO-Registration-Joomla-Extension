@@ -250,6 +250,31 @@ final class MultiColumn
         return trim((string) ($r['row'][$columnId] ?? ''));
     }
 
+    /** A column's distinct non-empty values in table order: the values a show rule on that column can test (13b step 5). */
+    public static function columnValues(array $table, int $columnId): array
+    {
+        $out = [];
+        foreach ($table['rows'] ?? [] as $row) {
+            $v = trim((string) ($row[$columnId] ?? ''));
+            if ($v !== '' && !in_array($v, $out, true)) {
+                $out[] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    /** The table cut down to the key column and $columnIds (what the page needs to resolve a show rule's column). */
+    public static function only(array $table, array $columnIds): array
+    {
+        $keep = array_unique(array_merge([(int) ($table['key'] ?? 0)], array_map('intval', $columnIds)));
+        $columns = array_values(array_filter($table['columns'] ?? [], fn ($c) => in_array($c['id'], $keep, true)));
+        $ids = array_column($columns, 'id');
+
+        return ['columns' => $columns, 'key' => (int) ($table['key'] ?? 0),
+            'rows' => array_map(fn ($row) => array_intersect_key($row, array_flip($ids)), $table['rows'] ?? [])];
+    }
+
     /** The key column's values, in table order (the choices as other features know them). */
     public static function keys(array $table): array
     {

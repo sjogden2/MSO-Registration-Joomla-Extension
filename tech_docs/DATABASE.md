@@ -353,8 +353,8 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   cells) and the import reads the question from its **key column** (the other columns are the table's and are not
   read; the key column must be mapped). An older export holding the stored row in one column (`field:<form>:<code>`)
   still imports. `MultiColumn::cell()` and `columnRenames()` serve both.
-- Not yet supported on this type (the editor says so): Fill from, show rules on it, option limits; pairs, block-event
-  team lists and cutoffs picked from the rows (later steps of Phase 13b).
+- **Show rules** (1.63.0): a rule can depend on one of its columns (`showWhen.column`, below).
+- Not yet supported on this type (the editor says so): Fill from, option limits (later steps of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 
@@ -370,6 +370,14 @@ A question shown only for some answers (#6, 1.23.0):
 - `op` — `is` / `is_not` (multiple choice, dropdown) or `includes` / `excludes` / `matches` / `not_matches`
   (checkboxes; *matches exactly*: the ticked boxes are exactly the chosen set, in any order).
 - `value` — the choice, as its text (choices have no ids); for `matches` / `not_matches` a list of choices.
+- `column` — only when the source is a **multi-column question** (1.63.0, plan Phase 13b step 5, M5): the id of the
+  column the rule tests, with `is` / `is_not` and `value` one of that column's values (*Team — Role is "Alternate"*).
+  The answer stands for that column's cell of its row: the table's current cell for the answer's key, else the cell it
+  was stored with (`MultiColumn::cell()`). The readers attach the source's table to the rule
+  (`SubmissionValidator::formRules()`); the page gets only the key column and the rule's column
+  (`MultiColumn::only()`, in `data-show-when`). A column rule on a source that is not multi-column, or a multi-column
+  source without a column, is broken (shown, flagged). A table change that removes the column or the last row with
+  that value is refused like a removed choice.
 
 An unanswered (or hidden) source hides the question, for every condition. A hidden question has no stored
 answer: it is not required, an answer sent for it is dropped, and an edit removes the one it had. A rule that is

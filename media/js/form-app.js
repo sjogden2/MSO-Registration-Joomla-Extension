@@ -80,8 +80,10 @@
             const byId = {};
             const fields = [];
             section.querySelectorAll('.question[data-show-when]').forEach(qEl => {
-                const rule = RegForms.ShowRules.rule({ showWhen: JSON.parse(qEl.dataset.showWhen) });
+                const raw = JSON.parse(qEl.dataset.showWhen);
+                const rule = RegForms.ShowRules.rule({ showWhen: raw });
                 if (!rule) return;
+                if (rule.column && raw.table) rule.table = raw.table;   // a multi-column source: its key and the rule's column
                 byId[qEl.dataset.fieldId] = qEl;
                 fields.push([qEl.dataset.fieldId, rule]);
             });

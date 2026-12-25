@@ -524,6 +524,11 @@ something else is refused, naming the other change.
   removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
   **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
   Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
+  **A multi-column question as the Question** (1.63.0): a *Column* select appears beside it; the Condition is `is` /
+  `is not` and the Choice list is that column's values (*Team — Role is "Alternate"*). A stored column that is no longer
+  in the question is flagged **Not available**, a value no longer in the column **Not a choice**; both block Save, and so
+  does no column. Saving the question's table without that column, or without any row holding that value, is refused
+  with the rule named. The Conditional chip and the delete dialog name the column (*"Team — Role" is "Alternate"*).
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
 - **Fill From an Earlier Form** (#79, collapsed when the question has none): *Question* — a question **of the same

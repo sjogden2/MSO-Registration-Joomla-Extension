@@ -84,7 +84,10 @@
             "uri": "com_regforms/show-rules.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.multi-column"
+            ]
         },
         {
             "name": "com_regforms.block-clash",

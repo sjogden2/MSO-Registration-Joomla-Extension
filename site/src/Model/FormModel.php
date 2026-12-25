@@ -350,7 +350,8 @@ class FormModel extends BaseDatabaseModel
             if (isset($rules[(int) $field->id])) {
                 $rule = $rules[(int) $field->id];
                 if (isset($onPage[$rule['fieldId']])) {
-                    $q['showWhen'] = $rule;
+                    // A multi-column source: the page gets its key column and the rule's column only
+                    $q['showWhen'] = isset($rule['table']) ? ['table' => MultiColumn::only($rule['table'], [$rule['column']])] + $rule : $rule;
                 } elseif (!ShowRules::matches($rule, $storedAbove[$rule['fieldId']] ?? '')) {
                     $q['ruleHidden'] = true;
                 }
