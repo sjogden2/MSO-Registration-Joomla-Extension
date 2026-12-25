@@ -173,8 +173,9 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
   (`RegformsHelper::audienceLabel()`): **Shown to families** on a root or linked form's Description, the Display Name
   and a field's Help Text; **Not shown** on a sub-form's Description (tooltip: sub-forms show no description; the chip
   follows the Relationship Type as it changes); **Admin only** on the tournament's Description.
-- **Team field** (root forms, 1.30.0; Settings): a Dropdown or Multiple Choice question of this form, each of its
-  choices one expected team (e.g. *Team Name*). The Submissions page then lists every team, registered or not, and
+- **Team field** (root forms, 1.30.0; Settings): a Dropdown, Dropdown (Several Columns) or Multiple Choice question of
+  this form, each of its choices one expected team (e.g. *Team Name*; for a Several Columns question the team is the
+  value of its key column, and the Submissions page shows every column, see below). The Submissions page then lists every team, registered or not, and
   counts teams per linked form ([Submissions View](#submissions-view-viewsubmissions)). Checkboxes are not offered
   (an entry is one team). The server refuses any other question; the field editor refuses changing the team field to
   another type; deleting it lists *Team field* among the references that break and leaves the form without one.
@@ -577,6 +578,12 @@ something else is refused, naming the other change.
   name and nothing else), and at the end **Not on the list** (the entry's answer is not a choice, or empty). A test
   entry outside a draft is listed with status **Test entry** and does not register its team. Within a team, newest
   first. Without a team field the table lists the entries, newest first, as before. CSV export is unchanged.
+  **A Dropdown (Several Columns) team field** (1.58.0): the question's columns replace its single answer column, one
+  table column per question column, **at the front** (after Flags and Status); a team row that has no entry yet shows
+  its cells from the table. An entry whose row the table lost shows the cells it was answered with, flagged **Not on
+  the list**. Every column sorts (numbers as numbers: Team Number 9, 10, 100), and the **Answer** filter lists each
+  column ("Team — Main/Alternate") with the values it has. A Several Columns question that is not the team field is one
+  column showing the row, and filters by the row as shown.
 - **Stats** (1.30.0; above the table, per root form) — **Teams registered** *n of m*, with buttons for the teams not
   registered, duplicates and entries not on the list (or **Entries** without a team field, with a pointer to the
   setting); per linked form, entries submitted *of* those that should have one (a permission slip per student: *940 of

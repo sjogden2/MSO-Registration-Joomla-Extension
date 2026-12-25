@@ -17,7 +17,9 @@ text (`ShownAnswers::text()`, and the admin's `SubmissionsModel::shown()` for th
 values dialog and History), its save check on every write path of its configuration (`FormfieldTable::check()`, the
 definition import), `SaveImpact` lines for edits that strand saved answers, and a decision for each dependent
 feature (show rules, Fill from, option limits, team fields): supported, or refused with a message in
-`DependencyCheck`.
+`DependencyCheck`. **Reading a stored team number or team name** (a root form's team field, the schedule's team
+number): never from the raw `submission_values.value`, always through `TeamKeys::of()` (the key of a multi-column
+answer; a plain answer as it is), so the question can be either kind.
 
 ## Adding a new email event
 

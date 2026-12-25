@@ -159,14 +159,14 @@ class FormdefinitionTable extends Table
             $this->setError('The schedule configuration is not valid (not JSON). Nothing was saved.');
             return false;
         }
-        // The multi-column question is not yet a team number, student name or events question (Phase 13b step 2)
+        // A multi-column question can be the team number, but not the student name or events question (Phase 13b)
         $db = $this->getDbo();
         $refs = is_array($config['fieldRefs'] ?? null) ? $config['fieldRefs'] : [];
-        foreach (['teamNumberFieldId' => 'Team Number Field', 'studentNameFieldId' => 'Student Name Field', 'studentEventsFieldId' => 'Student Events Field'] as $key => $label) {
+        foreach (['studentNameFieldId' => 'Student Name Field', 'studentEventsFieldId' => 'Student Events Field'] as $key => $label) {
             $id = (int) ($refs[$key] ?? 0);
             if ($id && $db->setQuery($db->getQuery(true)->select($db->quoteName('field_type'))->from($db->quoteName('#__regforms_form_fields'))
                 ->where($db->quoteName('id') . ' = ' . $id))->loadResult() === MultiColumn::TYPE) {
-                $this->setError('The ' . $label . ' cannot be a Dropdown (Several Columns) question yet. Nothing was saved.');
+                $this->setError('The ' . $label . ' cannot be a Dropdown (Several Columns) question. Nothing was saved.');
                 return false;
             }
         }

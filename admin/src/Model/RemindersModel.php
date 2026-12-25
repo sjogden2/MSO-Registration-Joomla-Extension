@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\EmailService;
+use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
@@ -136,6 +137,7 @@ class RemindersModel extends BaseDatabaseModel
         $answers = (new Answers($db))->of(array_merge($entryIds, $rootIds));
         $teamField = null;
         $teamOrder = [];
+        $keys = new TeamKeys($db);
         if ($rootForm) {
             $teamFieldId = (int) $db->setQuery($db->getQuery(true)->select('team_field_id')
                 ->from($db->quoteName('#__regforms_form_definitions'))->where($db->quoteName('id') . ' = ' . $rootForm))->loadResult();
@@ -159,13 +161,14 @@ class RemindersModel extends BaseDatabaseModel
         foreach ($missing as $id => $rootId) {
             if (!isset($groups[$rootId])) {
                 // With a team field: its answer, then the entry's first answers (a team number alone says little)
-                $team = $teamField !== null ? (string) ($answers[$rootId][$teamField] ?? '') : '';
+                $stored = $teamField !== null ? (string) ($answers[$rootId][$teamField] ?? '') : '';
+                $team = $teamField !== null ? $keys->text($teamField, $stored) : '';
                 $first = $labelOf($rootId, $rootForm, $team);
                 $groups[$rootId] = [
                     'root' => $rootId,
                     'label' => $team !== '' ? $team : $first,
                     'detail' => $team !== '' ? $first : '',
-                    'order' => $teamField !== null ? ($teamOrder[$team] ?? PHP_INT_MAX) : -$rootId,
+                    'order' => $teamField !== null ? ($teamOrder[$keys->of($teamField, $stored)] ?? PHP_INT_MAX) : -$rootId,
                     'rows' => [],
                 ];
             }

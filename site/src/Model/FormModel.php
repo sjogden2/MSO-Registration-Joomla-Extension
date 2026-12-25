@@ -11,6 +11,7 @@ use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\EmailService;
+use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\Answers;
@@ -809,7 +810,7 @@ class FormModel extends BaseDatabaseModel
                 $above = $aboveId ? $this->ruleCleanup()->chainAnswers($aboveId) : [];
             }
             $out[] = ['eventsFieldId' => $cfg['eventsFieldId'], 'teamFieldId' => 0, 'teamLabel' => 'your team',
-                'blocks' => BlockClash::blocksFor($cfg['blockEvents'], (string) ($above[$cfg['teamFieldId']] ?? ''))];
+                'blocks' => BlockClash::blocksFor($cfg['blockEvents'], (new TeamKeys($this->getDatabase()))->of((int) $cfg['teamFieldId'], (string) ($above[$cfg['teamFieldId']] ?? '')))];
         }
 
         return $out;

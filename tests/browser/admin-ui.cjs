@@ -83,6 +83,9 @@ const SCREENS = (site, f) => {
             await p.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(1).fill('29');
             await p.locator('#mcRowProblems div').first().waitFor({ timeout: 5000 });
         }],
+        ['submissions (multi-column team field: one column per question column)', `${A}&view=submissions&tournament_id=${f.mcTeam.t}`, async (p) => {
+            await p.locator('#rootSubmissionsTable tbody tr.submission-row').first().waitFor({ timeout: 10000 });
+        }],
         ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
             await p.waitForTimeout(600);
             await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes

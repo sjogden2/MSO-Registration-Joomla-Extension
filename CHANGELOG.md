@@ -2,6 +2,27 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.58.0] - Unreleased
+
+The multi-column question as a team (plan Phase 13b step 2, N48): it can be a root form's **team field** and the
+schedule's **team number field**. No database change.
+
+### Added
+- **Team field:** a Dropdown (Several Columns) question is accepted as a root form's team field. The expected teams are
+  the values of its key column, in table order. The Submissions page shows **one column per question column, at the
+  front**, instead of the one answer column; a team that has not registered shows its cells from the table; an entry
+  whose row the table lost shows the cells it was answered with and is flagged *Not on the list*. Every column sorts
+  (numbers as numbers) and the **Answer** filter offers each column with its values ("Team — Main/Alternate").
+- **Schedule team number field:** the same question works as the schedule's team number. The team is its key: block-event
+  clashes (on submit, edit and the stored ones), the Schedule Solver, the Schedule report, the team registrations of
+  the block-event editor and the reminders all read it by the key (`TeamKeys`); the reminders and the report show the
+  team as its row.
+
+### Changed
+- The form editor and the field editor still refuse a Several Columns question as the schedule's **student name** or
+  **events** field (a text question and a multiple-choice question), saying so. The "yet" refusal of 1.57.0 for the team
+  number and the team field is gone.
+
 ## [1.57.0] - Unreleased
 
 The multi-column question (plan Phase 13b step 1, N48/N44): a Dropdown whose choices are rows of several columns,

@@ -8,6 +8,7 @@ use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
+use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
@@ -85,9 +86,10 @@ class FormfieldTable extends Table
                 $this->setError(implode(' ', $problems));
                 return false;
             }
-            // ... and not yet a question the schedule reads as a team number, student name or events (Phase 13b step 2)
-            if ((int) $this->id && ($ref = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id))->scheduleRefs[(int) $this->id] ?? null)) {
-                $this->setError('This question is the schedule\'s ' . $ref . ': it cannot be a Dropdown (Several Columns) question yet.');
+            // ... and not a question the schedule reads as a student name or events (it can be the team number)
+            if ((int) $this->id && ($ref = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id))->scheduleRefs[(int) $this->id] ?? null)
+                && $ref !== DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId']) {
+                $this->setError('This question is the schedule\'s ' . $ref . ': it cannot be a Dropdown (Several Columns) question.');
                 return false;
             }
             $config = is_array($config) ? $config : [];
