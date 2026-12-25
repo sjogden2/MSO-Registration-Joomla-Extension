@@ -13,6 +13,7 @@ use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\EmailState;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\ValueWriter;
@@ -235,6 +236,15 @@ class SubmissionsModel extends ListModel
             }
         }
 
+        // Pair-rule breaks (Phase 13a): a team row carries those of its self-schedule entry
+        $pairBelow = [];
+        foreach ((new PairCheck($db))->breaksOfTournament($tournamentId) as $entryId => $texts) {
+            [$rootId] = $overview->rootOf((int) $entryId);
+            if (isset($isRow[$rootId])) {
+                $pairBelow[$rootId] = array_values(array_unique(array_merge($pairBelow[$rootId] ?? [], $texts)));
+            }
+        }
+
         // Block-event clashes (N8, stored before the refusal): a team row carries those of the entries below it, each
         // named by its first answer (the student)
         $clashesBelow = [];
@@ -292,6 +302,7 @@ class SubmissionsModel extends ListModel
                 'emailFlag' => $flag = EmailState::flag($emailItems[(int) $sub->id] ?? [], self::emailTime(...)),
                 'scheduleConflict' => self::conflictFlag($conflictsBelow[(int) $sub->id] ?? []),
                 'blockClash' => $clashesBelow[(int) $sub->id] ?? null,
+                'pairRule' => $pairBelow[(int) $sub->id] ?? null,
                 'edited' => self::editedFlag($editedBelow[(int) $sub->id] ?? null, true),
             ];
             foreach ($flag['tokens'] ?? [] as $token) {
