@@ -60,7 +60,7 @@ class HtmlView extends BaseHtmlView
     {
         $placeholders = $this->placeholders;
         $validSimple = ['baseURL', 'editURL'];
-        $validBlock = [];
+        $validBlock = ['#changes'];   // N34: what an edit changed (empty in other emails)
         $eachChildCodes = []; // field codes valid inside #each blocks, keyed by form code
 
         // Own form fields, bare and with the form-code prefix

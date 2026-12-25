@@ -130,6 +130,7 @@ $recipientTable = function (string $prefix, string $button) {
                     <div class="mb-2">
                         <?php
                         $button('[[#list:' . $placeholders['ownCode'] . ']]', '#list', 'Generates a list of all field values for this form (' . $placeholders['ownTitle'] . ')');
+                        $button('[[#changes]]', '#changes', 'What this edit changed: one line per answer, "Question: old → new" (questions the entry shows). Empty when nothing changed and in emails that are not an edit\'s (submit, resend, reminders).');
                         $button('[[editURL]]', 'editURL', 'Link for the submitter to edit their response');
                         $button('[[baseURL]]', 'baseURL', 'Registration page URL');
                         // #linkedFormURL keeps its code: several linked forms share this section

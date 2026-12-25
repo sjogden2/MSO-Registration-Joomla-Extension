@@ -64,6 +64,28 @@ final class ShownAnswers
     }
 
     /**
+     * What an edit changed, as the family sees it ([[#changes]], N34): one line per changed answer of a question the
+     * entry shows after the edit, in form order, "Label: old → new" (as shown; "—" for no answer).
+     *
+     * @param array<int, array{0: ?string, 1: ?string}> $changed ValueWriter::change() of the edit
+     * @return string[]
+     */
+    public function changes(int $submissionId, array $changed): array
+    {
+        $out = [];
+        foreach ($this->entry($submissionId) as $q) {
+            if (!isset($changed[$q['fieldId']])) {
+                continue;
+            }
+            [$old, $new] = $changed[$q['fieldId']];
+            $text = fn (?string $v) => ($v ?? '') !== '' ? self::text($q['type'], (string) $v) : "\u{2014}";
+            $out[] = $q['label'] . ': ' . $text($old) . " \u{2192} " . $text($new);
+        }
+
+        return $out;
+    }
+
+    /**
      * Placeholder values of an entry ([[code]] and [[form-code:code]]): every question of its form, as shown;
      * '' where hidden or unanswered (never the placeholder text). With $chain, the entries above follow, the
      * nearest entry winning a shared code.

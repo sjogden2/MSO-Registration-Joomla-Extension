@@ -881,7 +881,8 @@ class FormModel extends BaseDatabaseModel
         $validator = $this->getSubmissionValidator();
         $formDef = $validator->getFormDefinition((int) $submission->tournament_id, (int) $submission->form_definition_id);
 
-        $this->withTournamentLock((int) $submission->tournament_id, function () use ($submission, $formDef, $fields, $validator, $data) {
+        $changed = [];
+        $this->withTournamentLock((int) $submission->tournament_id, function () use ($submission, $formDef, $fields, $validator, $data, &$changed) {
             $db = $this->getDatabase();
             $db->transactionStart();
 
@@ -901,7 +902,7 @@ class FormModel extends BaseDatabaseModel
                 // hides are removed (#6), here and in the entries below this one; Write back answers go to the
                 // entries above (#80), whose rules are applied again there
                 $writer = new ValueWriter($db);
-                $writer->change((int) $submission->id, $own, ValueWriter::EDIT);
+                $changed = $writer->change((int) $submission->id, $own, ValueWriter::EDIT);   // [[#changes]] (N34): this edit's own answers
                 $writer->clear((int) $submission->id, $hidden, ValueWriter::RULE);
                 $this->writeBack((int) $submission->id, $writeBack, (int) $submission->tournament_id);
                 $parentAnswers = $submission->parent_submission_id ? $this->ruleCleanup()->chainAnswers((int) $submission->parent_submission_id) : [];
@@ -925,8 +926,8 @@ class FormModel extends BaseDatabaseModel
             }
         });
 
-        // Send edit-notification emails
-        $warnings = $this->getEmailService()->sendEditEmails($submission);
+        // Send edit-notification emails, with what this edit changed (answers a rule cleared or written back left out)
+        $warnings = $this->getEmailService()->sendEditEmails($submission, $changed);
 
         return ['status' => 'OK', 'uuid' => $uuid, 'warnings' => $warnings];
     }

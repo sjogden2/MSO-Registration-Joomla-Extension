@@ -2,6 +2,22 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.50.0] - Unreleased
+
+A `[[#changes]]` email placeholder: what an edit changed (plan Phase 11, N34). No database change.
+
+### Added
+- **`[[#changes]]`** in an email body lists what the edit changed, one line per answer: *Team Name: Team C → Team C2*
+  (*—* for no answer). It covers the edited entry's own answers of questions it shows after the edit; answers a rule
+  cleared, or that a Write back question changed above, are left out. It works with answer history off. Empty when
+  nothing changed and in emails that are not an edit's (submit, resend, reminders, failure notices). The template
+  editor has a button for it under *Block Placeholders*; like the other blocks it cannot be in the subject.
+- An edit changes one entry: a sub-form entry is edited, added or deleted on its own (adding one sends its form's
+  On Submit emails), so `[[#changes]]` lists the answers of the entry whose form sends the email.
+
+### Changed
+- `ValueWriter::change()` returns the change set (field id => [old, new]) instead of the changed ids.
+
 ## [1.49.0] - Unreleased
 
 The summary page shows sub-form entries as a table or a list (plan Phase 11, N30). No database change.

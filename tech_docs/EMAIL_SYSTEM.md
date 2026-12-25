@@ -21,6 +21,7 @@
 | `[[#each:form-code]]...[[/each]]` | Loop over child submissions matching form code. `[[field-code]]` inside resolves per child. | Sub-form children |
 | `[[#table:form-code]]` | HTML `<table>` of child submissions: the summary page's table. A column for every question shown in at least one entry, in form order; blank where an entry hides it. | Sub-form children |
 | `[[#list:form-code]]` | `<strong>Label:</strong> value<br>` for each field the entry shows (a hidden question is left out). | Own form or parent form |
+| `[[#changes]]` | What this edit changed (1.50.0, N34): one line per changed answer, `Label: old → new` (as shown; `—` for no answer), in form order. Only the edited entry's own answers of questions it shows after the edit; answers a rule cleared or a Write back question changed are left out. Built from the edit itself, so it works with answer history off. Empty when nothing changed and in every email that is not an edit's (submit, resend, reminders, failure notices). Body only. | Any template (useful in On Edit) |
 | `[[#linkedFormURL:form-code]]` | URL to the linked form submission page with FK reference. | Linked child forms |
 
 ---

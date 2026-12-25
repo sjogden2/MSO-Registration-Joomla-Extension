@@ -50,16 +50,16 @@ class EmailService
     }
 
     /**
-     * Send emails after an edit.
+     * Send emails after an edit. $changed: ValueWriter::change() of the edit, for [[#changes]] (N34).
      *
      * @return string[] User-facing warnings for emails that failed to send
      */
-    public function sendEditEmails(object $submission): array
+    public function sendEditEmails(object $submission, array $changed = []): array
     {
         $warnings = [];
 
         foreach ($this->getTemplates((int) $submission->form_definition_id, 'on_edit') as $template) {
-            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id, 'edit');
+            $result = $this->sendTemplatedEmail($template, (int) $submission->id, (int) $submission->tournament_id, 'edit', '', $changed);
             if ($result['status'] === self::FAILED) {
                 $warnings[] = $result['message'];
             }
@@ -305,9 +305,12 @@ class EmailService
         return array_values($rows);
     }
 
-    /** Body block placeholders, then the simple ones (values HTML-escaped) */
-    private function renderBody(string $body, int $submissionId, ?object $subInfo, array $replacements): string
+    /** Body block placeholders, then the simple ones (values HTML-escaped). $changed: an edit's change set ([[#changes]]). */
+    private function renderBody(string $body, int $submissionId, ?object $subInfo, array $replacements, array $changed = []): string
     {
+        // [[#changes]] (N34): one line per changed answer; empty when nothing changed or the email is not an edit's
+        $lines = $changed ? $this->shownAnswers()->changes($submissionId, $changed) : [];
+        $body = preg_replace_callback(Placeholders::CHANGES, fn () => implode('<br>', array_map(fn ($l) => self::escapeValue($l), $lines)), $body);
         $body = $this->resolveEachBlocks($body, $submissionId);
         $body = $this->resolveTablePlaceholders($body, $submissionId);
         $body = $this->resolveListPlaceholders($body, $submissionId);
@@ -323,9 +326,9 @@ class EmailService
      *
      * @return array{status: string, message: string}
      */
-    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = ''): array
+    private function sendTemplatedEmail(object $template, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = '', array $changed = []): array
     {
-        $result = $this->deliver($template, '', $submissionId, $tournamentId, $source, $subjectPrefix);
+        $result = $this->deliver($template, '', $submissionId, $tournamentId, $source, $subjectPrefix, [], [], null, $changed);
         if ($result['status'] === self::FAILED && $result['logId']) {
             // The send failed as a whole, not one address: nobody is left out of the notice (tech_docs/EMAIL_SYSTEM.md)
             $notice = $this->notice($template, $submissionId, $tournamentId, $result['logId'], [
@@ -404,12 +407,13 @@ class EmailService
     /**
      * Render and send one email of a template section ('' = the template itself, 'failure_' = its failure notice) for
      * an entry, and log it. $extra: placeholders that win over the entry's (values escaped like answers); $exclude:
-     * addresses left out of every recipient list, the tournament BCC included.
+     * addresses left out of every recipient list, the tournament BCC included; $changed: an edit's change set
+     * ([[#changes]], empty otherwise).
      *
      * @return array{status: string, message: string, logId: int, to: string[], subject: string, ref: string}
      */
     private function deliver(object $template, string $section, int $submissionId, int $tournamentId, string $source, string $subjectPrefix = '',
-        array $extra = [], array $exclude = [], ?int $noticeFor = null): array
+        array $extra = [], array $exclude = [], ?int $noticeFor = null, array $changed = []): array
     {
         $db = $this->db;
         $log = new EmailLog($db);
@@ -436,7 +440,7 @@ class EmailService
         $mailer = null;
 
         try {
-            $body = $this->renderBody((string) ($template->{$section . 'body'} ?? ''), $submissionId, $subInfo, $replacements);
+            $body = $this->renderBody((string) ($template->{$section . 'body'} ?? ''), $submissionId, $subInfo, $replacements, $changed);
 
             // The tournament's BCC list and sender (#30; empty sender fields = the site's mail settings)
             $query = $db->getQuery(true)

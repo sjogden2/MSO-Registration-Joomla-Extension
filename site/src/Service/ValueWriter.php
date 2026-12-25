@@ -46,7 +46,7 @@ final class ValueWriter
      *
      * @param array<int, string> $values field id => answer ('' = no answer)
      * @param int|null $userId   the Joomla user making the change; null = the current user, if logged in
-     * @return int[] ids of the fields whose answer changed
+     * @return array<int, array{0: ?string, 1: ?string}> field id => [old, new] of each answer that changed (null = none)
      */
     public function change(int $submissionId, array $values, string $source, ?int $userId = null, ?int $viaSubmissionId = null): array
     {
@@ -83,7 +83,7 @@ final class ValueWriter
 
         $this->record($submissionId, $changed, $source, $userId, $viaSubmissionId);
 
-        return array_keys($changed);
+        return $changed;
     }
 
     /**
