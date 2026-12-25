@@ -2,6 +2,14 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.53.0] - Unreleased
+
+Solver and Report from the Submissions page (plan Phase 11b, N32). No database change.
+
+### Added
+- The Submissions page of a tournament has the **Schedule Solver** and **Schedule Report** toolbar buttons, as the
+  tournament editor does.
+
 ## [1.52.0] - Unreleased
 
 Hidden tournaments step out of the way (plan Phase 11b, N29). No database change.
