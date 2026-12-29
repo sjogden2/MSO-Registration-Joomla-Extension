@@ -2,7 +2,7 @@
 
 All notable changes to com_regforms will be documented in this file.
 
-## [1.65.0] - Unreleased
+## [1.65.0] - 2026-12-25
 
 Fill from / Write back between multi-column questions (plan Phase 13b step 5c, M7). No database change. Completes
 Phase 13b.
@@ -12,7 +12,7 @@ Phase 13b.
   column** (refused otherwise, in the editor and on save). Starting value fills the row by its key when this question
   has it; Display only shows the earlier row; Write back stores the row in the earlier question's own columns.
 
-## [1.64.0] - Unreleased
+## [1.64.0] - 2026-12-25
 
 Option limits on a multi-column question (plan Phase 13b step 5b, M6). No database change.
 
@@ -22,7 +22,7 @@ Option limits on a multi-column question (plan Phase 13b step 5b, M6). No databa
   row (*The option "Oakbrook Second — 30 — Alternate" has reached its capacity limit*). Limits are stored by the row's
   key and follow the row through sorting and key changes.
 
-## [1.63.0] - Unreleased
+## [1.63.0] - 2026-12-25
 
 Show rules on a multi-column question (plan Phase 13b step 5, M5). No database change.
 
@@ -33,7 +33,7 @@ Show rules on a multi-column question (plan Phase 13b step 5, M5). No database c
   for a row the table no longer has); the page gets only the key column and that column.
 - The Conditional chip, the delete dialog and the save refusals name the column.
 
-## [1.62.0] - Unreleased
+## [1.62.0] - 2026-12-25
 
 Teams picked from the rows of a multi-column Team Number Field (plan Phase 13b step 4). No database change.
 
@@ -46,7 +46,7 @@ Teams picked from the rows of a multi-column Team Number Field (plan Phase 13b s
 - The self-schedule page's pairing note names a partner that has not registered yet by its row (*School 6 — 6*) instead
   of *team 6*, when the table has it.
 
-## [1.61.0] - Unreleased
+## [1.61.0] - 2026-12-25
 
 The multi-column question in emails and CSV (plan Phase 13b step 3). No database change.
 
@@ -61,7 +61,7 @@ The multi-column question in emails and CSV (plan Phase 13b step 3). No database
   cells. **CSV import** reads it from its key column (which must be mapped; refused when both the old whole-answer
   column and the columns are mapped). Older exports, with the stored row in one column, still import.
 
-## [1.60.0] - Unreleased
+## [1.60.0] - 2026-12-25
 
 Paired teams on the self-schedule page (plan Phase 13a, N46, second part). No database change.
 
@@ -81,7 +81,7 @@ Paired teams on the self-schedule page (plan Phase 13a, N46, second part). No da
   CSV) and on the **Submissions page** (a chip on both teams' rows, and a Problem with its filter and card).
 - `RegForms.PairRule` (`media/js/pair-rule.js`): the JS twin of `PairRule`, held to the same case file.
 
-## [1.59.0] - Unreleased
+## [1.59.0] - 2026-12-25
 
 Paired teams (plan Phase 13a, N46/N47), first part: the settings, the pair rule and the Schedule Solver. The public
 self-schedule page, the coach override and the Schedule report flag follow in the next release.
@@ -106,7 +106,7 @@ self-schedule page, the coach override and the Schedule report flag follow in th
   allowed combinations are overlap in either order, as before. Definition files of format 8 or older are converted the
   same way on import. Exports are format 9; Duplicate and import point the paired questions at the copies.
 
-## [1.58.0] - Unreleased
+## [1.58.0] - 2026-12-25
 
 The multi-column question as a team (plan Phase 13b step 2, N48): it can be a root form's **team field** and the
 schedule's **team number field**. No database change.
@@ -127,7 +127,7 @@ schedule's **team number field**. No database change.
   **events** field (a text question and a multiple-choice question), saying so. The "yet" refusal of 1.57.0 for the team
   number and the team field is gone.
 
-## [1.57.0] - Unreleased
+## [1.57.0] - 2026-12-25
 
 The multi-column question (plan Phase 13b step 1, N48/N44): a Dropdown whose choices are rows of several columns,
 "School Name — Team Number — Main/Alternate". No database change. This step is the type, its editor, the public form,
@@ -154,7 +154,7 @@ next steps.
   holds the stored row as JSON, and importing it back works); pairs and team lists picked from the rows; show rules,
   option limits and Fill from on this type (the editor refuses Fill from with a message).
 
-## [1.56.0] - Unreleased
+## [1.56.0] - 2026-12-25
 
 Entries the family changed are marked (plan Phase 11b, N40). No database change.
 
@@ -164,7 +164,7 @@ Entries the family changed are marked (plan Phase 11b, N40). No database change.
   import, rule and Write back changes don't count (they are in History). An **Edited** filter. Needs answer history:
   with *Record answer history* off nothing is marked.
 
-## [1.55.0] - Unreleased
+## [1.55.0] - 2026-12-25
 
 Problems on the Submissions page (plan Phase 11b, N36). No database change.
 
@@ -177,7 +177,7 @@ Problems on the Submissions page (plan Phase 11b, N36). No database change.
 - **Block clash chip:** entries stored before the N8 refusal (or whose team's block slots moved since) whose
   student's events overlap for the team. On the team row (naming the student) and on the student.
 
-## [1.54.0] - Unreleased
+## [1.54.0] - 2026-12-25
 
 A more compact Submissions table (plan Phase 11b, N37). No database change.
 
@@ -200,7 +200,7 @@ A more compact Submissions table (plan Phase 11b, N37). No database change.
 ### Tests
 - The admin UI gate's row alignment measures a clamped answer by what is on screen (it counted the hidden lines).
 
-## [1.53.0] - Unreleased
+## [1.53.0] - 2026-12-25
 
 Solver and Report from the Submissions page (plan Phase 11b, N32). No database change.
 
@@ -208,7 +208,7 @@ Solver and Report from the Submissions page (plan Phase 11b, N32). No database c
 - The Submissions page of a tournament has the **Schedule Solver** and **Schedule Report** toolbar buttons, as the
   tournament editor does.
 
-## [1.52.0] - Unreleased
+## [1.52.0] - 2026-12-25
 
 Hidden tournaments step out of the way (plan Phase 11b, N29). No database change.
 
@@ -218,7 +218,7 @@ Hidden tournaments step out of the way (plan Phase 11b, N29). No database change
   lists; the switch is absent when no tournament is hidden. The Schedule Solver's landing still lists every
   tournament.
 
-## [1.51.0] - Unreleased
+## [1.51.0] - 2026-12-25
 
 "Family" wording (plan Phase 11, N23). No database change; text only.
 
@@ -227,7 +227,7 @@ Hidden tournaments step out of the way (plan Phase 11b, N29). No database change
   is e.g. a *family form*), the component description, and the docs' access and workflow notes. "Parent" keeps
   meaning the form or entry above; `tech_docs/OVERVIEW.md` "Terms" says so.
 
-## [1.50.0] - Unreleased
+## [1.50.0] - 2026-12-25
 
 A `[[#changes]]` email placeholder: what an edit changed (plan Phase 11, N34). No database change.
 
@@ -243,7 +243,7 @@ A `[[#changes]]` email placeholder: what an edit changed (plan Phase 11, N34). N
 ### Changed
 - `ValueWriter::change()` returns the change set (field id => [old, new]) instead of the changed ids.
 
-## [1.49.0] - Unreleased
+## [1.49.0] - 2026-12-25
 
 The summary page shows sub-form entries as a table or a list (plan Phase 11, N30). No database change.
 
@@ -252,7 +252,7 @@ The summary page shows sub-form entries as a table or a list (plan Phase 11, N30
   sub-form entry on its own: its answers, linked forms and actions, headed by its first answer (the student's name),
   which reads better on a phone. The choice is per visitor and kept in that browser.
 
-## [1.48.0] - Unreleased
+## [1.48.0] - 2026-12-25
 
 Forms get a Display Name, and the admin says who reads each description field (plan Phase 11, N35 + N41). Database
 change: `#__regforms_form_definitions.display_title` (`sql/updates/mysql/1.48.0.sql`).
@@ -270,7 +270,7 @@ change: `#__regforms_form_definitions.display_title` (`sql/updates/mysql/1.48.0.
 ### Changed
 - The delete-form dialog asks to type the form's name (was "title"); the Form Code help says it is made from the Name.
 
-## [1.47.0] - Unreleased
+## [1.47.0] - 2026-12-25
 
 *Show in results* is removed (plan Phase 11, N33). Database change: `#__regforms_form_fields.show_in_results` dropped
 (`sql/updates/mysql/1.47.0.sql`).
@@ -283,7 +283,7 @@ change: `#__regforms_form_definitions.display_title` (`sql/updates/mysql/1.48.0.
 - The tournament export no longer writes `show_in_results`; an older export that has it imports as before (the key is
   ignored).
 
-## [1.46.0] - Unreleased
+## [1.46.0] - 2026-12-24
 
 Block-event clashes are refused on the events question (plan Phase 11, N8). Rules: `tech_docs/SECURITY.md`
 "Server-side validation". No database change.
@@ -305,7 +305,7 @@ Block-event clashes are refused on the events question (plan Phase 11, N8). Rule
 - `validation.js`: a checkbox question keeps a page check's message (`data-custom-error`) when the browser's own
   checks re-run.
 
-## [1.45.0] - Unreleased
+## [1.45.0] - 2026-12-24
 
 Self-schedule: a slot that cannot be picked says why (plan Phase 11, N45). Details: `tech_docs/FRONTEND.md`
 "schedule-timeline.js". No database change.
@@ -319,7 +319,7 @@ Self-schedule: a slot that cannot be picked says why (plan Phase 11, N45). Detai
   is not available: it overlaps the block event Water Rockets (WR) at 9:00 AM for Ann, Bob.* A full slot says it is
   full. The tap still picks nothing.
 
-## [1.44.0] - Unreleased
+## [1.44.0] - 2026-12-24
 
 Managers can still change a closed tournament's entries (plan Phase 11, N28). Rules: `tech_docs/SECURITY.md`
 "Tournament status". No database change.
@@ -337,7 +337,7 @@ Managers can still change a closed tournament's entries (plan Phase 11, N28). Ru
 
 To see a page as a family sees it, open it logged out or in a private window.
 
-## [1.43.0] - Unreleased
+## [1.43.0] - 2026-12-24
 
 Backend-only admins and draft tournaments (plan Phase 11, N27). The fix is a site setting, Joomla's **Shared
 Sessions**; the component now says when it is missing. Details: `tech_docs/SECURITY.md` "Tournament status". No
@@ -356,7 +356,7 @@ database change.
   on each switch, not with Force HTTPS = "Administrator only", one logout and one Session Lifetime for both sides,
   Front-end Editing pencils on modules for admins, families unaffected). ADMIN.md "Testing a draft" updated.
 
-## [1.42.0] - Unreleased
+## [1.42.0] - 2026-12-24
 
 The order of questions and forms is saved with the editor's Save (plan Phase 11, N25). How it works: `tech_docs/ADMIN.md`
 "Saving". No database change.
@@ -378,7 +378,7 @@ The order of questions and forms is saved with the editor's Save (plan Phase 11,
 ### Removed
 - The AJAX tasks `formfields.reorder` and `formdefinitions.reorder`.
 
-## [1.41.0] - Unreleased
+## [1.41.0] - 2026-12-24
 
 Show rules can depend on a later question (plan Phase 11, N26). Design: `tech_docs/design/dependent-fields.md`.
 No database change.
@@ -399,7 +399,7 @@ No database change.
   arrives another way (an edited definition file on import, a change outside the admin) is stored like any other
   broken rule: the form's question list flags it **Rule broken**, and the public form shows its questions.
 
-## [1.40.0] - Unreleased
+## [1.40.0] - 2026-12-21
 
 Bounces, step 5 (plan Phase 12): failures and bounces on the Submissions page, and **Check now**. How it works:
 `tech_docs/EMAIL_SYSTEM.md` "What the admin sees". No database change.
@@ -427,7 +427,7 @@ Bounces, step 5 (plan Phase 12): failures and bounces on the Submissions page, a
 ### Fixed
 - `tech_docs/SECURITY.md` said the bounce check sends nothing; since 1.39.0 it sends the templates' failure notices.
 
-## [1.39.0] - Unreleased
+## [1.39.0] - 2026-12-21
 
 Bounces, step 4b (plan Phase 12): the email template's **Failures and bounces** section and its notice.
 How it works: `tech_docs/EMAIL_SYSTEM.md` "Failures and bounces".
@@ -447,7 +447,7 @@ How it works: `tech_docs/EMAIL_SYSTEM.md` "Failures and bounces".
 - Export format **v8** carries the section; import turns off a notice that has no subject, body or To recipient and
   says so. Duplicate (tournament and template), field and form code renames and delete warnings include it.
 
-## [1.38.0] - Unreleased
+## [1.38.0] - 2026-12-21
 
 Bounces, step 4a (plan Phase 12): the component reads the bounce mailbox and stores the bounces of its own emails. They
 are not shown yet: the Submissions page, *Check now* and the template's *Failures and bounces* notification come next.
@@ -473,7 +473,7 @@ Setup: `tech_docs/EMAIL_SYSTEM.md` "Setting up bounces".
   read. It never deletes, moves or flags anything, and always verifies the server's certificate.
 - New tables `#__regforms_email_bounces` and `#__regforms_bounce_mailbox` (`tech_docs/DATABASE.md`).
 
-## [1.37.0] - Unreleased
+## [1.37.0] - 2026-12-20
 
 To or BCC for every recipient, and fixed addresses on email templates (plan Phase 12, N38).
 
@@ -499,7 +499,7 @@ To or BCC for every recipient, and fixed addresses on email templates (plan Phas
 - **The tournament BCC list also accepts semicolons, spaces and line breaks between addresses** (it read commas only; an
   entry like `a@x.org b@x.org` was skipped as one invalid address). Same reader as the fixed addresses.
 
-## [1.36.0] - Unreleased
+## [1.36.0] - 2026-12-19
 
 Bounces, step 1: emails sent from this version on can be matched to the bounces they cause (the matching itself comes in
 a later version).
@@ -522,7 +522,7 @@ a later version).
 - New "Separate inboxes per tournament": replies go to Reply-To (else From), bounces to From; one Google Group per
   tournament as From gives both an inbox.
 
-## [1.35.1] - Unreleased
+## [1.35.1] - 2026-12-15
 
 ### Fixed
 - **False "wrong type or attributes for column 'status'" in System → Maintenance → Database.** Joomla's schema
@@ -532,7 +532,7 @@ a later version).
 - Known, left as is: on MariaDB the same page still lists `recipient_fields` (`1.16.0.sql`, type `JSON`), because
   MariaDB stores `JSON` as `LONGTEXT`. MySQL does not show it.
 
-## [1.35.0] - Unreleased
+## [1.35.0] - 2026-12-15
 
 Updates from the Joomla admin (one click).
 
@@ -544,7 +544,7 @@ Updates from the Joomla admin (one click).
   `tech_docs/MAINTENANCE.md` "Releasing".
 - `scripts/update-xml.php` writes the update server file for a built package.
 
-## [1.34.0] - Unreleased
+## [1.34.0] - 2026-12-14
 
 Editing the Schedule Solver's proposal (plan Phase 7, U11; decided with Stephen 2026-12-12).
 
@@ -574,7 +574,7 @@ Editing the Schedule Solver's proposal (plan Phase 7, U11; decided with Stephen 
 - A slot whose places are all held by entries the solver does not schedule stays in the solver's input, marked full,
   instead of disappearing (a pin may be there; the proposal is unchanged).
 
-## [1.33.0] - Unreleased
+## [1.33.0] - 2026-12-13
 
 The Schedule report (plan Phase 7, U7; decided with Stephen 2026-12-12).
 
@@ -595,7 +595,7 @@ The Schedule report (plan Phase 7, U7; decided with Stephen 2026-12-12).
 - The Schedule Solver's grid widened the whole admin page when it was wider than the window (on the real 2026 data, at a
   1000 px window: 288 px of page scroll), instead of scrolling inside its own box.
 
-## [1.32.0] - Unreleased
+## [1.32.0] - 2026-12-13
 
 Schedule conflicts, allowed with a warning (plan Phase 7, U10; decided with Stephen 2026-12-12).
 
@@ -624,7 +624,7 @@ Schedule conflicts, allowed with a warning (plan Phase 7, U10; decided with Step
   (1.31.0), ended their `title="…"` at the first quote of a value, and the rest of the value (a student's name, an
   email subject) became markup on the admin page.
 
-## [1.31.0] - Unreleased
+## [1.31.0] - 2026-12-13
 
 Reminders and the email log (plan Phase 7, U8; decided with Stephen 2026-12-12).
 
@@ -647,7 +647,7 @@ Reminders and the email log (plan Phase 7, U8; decided with Stephen 2026-12-12).
 - `EmailService` renders through one path for sending, the reminders preview and the reminders list; recipients are
   de-duplicated per email.
 
-## [1.30.0] - Unreleased
+## [1.30.0] - 2026-12-13
 
 Submissions page: expected teams, a column per linked form, stats and filters (plan Phase 7, U3/U4/U6; decided with
 Stephen 2026-12-12).
@@ -677,7 +677,7 @@ Stephen 2026-12-12).
   listed every root entry under them, so the other forms' entries showed with blank answers. Each root form now has
   its own tab.
 
-## [1.29.0] - Unreleased
+## [1.29.0] - 2026-12-12
 
 CSV import (plan Phase 6, step 3; notes #37). Port of `4a430b1` and `c7d52b0` from the `data-import` branch,
 reworked on 1.28.0 to the decisions of 2026-12-12 (Stephen). Needs 1.28.0 (export metadata).
@@ -704,7 +704,7 @@ reworked on 1.28.0 to the decisions of 2026-12-12 (Stephen). Needs 1.28.0 (expor
 - CSV export formula guard: a typed apostrophe before a formula (`'=x`) now gets the guard too (`''=x`), so the import
   can tell it apart from a guarded `=x`. Spreadsheets show both as before.
 
-## [1.28.0] - Unreleased
+## [1.28.0] - 2026-12-12
 
 CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of `f35e0e2` from the
 `data-export` branch, reworked on 1.27.0; the import follows as 1.29.0.
@@ -723,7 +723,7 @@ CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of 
 - Exporting a form without its parent form (e.g. only the Student form) gave a file with headers and no rows.
   Each entry now starts a row of its own (port of the `c7d52b0` fix on the `data-import` branch).
 
-## [1.27.0] - Unreleased
+## [1.27.0] - 2026-12-12
 
 *Fill from* modes **Display only** and **Write back** (plan Phase 5, PR B; notes #78, #80; design
 `tech_docs/design/parent-fields.md`, revised 2026-12-11). Needs 1.26.0 (PR #23).
@@ -762,7 +762,7 @@ CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of 
   (history source, earlier option limit, rules above, readers, Display only refusal, hidden earlier answer) each
   fail them.
 
-## [1.26.0] - Unreleased
+## [1.26.0] - 2026-12-12
 
 *Fill from* an earlier form, Starting value (plan Phase 5 step 4, PR A; note #79; design
 `tech_docs/design/parent-fields.md`, revised 2026-12-11). Replaces the code-matching autofill of linked forms.
@@ -811,7 +811,7 @@ CSV export: optional import metadata (plan Phase 6, step 2; notes #37). Port of 
   flagged, same-type check off) each fail them. Upgrade checked on the dev site: Stephen's two tournaments got
   their three pairs each; a reinstall changes nothing.
 
-## [1.25.0] - Unreleased
+## [1.25.0] - 2026-12-11
 
 Public views leave hidden questions out, and the summary page and the email placeholders read answers through
 one service (plan Phase 5; note #6, Stephen 2026-12-11).
@@ -840,7 +840,7 @@ one service (plan Phase 5; note #6, Stephen 2026-12-11).
   `#list`, `#table`, `[[code]]`, `#each`, auto-fill, the page and email table alike, *Show in results* off on both,
   and answers stored before a rule hid them. Shown failing on `main`.
 
-## [1.24.0] - Unreleased
+## [1.24.0] - 2026-12-11
 
 Schedule questions with a show rule, and the Schedule Solver follows them (plan Phase 5 step 3b; note #6,
 decision 10). Design: `tech_docs/design/dependent-fields.md`.
@@ -884,7 +884,7 @@ decision 10). Design: `tech_docs/design/dependent-fields.md`.
 - Browser: hiding a schedule question unblocks the other question's overlapping slot, showing it blocks again,
   the hidden pick is kept (shown failing with the listener broken, and without the hidden-widget filter).
 
-## [1.23.0] - Unreleased
+## [1.23.0] - 2026-12-11
 
 Show a question only for some answers (plan Phase 5 step 3a; note #6). Design: `tech_docs/design/dependent-fields.md`.
 
@@ -930,7 +930,7 @@ Show a question only for some answers (plan Phase 5 step 3a; note #6). Design: `
   not block Submit, a closed page from saved answers; the field editor pickers, a flagged rule blocking Save,
   removing a rule. Admin UI gate: the field editor with a rule and with a flagged one, the question list's chips.
 
-## [1.22.0] - Unreleased
+## [1.22.0] - 2026-12-11
 
 Change history of answers (plan Phase 5 step 2; note #81). Design: `tech_docs/design/value-history.md`.
 
@@ -968,7 +968,7 @@ Change history of answers (plan Phase 5 step 2; note #81). Design: `tech_docs/de
 - `sql/updates/mysql/1.22.0.sql` adds `#__regforms_tournaments.track_history` (default 1) and the
   `#__regforms_value_history` table. Recording starts with the first change after the update.
 
-## [1.21.0] - Unreleased
+## [1.21.0] - 2026-12-10
 
 Sender per tournament (plan Phase 5 step 1; note #30). Design: `tech_docs/design/tournament-sender.md`.
 
@@ -1008,7 +1008,7 @@ Sender per tournament (plan Phase 5 step 1; note #30). Design: `tech_docs/design
 - `SECURITY.md` now states what an invitation link grants: it carries the UUID of the entry it is sent
   for, so its holder can view and edit that entry and, for a sub-form entry, delete it (accepted).
 
-## [1.20.0] - Unreleased
+## [1.20.0] - 2026-12-10
 
 Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6; notes #87-#89).
 
@@ -1051,7 +1051,7 @@ Schedule Solver: passing time, block-event clashes, gaps (plan Phase 4 steps 4-6
 - Browser: both editors block Save on a negative passing time with the server's wording (seen failing without the
   editor check).
 
-## [1.19.0] - Unreleased
+## [1.19.0] - 2026-12-10
 
 The Schedule Solver, ported from Stephen's `schedule-solver` branch (plan Phase 4 step 3; note #86). The five
 branch commits are cherry-picked with their authorship; this release reworks them onto main.
@@ -1134,7 +1134,7 @@ branch commits are cherry-picked with their authorship; this release reworks the
   toolbar link, the Apply dialog and the write; admin UI gate on the solver landing, grid, Apply dialog and the
   settings (light and dark).
 
-## [1.18.0] - Unreleased
+## [1.18.0] - 2026-12-10
 
 Schedule event names are picked, not typed (plan Phase 4: N9; note N19 reference R3).
 
@@ -1150,7 +1150,7 @@ Schedule event names are picked, not typed (plan Phase 4: N9; note N19 reference
 - Integration `[N9]`: SCHEDULE field and form-definition saves refuse a name that is not a choice, an empty name, and a missing or non-choice Student Events Field (checked against the refs posted in the same save); the save preview lists the schedule fields and block events using a removed or renamed choice, and afterwards the stale schedule field cannot be saved.
 - Browser: both dropdowns (choices, flagged stored name, chip, Save blocked with the server's wording, fixed and saved), choices following the selected Student Events Field, a new block event, the collapsed Advanced section; admin UI gate on both flagged screens.
 
-## [1.17.0] - Unreleased
+## [1.17.0] - 2026-12-10
 
 Block-event team lists (plan Phase 4: N10, N11, U12).
 
@@ -1170,7 +1170,7 @@ Block-event team lists (plan Phase 4: N10, N11, U12).
 - Integration `[N10]` ranges, padding, literals and an empty team number in the schedule data; `[N11]` save and import refusals with the messages; `[U12]` the registrations endpoint (test entries, another tournament's fields, a missing field reference).
 - Browser: counts, hover list, summary, rows marked and Save blocked on a duplicate or a backwards range, stored as typed; admin UI gate on the error state.
 
-## [1.16.0] - Unreleased
+## [1.16.0] - 2026-12-09
 
 Email recipients are stored by field, not by field code (plan Phase 4, note N19 step R1: no reference works on a plain code alone).
 
@@ -1195,7 +1195,7 @@ Email recipients are stored by field, not by field code (plan Phase 4, note N19 
 ### Upgrade
 - The recipients of existing templates are converted when this version is installed over an older one. Check the installer messages for rows listed as matching no field.
 
-## [1.15.0] - Unreleased
+## [1.15.0] - 2026-12-09
 
 Hidden tournaments locked in the admin (plan Phase 9d; note N20).
 
@@ -1223,7 +1223,7 @@ Hidden tournaments locked in the admin (plan Phase 9d; note N20).
 - Browser: the read-only editors, Submissions without Delete, and unlocking by status. Admin UI gate:
   the four editors of a hidden tournament (15 screens).
 
-## [1.14.0] - Unreleased
+## [1.14.0] - 2026-12-09
 
 Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).
 
@@ -1268,7 +1268,7 @@ Save behaviour of the admin editors (plan Phase 9c; notes N16, N19).
   template editor's validation and the admin reference checks all use it; how placeholders resolve is
   unchanged.
 
-## [1.13.0] - Unreleased
+## [1.13.0] - 2026-12-09
 
 Admin UX round 2 (plan Phase 9a; notes N13–N17).
 
@@ -1397,13 +1397,13 @@ Admin colours and actions (plan Phase 8). The rules are in `tech_docs/ADMIN.md` 
   Atum light and dark; new admin screens are added to it).
 - Upgrades never delete files; nothing was removed in this release.
 
-## [1.11.1] - Unreleased
+## [1.11.1] - 2026-12-09
 
 ### Fixed
 - **The component no longer changes the admin and site templates' colours** (plan Phase 8, task 1). `vars.css` declared unprefixed CSS variables (`--success`, `--danger`, `--error`, `--border`, `--btn-bg`, …) that Atum and Cassiopeia also use, so on every page that loads it the template's own green and red buttons and badges took the public form's lighter colours (white on `#22c55e`: 2.3:1). All component tokens are now named `--rf-*` (`--bg` → `--rf-bg`, `--schedule-blocked` → `--rf-schedule-blocked`, …); stylesheets, the schedule widget's token reads and the field editor's inline drag-handle colour use the new names. Visible change: success/danger buttons and badges in the admin (Add Field, Add Option, Submitted, Open, Required, …) and on the public site now show the template's own colours. The component's own colours are unchanged, with one correction: on the public site in light mode Cassiopeia's `--success` and `--danger` had been overriding ours (it loads later), so the summary page's Delete button and "submitted" status were showing Cassiopeia's `#a51f18` / `#448344`. The light `--rf-danger` / `--rf-success` values are now those colours, so the public pages look exactly as before (the old `#d9534f` / `#22c55e` were only ever visible through the admin override, and white on `#d9534f` fails WCAG AA).
 - Anyone with a template override or custom CSS that reads the old token names (`var(--accent)`, `var(--text)`, …) must switch to the `--rf-` names.
 
-## [1.11.0] - Unreleased
+## [1.11.0] - 2026-12-08
 
 Small features and clean-ups from the working-notes backlog (notes #7, #34, #68, #77; requests U2, U4, U5).
 
@@ -1423,7 +1423,7 @@ Small features and clean-ups from the working-notes backlog (notes #7, #34, #68,
 - **The roster view** (notes #34): `/registration/<slug>/roster?team=<uuid>`, its template, view, menu item type ("Team Roster") and `FormModel::getRosterData()`. It had been replaced by the summary page (`?edit=<uuid>`) and failed with an error on every request. The old URL is now a 404. A menu item of the "Team Roster" type, if one was created, must be removed.
 - Upgrades never delete files: after updating, the old `media/com_regforms/css/roster.css`, `components/com_regforms/src/View/Roster/` and `components/com_regforms/tmpl/roster/` stay on disk and can be deleted; nothing loads them.
 
-## [1.10.0] - Unreleased
+## [1.10.0] - 2026-12-08
 
 Tournament status on the public site (notes N3, N4, B8, #90). The rules are in
 `tech_docs/SECURITY.md` ("Tournament status").
@@ -1441,7 +1441,7 @@ Tournament status on the public site (notes N3, N4, B8, #90). The rules are in
 - **Status help in the admin** (U1). The tournament editor lists what each status does on the public site under the Status field, and the status badges in the tournaments list carry the same text as a tooltip (one set of language strings, `COM_REGFORMS_STATUS_*_DESC`). Status labels in the list are now translated (were `ucfirst()` of the stored value).
 - **Status rules live in one place**: `site/src/Service/TournamentStatus.php` decides visibility, display mode (live / test / locked), writes and resend for every site page and endpoint, replacing nine scattered string comparisons. Unknown statuses fail closed (404, no writes).
 
-## [1.9.1] - Unreleased
+## [1.9.1] - 2026-12-08
 
 Fixes and small admin changes from the working-notes backlog.
 
