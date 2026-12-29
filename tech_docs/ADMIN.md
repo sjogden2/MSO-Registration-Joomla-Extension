@@ -512,7 +512,9 @@ something else is refused, naming the other change.
     number in messages.
   - Problems (a repeated or blank key, a bad code, no key chosen…) show under the table in the server's words and
     block Save. The save dialog lists the rows that saved answers use and the new table lacks.
-  - Fill from is not offered for this type yet; the Required toggle works as for a Dropdown.
+  - **Fill from** (1.65.0): from another multi-column question on an earlier form with the same column codes and the
+    same key column (by code; order, ids and labels may differ). The editor blocks Save otherwise, with the server's
+    message. The Required toggle works as for a Dropdown.
   - **Limit** (1.64.0): each row has an optional capacity limit (how many entries may choose it; empty is unlimited),
     as a Dropdown's options do. It stays with its row through sorting, dragging and a key change. On the form a full
     row shows *(Full)* and cannot be chosen, except by the entry that already holds it.

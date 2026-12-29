@@ -227,9 +227,6 @@ final class DependencyCheck
         if (!self::hasAnswers($field['type'])) {
             return self::article(self::typeLabel($field['type'])) . ' has no answer to fill.';
         }
-        if ($field['type'] === MultiColumn::TYPE) {
-            return 'Fill from does not support ' . self::article(self::typeLabel($field['type'])) . ' question yet.';
-        }
         if (!$sourceId) {
             return 'choose the question it fills from.';
         }
@@ -246,6 +243,9 @@ final class DependencyCheck
         if ($source['type'] !== $field['type']) {
             return '"' . $source['label'] . '" is ' . self::article(self::typeLabel($source['type'])) . ' question and this one is '
                 . self::typeLabel($field['type']) . '; Fill from needs the same type.';
+        }
+        if ($field['type'] === MultiColumn::TYPE && !FillFrom::sameColumns($field['table'] ?? [], $source['table'] ?? [])) {
+            return '"' . $source['label'] . '" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.';
         }
         if (!isset(FillFrom::MODES[$mode])) {
             return 'choose how it fills (' . implode(', ', array_map(fn ($m) => '"' . $m . '"', FillFrom::MODES)) . ').';

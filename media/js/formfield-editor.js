@@ -266,13 +266,11 @@ document.addEventListener('DOMContentLoaded', function() {
     function fillSources() {
         const type = fieldTypeSelect.value;
         const current = fillSource.options.length ? fillSource.value : (fillData.fill ? String(fillData.fill.fieldId) : '');
-        // Fill from does not support the multi-column question yet (the server refuses it too)
-        const offered = fillData.sources.filter((s) => type !== 'MULTI_COLUMN' && s.type === type && !(oneCopy() && s.oneCopy));
+        const offered = fillData.sources.filter((s) => s.type === type && !(oneCopy() && s.oneCopy));
         fillSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = offered.length ? '— No Fill from —' : (type === 'MULTI_COLUMN'
-            ? '— No Fill from (not available for this type yet) —' : '— No Fill from (no question of this type on an earlier form) —');
+        none.textContent = offered.length ? '— No Fill from —' : '— No Fill from (no question of this type on an earlier form) —';
         fillSource.appendChild(none);
         const groups = {};
         offered.forEach((s) => {
@@ -355,6 +353,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const opt = fillSource.options[fillSource.selectedIndex];
             if (fillSource.value && opt && opt.dataset.missing) {
                 return ['Fill from: that question is not available. Choose a question of the same type on an earlier form, or "No Fill from".'];
+            }
+            // Multi-column questions (13b step 5c): the same column codes and the same key column, as the server checks
+            const source = fillSourceById(fillSource.value);
+            if (source && source.columns && mcEditor && fieldTypeSelect.value === 'MULTI_COLUMN') {
+                const t = mcEditor.table();
+                const codes = t.columns.map((c) => c.code).sort();
+                const key = (t.columns.find((c) => c.id === t.key) || {}).code || null;
+                if (JSON.stringify(codes) !== JSON.stringify([...source.columns.codes].sort()) || key !== source.columns.key) {
+                    return ['Fill from: "' + source.label + '" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.'];
+                }
             }
             return [];
         });

@@ -358,6 +358,12 @@ RegForms.MultiColumnEditor = (function () {
                 });
                 if (Object.keys(limits).length) config.optionLimits = limits; else delete config.optionLimits;
             },
+            /** The table being edited, as stored (Fill from compares its columns). */
+            table() {
+                build();
+
+                return MC.toConfig(state);
+            },
             /** Problems that block the save (the server's wording). */
             problems() {
                 build();

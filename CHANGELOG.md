@@ -2,6 +2,16 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.65.0] - Unreleased
+
+Fill from / Write back between multi-column questions (plan Phase 13b step 5c, M7). No database change. Completes
+Phase 13b.
+
+### Added
+- **Fill from** on a multi-column question, from another one on an earlier form with the **same column codes and key
+  column** (refused otherwise, in the editor and on save). Starting value fills the row by its key when this question
+  has it; Display only shows the earlier row; Write back stores the row in the earlier question's own columns.
+
 ## [1.64.0] - Unreleased
 
 Option limits on a multi-column question (plan Phase 13b step 5b, M6). No database change.

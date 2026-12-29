@@ -357,7 +357,11 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
 - **Option limits** (1.64.0, M6): `field_config.optionLimits` holds one limit per row, keyed by the row's **key**
   (`{"30": 1}`); a stored answer counts for its key (`OptionLimits`). The save keeps the limits of keys in the table only
   (a positive number each); a row whose key changes in the editor keeps its limit under the new key.
-- Not yet supported on this type (the editor says so): Fill from (a later step of Phase 13b).
+- **Fill from** (1.65.0, M7): only from another multi-column question with the **same column codes** (any order,
+  any ids) and the **same key column** by code (`FillFrom::sameColumns()`; refused otherwise, by the editor and the
+  save). *Starting value* fills the source answer's key when this question's table has that row (else nothing, and no
+  stale note); *Display only* shows the row with the source's table; *Write back* uses the source's table and stores
+  the row in the **source's** column ids.
 
 ## Show rules (`field_config.showWhen`)
 
