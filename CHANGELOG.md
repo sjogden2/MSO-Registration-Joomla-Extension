@@ -2,6 +2,30 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.67.0] - Unreleased
+
+The Schedule Solver solves divisions that share timeslots together (plan Phase 13c step 2, N42). No database change.
+
+### Added
+- **One run for forms that share timeslots:** a self-schedule form whose questions share timeslots with another
+  division's form is solved in one search with it (and with the forms those share with). The shared questions' teams
+  share each timeslot's places; each form keeps its own teams, cutoffs, block events, pairs and pair settings. On
+  the real 2026 data split into two divisions, with any of its events shared, the run places as many events as the best
+  possible schedule (checked against an external solver) in about a second; with the teams entered twice (164 teams)
+  in under 6 seconds.
+- Each form keeps its own tab (the form links above the grid), showing its own teams. The summary adds *Solved
+  together with "C Schedule", which share timeslots with it: n events placed and m not placed in all*; a shared column
+  carries a **Shared** chip naming the questions it shares with (also on the Schedule report).
+- **Apply on any tab writes every form of the run:** the dialog lists each form's changes, every form's pins are
+  cleared and an Apply is recorded for each form written (the Reminders page lists its teams). A problem of any form
+  of the run blocks Apply on every tab, named with its form.
+- The pin dialog counts every form's teams in a shared timeslot (*1 of 1 place taken (1 pinned), 1 by C Schedule*).
+
+### Changed
+- The Schedule Solver no longer counts the other division's picks in a shared timeslot as places taken (1.66.0): it
+  schedules those teams too. A form that cannot be solved with the run (no team form above it) is left out with a
+  warning, and its picks still count as taken.
+
 ## [1.66.0] - Unreleased
 
 Shared timeslots between root forms (plan Phase 13c step 1, N42): the same self-schedule event of several divisions,

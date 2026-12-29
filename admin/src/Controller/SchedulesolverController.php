@@ -62,8 +62,8 @@ class SchedulesolverController extends BaseController
         }
 
         $app->enqueueMessage(sprintf(
-            'Proposal applied to %d %s: %d %s written (%d replacing a different pick), %d cleared, %d set to "Will not participate", %d removed by show rules, %d new self-schedule %s. No emails were sent.%s',
-            $r['teams'], $r['teams'] === 1 ? 'team' : 'teams',
+            'Proposal applied to %d %s%s: %d %s written (%d replacing a different pick), %d cleared, %d set to "Will not participate", %d removed by show rules, %d new self-schedule %s. No emails were sent.%s',
+            $r['teams'], $r['teams'] === 1 ? 'team' : 'teams', ($r['forms'] ?? 1) > 1 ? ' of ' . $r['forms'] . ' forms solved together' : '',
             $r['slots'], $r['slots'] === 1 ? 'timeslot' : 'timeslots', $r['changed'], $r['cleared'], $r['notParticipating'], $r['notShown'],
             $r['newEntries'], $r['newEntries'] === 1 ? 'entry' : 'entries',
             $r['pinsCleared'] ? ' ' . $r['pinsCleared'] . ($r['pinsCleared'] === 1 ? ' pin was' : ' pins were') . ' cleared.' : ''

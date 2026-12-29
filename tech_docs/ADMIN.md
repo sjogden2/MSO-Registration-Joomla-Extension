@@ -280,9 +280,21 @@ them), from the entries as they are now. Opening it writes nothing.
 - **Teams** are the root entries, by the Team Number Field (`012` = `12`). Test entries count only while
   the tournament is a draft. Entries without a team number (counted in the warnings) and second entries with
   the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
-  proposal does not use them, and the warnings say where. So do the picks of the forms a question shares its
-  timeslots with (1.66.0; they are solved together in a later version). A timeslot with no capacity set holds one team, and a
+  proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, and a
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
+- **Forms that share timeslots are solved together** (1.67.0, plan Phase 13c step 2; [shared
+  timeslots](#formfield-editor)): a form whose questions share timeslots with another division's self-schedule form
+  is solved in one search with it (and with the forms those share with, and so on). A shared question's teams of every
+  form share each timeslot's places; each form keeps its own teams, cutoffs, block events, pairs and pair settings.
+  Each form still has its own tab (the links above the grid), showing its own teams; the line above the grid adds
+  *Solved together with "C Schedule", which share timeslots with it: n events placed and m not placed in all*, and
+  the proof sentence is the run's. A shared column carries a **Shared** chip (hover: *Shares its timeslots with C
+  Schedule — Boomilever*). The pin dialog counts every form's teams in a shared time (*1 of 1 place taken (1 pinned),
+  1 by C Schedule*). **Apply** on any tab writes every form of the run: the dialog lists each form's changes (*Nothing
+  changes in …* for one it leaves alone), it clears every form's pins and records an Apply for each form it wrote to.
+  A problem of any form of the run blocks Apply on every tab, named with its form (*"C Schedule": Set the Team Number
+  …*). A form that cannot be solved at all (no team form above it) is left out of the run, with a warning; its
+  entries' picks then count as places taken.
 - **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
   events the student is registered for; block-event team lists take ranges) are at least the larger of their two
   passing times apart, so never at once; team-number cutoffs; paired teams follow the pair rule (main team and alternate team, the
@@ -375,6 +387,8 @@ Solver's; a tournament with more than one schedule form gets a link per form. Al
   (Submissions page) is another question than the team number. A team without an entry on the form is
   **Not submitted**.
 - **Columns:** the form's schedule questions in form order, then every block event (the times the team is listed in).
+  A question that shares its timeslots with other forms' questions (1.67.0) carries a **Shared** chip naming them in
+  its tooltip; the other forms' teams fill the same places (their picks are on those forms' tabs).
   A cell shows the pick, *Will not participate*, *Not shown* (the team's answers hide the question; the rule in the
   tooltip), or for an availability form the marked times as text (*Sat 09:00 Preferred, Sat 09:30 If needed*). Cells
   no student of the team needs are hatched.
@@ -511,7 +525,8 @@ something else is refused, naming the other change.
   chip and blocks Save with the save's words. A line above the timeslots names the questions a save also changes.
   Saving writes this question's timeslots and length to all of them; name, code, event name, passing time, Required,
   show rule and Allow conflicts stay each question's own. On a form without Single Timeslot Selection the section says
-  so instead of offering questions.
+  so instead of offering questions. The Schedule Solver solves the forms of linked questions together (1.67.0,
+  [below](#schedule-solver-viewschedulesolver)).
 - Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config; the Full Event Name is a dropdown — see "Schedule event names" above).
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.

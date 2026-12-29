@@ -129,6 +129,9 @@ const SCREENS = (site, f) => {
         // Shared timeslots (Phase 13c): the list with a question, and one that is not available
         ['field editor (shared timeslots)', `${A}&task=formfield.edit&id=${f.shared.b.boom}&form_definition_id=${f.shared.b.sched}`],
         ['field editor (shared timeslots: a question not available)', `${A}&task=formfield.edit&id=${f.shared.e.boom}&form_definition_id=${f.shared.e.sched}`],
+        // Phase 13c step 2: forms solved together (the run line, the Shared column chip), and the report's chip
+        ['schedule solver (shared timeslots)', `${A}&view=schedulesolver&id=${f.shared.t}&form_id=${f.shared.b.sched}`],
+        ['schedule report (shared timeslots)', `${A}&view=schedulereport&id=${f.shared.t}&form_id=${f.shared.b.sched}`],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
         ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],

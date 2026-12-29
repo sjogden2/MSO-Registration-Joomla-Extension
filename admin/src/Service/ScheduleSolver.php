@@ -42,6 +42,11 @@ use Joomla\Component\Regforms\Site\Service\PairRule;
  * proven, repaired as above). Only a stop before the first complete schedule is a timeout (timedOut: there is
  * no proposal then).
  *
+ * Shared timeslots (plan Phase 13c; input `pools`, `scope`): events in one pool share each start time's places, so
+ * several self-schedule forms (divisions) are solved in one run. Each team, event and cutoff may carry a scope (its
+ * form): a team needs only the events of its scope, a cutoff and a scope's pair settings apply to its scope's teams
+ * and events. Without them every event has its own places and one set of settings applies, as before.
+ *
  * Pure PHP; no Joomla dependencies — the admin model builds the input structure.
  */
 class ScheduleSolver
@@ -59,7 +64,7 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     /** need(): the team needs the event / none of its students has it / its entry's show rule hides the question */
     public const NEEDED = 'needed';
@@ -87,20 +92,26 @@ class ScheduleSolver
     /** @var array[] i => j => true, the same as a set */ private array $nbSet = [];
     /** @var array[] i => [[partner var, whether var i is the main team's cell], ...] (the pair rule holds between them) */ private array $partners = [];
     /** @var int[][] i => vars it prefers closer start times to (the paired teams' other events) */ private array $hints = [];
-    /** @var array<string, bool> the allowed combinations of the pair rule (PairRule) */ private array $allow = [];
-    /** @var array[] e => k => [start, end, cap] */ private array $slots = [];
+    /** @var array[] e => the allowed combinations of the pair rule in event e (PairRule; its scope's) */ private array $evAllow = [];
+    /** @var array[] e => k => [start, end] */ private array $slots = [];
+    /** @var int[][] e => k => place p (a start time of a pool, else the slot itself) */ private array $ps = [];
+    /** @var int[][] e => p => k (the inverse of ps) */ private array $slotOfPlace = [];
+    /** @var int[] p => places (PHP_INT_MAX when unlimited) */ private array $pCap = [];
+    /** @var int[][] p => vars with p in their static domain */ private array $pVars = [];
+    /** @var int[] e => capacity group g (its pool, else the event alone) */ private array $evGrp = [];
+    /** @var int[][] g => its events */ private array $grpEvents = [];
+    /** @var int[] g => the smallest weight of its events (a cell the group's places cannot take costs at least that) */ private array $grpW = [];
     /** @var int[] */ private array $evLen = [];
     /** @var int[] */ private array $evPass = [];
     /** @var int[] e => weight */ private array $evW = [];
-    /** @var int[][][] e => k => vars with k in their static domain */ private array $slotVars = [];
     /** @var array[] sid => [[start, end, passing time], …] block events */ private array $sBlock = [];
 
     // ── search state ──
     private array $assign = [];   // i => -2 unassigned, -1 unplaced, k placed
     private array $blk = [];      // i => k => block count
     private array $dsize = [];    // i => feasible values left
-    private array $used = [];     // e => k => placed
-    private array $remCap = [];   // e => places left (PHP_INT_MAX when a slot is unlimited)
+    private array $pUsed = [];    // p => placed
+    private array $remCap = [];   // g => places left (PHP_INT_MAX when a slot is unlimited)
     private array $unas = [];     // e => unassigned vars
     private array $empty = [];    // e => unassigned vars with no value left
     private array $trail = [];
@@ -150,6 +161,12 @@ class ScheduleSolver
      *   closerElsewhere = bool (default true: paired teams also prefer closer start times in the other events)
      *   pins = [ '<teamNumber>' => [ '<eventKey>' => startTime, ... ] ] (optional, U11: cells fixed to a timeslot; the
      *          team must need the event; \InvalidArgumentException otherwise)
+     *   pools = [ '<eventKey>' => poolKey, ... ] (optional, Phase 13c: events with one poolKey share each start time's
+     *           places; a start time's capacity is the smallest its events list)
+     *   An event, a team and a cutoff may carry 'scope' (Phase 13c, one run over several forms): a team needs only the
+     *   events of its scope, a cutoff applies only to its scope's teams. A team may carry 'number' (its team number,
+     *   for cutoffs and messages; default: its key). scopes = [ scope => [ 'pairAllow' => ..., 'closerElsewhere' => bool ] ]
+     *   (optional): the pair settings of a scope's events and teams, instead of the top-level ones.
      *
      * Events are keyed by a unique eventKey (the SCHEDULE field id), so multi-phase events that share a
      * fullName are separate cells; participation, block events and pair events match on fullName.
@@ -165,12 +182,11 @@ class ScheduleSolver
         $cutoffs = $input['cutoffs'] ?? [];
         $pairs = $input['pairs'] ?? [];
         $pairEvents = array_map('strval', $input['pairEvents'] ?? []);
-        $allow = PairRule::allow($input['pairAllow'] ?? null);
         $pins = self::checkPins($input);
 
         // Pins, as the search sees them: their places taken, their times busy for their students (a block event of
         // the pinned event) and a fixed time for a paired team's cell
-        $searchEvents = self::withPinnedPlaces($events, $pins);
+        $searchEvents = self::withPinnedPlaces($events, $pins, $input['pools'] ?? []);
         foreach ($pins as $teamNumber => $byEvent) {
             foreach ($byEvent as $evKey => $pinStart) {
                 $ts = self::slotOf($events[$evKey], $pinStart);
@@ -220,7 +236,7 @@ class ScheduleSolver
         $conflicts = [];  // teamNumber => eventKey => reason
         foreach ($variables as $vkey => $v) {
             $ev = $searchEvents[$v['eventKey']];
-            $cutoffMin = $this->cutoffForTeam($v['teamNumber'], $cutoffs);
+            $cutoffMin = self::cutoffForTeam($v['teamNumber'], $teams[$v['teamNumber']], $cutoffs);
             $blocked = $this->gatherStudentBlockedIntervals($v['students'], $blockedByTeam[$v['teamNumber']] ?? [],
                 $teams[$v['teamNumber']]['students'] ?? [], $v['eventFullName']);
             $dom = [];
@@ -236,7 +252,7 @@ class ScheduleSolver
                     if ($sStart < $bi['end'] + $g && $bi['start'] < $sEnd + $g) continue 2;
                 }
                 foreach ($pinnedPartners[$vkey] ?? [] as [, $pinStart, $xMain]) {
-                    if (!self::pairOk($ev, $ts, self::slotOf($ev, $pinStart), $xMain, $allow)) {
+                    if (!self::pairOk($ev, $ts, self::slotOf($ev, $pinStart), $xMain, self::allowFor($input, $ev))) {
                         $unpaired++;
                         continue 2;
                     }
@@ -245,7 +261,7 @@ class ScheduleSolver
             }
             if (!$dom) {
                 $conflicts[$v['teamNumber']][$v['eventKey']] = $unpaired
-                    ? 'No timeslot left that follows the pair rule with paired team ' . implode(', ', array_column($pinnedPartners[$vkey], 0)) . '\'s pinned time.'
+                    ? 'No timeslot left that follows the pair rule with paired team ' . implode(', ', array_map(fn ($t) => self::numberOf($input, (string) $t), array_column($pinnedPartners[$vkey], 0))) . '\'s pinned time.'
                     : $this->explainNoDomain($ev, $cutoffMin, $blocked, isset(array_column($this->pinsOf($pins), null, 1)[$v['eventKey']]));
                 continue;
             }
@@ -255,8 +271,7 @@ class ScheduleSolver
         [$pairConstraints, $pairingWarnings] = $this->buildPairConstraints($pairs, $pairEvents, $events, $variables);
 
         // ── 3. Search, then repair when the search stopped without proving its result.
-        $this->allow = $allow;
-        $this->buildModel($searchEvents, $teams, $blockedByTeam, $variables, $domains, $pairConstraints, $pairs, ($input['closerElsewhere'] ?? true) !== false);
+        $this->buildModel($input, $searchEvents, $teams, $blockedByTeam, $variables, $domains, $pairConstraints, $pairs);
         $fixed = ['required' => 0, 'optional' => 0];
         foreach ($variables as $vkey => $v) {
             if (!isset($domains[$vkey])) $fixed[$v['required'] ? 'required' : 'optional']++;
@@ -287,7 +302,7 @@ class ScheduleSolver
                 $proposals[$teamNumber][$evKey] = $pinStart;
             }
         }
-        $inConflict = $this->placeInConflict($input, $variables, $pairConstraints, $pinnedPartners, $proposals, $allow);
+        $inConflict = $this->placeInConflict($input, $variables, $pairConstraints, $proposals);
         foreach ($inConflict as $vkey => $_) {
             unset($conflicts[$variables[$vkey]['teamNumber']][$variables[$vkey]['eventKey']]);
         }
@@ -328,6 +343,10 @@ class ScheduleSolver
                 . ($paired ? ', or is too far from its paired team' : '') . '.';
         }
 
+        $placedInConflict = [];   // team => eventKey => true (U10: placed only thanks to an allowed conflict)
+        foreach ($inConflict as $vkey => $_) {
+            $placedInConflict[$variables[$vkey]['teamNumber']][$variables[$vkey]['eventKey']] = true;
+        }
         $cellsAssigned = count($inConflict) + count($this->pinsOf($pins));
         foreach ($assign as $k) {
             if ($k >= 0) $cellsAssigned++;
@@ -344,6 +363,7 @@ class ScheduleSolver
             'acceptedConflicts' => $accepted,
             'pinned' => $pins,                 // U11: team => eventKey => start
             'pinProblems' => $pinProblems,     // U11: team => eventKey => [the rules the pin breaks]
+            'inConflict' => $placedInConflict, // U10: team => eventKey => true, the cells placedInConflict counts
             'pairingWarnings' => $pairingWarnings,
             'stats' => [
                 'teamsTotal' => count($teams),
@@ -470,9 +490,11 @@ class ScheduleSolver
                     $issue("team $team: $evKey has no timeslot $start.", [$cell], "$display: not a timeslot of the event.");
                     continue;
                 }
-                $at[$evKey][$start][] = $cell;
+                $at[self::poolOf($input, $evKey)][$start][] = $cell;
+                $number = (int) self::numberOf($input, $team);
                 foreach ($input['cutoffs'] ?? [] as $c) {
-                    if ((int) $team > 0 && (int) $team <= (int) $c['maxTeamNumber'] && (int) $ts['startMin'] % 1440 > (int) $c['latestStartMin']) {
+                    if (!self::cutoffApplies($c, $input['teams'][$team] ?? [])) continue;
+                    if ($number > 0 && $number <= (int) $c['maxTeamNumber'] && (int) $ts['startMin'] % 1440 > (int) $c['latestStartMin']) {
                         $latest = (int) $c['latestStartMin'];
                         $issue("team $team: $evKey at $start is after its cutoff.", [$cell],
                             sprintf('%s starts after %02d:%02d, the latest start for teams up to %d.', $display, intdiv($latest, 60), $latest % 60, (int) $c['maxTeamNumber']));
@@ -513,11 +535,16 @@ class ScheduleSolver
                 }
             }
         }
-        foreach ($at as $evKey => $byStart) {
+        // Places per start time of a pool (an event alone is its own pool): the fewest any of its events lists
+        foreach ($at as $byStart) {
             foreach ($byStart as $start => $cells) {
-                $ts = $slotOf((string) $evKey, (string) $start);
-                $places = !empty($ts['full']) ? 0 : ((int) $ts['capacity'] > 0 ? (int) $ts['capacity'] : PHP_INT_MAX);
+                $places = PHP_INT_MAX;
+                foreach (array_unique(array_column($cells, 1)) as $evKey) {
+                    $ts = $slotOf((string) $evKey, (string) $start);
+                    $places = min($places, !empty($ts['full']) ? 0 : ((int) $ts['capacity'] > 0 ? (int) $ts['capacity'] : PHP_INT_MAX));
+                }
                 if (count($cells) > $places) {
+                    $evKey = $cells[0][1];
                     $display = '"' . ($events[$evKey]['label'] ?? $evKey) . '" at ' . $start;
                     $issue("$evKey $start is over capacity.", $cells, $places === 0
                         ? "$display has no place left (taken by entries the solver does not schedule)."
@@ -525,7 +552,6 @@ class ScheduleSolver
                 }
             }
         }
-        $pairAllow = PairRule::allow($input['pairAllow'] ?? null);
         foreach ($input['pairs'] ?? [] as $pair) {
             foreach (array_map('strval', $input['pairEvents'] ?? []) as $evKey) {
                 if (!isset($events[$evKey])) continue;
@@ -536,10 +562,11 @@ class ScheduleSolver
                 $ta = $slotOf($evKey, $a);
                 $tb = $slotOf($evKey, $b);
                 if ($ta === null || $tb === null) continue;   // reported above
-                if (!self::pairOk($ev, $ta, $tb, true, $pairAllow)) {
+                if (!self::pairOk($ev, $ta, $tb, true, self::allowFor($input, $ev))) {
                     $made = PairRule::describe(PairRule::scenario((int) $ta['startMin'], (int) $ta['endMin'], (int) $tb['startMin'], (int) $tb['endMin'], (int) ($ev['length'] ?? 0)));
+                    [$main, $alt] = [self::numberOf($input, (string) $pair[0]), self::numberOf($input, (string) $pair[1])];
                     $issue("pair {$pair[0]}+{$pair[1]}: $evKey at $a and $b break the pair rule ($made).", [[(string) $pair[0], $evKey], [(string) $pair[1], $evKey]],
-                        '"' . ($ev['label'] ?? $evKey) . "\" at $a (main team {$pair[0]}) and at $b (alternate team {$pair[1]}): the times break the pair rule ($made is not allowed).");
+                        '"' . ($ev['label'] ?? $evKey) . "\" at $a (main team $main) and at $b (alternate team $alt): the times break the pair rule ($made is not allowed).");
                 }
             }
         }
@@ -582,13 +609,16 @@ class ScheduleSolver
     /**
      * Whether a team needs an event: the one decision the search, the rule check, the apply plan and the grid read.
      * A question its show rule hides comes first (a hidden question has no answer, not even "Will not participate");
-     * then a team needs the events its students have. Rules that decide which teams need which events belong here,
+     * then a team needs the events of its own form (scope) its students have. Rules that decide which teams need which events belong here,
      * as inputs on the team (e.g. notShown); the search only sees the cells this leaves.
      */
     public static function need(array $team, string $evKey, array $ev): string
     {
         if (isset($team['notShown'][$evKey])) {
             return self::NOT_SHOWN;
+        }
+        if (isset($team['scope'], $ev['scope']) && (string) $team['scope'] !== (string) $ev['scope']) {
+            return self::NO_STUDENT;   // another form's event (a run over several forms)
         }
         foreach ($team['students'] ?? [] as $st) {
             if (in_array((string) ($ev['fullName'] ?? ''), $st['events'] ?? [], true)) {
@@ -607,7 +637,7 @@ class ScheduleSolver
 
     // ── model ─────────────────────────────────────────────────────────────
 
-    private function buildModel(array $events, array $teams, array $blockedByTeam, array $variables, array $domains, array $pairConstraints, array $pairs, bool $closerElsewhere): void
+    private function buildModel(array $input, array $events, array $teams, array $blockedByTeam, array $variables, array $domains, array $pairConstraints, array $pairs): void
     {
         $evIdx = [];
         $nOptional = 0;
@@ -615,23 +645,48 @@ class ScheduleSolver
             if (!$variables[$vkey]['required']) $nOptional++;
         }
         $w = $nOptional + 1;   // a required cell outweighs all optional cells together
+        $place = [];   // place key => p
+        $group = [];   // pool key => g
         foreach ($events as $evKey => $ev) {
             $e = count($evIdx);
             $evIdx[(string) $evKey] = $e;
             $this->evLen[$e] = (int) ($ev['length'] ?? 0);
             $this->evPass[$e] = self::passingOf($ev);
             $this->evW[$e] = (!array_key_exists('required', $ev) || !empty($ev['required'])) ? $w : 1;
+            $this->evAllow[$e] = self::allowFor($input, $ev);
+            $pool = self::poolOf($input, (string) $evKey);
+            $g = $group[$pool] ??= count($group);
+            $this->evGrp[$e] = $g;
+            $this->grpEvents[$g][] = $e;
+            $this->grpW[$g] = min($this->grpW[$g] ?? PHP_INT_MAX, $this->evW[$e]);
             $this->slots[$e] = [];
-            $this->remCap[$e] = 0;
+            // A pool's events share each start time's places; an event alone has a place per slot
+            $shared = isset($input['pools'][(string) $evKey]);
             foreach ($ev['timeslots'] as $k => $ts) {
                 $cap = !empty($ts['full']) ? 0 : ((int) $ts['capacity'] > 0 ? (int) $ts['capacity'] : PHP_INT_MAX);
-                $this->slots[$e][$k] = [(int) $ts['startMin'], (int) $ts['endMin'], $cap];
-                $this->used[$e][$k] = 0;
-                $this->slotVars[$e][$k] = [];
-                $this->remCap[$e] = $cap === PHP_INT_MAX || $this->remCap[$e] === PHP_INT_MAX ? PHP_INT_MAX : $this->remCap[$e] + $cap;
+                $this->slots[$e][$k] = [(int) $ts['startMin'], (int) $ts['endMin']];
+                $key = $shared ? $pool . "\0" . $ts['startTime'] : $e . "\0" . $k;
+                $p = $place[$key] ??= count($place);
+                $this->ps[$e][$k] = $p;
+                $this->slotOfPlace[$e][$p] = $k;
+                $this->pCap[$p] = min($this->pCap[$p] ?? PHP_INT_MAX, $cap);
+                $this->pUsed[$p] = 0;
+                $this->pVars[$p] ??= [];
             }
             $this->unas[$e] = 0;
             $this->empty[$e] = 0;
+        }
+        // Places left per capacity group: its places together
+        foreach ($this->grpEvents as $g => $members) {
+            $seen = [];
+            $this->remCap[$g] = 0;
+            foreach ($members as $e) {
+                foreach ($this->ps[$e] ?? [] as $p) {
+                    if (isset($seen[$p])) continue;
+                    $seen[$p] = true;
+                    $this->remCap[$g] = $this->pCap[$p] === PHP_INT_MAX || $this->remCap[$g] === PHP_INT_MAX ? PHP_INT_MAX : $this->remCap[$g] + $this->pCap[$p];
+                }
+            }
         }
 
         // Students: one id per (team, name)
@@ -665,7 +720,7 @@ class ScheduleSolver
             $this->dsize[$i] = count($dom);
             $this->unas[$e]++;
             foreach ($dom as $k) {
-                $this->slotVars[$e][$k][] = $i;
+                $this->pVars[$this->ps[$e][$k]][] = $i;
             }
         }
         $byStudent = [];
@@ -689,9 +744,10 @@ class ScheduleSolver
             $this->partners[$b][] = [$a, false];
             $this->vTier[$a] = $this->vTier[$b] = 0;
         }
-        // Paired teams' cells in the events the rule does not cover: closer start times are only preferred
-        foreach ($closerElsewhere ? $pairs : [] as $pair) {
-            if (count($pair) !== 2) continue;
+        // Paired teams' cells in the events the rule does not cover: closer start times are only preferred (a
+        // setting of the pair's scope)
+        foreach ($pairs as $pair) {
+            if (count($pair) !== 2 || !self::closerElsewhere($input, (string) $pair[0])) continue;
             foreach ($events as $evKey => $_) {
                 $a = $index[$this->varKey((string) $pair[0], (string) $evKey)] ?? null;
                 $b = $index[$this->varKey((string) $pair[1], (string) $evKey)] ?? null;
@@ -715,7 +771,7 @@ class ScheduleSolver
     {
         [$m, $a] = $iAmMain ? [$k, $l] : [$l, $k];
 
-        return PairRule::allowed($this->slots[$e][$m][0], $this->slots[$e][$m][1], $this->slots[$e][$a][0], $this->slots[$e][$a][1], $this->evLen[$e], $this->allow);
+        return PairRule::allowed($this->slots[$e][$m][0], $this->slots[$e][$m][1], $this->slots[$e][$a][0], $this->slots[$e][$a][1], $this->evLen[$e], $this->evAllow[$e]);
     }
 
     // ── branch and bound ──────────────────────────────────────────────────
@@ -733,63 +789,71 @@ class ScheduleSolver
         $this->dfs();
     }
 
-    /** Weighted cells that must stay unplaced from here: placed-null so far + per event, empty domains and the capacity shortfall. */
+    /**
+     * Weighted cells that must stay unplaced from here: placed-null so far + per event, empty domains; per capacity group
+     * (a pool, else one event), the capacity shortfall at the group's smallest weight.
+     */
     private function bound(): int
     {
         $lb = $this->cur;
-        foreach ($this->unas as $e => $unas) {
-            $open = $unas - $this->empty[$e];
-            $short = $this->remCap[$e] === PHP_INT_MAX ? 0 : max(0, $open - $this->remCap[$e]);
-            $lb += $this->evW[$e] * ($this->empty[$e] + $short);
+        foreach ($this->grpEvents as $g => $members) {
+            $open = 0;
+            foreach ($members as $e) {
+                $open += $this->unas[$e] - $this->empty[$e];
+                $lb += $this->evW[$e] * $this->empty[$e];
+            }
+            if ($this->remCap[$g] !== PHP_INT_MAX && $open > $this->remCap[$g]) {
+                $lb += $this->grpW[$g] * ($open - $this->remCap[$g]);
+            }
         }
         return $lb;
     }
 
     /**
-     * Per event: its cells against its slots' capacities, each cell limited to its own slots (a b-matching, by
-     * augmenting paths; team clashes and pairs ignored). The cells left over cannot all be placed.
+     * Per capacity group (a pool, else one event): its cells against its places, each cell limited to its own slots (a
+     * b-matching, by augmenting paths; team clashes and pairs ignored). The cells left over cannot all be placed; each
+     * costs at least the group's smallest weight.
      */
     private function eventMatchingBound(bool $weighted): int
     {
-        $byEvent = [];
+        $byGroup = [];
         for ($i = 0; $i < $this->nVars; $i++) {
-            $byEvent[$this->vEv[$i]][] = $i;
+            $byGroup[$this->evGrp[$this->vEv[$i]]][] = $i;
         }
         $lb = 0;
-        foreach ($byEvent as $e => $vars) {
+        foreach ($byGroup as $g => $vars) {
             if (microtime(true) >= $this->boundDeadline) {
-                break;   // the events not matched add 0
+                break;   // the groups not matched add 0
             }
-            $at = [];   // k => cells matched to k
-            $slotOf = [];
+            $at = [];   // p => cells matched to p
             $matched = 0;
             foreach ($vars as $i) {
                 $seen = [];
-                if ($this->matchCell($i, $e, $at, $slotOf, $seen)) $matched++;
+                if ($this->matchCell($i, $at, $seen)) $matched++;
             }
-            $lb += ($weighted ? $this->evW[$e] : 1) * (count($vars) - $matched);
+            $lb += ($weighted ? $this->grpW[$g] : 1) * (count($vars) - $matched);
         }
         return $lb;
     }
 
-    private function matchCell(int $i, int $e, array &$at, array &$slotOf, array &$seen): bool
+    private function matchCell(int $i, array &$at, array &$seen): bool
     {
+        $e = $this->vEv[$i];
         foreach ($this->vDom[$i] as $k) {
-            if (isset($seen[$k])) continue;
-            $seen[$k] = true;
-            if (count($at[$k] ?? []) < $this->slots[$e][$k][2]) {
-                $at[$k][$i] = true;
-                $slotOf[$i] = $k;
+            $p = $this->ps[$e][$k];
+            if (isset($seen[$p])) continue;
+            $seen[$p] = true;
+            if (count($at[$p] ?? []) < $this->pCap[$p]) {
+                $at[$p][$i] = true;
                 return true;
             }
-            foreach (array_keys($at[$k]) as $j) {
-                unset($at[$k][$j]);
-                if ($this->matchCell($j, $e, $at, $slotOf, $seen)) {
-                    $at[$k][$i] = true;
-                    $slotOf[$i] = $k;
+            foreach (array_keys($at[$p]) as $j) {
+                unset($at[$p][$j]);
+                if ($this->matchCell($j, $at, $seen)) {
+                    $at[$p][$i] = true;
                     return true;
                 }
-                $at[$k][$j] = true;
+                $at[$p][$j] = true;
             }
         }
         return false;
@@ -868,9 +932,13 @@ class ScheduleSolver
     {
         // At the root: cells no schedule can place, ignoring weights
         $n = 0;
-        foreach ($this->unas as $e => $unas) {
-            $open = $unas - $this->empty[$e];
-            $n += $this->empty[$e] + ($this->remCap[$e] === PHP_INT_MAX ? 0 : max(0, $open - $this->remCap[$e]));
+        foreach ($this->grpEvents as $g => $members) {
+            $open = 0;
+            foreach ($members as $e) {
+                $open += $this->unas[$e] - $this->empty[$e];
+                $n += $this->empty[$e];
+            }
+            $n += $this->remCap[$g] === PHP_INT_MAX ? 0 : max(0, $open - $this->remCap[$g]);
         }
         return $n;
     }
@@ -961,7 +1029,7 @@ class ScheduleSolver
                 $l = $this->assign[$j];
                 $dist += $l >= 0 ? abs($s - $this->slots[$e][$l][0]) : $this->nearestStart($e, $s, $this->vDom[$j]);
             }
-            $scored[] = [$dist, -$spare, $this->used[$e][$k], $k];
+            $scored[] = [$dist, -$spare, $this->pUsed[$this->ps[$e][$k]], $k];   // least used: in a pool, by every division
         }
         usort($scored, fn ($a, $b) => $a <=> $b);
 
@@ -993,13 +1061,15 @@ class ScheduleSolver
         $e = $this->vEv[$i];
         $this->assign[$i] = $k;
         $this->unas[$e]--;
-        $this->used[$e][$k]++;
-        $cap = $this->slots[$e][$k][2];
+        $p = $this->ps[$e][$k];
+        $this->pUsed[$p]++;
+        $cap = $this->pCap[$p];
         if ($cap !== PHP_INT_MAX) {
-            $this->remCap[$e]--;
-            if ($this->used[$e][$k] === $cap) {
-                foreach ($this->slotVars[$e][$k] as $j) {
-                    if ($this->assign[$j] === -2) $this->block($j, $k);
+            $this->remCap[$this->evGrp[$e]]--;
+            if ($this->pUsed[$p] === $cap) {
+                // Full: every cell that could take this place (in a pool, also the other events' cells at this time)
+                foreach ($this->pVars[$p] as $j) {
+                    if ($this->assign[$j] === -2) $this->block($j, $this->slotAt($j, $p));
                 }
             }
         }
@@ -1028,10 +1098,17 @@ class ScheduleSolver
             }
         }
         $e = $this->vEv[$i];
-        $this->used[$e][$k]--;
-        if ($this->slots[$e][$k][2] !== PHP_INT_MAX) $this->remCap[$e]++;
+        $p = $this->ps[$e][$k];
+        $this->pUsed[$p]--;
+        if ($this->pCap[$p] !== PHP_INT_MAX) $this->remCap[$this->evGrp[$e]]++;
         $this->unas[$e]++;
         $this->assign[$i] = -2;
+    }
+
+    /** The slot of var $j's event at place $p (its static domain has one; places of an event are distinct). */
+    private function slotAt(int $j, int $p): int
+    {
+        return $this->slotOfPlace[$this->vEv[$j]][$p];
     }
 
     private function setUnplaced(int $i): void
@@ -1062,16 +1139,19 @@ class ScheduleSolver
      *
      * @return array<string, true> the cells placed (vkey)
      */
-    private function placeInConflict(array $input, array $variables, array $pairConstraints, array $pinnedPartners, array &$proposals, array $allow): array
+    private function placeInConflict(array $input, array $variables, array $pairConstraints, array &$proposals): array
     {
         $events = $input['events'] ?? [];
         if (!array_filter($events, fn ($ev) => self::allows($ev))) {
             return [];
         }
-        $used = [];
+        $used = [];   // pool => start => placed
         foreach ($proposals as $byEvent) {
             foreach ($byEvent as $evKey => $start) {
-                if ($start !== null) $used[$evKey][$start] = ($used[$evKey][$start] ?? 0) + 1;
+                if ($start !== null) {
+                    $pool = self::poolOf($input, (string) $evKey);
+                    $used[$pool][$start] = ($used[$pool][$start] ?? 0) + 1;
+                }
             }
         }
         $open = array_filter($variables, fn ($v) => $proposals[$v['teamNumber']][$v['eventKey']] === null);
@@ -1081,7 +1161,8 @@ class ScheduleSolver
         foreach ($open as $vkey => $v) {
             [$team, $evKey] = [$v['teamNumber'], $v['eventKey']];
             $ev = $events[$evKey];
-            $cutoff = $this->cutoffForTeam($team, $input['cutoffs'] ?? []);
+            $pool = self::poolOf($input, (string) $evKey);
+            $cutoff = self::cutoffForTeam($team, $input['teams'][$team], $input['cutoffs'] ?? []);
             $teamInput = ['events' => $events, 'teams' => [$team => $input['teams'][$team]],
                 'blockedIntervalsByTeam' => [$team => $input['blockedIntervalsByTeam'][$team] ?? []]];
             $before = count(self::clashCheck($teamInput, [$team => $proposals[$team]])['allowed']);
@@ -1089,17 +1170,14 @@ class ScheduleSolver
             foreach ($ev['timeslots'] as $ts) {
                 $start = (string) $ts['startTime'];
                 if ($cutoff !== null && (int) $ts['startMin'] % 1440 > $cutoff) continue;
-                if ((int) $ts['capacity'] > 0 && ($used[$evKey][$start] ?? 0) >= (int) $ts['capacity']) continue;   // a full slot: refused by the check below
-                foreach ($pinnedPartners[$vkey] ?? [] as [, $pinned, $iAmMain]) {
-                    
-                }
+                if ((int) $ts['capacity'] > 0 && ($used[$pool][$start] ?? 0) >= (int) $ts['capacity']) continue;   // a full slot (in a pool: by every event of it)
                 foreach ($pairConstraints as $pc) {
                     $partner = $pc['a'] === $vkey ? $pc['b'] : ($pc['b'] === $vkey ? $pc['a'] : null);
                     $other = $partner !== null ? $proposals[$variables[$partner]['teamNumber']][$evKey] : null;
                     if ($other === null) continue;
                     foreach ($ev['timeslots'] as $ots) {
                         if ($ots['startTime'] !== $other) continue;
-                        if (!self::pairOk($ev, $ts, $ots, $pc['a'] === $vkey, $allow)) continue 3;
+                        if (!self::pairOk($ev, $ts, $ots, $pc['a'] === $vkey, self::allowFor($input, $ev))) continue 3;
                     }
                 }
                 $trial = $proposals[$team];
@@ -1107,14 +1185,14 @@ class ScheduleSolver
                 $check = self::clashCheck($teamInput, [$team => $trial]);
                 if ($check['issues']) continue;   // a pin's own problems are the team's too: the cell may not add to them
 
-                $score = [count($check['allowed']) - $before, $used[$evKey][$start] ?? 0, (int) $ts['startMin']];
+                $score = [count($check['allowed']) - $before, $used[$pool][$start] ?? 0, (int) $ts['startMin']];
                 if ($best === null || $score < $best[0]) {
                     $best = [$score, $start];
                 }
             }
             if ($best !== null) {
                 $proposals[$team][$evKey] = $best[1];
-                $used[$evKey][$best[1]] = ($used[$evKey][$best[1]] ?? 0) + 1;
+                $used[$pool][$best[1]] = ($used[$pool][$best[1]] ?? 0) + 1;
                 $placed[$vkey] = true;
             }
         }
@@ -1132,12 +1210,9 @@ class ScheduleSolver
      */
     private function repair(array &$assign): int
     {
-        $used = [];
-        foreach ($this->slots as $e => $slots) {
-            foreach ($slots as $k => $_) $used[$e][$k] = 0;
-        }
+        $used = array_fill_keys(array_keys($this->pCap), 0);   // p => placed
         foreach ($assign as $i => $k) {
-            if ($k >= 0) $used[$this->vEv[$i]][$k]++;
+            if ($k >= 0) $used[$this->ps[$this->vEv[$i]][$k]]++;
         }
         $added = 0;
         do {
@@ -1171,20 +1246,24 @@ class ScheduleSolver
         return true;
     }
 
-    /** Kuhn's augmenting path within one event: give $i a slot, moving other teams of the event if that makes room. */
+    /**
+     * Kuhn's augmenting path within one capacity group (an event, or a pool's events): give $i a slot, moving other
+     * teams of the group if that makes room.
+     */
     private function augment(int $i, array &$assign, array &$used, array &$visited): bool
     {
         $e = $this->vEv[$i];
         foreach ($this->vDom[$i] as $k) {
-            if ($k === $assign[$i] || isset($visited[$k]) || !$this->fits($i, $k, $assign)) continue;
-            $visited[$k] = true;
-            if ($used[$e][$k] < $this->slots[$e][$k][2]) {
+            $p = $this->ps[$e][$k];
+            if ($k === $assign[$i] || isset($visited[$p]) || !$this->fits($i, $k, $assign)) continue;
+            $visited[$p] = true;
+            if ($used[$p] < $this->pCap[$p]) {
                 $this->moveTo($i, $k, $assign, $used);
                 return true;
             }
-            foreach ($this->slotVars[$e][$k] as $j) {
+            foreach ($this->pVars[$p] as $j) {
                 // Paired teams are not moved (their partner's slot depends on theirs)
-                if ($assign[$j] === $k && !$this->partners[$j] && $this->augment($j, $assign, $used, $visited)) {
+                if ($j !== $i && $assign[$j] >= 0 && $this->ps[$this->vEv[$j]][$assign[$j]] === $p && !$this->partners[$j] && $this->augment($j, $assign, $used, $visited)) {
                     $this->moveTo($i, $k, $assign, $used);
                     return true;
                 }
@@ -1198,7 +1277,7 @@ class ScheduleSolver
     {
         $e = $this->vEv[$i];
         foreach ($this->vDom[$i] as $k) {
-            if ($used[$e][$k] >= $this->slots[$e][$k][2]) continue;
+            if ($used[$this->ps[$e][$k]] >= $this->pCap[$this->ps[$e][$k]]) continue;
             $blockers = [];
             foreach ($this->nb[$i] as $j) {
                 if ($assign[$j] >= 0 && $this->clashes($e, $k, $this->vEv[$j], $assign[$j])) $blockers[] = $j;
@@ -1208,7 +1287,7 @@ class ScheduleSolver
             $f = $this->vEv[$j];
             $assign[$i] = $k;   // try $j's other slots with $i in place
             foreach ($this->vDom[$j] as $l) {
-                if ($l === $assign[$j] || $used[$f][$l] >= $this->slots[$f][$l][2] || !$this->fits($j, $l, $assign)) continue;
+                if ($l === $assign[$j] || $used[$this->ps[$f][$l]] >= $this->pCap[$this->ps[$f][$l]] || !$this->fits($j, $l, $assign)) continue;
                 if (!$this->fits($i, $k, $assign, $j)) break;
                 $assign[$i] = -1;
                 $this->moveTo($j, $l, $assign, $used);
@@ -1223,9 +1302,9 @@ class ScheduleSolver
     private function moveTo(int $i, int $k, array &$assign, array &$used): void
     {
         $e = $this->vEv[$i];
-        if ($assign[$i] >= 0) $used[$e][$assign[$i]]--;
+        if ($assign[$i] >= 0) $used[$this->ps[$e][$assign[$i]]]--;
         $assign[$i] = $k;
-        $used[$e][$k]++;
+        $used[$this->ps[$e][$k]]++;
     }
 
     // ── input helpers ─────────────────────────────────────────────────────
@@ -1260,12 +1339,14 @@ class ScheduleSolver
         return [$constraints, $warnings];
     }
 
-    private function cutoffForTeam(string $teamNumber, array $cutoffs): ?int
+    /** The latest start (minutes after midnight) for a team: the earliest of the cutoffs of its scope that cover its number. */
+    private static function cutoffForTeam(string $teamKey, array $team, array $cutoffs): ?int
     {
-        $tn = (int) $teamNumber;
+        $tn = (int) ($team['number'] ?? $teamKey);
         if ($tn <= 0) return null;
         $best = null;
         foreach ($cutoffs as $c) {
+            if (!self::cutoffApplies($c, $team)) continue;
             $max = (int) ($c['maxTeamNumber'] ?? 0);
             $latest = (int) ($c['latestStartMin'] ?? 0);
             if ($max > 0 && $tn <= $max) {
@@ -1273,6 +1354,42 @@ class ScheduleSolver
             }
         }
         return $best;
+    }
+
+    /** A cutoff without a scope applies to every team; one with a scope, to that scope's teams. */
+    private static function cutoffApplies(array $cutoff, array $team): bool
+    {
+        return !isset($cutoff['scope']) || (string) $cutoff['scope'] === (string) ($team['scope'] ?? '');
+    }
+
+    /** A team's number, for cutoffs and messages: its 'number', else its key. */
+    private static function numberOf(array $input, string $teamKey): string
+    {
+        return (string) ($input['teams'][$teamKey]['number'] ?? $teamKey);
+    }
+
+    /** The pair rule's allowed combinations in an event: its scope's settings, else the top-level ones. */
+    private static function allowFor(array $input, array $ev): array
+    {
+        $scope = $ev['scope'] ?? null;
+
+        return PairRule::allow($scope !== null && isset($input['scopes'][(string) $scope])
+            ? ($input['scopes'][(string) $scope]['pairAllow'] ?? null) : ($input['pairAllow'] ?? null));
+    }
+
+    /** Whether a team's pair also prefers closer start times in the events the rule does not cover (its scope's setting). */
+    private static function closerElsewhere(array $input, string $teamKey): bool
+    {
+        $scope = $input['teams'][$teamKey]['scope'] ?? null;
+        $settings = $scope !== null && isset($input['scopes'][(string) $scope]) ? $input['scopes'][(string) $scope] : $input;
+
+        return ($settings['closerElsewhere'] ?? true) !== false;
+    }
+
+    /** The pool an event's places belong to: its pool key, else the event alone. */
+    private static function poolOf(array $input, string $evKey): string
+    {
+        return isset($input['pools'][$evKey]) ? 'pool:' . $input['pools'][$evKey] : 'event:' . $evKey;
     }
 
     private function gatherStudentBlockedIntervals(array $participatingStudentNames, array $teamBlocked, array $teamFullStudents, string $evFullName): array
@@ -1367,17 +1484,24 @@ class ScheduleSolver
         return $out;
     }
 
-    /** The events with the places pins take: a slot's capacity less its pins, full when none is left. */
-    private static function withPinnedPlaces(array $events, array $pins): array
+    /**
+     * The events with the places pins take: a slot's capacity less its pins, full when none is left. A pin in a pool
+     * takes the place at its time in each of the pool's events.
+     */
+    private static function withPinnedPlaces(array $events, array $pins, array $pools): array
     {
+        $input = ['pools' => $pools];
         $count = [];
         foreach ($pins as $byEvent) {
             foreach ($byEvent as $evKey => $start) {
-                $count[$evKey][$start] = ($count[$evKey][$start] ?? 0) + 1;
+                $pool = self::poolOf($input, (string) $evKey);
+                $count[$pool][$start] = ($count[$pool][$start] ?? 0) + 1;
             }
         }
-        foreach ($count as $evKey => $byStart) {
-            foreach ($events[$evKey]['timeslots'] as &$ts) {
+        foreach ($events as $evKey => &$ev) {
+            $byStart = $count[self::poolOf($input, (string) $evKey)] ?? [];
+            if (!$byStart) continue;
+            foreach ($ev['timeslots'] as &$ts) {
                 $n = $byStart[$ts['startTime']] ?? 0;
                 if ($n && (int) $ts['capacity'] > 0) {
                     $ts['capacity'] = (int) $ts['capacity'] - $n;
@@ -1388,6 +1512,7 @@ class ScheduleSolver
             }
             unset($ts);
         }
+        unset($ev);
 
         return $events;
     }
