@@ -10,6 +10,7 @@ use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
 use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 
@@ -22,7 +23,8 @@ class SchedulereportModel extends BaseDatabaseModel
 {
     /**
      * @return array ['tournament', 'scheduleForms', 'form' (or null), 'variant', 'labelTitle' (team field column or
-     *               null), 'report' (ScheduleReport::build(), or null), 'warnings']
+     *               null), 'report' (ScheduleReport::build(), or null), 'warnings', 'sharedWith' (column key => the
+     *               other forms' questions sharing its timeslots, "Form — Question"; Phase 13c)]
      */
     public function build(int $tournamentId, int $formId = 0): array
     {
@@ -43,7 +45,7 @@ class SchedulereportModel extends BaseDatabaseModel
             }
         }
         $out = ['tournament' => $tournament, 'scheduleForms' => $forms, 'form' => $form, 'variant' => 'single_select',
-            'labelTitle' => null, 'report' => null, 'warnings' => []];
+            'labelTitle' => null, 'report' => null, 'warnings' => [], 'sharedWith' => []];
         if (!$form) {
             $out['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
             return $out;
@@ -57,6 +59,13 @@ class SchedulereportModel extends BaseDatabaseModel
             $fields[(int) $sf->id] = ['label' => (string) $sf->label, 'fullName' => trim((string) ($c['fullName'] ?? '')),
                 'abbreviation' => (string) ($c['abbreviation'] ?? ''), 'length' => (int) ($c['length'] ?? 0),
                 'passingTime' => max(0, (int) ($c['passingTime'] ?? 0)), 'allow' => !empty($c['allowConflicts']), 'required' => !empty($sf->required)];
+            if ($shared = SharedSlots::of($c)) {
+                $out['sharedWith']['f' . (int) $sf->id] = $shared;
+            }
+        }
+        if ($out['sharedWith']) {
+            $snapshot = SharedSlots::snapshot($db, $tournamentId);
+            $out['sharedWith'] = array_map(fn (array $ids) => array_map(fn ($id) => SharedSlots::name($id, $snapshot['fields'], $snapshot['forms']), $ids), $out['sharedWith']);
         }
         $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
 

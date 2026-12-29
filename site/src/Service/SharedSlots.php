@@ -91,6 +91,33 @@ final class SharedSlots
         return $f === null ? 'question ' . $fieldId : ($forms[$f['form']]['title'] ?? '') . ' — ' . $f['label'];
     }
 
+    /**
+     * The forms the Schedule Solver solves together with $formId (plan Phase 13c step 2): it and every form with Single
+     * Timeslot Selection a question of one shares its timeslots with, and so on, in the order of $forms. A form with no
+     * shared question is alone.
+     *
+     * @return int[]
+     */
+    public static function run(int $formId, array $fields, array $forms): array
+    {
+        $run = [$formId => true];
+        for ($queue = [$formId]; $queue;) {
+            $form = array_shift($queue);
+            foreach ($fields as $id => $f) {
+                if ($f['form'] !== $form) continue;
+                foreach (self::of($f['config']) as $other) {
+                    $next = $fields[$other]['form'] ?? null;
+                    if ($next !== null && !isset($run[$next]) && !empty($forms[$next]['single'])) {
+                        $run[$next] = true;
+                        $queue[] = $next;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_filter(array_keys($forms), fn ($id) => isset($run[$id])));
+    }
+
     /** The root form above a form (itself for a root form), or 0. */
     public static function root(int $formId, array $forms): int
     {

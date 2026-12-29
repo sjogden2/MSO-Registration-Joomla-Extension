@@ -127,13 +127,15 @@ foreach ($report['teams'] ?? [] as $t) {
                     <thead>
                         <tr>
                             <th scope="col" class="ss-sticky-col"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_TEAM'); ?></th>
-                            <?php foreach ($report['columns'] as $col) :
+                            <?php foreach ($report['columns'] as $key => $col) :
                                 $title = $col['kind'] === 'block' ? Text::sprintf('COM_REGFORMS_SCHEDULEREPORT_BLOCK_TITLE', $col['title'])
                                     : $col['title'] . ($col['title'] !== $col['fullName'] ? ' (' . $col['fullName'] . ')' : '')
                                     . (!$col['required'] ? ' – ' . Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL_TITLE') : ''); ?>
                                 <th scope="col" title="<?php echo $this->escape($title); ?>"><?php echo $this->escape($col['short']); ?><?php
                                     if ($col['kind'] === 'block') : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULEREPORT_BLOCK'); ?></span><?php
-                                    elseif (!$col['required']) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?></th>
+                                    elseif (!$col['required']) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?><?php
+                                    // Phase 13c: the other forms' questions sharing its timeslots (their teams fill the same places)
+                                    if (isset($data['sharedWith'][$key])) : $sharedWith = Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_SHARED_WITH', implode(', ', $data['sharedWith'][$key])); ?><span class="d-block"><span class="badge rf-chip rf-tag ss-shared" title="<?php echo $this->escape($sharedWith); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_SHARED'); ?></span><span class="visually-hidden"><?php echo $this->escape($sharedWith); ?></span></span><?php endif; ?></th>
                             <?php endforeach; ?>
                         </tr>
                     </thead>

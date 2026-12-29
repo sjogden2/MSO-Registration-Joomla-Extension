@@ -52,6 +52,23 @@ final class SharedSlotsTest extends TestCase
         $this->assertSame([10], SharedSlots::group(10, []));
     }
 
+    /**
+     * The forms the Schedule Solver solves together (step 2): linked through any question, transitively, in form order;
+     * a form sharing nothing is alone; a listed question of a form without single selection does not join it.
+     */
+    public function testTheFormsSolvedTogether(): void
+    {
+        $forms = $this->forms();
+        $this->assertSame([2], SharedSlots::run(2, $this->fields(), $forms));
+        // B's Bridge with C Extra's Boomilever, C's Boomilever with B's: B, C and C Extra (via B) in form order
+        $fields = $this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10]], 11 => ['sharedWith' => [40]], 40 => ['sharedWith' => [11]]]);
+        $this->assertSame([2, 4, 7], SharedSlots::run(4, $fields, $forms));
+        $this->assertSame([2, 4, 7], SharedSlots::run(7, $fields, $forms));
+        // A stale list naming D's question (availability) or a question that is gone joins nothing
+        $fields = $this->fields([10 => ['sharedWith' => [30, 99]]]);
+        $this->assertSame([2], SharedSlots::run(2, $fields, $forms));
+    }
+
     public function testFormRowsAndRoots(): void
     {
         $forms = $this->forms();

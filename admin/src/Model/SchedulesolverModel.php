@@ -44,9 +44,13 @@ class SchedulesolverModel extends BaseDatabaseModel
     private const SESSION_KEEP = 3;
 
     /**
-     * Everything the view needs: tournament, the schedule forms and the one solved, events, teams, the solver
-     * result, warnings, stored values, pins and the apply plan. $keepOwn (U11 decision 20, off by default): each
-     * team's own stored pick is kept, as a pin.
+     * Everything the view needs: tournament, the schedule forms and the one shown, events, teams, the solver result,
+     * warnings, stored values, pins and the apply plan. $keepOwn (U11 decision 20, off by default): each team's own
+     * stored pick is kept, as a pin.
+     *
+     * Shared timeslots (plan Phase 13c): the form is solved together with the forms its questions share timeslots
+     * with (SharedSlots::run()), in one search where the shared questions share their places; the report shows this
+     * form's part (its teams and events) and the plan covers the whole run (Apply writes every form of it).
      */
     public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true, bool $keepOwn = false): array
     {
@@ -86,6 +90,15 @@ class SchedulesolverModel extends BaseDatabaseModel
             'keepOwn' => $keepOwn,
             'solverInput' => null,
             'lastApply' => null,       // U11: the form's last Apply (the Reminders page lists the teams it changed)
+            // Phase 13c: the forms solved with this one (id => title; just this one when it shares nothing), the
+            // other forms' questions each event shares its timeslots with ("Form — Question"), the solver's team key
+            // of this form's teams (prefix), every form's part and plan, and the whole run's result
+            'run' => [],
+            'sharedWith' => [],
+            'keyPrefix' => '',
+            'parts' => [],
+            'plans' => [],
+            'runResult' => null,
         ];
         if (!$selfScheduleForm) {
             $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
@@ -98,6 +111,153 @@ class SchedulesolverModel extends BaseDatabaseModel
             return $report;
         }
 
+        // The forms solved together: this one and those it shares timeslots with (a form that cannot be read is left
+        // out of the run, with a warning; its entries' picks then count as places taken)
+        $selfId = (int) $selfScheduleForm->id;
+        $snapshot = SharedSlots::snapshot($db, $tournamentId);
+        $formsById = [];
+        foreach ($scheduleForms as $form) {
+            $formsById[(int) $form->id] = $form;
+        }
+        $parts = [];
+        foreach (SharedSlots::run($selfId, $snapshot['fields'], $snapshot['forms']) as $id) {
+            if (isset($formsById[$id])) {
+                $parts[$id] = $this->formPart($tournament, $formsById[$id]);
+            }
+        }
+        $own = $parts[$selfId];
+        $report['events'] = $own['events'];
+        $report['eventFieldIds'] = $own['eventFieldIds'];
+        $report['lastApply'] = (new SolverPins($db))->lastApply($selfId);
+        foreach ($own['sharedGroups'] as $evKey => $group) {
+            foreach ($group as $id) {
+                if ($id !== (int) $evKey) {
+                    $report['sharedWith'][$evKey][] = SharedSlots::name($id, $snapshot['fields'], $snapshot['forms']);
+                }
+            }
+        }
+        if (!$own['ready']) {
+            $report['warnings'] = $own['warnings'];
+            return $report;
+        }
+        $runWarnings = [];
+        foreach ($parts as $id => $part) {
+            if (!$part['ready']) {
+                $runWarnings[] = '"' . $part['form']->title . '" shares timeslots with this form but cannot be solved with it, so its entries\' picks count as places taken: '
+                    . implode(' ', $part['warnings']);
+                unset($parts[$id]);
+            }
+        }
+
+        // Places held by entries the run does not schedule (every form's teams are scheduled by it)
+        $scheduled = [];
+        foreach ($parts as $part) {
+            array_push($scheduled, ...array_values(array_filter(array_column($part['teams'], 'selfScheduleSubmissionId'))));
+        }
+        foreach ($parts as $id => &$part) {
+            $this->holdPlaces($part, $scheduled);
+            $existingValues = $this->loadExistingValues($part['teams'], $part['eventFieldIds']);
+            $part['existingValues'] = $existingValues;
+            [$part['pins'], $part['pinMeta']] = $this->pinsFor($id, $part['teams'], $part['events'], $existingValues, $keepOwn, $part['warnings']);
+        }
+        unset($part);
+        $own = $parts[$selfId];
+        $report['events'] = $own['events'];
+        $report['warnings'] = array_merge($own['warnings'], $runWarnings);
+        $report['pins'] = $own['pinMeta'];
+
+        $joint = count($parts) > 1;
+        $prefixOf = fn (int $id): string => $joint ? $id . ':' : '';
+        $report['keyPrefix'] = $prefixOf($selfId);
+        foreach ($parts as $id => $part) {
+            $report['run'][$id] = (string) $part['form']->title;
+        }
+        $solverInput = $joint ? self::jointInput($parts) : self::singleInput($own);
+        $report['solverInput'] = $solverInput;
+
+        // Students whose block events clash with each other (#87): the block schedule sets them, the solver cannot
+        // fix them. Student names carry " #<entry id>" to keep them unique within a team; shown without it.
+        $report['blockClashes'] = array_map(fn ($c) => ['student' => preg_replace('/ #\d+$/', '', $c['student'])] + $c,
+            ScheduleSolver::blockClashes(self::singleInput($own)));
+
+        // Why the proposal must not be applied: every form's, since Apply writes the whole run
+        $problems = $own['problems'];
+        foreach ($parts as $id => $part) {
+            if ($id !== $selfId) {
+                foreach ($part['problems'] as $p) {
+                    $problems[] = '"' . $part['form']->title . '": ' . $p;
+                }
+            }
+        }
+
+        // Everything the proposal and the apply plan depend on: identical input, identical result
+        $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, array_keys($parts),
+            $solverInput, array_column($parts, 'existingValues'), array_column($parts, 'eventFieldIds')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        $result = $this->solved($report['inputHash'], $solverInput, $solve);
+        if ($result === null) {
+            $report['stale'] = true;   // not solved for this input in this session (Apply refuses)
+            $report['teams'] = $own['teams'];
+            $report['blockers'] = self::blockers($problems, []);
+            return $report;
+        }
+        $report['runResult'] = $result;
+
+        // Each form's part of the result, and its plan; the plan Apply checks is the whole run's
+        $plan = self::emptyPlan();
+        foreach ($parts as $id => $part) {
+            $partResult = $joint ? self::resultFor($result, $prefixOf($id), $part['teams'], $part['events']) : $result;
+            $parts[$id]['result'] = $partResult;
+            $report['plans'][$id] = self::planApply($part['teams'], $part['events'], $partResult, $part['existingValues']);
+            foreach ($report['plans'][$id] as $k => $v) {
+                if ($k === 'writes') {
+                    foreach ($v as $w) {
+                        $plan['writes'][] = ['form' => $id] + $w;
+                    }
+                } elseif ($k !== 'fingerprint') {
+                    $plan[$k] += $v;
+                }
+            }
+        }
+        $plan['fingerprint'] = hash('sha256', json_encode($plan['writes'], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        $report['parts'] = $parts;
+        foreach (($result['pairingWarnings'] ?? []) as $w) {
+            $report['warnings'][] = $w;
+        }
+
+        $existing = [];
+        foreach ($own['existingValues'] as $key => $byEvent) {
+            foreach ($byEvent as $evKey => $raw) {
+                $value = $this->stripStateSuffix(trim((string) $raw));
+                if ($value !== '') {
+                    $existing[$key][$evKey] = $value;
+                }
+            }
+        }
+
+        $report['teams'] = $own['teams'];
+        $report['solverResult'] = $parts[$selfId]['result'];
+        $report['existingValues'] = $own['existingValues'];
+        $report['existingAssignments'] = $existing;
+        $report['solverConfig'] = $own['solverConf'];
+        $report['plan'] = $plan;
+        $report['blockers'] = self::blockers($problems, $result);
+
+        return $report;
+    }
+
+    /**
+     * One form's part of a run: its events, teams and settings, read as the solver needs them (no places held yet,
+     * no pins). 'ready' is false when the form cannot be solved (its warnings say why); 'problems' block Apply.
+     */
+    private function formPart(object $tournament, object $selfScheduleForm): array
+    {
+        $db = $this->getDatabase();
+        $tournamentId = (int) $tournament->id;
+        $part = ['form' => $selfScheduleForm, 'ready' => false, 'warnings' => [], 'problems' => [], 'events' => [], 'eventFieldIds' => [],
+            'sharedGroups' => [], 'teams' => [], 'blockedByTeam' => [], 'cutoffs' => [], 'pairs' => [], 'pairEvents' => [], 'pairing' => PairConfig::of([]),
+            'solverConf' => [], 'existingValues' => [], 'pins' => [], 'pinMeta' => []];
+
+        $schedConfig = ScheduleValidator::scheduleConfigOf($selfScheduleForm);
         $validator = new ScheduleValidator($db);
         $eventsField = ScheduleEvents::eventsField($db, $schedConfig);
         $choices = $eventsField ? array_map('trim', $eventsField['options']) : null;
@@ -105,21 +265,18 @@ class SchedulesolverModel extends BaseDatabaseModel
         // Events are keyed by field id, so SCHEDULE fields sharing a full name (multi-phase events) stay
         // separate; the full name is what students' answers are matched on.
         $events = [];
-        $eventFieldIds = [];
-        $sharedGroups = [];   // event key => the questions whose picks share its places (SharedSlots)
-        $problems = [];   // why the proposal must not be applied (blockers())
         foreach ($this->loadScheduleFields((int) $selfScheduleForm->id) as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
             $fullName = trim((string) ($config['fullName'] ?? ''));
             if ($fullName === '') {
-                $report['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
+                $part['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
                 continue;
             }
             if ($error = ScheduleEvents::passingTimeError($config['passingTime'] ?? 0, 'Schedule field "' . $sf->label . '"')) {
-                $problems[] = $error;
+                $part['problems'][] = $error;
             }
             if ($choices !== null && !in_array($fullName, $choices, true)) {
-                $problems[] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
+                $part['problems'][] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
             }
 
             $length = (int) ($config['length'] ?? 0);
@@ -141,7 +298,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 ];
             }
             foreach (array_keys($repeated) as $startTime) {
-                $report['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . $slots[$startTime]['capacity'] . ', as the site reads it).';
+                $part['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . $slots[$startTime]['capacity'] . ', as the site reads it).';
             }
             $slots = array_values($slots);
 
@@ -159,17 +316,15 @@ class SchedulesolverModel extends BaseDatabaseModel
                 // U10: a clash with a block event or another event is a counted conflict, used only when needed
                 'allowConflicts' => !empty($config['allowConflicts']),
             ];
-            $eventFieldIds[$eventKey] = (int) $sf->id;
-            $sharedGroups[$eventKey] = SharedSlots::group((int) $sf->id, $config);
+            $part['eventFieldIds'][$eventKey] = (int) $sf->id;
+            $part['sharedGroups'][$eventKey] = SharedSlots::group((int) $sf->id, $config);
         }
-        $report['events'] = $events;
-        $report['eventFieldIds'] = $eventFieldIds;
-        $report['lastApply'] = (new SolverPins($db))->lastApply((int) $selfScheduleForm->id);
+        $part['events'] = $events;
 
         $rootForm = $this->findRootFormForLinked($selfScheduleForm);
         if (!$rootForm) {
-            $report['warnings'][] = 'Could not find the root (team) form above "' . $selfScheduleForm->title . '".';
-            return $report;
+            $part['warnings'][] = 'Could not find the root (team) form above "' . $selfScheduleForm->title . '".';
+            return $part;
         }
 
         $fieldRefs = $schedConfig['fieldRefs'] ?? [];
@@ -178,21 +333,21 @@ class SchedulesolverModel extends BaseDatabaseModel
         $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
         if (!$teamNumberFieldId || !$studentEventsFieldId || !$eventsField || !$this->fieldExists($teamNumberFieldId)) {
             // Without them no team or student is matched, and Apply would mark every event "Will not participate"
-            $problems[] = 'Set the Team Number and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '" (one is not set, or its field was deleted).';
+            $part['problems'][] = 'Set the Team Number and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '" (one is not set, or its field was deleted).';
         }
         if (!$studentNameFieldId) {
-            $report['warnings'][] = 'Set the Student Name field in the schedule configuration of "' . $selfScheduleForm->title . '"; students are shown by number until then.';
+            $part['warnings'][] = 'Set the Student Name field in the schedule configuration of "' . $selfScheduleForm->title . '"; students are shown by number until then.';
         }
         // Teams and their students are read from the team entry and its sub-form entries (loadTeamStudents)
         $formOf = fn (int $fieldId) => $fieldId ? $this->formOfField($fieldId) : null;
         if ($teamNumberFieldId && (!($f = $formOf($teamNumberFieldId)) || (int) $f->id !== (int) $rootForm->id)) {
-            $problems[] = 'The Team Number field must be a field of the team form "' . $rootForm->title . '".';
+            $part['problems'][] = 'The Team Number field must be a field of the team form "' . $rootForm->title . '".';
         }
         if ($studentEventsFieldId && (!($f = $formOf($studentEventsFieldId)) || $f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $rootForm->id)) {
-            $problems[] = 'The Student Events field must be a field of a sub-form of the team form "' . $rootForm->title . '" (the student entries).';
+            $part['problems'][] = 'The Student Events field must be a field of a sub-form of the team form "' . $rootForm->title . '" (the student entries).';
         }
         if ((int) $selfScheduleForm->parent_form_id !== (int) $rootForm->id) {
-            $problems[] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
+            $part['problems'][] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
         }
 
         // Teams
@@ -220,42 +375,18 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'students' => $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId),
             ];
         }
-        $this->markNotShown($teams, $tournamentId, $rootForm, $selfScheduleForm, $eventFieldIds);
+        $this->markNotShown($teams, $tournamentId, $rootForm, $selfScheduleForm, $part['eventFieldIds']);
         if ($withoutNumber) {
-            $report['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
+            $part['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
         }
         if ($duplicates) {
-            $report['warnings'][] = 'Team numbers entered more than once (only the first entry is scheduled): ' . implode(', ', array_keys($duplicates)) . '.';
+            $part['warnings'][] = 'Team numbers entered more than once (only the first entry is scheduled): ' . implode(', ', array_keys($duplicates)) . '.';
         }
-
-        // Places held by entries the solver does not schedule (test entries in a live tournament, teams without a
-        // number or entered twice): the site counts every stored pick against capacity, so those places are taken. A
-        // slot with none left stays in the input, marked full: the search skips it, a pin may still be there (U11).
-        $scheduledEntries = array_filter(array_column($teams, 'selfScheduleSubmissionId'));
-        foreach ($events as $evKey => &$ev) {
-            $held = $this->heldCounts($sharedGroups[$evKey], $scheduledEntries);
-            foreach ($ev['timeslots'] as &$ts) {
-                $taken = $held[$ts['startTime']] ?? 0;
-                if ($ts['capacity'] > 0 && $taken > 0) {
-                    $report['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
-                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries'
-                        . (count($sharedGroups[$evKey]) > 1 ? ', the entries of the forms it shares its timeslots with' : '') . ').';
-                    if ($taken >= $ts['capacity']) {
-                        $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
-                    } else {
-                        $ts['capacity'] -= $taken;
-                    }
-                }
-            }
-            unset($ts);
-            $ev['allSlotsFull'] = $ev['timeslots'] && !array_filter($ev['timeslots'], fn ($ts) => empty($ts['full']));
-        }
-        unset($ev);
-        $report['events'] = $events;
+        $part['teams'] = $teams;
 
         // Block events: the teams of each timeslot (ranges expanded)
         foreach (ScheduleEvents::blockEventPassingErrors(is_array($schedConfig['blockEvents'] ?? null) ? $schedConfig['blockEvents'] : []) as $error) {
-            $problems[] = $error;
+            $part['problems'][] = $error;
         }
         $blockedByTeam = [];
         foreach (array_keys($teams) as $key) {
@@ -281,99 +412,160 @@ class SchedulesolverModel extends BaseDatabaseModel
                 }
             }
         }
+        $part['blockedByTeam'] = $blockedByTeam;
 
         // Solver settings (checked on save: SolverConfig)
         $solverConf = is_array($schedConfig['solverConfig'] ?? null) ? $schedConfig['solverConfig'] : [];
-        $cutoffs = [];
         foreach (is_array($solverConf['teamCutoffs'] ?? null) ? array_filter($solverConf['teamCutoffs'], 'is_array') : [] as $c) {
             $max = (int) ($c['maxTeamNumber'] ?? 0);
             $latest = SolverConfig::minutes((string) ($c['latestStartTime'] ?? ''));
             if ($max > 0 && $latest !== null) {
-                $cutoffs[] = ['maxTeamNumber' => $max, 'latestStartMin' => $latest];
+                $part['cutoffs'][] = ['maxTeamNumber' => $max, 'latestStartMin' => $latest];
             }
         }
+        $part['solverConf'] = $solverConf;
 
         // Pair settings (PairConfig; checked on save): main -> alternate, the paired questions and the allowed combinations
         $pairing = PairConfig::of($schedConfig);
-        $pairs = [];
         foreach ($pairing['pairs'] as $p) {
             $main = TeamList::key($p['main']);
             $alt = TeamList::key($p['alternate']);
             if ($main === '' || $alt === '' || $main === $alt) continue;
-            $pairs[] = [$main, $alt];
+            $part['pairs'][] = [$main, $alt];
             foreach ([$main, $alt] as $team) {
                 if (!isset($teams[$team])) {
-                    $report['warnings'][] = 'Pair ' . $main . ' + ' . $alt . ': team ' . $team . ' has not registered, so the pair has no effect.';
+                    $part['warnings'][] = 'Pair ' . $main . ' + ' . $alt . ': team ' . $team . ' has not registered, so the pair has no effect.';
                 }
             }
         }
-        $pairEvents = [];
         foreach ($pairing['fieldIds'] as $id) {
             if (isset($events[(string) $id])) {
-                $pairEvents[] = (string) $id;
+                $part['pairEvents'][] = (string) $id;
             } else {
-                $report['warnings'][] = 'Paired question ' . $id . ' is not a schedule question of "' . $selfScheduleForm->title . '", so it has no effect.';
+                $part['warnings'][] = 'Paired question ' . $id . ' is not a schedule question of "' . $selfScheduleForm->title . '", so it has no effect.';
+            }
+        }
+        $part['pairing'] = $pairing;
+        $part['ready'] = true;
+
+        return $part;
+    }
+
+    /**
+     * Places held by entries the run does not schedule (test entries in a live tournament, teams without a number or
+     * entered twice, older self-schedule entries; with shared timeslots, a form that cannot be solved with the run):
+     * the site counts every stored pick against capacity, so those places are taken. A slot with none left stays in
+     * the input, marked full: the search skips it, a pin may still be there (U11).
+     *
+     * @param int[] $scheduled the self-schedule entries the run schedules (every form's)
+     */
+    private function holdPlaces(array &$part, array $scheduled): void
+    {
+        foreach ($part['events'] as $evKey => &$ev) {
+            $group = $part['sharedGroups'][$evKey];
+            $held = $this->heldCounts($group, $scheduled);
+            foreach ($ev['timeslots'] as &$ts) {
+                $taken = $held[$ts['startTime']] ?? 0;
+                if ($ts['capacity'] > 0 && $taken > 0) {
+                    $part['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
+                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries'
+                        . (count($group) > 1 ? ', the entries of forms it shares its timeslots with that are not solved with it' : '') . ').';
+                    if ($taken >= $ts['capacity']) {
+                        $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
+                    } else {
+                        $ts['capacity'] -= $taken;
+                    }
+                }
+            }
+            unset($ts);
+            $ev['allSlotsFull'] = $ev['timeslots'] && !array_filter($ev['timeslots'], fn ($ts) => empty($ts['full']));
+        }
+        unset($ev);
+    }
+
+    /** The solver input of one form solved alone (team keys are the team numbers, as before Phase 13c). */
+    private static function singleInput(array $part): array
+    {
+        $teams = [];
+        foreach ($part['teams'] as $key => $team) {
+            $teams[(string) $key] = ['teamNumber' => (string) $key] + $team;   // team keys are strings in the solver
+        }
+
+        return [
+            'events' => $part['events'],
+            'teams' => $teams,
+            'blockedIntervalsByTeam' => $part['blockedByTeam'],
+            'cutoffs' => $part['cutoffs'],
+            'pairs' => $part['pairs'],
+            'pairEvents' => $part['pairEvents'],
+            'pairAllow' => $part['pairing']['allow'],
+            'closerElsewhere' => $part['pairing']['closerElsewhere'],
+            'pins' => $part['pins'],
+        ];
+    }
+
+    /**
+     * The solver input of several forms solved together (Phase 13c): team keys "<form id>:<team number>", each team,
+     * event and cutoff scoped to its form, each form's pair settings, and the shared questions in one pool each.
+     * Events keep their keys (field ids, unique in the tournament).
+     */
+    private static function jointInput(array $parts): array
+    {
+        $input = ['events' => [], 'teams' => [], 'blockedIntervalsByTeam' => [], 'cutoffs' => [], 'pairs' => [], 'pairEvents' => [], 'pools' => [], 'scopes' => [], 'pins' => []];
+        foreach ($parts as $id => $part) {
+            $scope = (string) $id;
+            $key = fn (string $team): string => $id . ':' . $team;
+            foreach ($part['events'] as $evKey => $ev) {
+                $input['events'][(string) $evKey] = ['scope' => $scope] + $ev;
+                $group = $part['sharedGroups'][$evKey];
+                if (count($group) > 1) {
+                    $input['pools'][(string) $evKey] = min($group);   // the group's smallest field id names it
+                }
+            }
+            foreach ($part['teams'] as $team => $t) {
+                $input['teams'][$key((string) $team)] = ['teamNumber' => (string) $team, 'number' => (string) $team, 'scope' => $scope] + $t;
+                $input['blockedIntervalsByTeam'][$key((string) $team)] = $part['blockedByTeam'][(string) $team] ?? [];
+            }
+            foreach ($part['cutoffs'] as $c) {
+                $input['cutoffs'][] = ['scope' => $scope] + $c;
+            }
+            foreach ($part['pairs'] as [$main, $alt]) {
+                $input['pairs'][] = [$key($main), $key($alt)];
+            }
+            array_push($input['pairEvents'], ...$part['pairEvents']);
+            $input['scopes'][$scope] = ['pairAllow' => $part['pairing']['allow'], 'closerElsewhere' => $part['pairing']['closerElsewhere']];
+            foreach ($part['pins'] as $team => $byEvent) {
+                $input['pins'][$key((string) $team)] = $byEvent;
             }
         }
 
-        // Team keys are strings in the solver (PHP turns numeric array keys into ints)
-        $solverTeams = [];
-        foreach ($teams as $key => $team) {
-            $solverTeams[(string) $key] = ['teamNumber' => (string) $key] + $team;
-        }
-        $existingValues = $this->loadExistingValues($teams, $eventFieldIds);
-        [$pins, $report['pins']] = $this->pinsFor((int) $selfScheduleForm->id, $teams, $events, $existingValues, $keepOwn, $report['warnings']);
-        $solverInput = [
-            'events' => $events,
-            'teams' => $solverTeams,
-            'blockedIntervalsByTeam' => $blockedByTeam,
-            'cutoffs' => $cutoffs,
-            'pairs' => $pairs,
-            'pairEvents' => $pairEvents,
-            'pairAllow' => $pairing['allow'],
-            'closerElsewhere' => $pairing['closerElsewhere'],
-            'pins' => $pins,
-        ];
-        $report['solverInput'] = $solverInput;
+        return $input;
+    }
 
-        // Students whose block events clash with each other (#87): the block schedule sets them, the solver cannot
-        // fix them. Student names carry " #<entry id>" to keep them unique within a team; shown without it.
-        $report['blockClashes'] = array_map(fn ($c) => ['student' => preg_replace('/ #\d+$/', '', $c['student'])] + $c,
-            ScheduleSolver::blockClashes($solverInput));
-
-        // Everything the proposal and the apply plan depend on: identical input, identical result
-        $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, (int) $selfScheduleForm->id,
-            $solverInput, $existingValues, $eventFieldIds], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
-        $result = $this->solved($report['inputHash'], $solverInput, $solve);
-        if ($result === null) {
-            $report['stale'] = true;   // not solved for this input in this session (Apply refuses)
-            $report['teams'] = $teams;
-            $report['blockers'] = self::blockers($problems, []);
-            return $report;
-        }
-        foreach (($result['pairingWarnings'] ?? []) as $w) {
-            $report['warnings'][] = $w;
-        }
-
-        $existing = [];
-        foreach ($existingValues as $key => $byEvent) {
-            foreach ($byEvent as $evKey => $raw) {
-                $value = $this->stripStateSuffix(trim((string) $raw));
-                if ($value !== '') {
-                    $existing[$key][$evKey] = $value;
+    /**
+     * One form's part of a run's result, keyed by its own team numbers ($prefix taken off): its teams' proposals,
+     * conflicts, allowed conflicts, pins and pin problems in its events, and its counts. The run's search figures
+     * (optimal, nodes, time, timeout) stay the run's.
+     */
+    public static function resultFor(array $result, string $prefix, array $teams, array $events): array
+    {
+        $out = $result;
+        foreach (['proposals', 'conflicts', 'acceptedConflicts', 'pinned', 'pinProblems', 'inConflict'] as $k) {
+            $out[$k] = [];
+            foreach (array_keys($teams) as $team) {
+                $byEvent = array_intersect_key($result[$k][$prefix . $team] ?? [], $events);
+                if ($byEvent || $k === 'proposals') {
+                    $out[$k][(string) $team] = $byEvent;
                 }
             }
         }
+        $count = fn (array $byTeam): int => array_sum(array_map('count', $byTeam));
+        $placed = $count(array_map(fn ($byEvent) => array_filter($byEvent, fn ($v) => $v !== null), $out['proposals']));
+        $out['stats'] = ['teamsTotal' => count($teams), 'cellsAssigned' => $placed, 'cellsInfeasible' => $count($out['conflicts']),
+            'pinned' => $count($out['pinned']), 'placedInConflict' => $count($out['inConflict'])] + $result['stats'];
+        $out['status'] = $out['stats']['cellsInfeasible'] === 0 ? 'solved' : 'partial';
 
-        $report['teams'] = $teams;
-        $report['solverResult'] = $result;
-        $report['existingValues'] = $existingValues;
-        $report['existingAssignments'] = $existing;
-        $report['solverConfig'] = $solverConf;
-        $report['plan'] = self::planApply($teams, $events, $result, $existingValues);
-        $report['blockers'] = self::blockers($problems, $result);
-
-        return $report;
+        return $out;
     }
 
     /**
@@ -474,6 +666,7 @@ class SchedulesolverModel extends BaseDatabaseModel
      * entries that do not exist yet. Runs under the tournament's lock (public submissions check capacity under
      * the same lock), re-solves, and refuses when the result differs from what was reviewed. Sends no emails.
      * Clears the form's pins (U11 decision 22) and records the entries it wrote (the Reminders page reads it).
+     * With shared timeslots (Phase 13c) the proposal is the whole run's: every form solved with this one is written.
      *
      * @throws ValidationException with a message for the admin
      */
@@ -494,8 +687,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             if (!empty($report['stale'])) {
                 throw new ValidationException(self::CHANGED);
             }
-            $form = $report['selfScheduleFormDef'];
-            if (!$form || !$report['events'] || !$report['teams']) {
+            if (!$report['selfScheduleFormDef'] || !$report['events'] || !$report['teams']) {
                 throw new ValidationException(trim('There is no proposal to apply. ' . implode(' ', $report['warnings'])));
             }
             $plan = $report['plan'];
@@ -503,49 +695,65 @@ class SchedulesolverModel extends BaseDatabaseModel
                 throw new ValidationException(self::CHANGED);
             }
 
+            // Each write names its form (Phase 13c: a run writes every form solved together)
             $now = Factory::getDate()->toSql();
-            $entryOf = [];
+            $entryOf = [];        // form => team => self-schedule entry
             $valuesOf = [];
             $ruleValuesOf = [];   // picks a show rule hides: removed as the public form would, recorded as "rule" (#6)
             $db->transactionStart();
             try {
                 foreach ($plan['writes'] as $w) {
-                    $team = $report['teams'][$w['team']];
-                    if (!isset($entryOf[$w['team']])) {
-                        $entryOf[$w['team']] = $team['selfScheduleSubmissionId']
-                            ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], (int) $form->id, $tournamentId, $team['isTest'], $now);
+                    [$form, $key] = [(int) $w['form'], $w['team']];
+                    $team = $report['parts'][$form]['teams'][$key];
+                    if (!isset($entryOf[$form][$key])) {
+                        $entryOf[$form][$key] = $team['selfScheduleSubmissionId']
+                            ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], $form, $tournamentId, $team['isTest'], $now);
                     }
                     if (!empty($w['rule'])) {
-                        $ruleValuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                        $ruleValuesOf[$form][$key][(int) $w['fieldId']] = (string) $w['value'];
                     } else {
-                        $valuesOf[$w['team']][(int) $w['fieldId']] = (string) $w['value'];
+                        $valuesOf[$form][$key][(int) $w['fieldId']] = (string) $w['value'];
                     }
                 }
                 // Existing entries: changed picks are recorded as the admin's "solver" changes (#81); new entries are first answers
                 $writer = new ValueWriter($db);
-                foreach ($valuesOf as $key => $values) {
-                    if ($report['teams'][$key]['selfScheduleSubmissionId']) {
-                        $writer->change($entryOf[$key], $values, ValueWriter::SOLVER);
-                    } else {
-                        $writer->insertNew($entryOf[$key], $values);
+                foreach ($valuesOf as $form => $byTeam) {
+                    foreach ($byTeam as $key => $values) {
+                        if ($report['parts'][$form]['teams'][$key]['selfScheduleSubmissionId']) {
+                            $writer->change($entryOf[$form][$key], $values, ValueWriter::SOLVER);
+                        } else {
+                            $writer->insertNew($entryOf[$form][$key], $values);
+                        }
                     }
                 }
-                foreach ($ruleValuesOf as $key => $values) {
-                    $writer->clear($entryOf[$key], array_keys($values), ValueWriter::RULE);   // only stored picks are written
+                foreach ($ruleValuesOf as $form => $byTeam) {
+                    foreach ($byTeam as $key => $values) {
+                        $writer->clear($entryOf[$form][$key], array_keys($values), ValueWriter::RULE);   // only stored picks are written
+                    }
                 }
                 // Entries that existed and changed are marked edited, as an edit by the team would be
-                foreach ($entryOf as $key => $submissionId) {
-                    if ($report['teams'][$key]['selfScheduleSubmissionId']) {
-                        $db->setQuery($db->getQuery(true)
-                            ->update($db->quoteName('#__regforms_submissions'))
-                            ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
-                            ->set($db->quoteName('modified') . ' = ' . $db->quote($now))
-                            ->where($db->quoteName('id') . ' = ' . (int) $submissionId))->execute();
+                foreach ($entryOf as $form => $byTeam) {
+                    foreach ($byTeam as $key => $submissionId) {
+                        if ($report['parts'][$form]['teams'][$key]['selfScheduleSubmissionId']) {
+                            $db->setQuery($db->getQuery(true)
+                                ->update($db->quoteName('#__regforms_submissions'))
+                                ->set($db->quoteName('status') . ' = ' . $db->quote('edited'))
+                                ->set($db->quoteName('modified') . ' = ' . $db->quote($now))
+                                ->where($db->quoteName('id') . ' = ' . (int) $submissionId))->execute();
+                        }
                     }
                 }
+                // Every form of the run: its pins cleared; its Apply recorded when it wrote to it (the Reminders page
+                // lists those entries, so a form this Apply left alone keeps its last one)
                 $pins = new SolverPins($db);
-                $pinsCleared = $pins->clear((int) $form->id);
-                $pins->recordApply((int) $form->id, array_values($entryOf), (int) Factory::getApplication()->getIdentity()->id ?: null);
+                $pinsCleared = 0;
+                $userId = (int) Factory::getApplication()->getIdentity()->id ?: null;
+                foreach (array_keys($report['parts']) as $form) {
+                    $pinsCleared += $pins->clear($form);
+                    if (!empty($entryOf[$form])) {
+                        $pins->recordApply($form, array_values($entryOf[$form]), $userId);
+                    }
+                }
                 $db->transactionCommit();
                 Factory::getApplication()->getSession()->clear(self::SESSION_KEY);   // the entries changed; nothing cached applies
             } catch (\Throwable $e) {
@@ -554,7 +762,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             }
 
             return [
-                'teams' => count($entryOf),
+                'teams' => array_sum(array_map('count', $entryOf)),
                 'slots' => $plan['slots'],
                 'changed' => $plan['changed'],
                 'cleared' => $plan['cleared'],
@@ -562,6 +770,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'notShown' => $plan['notShown'],
                 'newEntries' => $plan['newEntries'],
                 'pinsCleared' => $pinsCleared,
+                'forms' => count($report['parts']),
             ];
         });
     }
@@ -645,21 +854,39 @@ class SchedulesolverModel extends BaseDatabaseModel
         [$key, $evKey] = $this->cellOf($report, $formId, $teamEntryId, $fieldId);
         $ev = $report['events'][$evKey];
         $result = $report['solverResult'];
-        $pins = $result['pinned'] ?? [];
+        // The run's result, in the solver's keys (Phase 13c: "<form>:<team>" when forms are solved together)
+        $run = $report['runResult'];
+        $solverKey = $report['keyPrefix'] . $key;
+        $runPins = $run['pinned'] ?? [];
+        // The events whose places this one shares: itself, and the questions of the run it shares timeslots with
+        $formOfEvent = [];
+        foreach ($report['parts'] as $id => $part) {
+            foreach (array_keys($part['events']) as $k) {
+                $formOfEvent[(string) $k] = $id;
+            }
+        }
+        $sharing = array_values(array_filter(array_map('strval', $report['parts'][$formId]['sharedGroups'][$evKey] ?? [$evKey]), fn ($k) => isset($formOfEvent[$k])));
         $slots = [];
         foreach ($ev['timeslots'] as $ts) {
             $start = (string) $ts['startTime'];
-            $trial = $pins;
-            $trial[$key][$evKey] = $start;
-            $check = ScheduleSolver::pinCheck($report['solverInput'], $trial, $key, $evKey);
+            $trial = $runPins;
+            $trial[$solverKey][$evKey] = $start;
+            $check = ScheduleSolver::pinCheck($report['solverInput'], $trial, $solverKey, $evKey);
             $pinned = $proposed = 0;
-            foreach ($result['proposals'] as $team => $byEvent) {
-                if ((string) $team !== $key && ($byEvent[$evKey] ?? null) === $start) {
-                    isset($pins[$team][$evKey]) ? $pinned++ : $proposed++;
+            $others = [];   // form title => teams of other forms there
+            foreach ($run['proposals'] as $team => $byEvent) {
+                foreach ($sharing as $k) {
+                    if ((string) $team === $solverKey || ($byEvent[$k] ?? null) !== $start) continue;
+                    isset($runPins[$team][$k]) ? $pinned++ : $proposed++;
+                    if ($formOfEvent[$k] !== $formId) {
+                        $title = $report['run'][$formOfEvent[$k]];
+                        $others[$title] = ($others[$title] ?? 0) + 1;
+                    }
                 }
             }
             $slots[] = ['start' => $start, 'places' => !empty($ts['full']) ? 0 : ((int) $ts['capacity'] > 0 ? (int) $ts['capacity'] : null),
-                'pinned' => $pinned, 'proposed' => $proposed] + $check;
+                'pinned' => $pinned, 'proposed' => $proposed,
+                'others' => array_map(fn ($t, $n) => ['form' => $t, 'teams' => $n], array_keys($others), $others)] + $check;
         }
 
         return [

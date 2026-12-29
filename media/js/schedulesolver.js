@@ -60,6 +60,8 @@ document.addEventListener('DOMContentLoaded', function () {
         let text = slot.places === null ? 'No place limit' : (slot.places === 0 ? 'No place left'
             : taken + ' of ' + slot.places + (slot.places === 1 ? ' place' : ' places') + ' taken');
         if (slot.pinned) text += ' (' + slot.pinned + ' pinned)';
+        // Shared timeslots (Phase 13c): the places other forms' teams take
+        (slot.others || []).forEach(function (o) { text += ', ' + o.teams + ' by ' + o.form; });
         if (slot.places !== null && slot.places > 0 && taken >= slot.places && slot.pinned < slot.places) text += '; a team placed there moves';
         return text;
     }

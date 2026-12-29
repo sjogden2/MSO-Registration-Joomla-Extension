@@ -256,6 +256,10 @@ The hidden status is checked again inside the lock. Places held by entries the s
 (test entries in a live tournament, teams without a number) count against capacity, as on the site.
 The lock is held only while the inputs are read and the values written. Entries
 it creates under a test entry are test entries. It sends no emails.
+With shared timeslots (1.67.0) one Apply writes every self-schedule form solved together with the one posted: the
+forms of one tournament (shared timeslots never cross tournaments, `SharedSlots`), read from the database, not from
+the request. Same token, permission, lock and hash checks; the hash and the fingerprint cover every form of the run,
+and a problem of any of them refuses the whole Apply.
 
 **Pins** (1.34.0): `schedulesolver.pin`, `.unpin` and `.clearPins` are POST with the form token; the pin dialog's
 `schedulesolver.options` is a GET carrying the session token (checked) that only reads. All four need `core.edit`

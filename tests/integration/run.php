@@ -8906,22 +8906,124 @@ $T('[13c-1] the save dialog says what a shared-timeslots save does: another ques
     }
 });
 
-$T('[13c-1] Schedule Solver: the picks of the forms a question shares its timeslots with take their places (said so), and the proposal leaves them free', function () {
+/** The solver page of division $k's schedule form (decoded). */
+function sharedSolverPage(string $jar, array $x, string $k, bool $keep = false): string
+{
+    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x[$k]['sched'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
+}
+
+/** Stored Boomilever picks of divisions $ks: "<k><team>" => value ('' when the team has no entry or no pick). */
+function sharedPicks(array $x, array $ks): array
+{
+    $out = [];
+    foreach ($ks as $k) {
+        foreach (['1', '2'] as $n) {
+            $out[$k . $n] = one("SELECT v.value FROM jos_regforms_submission_values v JOIN jos_regforms_submissions s ON s.id = v.submission_id
+                WHERE v.field_id = {$x[$k]['boom']} AND s.parent_submission_id = {$x[$k]['sub'][$n]} ORDER BY s.id DESC LIMIT 1")['value'] ?? '';
+        }
+    }
+    return $out;
+}
+
+$T('[13c-2] the Schedule Solver solves forms that share timeslots together: one pool of places, each form\'s tab shows its own teams and the shared column says so; a form that shares nothing is solved alone', function () {
     [$jar] = adminSession();
-    $x = sharedFixture('solver');
+    $x = sharedFixture('joint');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        // A stored pick of the other division is rescheduled with the run, not held
+        ok(sharedSubmit($x, 'c', '1', '09:00'), 'C team 1 at 09:00');
+        $slots = [];
+        foreach (['b' => 'C Schedule', 'c' => 'B Schedule'] as $k => $other) {
+            $page = sharedSolverPage($jar, $x, $k);
+            $cells = solverCells($page);
+            check(array_map('strval', array_keys($cells)) === ['1', '2'], "$k: its own teams only: " . json_encode(array_keys($cells)));
+            check(str_contains(preg_replace('/\s+/', ' ', strip_tags($page)), "Solved together with \"$other\", which share timeslots with it: 3 events placed and 1 not placed in all."),
+                "$k: run line: " . substr(preg_replace('/\s+/', ' ', strip_tags($page)), 0, 900));
+            check(substr_count($page, 'ss-shared') === 1 && str_contains($page, 'title="Shares its timeslots with ' . $other . ' — Boomilever"'), "$k: the shared column's chip");
+            check(!str_contains($page, 'places taken by entries the solver does not schedule'), "$k: the other division's picks are not held");
+            foreach ($cells as $team => $byField) {
+                $slots[$k . $team] = $byField[$x[$k]['boom']]['slot'];
+            }
+        }
+        // Both tabs read one proposal: three places, four teams, no time twice
+        $placed = array_filter($slots);
+        check(count($placed) === 3 && count(array_unique($placed)) === 3, 'one pool across the tabs: ' . json_encode($slots));
+        // E shares nothing: alone, as before
+        $page = sharedSolverPage($jar, $x, 'e');
+        check(!str_contains($page, 'Solved together with') && !str_contains($page, 'ss-shared'), 'E is solved alone');
+        check(count(array_filter(array_map(fn ($c) => $c[$x['e']['boom']]['slot'], solverCells($page)))) === 2, 'E has its own places');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-2] Apply on one tab writes every form solved together (the dialog lists each), clears every form\'s pins and records each form\'s Apply', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('apply');
     try {
         sharedLink([$x['b']['boom'], $x['c']['boom']]);
         ok(sharedSubmit($x, 'c', '1', '09:00'), 'C team 1 at 09:00');
-        $page = http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x['b']['sched'], null, [], $jar)['body'];
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Boomilever at 09:00: 1 of 1 places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, '
-            . 'a team\'s older self-schedule entries, the entries of the forms it shares its timeslots with).'), 'warning: ' . substr(strip_tags($page), 0, 600));
-        $slots = array_map(fn ($cells) => $cells[$x['b']['boom']]['slot'] ?? null, solverCells($page));
-        check(count($slots) === 2 && !in_array('09:00', $slots, true) && count(array_filter($slots)) === 2, 'B proposal: ' . json_encode($slots));
-        // Not shared: 09:00 is B's own
-        sharedLink([$x['b']['boom']]);
-        sharedLink([$x['c']['boom']]);
-        $page = http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x['b']['sched'], null, [], $jar)['body'];
-        check(!str_contains($page, 'Boomilever at 09:00: 1 of 1 places taken'), 'warning while not shared');
+        // A pin on C's tab (team 2 at 10:00)
+        $c = ['t' => $x['t'], 'sched' => $x['c']['sched']];
+        pinPost($jar, $token, $c, 'pin', ['entry' => $x['c']['sub']['2'], 'field' => $x['c']['boom'], 'start' => '10:00']);
+        $page = sharedSolverPage($jar, $x, 'b');
+        check(preg_match('#<dialog id="applyProposalDialog".*?</dialog>#s', $page, $d) === 1, 'no apply dialog');
+        $dialog = preg_replace('/\s+/', ' ', strip_tags($d[0]));
+        check(str_contains($dialog, 'Apply writes the proposal of every form solved together.') && str_contains($dialog, 'Writes into the teams\' "B Schedule" entries:')
+            && str_contains($dialog, 'Writes into the teams\' "C Schedule" entries:'), 'dialog: ' . $dialog);
+        $after = solverApply($jar, $token, $x['t'], $x['b']['sched'], fingerprintOf($page));
+        check(str_contains($after, 'Proposal applied to 4 teams of 2 forms solved together') || str_contains($after, 'Proposal applied to 3 teams of 2 forms solved together'),
+            'message: ' . substr(preg_replace('/\s+/', ' ', strip_tags($after)), 0, 700));
+        $picks = sharedPicks($x, ['b', 'c']);
+        $times = array_filter(array_map(fn ($v) => preg_replace('/:selected$/', '', $v), $picks));
+        check(count($times) === 3 && count(array_unique($times)) === 3 && $times['c2'] === '10:00', 'stored: ' . json_encode($picks));
+        check((int) one("SELECT COUNT(*) n FROM jos_regforms_solver_pins WHERE form_id IN ({$x['b']['sched']}, {$x['c']['sched']})")['n'] === 0, 'pins cleared');
+        check((int) one("SELECT COUNT(DISTINCT form_id) n FROM jos_regforms_solver_applies WHERE form_id IN ({$x['b']['sched']}, {$x['c']['sched']})")['n'] === 2, 'an Apply recorded for each form');
+        // The pin was cleared, so a new solve may differ; keeping the teams' own picks, every tab matches what was written
+        foreach (['b', 'c'] as $k) {
+            $p = sharedSolverPage($jar, $x, $k, true);
+            check(str_contains($p, 'Nothing to apply: the stored entries already match the proposal.'), "$k: nothing left to apply: " . json_encode(solverCells($p)) . ' stored ' . json_encode($picks));
+        }
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-2] the pin dialog counts every form\'s teams in a shared timeslot, and another form\'s problem blocks Apply on every tab', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('pins');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        pinPost($jar, $token, ['t' => $x['t'], 'sched' => $x['c']['sched']], 'pin', ['entry' => $x['c']['sub']['1'], 'field' => $x['c']['boom'], 'start' => '10:00']);
+        $r = pinOptions($jar, $token, ['t' => $x['t'], 'sched' => $x['b']['sched']], $x['b']['sub']['1'], $x['b']['boom']);
+        check(!empty($r['success']), 'options: ' . json_encode($r));
+        $ten = array_values(array_filter($r['data']['slots'], fn ($s) => $s['start'] === '10:00'))[0] ?? null;
+        check($ten !== null && $ten['places'] === 1 && $ten['pinned'] === 1 && $ten['others'] === [['form' => 'C Schedule', 'teams' => 1]], '10:00: ' . json_encode($ten));
+        $proposed = array_map(fn ($c) => $c[$x['b']['boom']]['slot'], solverCells(sharedSolverPage($jar, $x, 'b')));
+        check(!in_array('10:00', $proposed, true), 'B is not proposed at C\'s pinned time: ' . json_encode($proposed));
+
+        // C's schedule configuration loses its Student Events field: Apply is blocked on B's tab too, naming C
+        $config = $x['c']['config'];
+        $config['fieldRefs']['studentEventsFieldId'] = 0;
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($config) . "' WHERE id = {$x['c']['sched']}");
+        $page = sharedSolverPage($jar, $x, 'b');
+        check(str_contains($page, '"C Schedule": Set the Team Number and Student Events fields in the schedule configuration of "C Schedule"') && !str_contains($page, 'id="applyProposalBtn"'),
+            'B blocked: ' . substr(preg_replace('/\s+/', ' ', strip_tags($page)), 0, 900));
+        $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'schedulesolver.apply', 'id' => $x['t'], 'form_id' => $x['b']['sched'], 'fingerprint' => str_repeat('0', 64), $token => 1], [], $jar);
+        check(str_contains(html_entity_decode(sharedSolverPage($jar, $x, 'b'), ENT_QUOTES), 'The proposal was not applied: "C Schedule": Set the Team Number'), 'Apply refused');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-2] the Schedule report marks a shared question\'s column with the questions it shares its timeslots with', function () {
+    [$jar] = adminSession();
+    $x = sharedFixture('report');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom'], $x['e']['boom']]);
+        $page = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=schedulereport&id={$x['t']}&form_id={$x['b']['sched']}", null, [], $jar)['body'], ENT_QUOTES);
+        check(substr_count($page, 'ss-shared') === 1 && str_contains($page, 'title="Shares its timeslots with C Schedule — Boomilever, E Schedule — Boomilever"'), 'report chip: '
+            . (preg_match('#<thead>.*?</thead>#s', $page, $m) ? strip_tags($m[0]) : substr(strip_tags($page), 0, 500)));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }

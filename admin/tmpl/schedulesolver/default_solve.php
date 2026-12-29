@@ -19,6 +19,15 @@ $existing = $report['existingAssignments'];
 $plan = $report['plan'];
 $stats = $solver['stats'] ?? [];
 $form = $report['selfScheduleFormDef'];
+// Phase 13c: the forms solved with this one (they share timeslots); the search's figures are the whole run's
+$others = array_diff_key($report['run'], $form ? [(int) $form->id => true] : []);
+$runStats = $report['runResult']['stats'] ?? $stats;
+// Whether more could be placed: a statement about the whole run (with several forms, on the run line)
+$proof = '';
+if (empty($runStats['timedOut']) && (int) ($runStats['cellsInfeasible'] ?? 0) > 0) {
+    $proof = !empty($runStats['optimal']) ? Text::_(!empty($runStats['allowsConflicts']) ? 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL_NO_CONFLICT' : 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL')
+        : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_NOT_PROVEN', (int) $runStats['cellsInfeasible'] - (int) ($runStats['unplacedLowerBound'] ?? 0));
+}
 
 // Team numbers in natural order ("2" before "10")
 $teamKeys = array_map('strval', array_keys($teams));
@@ -80,12 +89,8 @@ $userName = function (?int $id): string {
                 <?php echo $n((int) ($stats['cellsAssigned'] ?? 0), 'event placed', 'events placed'); ?>,
                 <?php echo (int) ($stats['cellsInfeasible'] ?? 0); ?> not placed<?php
                     if ((int) ($stats['placedInConflict'] ?? 0) > 0) : ?>; <?php echo Text::plural('COM_REGFORMS_SCHEDULESOLVER_N_CONFLICTS', (int) $stats['placedInConflict']); ?><?php endif; ?>.
-                <?php if (empty($stats['timedOut']) && (int) ($stats['cellsInfeasible'] ?? 0) > 0) :
-                    $more = (int) $stats['cellsInfeasible'] - (int) ($stats['unplacedLowerBound'] ?? 0); ?>
-                    <?php echo !empty($stats['optimal']) ? Text::_(!empty($stats['allowsConflicts']) ? 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL_NO_CONFLICT' : 'COM_REGFORMS_SCHEDULESOLVER_OPTIMAL')
-                        : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_NOT_PROVEN', $more); ?>
-                <?php endif; ?>
-                (<?php echo round(((int) ($stats['elapsedMs'] ?? 0)) / 1000, 1); ?> s)
+                <?php echo $others ? '' : $proof; ?>
+                (<?php echo round(((int) ($runStats['elapsedMs'] ?? 0)) / 1000, 1); ?> s)
             </span>
         </div>
         <?php if ($this->canApply && $plan['writes'] && !$report['blockers']) : ?>
@@ -96,6 +101,11 @@ $userName = function (?int $id): string {
             <span class="text-muted small"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_NOTHING_TO_APPLY'); ?></span>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
+
+    <?php if ($ready && $others) : ?>
+        <p class="small text-muted" id="solverRun"><?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_RUN', '"' . implode('", "', $others) . '"',
+            (int) ($runStats['cellsAssigned'] ?? 0), (int) ($runStats['cellsInfeasible'] ?? 0))); ?> <?php echo $proof; ?></p>
     <?php endif; ?>
 
     <?php if ($ready && $this->canApply && !empty($report['lastApply'])) : ?>
@@ -238,8 +248,11 @@ $userName = function (?int $id): string {
                         $optional = empty($ev['required']);
                         $title = $ev['label'] . ($ev['label'] !== $ev['fullName'] ? ' (' . $ev['fullName'] . ')' : '')
                             . ($optional ? ' – ' . Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL_TITLE') : '');
+                        // Phase 13c: the other forms' questions sharing this one's timeslots (and places)
+                        $sharedWith = isset($report['sharedWith'][$evKey]) ? Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_SHARED_WITH', implode(', ', $report['sharedWith'][$evKey])) : '';
                         ?>
-                        <th scope="col" title="<?php echo $this->escape($title); ?>"><?php echo $this->escape($display); ?><?php if ($optional) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?></th>
+                        <th scope="col" title="<?php echo $this->escape($title); ?>"><?php echo $this->escape($display); ?><?php if ($optional) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?><?php
+                            if ($sharedWith !== '') : ?><span class="d-block"><span class="badge rf-chip rf-tag ss-shared" title="<?php echo $this->escape($sharedWith); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_SHARED'); ?></span><span class="visually-hidden"><?php echo $this->escape($sharedWith); ?></span></span><?php endif; ?></th>
                     <?php endforeach; ?>
                 </tr>
             </thead>
@@ -346,14 +359,22 @@ $userName = function (?int $id): string {
             <button type="button" class="btn-close" data-dialog-close aria-label="Close"></button>
         </div>
         <div class="dialog-body">
-            <p>Writes into the teams' "<?php echo $this->escape($form->title); ?>" entries:</p>
-            <ul id="applyProposalSummary">
-                <li><?php echo $n($plan['slots'], 'timeslot', 'timeslots'); ?><?php echo $plan['changed'] ? ', ' . $plan['changed'] . ' of them replacing a different pick' : ''; ?><?php echo $plan['assumed'] ? ', ' . $plan['assumed'] . ' for questions assumed shown (the team has not answered the question that decides)' : ''; ?></li>
-                <?php if ($plan['cleared']) : ?><li><?php echo $n($plan['cleared'], 'pick', 'picks'); ?> cleared (events the solver could not place)</li><?php endif; ?>
-                <?php if ($plan['notShown']) : ?><li><?php echo $n($plan['notShown'], 'pick', 'picks'); ?> removed (questions their show rule hides)</li><?php endif; ?>
-                <?php if ($plan['notParticipating']) : ?><li><?php echo $n($plan['notParticipating'], 'event', 'events'); ?> set to "Will not participate" (no student registered)</li><?php endif; ?>
-                <?php if ($plan['newEntries']) : ?><li><?php echo $n($plan['newEntries'], 'new self-schedule entry', 'new self-schedule entries'); ?></li><?php endif; ?>
-            </ul>
+            <?php if ($others) : ?><p><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_RUN_APPLY'); ?></p><?php endif; ?>
+            <?php // Per form of the run (Phase 13c), this one first
+            foreach ([(int) $form->id => $form->title] + $report['run'] as $planForm => $planTitle) :
+                $p = $report['plans'][$planForm] ?? $plan;
+                if ($others && !$p['writes']) : ?>
+                    <p class="apply-proposal-form">Nothing changes in the teams' "<?php echo $this->escape($planTitle); ?>" entries.</p>
+                <?php continue; endif; ?>
+                <p class="apply-proposal-form">Writes into the teams' "<?php echo $this->escape($planTitle); ?>" entries:</p>
+                <ul class="apply-proposal-summary"<?php echo (int) $planForm === (int) $form->id ? ' id="applyProposalSummary"' : ''; ?>>
+                    <li><?php echo $n($p['slots'], 'timeslot', 'timeslots'); ?><?php echo $p['changed'] ? ', ' . $p['changed'] . ' of them replacing a different pick' : ''; ?><?php echo $p['assumed'] ? ', ' . $p['assumed'] . ' for questions assumed shown (the team has not answered the question that decides)' : ''; ?></li>
+                    <?php if ($p['cleared']) : ?><li><?php echo $n($p['cleared'], 'pick', 'picks'); ?> cleared (events the solver could not place)</li><?php endif; ?>
+                    <?php if ($p['notShown']) : ?><li><?php echo $n($p['notShown'], 'pick', 'picks'); ?> removed (questions their show rule hides)</li><?php endif; ?>
+                    <?php if ($p['notParticipating']) : ?><li><?php echo $n($p['notParticipating'], 'event', 'events'); ?> set to "Will not participate" (no student registered)</li><?php endif; ?>
+                    <?php if ($p['newEntries']) : ?><li><?php echo $n($p['newEntries'], 'new self-schedule entry', 'new self-schedule entries'); ?></li><?php endif; ?>
+                </ul>
+            <?php endforeach; ?>
             <p class="mb-0">No emails are sent. If entries changed since this page was opened, nothing is written.</p>
         </div>
         <div class="dialog-footer">

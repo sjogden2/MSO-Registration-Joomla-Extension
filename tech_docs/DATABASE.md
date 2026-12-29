@@ -528,8 +528,14 @@ picks of all of them together.
   Timeslot Selection and its root form (`SharedSlots::formChangeProblems()`, form save and its dialog).
 - **Places:** `ScheduleValidator::getScheduleSlotUsageCounts()` counts the picks of the whole group (the page's
   `usedCount`, the server's capacity check on submit, edit and CSV import). Both forms are in one tournament, so the
-  per-tournament lock serialises the checks. The Schedule Solver counts the other forms' picks as places taken (and
-  says so) until it solves the forms together (plan Phase 13c step 2).
+  per-tournament lock serialises the checks.
+- **Schedule Solver** (1.67.0, plan Phase 13c step 2): the forms of a group's questions are solved in one run
+  (`SharedSlots::run()`: linked through any question, transitively). `SchedulesolverModel` builds each form's part
+  (`formPart()`) and joins them (`jointInput()`): team keys `<form id>:<team number>`, each team, event and cutoff
+  with `scope` = its form id, each form's pair settings under `scopes`, and each group in one `pools` entry (named by
+  its smallest field id), so `ScheduleSolver` counts a group's places per start time together. A single form's input
+  is as before (team keys = team numbers). Each tab shows its form's part of the result (`resultFor()`); the apply
+  plan and its fingerprint cover every form (each write carries `form`).
 - **Delete:** a deleted question, or a form deleted with it, leaves the others' lists; the delete dialogs name them.
 - **Duplicate / export / import** (export format 10): the list points at the copies. An import refuses a file whose
   lists do not agree both ways, whose shared questions have different timeslots or length, or that breaks a rule above;

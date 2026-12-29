@@ -526,6 +526,7 @@ class ScheduleSolverTest extends TestCase
         $out = [0, 0];
         foreach ($input['teams'] as $t => $team) {
             foreach ($input['events'] as $ek => $ev) {
+                if (($team['scope'] ?? null) !== ($ev['scope'] ?? null)) continue;   // another division's event
                 $takes = false;
                 foreach ($team['students'] as $st) $takes = $takes || in_array($ev['fullName'], $st['events'], true);
                 if ($takes && ($proposals[$t][$ek] ?? null) === null) $out[$ev['required'] ? 0 : 1]++;
@@ -536,7 +537,8 @@ class ScheduleSolverTest extends TestCase
 
     /**
      * The rules, written apart from ScheduleSolver::violations() so the optimality test does not check the solver
-     * against itself: capacity, a student's events at least the larger passing time apart, pair quarter-overlap.
+     * against itself: capacity (a pool's events count together), a student's events at least the larger passing time
+     * apart, the pair rule (a scope's own settings).
      */
     private static function keepsRules(array $input, array $proposals): bool
     {
@@ -547,8 +549,9 @@ class ScheduleSolverTest extends TestCase
                 if ($start === null) continue;
                 $ev = $input['events'][$ek];
                 $ts = array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $start))[0];
-                $used[$ek][$start] = ($used[$ek][$start] ?? 0) + 1;
-                if ($ts['capacity'] > 0 && $used[$ek][$start] > $ts['capacity']) return false;
+                $pool = isset($input['pools'][$ek]) ? 'p' . $input['pools'][$ek] : 'e' . $ek;
+                $used[$pool][$start] = ($used[$pool][$start] ?? 0) + 1;
+                if ($ts['capacity'] > 0 && $used[$pool][$start] > $ts['capacity']) return false;
                 $placed[] = [(string) $t, $ek, $ts['startMin'], $ts['endMin'], $ev['passingTime'], $ev['fullName']];
             }
         }
@@ -569,7 +572,8 @@ class ScheduleSolverTest extends TestCase
                 if ($sa === null || $sb === null) continue;
                 $slot = fn ($s) => array_values(array_filter($ev['timeslots'], fn ($x) => $x['startTime'] === $s))[0];
                 [$ma, $mb] = [$slot($sa), $slot($sb)];
-                if (!PairRule::allowed($ma['startMin'], $ma['endMin'], $mb['startMin'], $mb['endMin'], $ev['length'], PairRule::allow($input['pairAllow'] ?? null))) return false;
+                $settings = isset($ev['scope']) ? ($input['scopes'][$ev['scope']] ?? []) : $input;
+                if (!PairRule::allowed($ma['startMin'], $ma['endMin'], $mb['startMin'], $mb['endMin'], $ev['length'], PairRule::allow($settings['pairAllow'] ?? null))) return false;
             }
         }
         return true;
@@ -599,6 +603,178 @@ class ScheduleSolverTest extends TestCase
         };
         $rec(0);
         return $best;
+    }
+
+    // ── shared timeslots (plan Phase 13c): pools and scopes ──
+
+    /** Two divisions' Boomilever in one pool: one place at 09:00 for both, and each team needs only its own division's event. */
+    public function testAPoolsEventsShareEachStartTimesPlaces(): void
+    {
+        $boom = fn (string $scope) => self::event('Boomilever', 20, ['09:00' => 1, '09:30' => 1]) + ['scope' => $scope];
+        $input = [
+            'events' => ['b' => $boom('B'), 'c' => $boom('C')],
+            'teams' => [
+                'B:1' => self::team(['Ann' => ['Boomilever']]) + ['scope' => 'B', 'number' => '1'],
+                'C:1' => self::team(['Cat' => ['Boomilever']]) + ['scope' => 'C', 'number' => '1'],
+                'C:2' => self::team(['Dan' => ['Boomilever']]) + ['scope' => 'C', 'number' => '2'],
+            ],
+            'pools' => ['b' => 'boom', 'c' => 'boom'],
+        ];
+        $r = self::solve($input);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        // B's team is never placed in C's event, nor C's teams in B's
+        $this->assertNull($r['proposals']['B:1']['c']);
+        $this->assertNull($r['proposals']['C:1']['b']);
+        $this->assertSame(ScheduleSolver::NO_STUDENT, ScheduleSolver::need($input['teams']['B:1'], 'c', $input['events']['c']));
+        // Three teams for two places together: one is not placed, and says why
+        $placed = array_filter([$r['proposals']['B:1']['b'], $r['proposals']['C:1']['c'], $r['proposals']['C:2']['c']]);
+        $this->assertCount(2, $placed);
+        $this->assertCount(2, array_unique($placed));
+        $this->assertSame(1, $r['stats']['cellsInfeasible']);
+        $this->assertTrue($r['stats']['optimal']);
+        // Without the pool each event has its own places: all three fit
+        unset($input['pools']);
+        $this->assertSame(0, self::solve($input)['stats']['cellsInfeasible']);
+
+        // The bound matches a pool's cells against its places together: two divisions' teams that can only take
+        // 09:00 (a block event at 09:30) cannot both have it, though the pool has a place for each cell
+        $boom3 = fn (string $scope) => self::event('Boomilever', 20, ['09:00' => 1, '10:30' => 1, '11:00' => 1]) + ['scope' => $scope];
+        $block = [['start' => 570, 'end' => 720, 'passingTime' => 0, 'eventFullName' => 'Lunch']];
+        $r = self::solve([
+            'events' => ['b' => $boom3('B'), 'c' => $boom3('C')],
+            'teams' => [
+                'B:1' => self::team(['Ann' => ['Boomilever', 'Lunch']]) + ['scope' => 'B'],
+                'C:1' => self::team(['Cat' => ['Boomilever', 'Lunch']]) + ['scope' => 'C'],
+                'C:2' => self::team(['Dan' => ['Boomilever']]) + ['scope' => 'C'],
+            ],
+            'blockedIntervalsByTeam' => ['B:1' => $block, 'C:1' => $block],
+            'pools' => ['b' => 'boom', 'c' => 'boom'],
+        ]);
+        $this->assertSame(1, $r['stats']['cellsInfeasible']);
+        $this->assertSame(1, $r['stats']['unplacedLowerBound'], 'the root bound proves it');
+    }
+
+    /** The rule check counts a pool's places together, and a pin in one event takes the place in the other. */
+    public function testThePoolIsInTheRuleCheckAndPinsTakeItsPlaces(): void
+    {
+        $boom = fn (string $scope) => self::event('Boomilever', 20, ['09:00' => 1, '09:30' => 1]) + ['scope' => $scope];
+        $input = [
+            'events' => ['b' => $boom('B'), 'c' => $boom('C')],
+            'teams' => ['B:1' => self::team(['Ann' => ['Boomilever']]) + ['scope' => 'B'], 'C:1' => self::team(['Cat' => ['Boomilever']]) + ['scope' => 'C']],
+            'pools' => ['b' => 'boom', 'c' => 'boom'],
+        ];
+        $this->assertSame(['b 09:00 is over capacity.'], ScheduleSolver::violations($input, ['B:1' => ['b' => '09:00', 'c' => null], 'C:1' => ['b' => null, 'c' => '09:00']]));
+        $r = self::solve($input + ['pins' => ['B:1' => ['b' => '09:00']]]);
+        $this->assertSame(['09:00', '09:30'], [$r['proposals']['B:1']['b'], $r['proposals']['C:1']['c']]);
+    }
+
+    /** A cutoff and the pair settings of a scope apply to its own teams and events; a team's number is its 'number'. */
+    public function testAScopesCutoffAndPairSettingsStayInIt(): void
+    {
+        $ev = fn (string $scope) => self::event('Oral', 20, ['09:00' => 2, '11:00' => 2]) + ['scope' => $scope];
+        $input = [
+            'events' => ['b' => $ev('B'), 'c' => $ev('C')],
+            'teams' => [
+                'B:1' => self::team(['Ann' => ['Oral']]) + ['scope' => 'B', 'number' => '1'],
+                'B:2' => self::team(['Bob' => ['Oral']]) + ['scope' => 'B', 'number' => '2'],
+                'C:1' => self::team(['Cat' => ['Oral']]) + ['scope' => 'C', 'number' => '1'],
+                'C:2' => self::team(['Dan' => ['Oral']]) + ['scope' => 'C', 'number' => '2'],
+            ],
+            // Teams up to 1 start by 10:00, in C only
+            'cutoffs' => [['maxTeamNumber' => 1, 'latestStartMin' => 600, 'scope' => 'C']],
+            // Pairs: B's must overlap, C's must be apart
+            'pairs' => [['B:1', 'B:2'], ['C:1', 'C:2']],
+            'pairEvents' => ['b', 'c'],
+            'scopes' => [
+                'B' => ['pairAllow' => ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true]],
+                'C' => ['pairAllow' => ['overlapAfter' => false, 'apartAfter' => true, 'overlapBefore' => false]],
+            ],
+            'pins' => ['B:1' => ['b' => '11:00']],
+        ];
+        $r = self::solve($input);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertSame('11:00', $r['proposals']['B:2']['b'], 'B: overlap with the pinned main team');
+        $this->assertSame(['09:00', '11:00'], [$r['proposals']['C:1']['c'], $r['proposals']['C:2']['c']], 'C: cutoff for team 1, apart after');
+        // The rule check reads the same: C's cutoff names team 1 of C only, B's pair rule is B's
+        $this->assertSame(['team C:1: c at 11:00 is after its cutoff.'], array_values(array_filter(
+            ScheduleSolver::violations($input, ['C:1' => ['c' => '11:00']] + $r['proposals']), fn ($v) => str_contains($v, 'cutoff'))));
+        $this->assertSame([], ScheduleSolver::violations($input, ['B:1' => ['b' => '11:00'], 'B:2' => ['b' => '11:00']] + $r['proposals']));
+
+        // The cutoff in the search: C's team 1 cannot start at 11:00, B's team 1 can
+        $late = fn (string $scope) => self::event('Written', 20, ['11:00' => 2]) + ['scope' => $scope];
+        $r = self::solve(['events' => ['wb' => $late('B'), 'wc' => $late('C')], 'cutoffs' => $input['cutoffs'], 'teams' => [
+            'B:1' => self::team(['Ann' => ['Written']]) + ['scope' => 'B', 'number' => '1'],
+            'C:1' => self::team(['Cat' => ['Written']]) + ['scope' => 'C', 'number' => '1'],
+        ]]);
+        $this->assertSame('11:00', $r['proposals']['B:1']['wb']);
+        $this->assertNull($r['proposals']['C:1']['wc']);
+        $this->assertSame('Team-number cutoff removed all late slots.', $r['conflicts']['C:1']['wc']);
+    }
+
+    /**
+     * Joint runs against an exhaustive search: two divisions (scopes), a pooled event, per-scope pairs and settings; on
+     * small random instances (up to 9 cells) the solver proves its result optimal and places as many as the best there is.
+     */
+    public function testTheSearchFindsTheBestJointScheduleOnSmallInstances(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(1329));
+        $compared = $short = $pooledShort = 0;
+        for ($n = 0; $n < 400; $n++) {
+            $events = [];
+            $pools = [];
+            $starts = [];
+            foreach (range(0, $rng->getInt(1, 3)) as $_) {
+                $m = 540 + 10 * $rng->getInt(0, 6);
+                $starts[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(1, 2);
+            }
+            foreach (['B', 'C'] as $scope) {
+                // A pooled event (same timeslots in both, as the field editor keeps them) and one of the scope's own
+                $events["s$scope"] = self::event('Shared', 20, $starts, $rng->getInt(0, 2) > 0, 10 * $rng->getInt(0, 1)) + ['scope' => $scope];
+                $pools["s$scope"] = 'shared';
+                $own = [];
+                foreach (range(0, $rng->getInt(0, 1)) as $_) {
+                    $m = 540 + 10 * $rng->getInt(0, 6);
+                    $own[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = 1;
+                }
+                $events["o$scope"] = self::event('Own', 20, $own, (bool) $rng->getInt(0, 1)) + ['scope' => $scope];
+            }
+            $teams = [];
+            $cells = [];
+            foreach (['B', 'C'] as $scope) {
+                foreach (range(1, $rng->getInt(1, 3)) as $t) {
+                    $picked = array_values(array_filter(['Shared', 'Own'], fn () => $rng->getInt(0, 2) > 0));
+                    $teams["$scope:$t"] = self::team(["S$scope$t" => $picked]) + ['scope' => $scope, 'number' => (string) $t];
+                    foreach (['s', 'o'] as $p) {
+                        if (in_array($events["$p$scope"]['fullName'], $picked, true)) $cells[] = ["$scope:$t", "$p$scope"];
+                    }
+                }
+            }
+            $scopes = [];
+            foreach (['B', 'C'] as $scope) {
+                $scopes[$scope] = ['pairAllow' => ['overlapAfter' => (bool) $rng->getInt(0, 1), 'apartAfter' => (bool) $rng->getInt(0, 1), 'overlapBefore' => (bool) $rng->getInt(0, 1)]];
+            }
+            $pairs = [];
+            foreach (['B', 'C'] as $scope) {
+                if (isset($teams["$scope:2"]) && $rng->getInt(0, 1)) $pairs[] = ["$scope:1", "$scope:2"];
+            }
+            $input = ['events' => $events, 'teams' => $teams, 'pools' => $pools, 'scopes' => $scopes, 'pairs' => $pairs, 'pairEvents' => ['sB', 'sC']];
+            if (count($cells) > 9) continue;
+            $best = $this->exhaustive($input, $cells);
+            $r = (new ScheduleSolver(5.0))->solve($input);
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "instance $n");
+            $this->assertTrue(self::keepsRules($input, $r['proposals']), "instance $n: the independent check");
+            $this->assertTrue($r['stats']['optimal'], "instance $n: not proven");
+            $this->assertSame($best, self::unplaced($input, $r['proposals']), "instance $n: " . json_encode($input));
+            $compared++;
+            $short += $best[0] + $best[1] > 0 ? 1 : 0;
+            // Instances the pool decides: apart, each division's teams would all fit
+            $apart = $input;
+            unset($apart['pools']);
+            $pooledShort += $best !== $this->exhaustive($apart, $cells) ? 1 : 0;
+        }
+        $this->assertGreaterThan(250, $compared, 'too few instances compared');
+        $this->assertGreaterThan(30, $short, 'too few instances where something cannot be placed');
+        $this->assertGreaterThan(15, $pooledShort, 'too few instances where the shared places decide');
     }
 
     /**

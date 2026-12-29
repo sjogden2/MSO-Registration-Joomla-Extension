@@ -3516,6 +3516,44 @@ function collectErrors(page, sink) {
         }
     });
 
+    await test('admin: the Schedule Solver solves forms that share timeslots together - the run line, the Shared column chip, the pin dialog counts the other form\'s teams, Apply writes both forms', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const json = JSON.stringify;
+        const x = JSON.parse(run('--shared-fixture', 'joint'));
+        const config = (id) => JSON.parse(run('--field-config', String(id)));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        try {
+            run('--field-config', String(x.b.boom), json({ ...config(x.b.boom), sharedWith: [x.c.boom] }));
+            run('--field-config', String(x.c.boom), json({ ...config(x.c.boom), sharedWith: [x.b.boom] }));
+            await admin.goto(`${A}&view=schedulesolver&id=${x.t}&form_id=${x.b.sched}`);
+            const runLine = (await admin.locator('#solverRun').innerText()).replace(/\s+/g, ' ');
+            assert(runLine === 'Solved together with "C Schedule", which share timeslots with it: 3 events placed and 1 not placed in all. No schedule places more required events, or more events in all with as many required ones.', 'run line: ' + runLine);
+            assert(!(await admin.locator('#solverSummary').innerText()).includes('No schedule places more'), 'the proof is the run\'s, not on the form\'s line');
+            const chip = admin.locator('thead .ss-shared');
+            assert(await chip.count() === 1 && await chip.getAttribute('title') === 'Shares its timeslots with C Schedule — Boomilever', 'chip');
+            assert(await chip.isVisible(), 'chip not visible');
+
+            // The pin dialog of B's team 1: a time a C team is proposed at says so
+            await admin.locator(`.ss-pick[data-entry="${x.b.sub['1']}"][data-field="${x.b.boom}"]`).click();
+            const dialog = admin.locator('#pinDialog[open]');
+            await dialog.locator('.schedulesolver-pin-time').first().waitFor({ timeout: 10000 });
+            const times = (await dialog.locator('#pinDialogTimes').innerText()).replace(/\s+/g, ' ');
+            assert(/1 of 1 place taken, 1 by C Schedule/.test(times), 'pin dialog: ' + times);
+            await dialog.locator('[data-dialog-close]').first().click();
+
+            // Apply: the dialog lists both forms; the message says both were written
+            await admin.locator('#applyProposalBtn').click();
+            const apply = admin.locator('#applyProposalDialog[open]');
+            const text = (await apply.innerText()).replace(/\s+/g, ' ');
+            assert(text.includes('Apply writes the proposal of every form solved together.') && text.includes('"B Schedule" entries') && text.includes('"C Schedule" entries'), 'apply dialog: ' + text);
+            await Promise.all([admin.waitForNavigation(), apply.locator('#applyProposalConfirm').click()]);
+            const msg = (await admin.locator('#system-message-container').innerText()).replace(/\s+/g, ' ');
+            assert(/Proposal applied to \d teams of 2 forms solved together/.test(msg), 'message: ' + msg);
+        } finally {
+            run('--shared-fixture', 'joint', 'delete');
+        }
+    });
+
     await require('./admin-ui.cjs').run(browser, { site: SITE, fixture: f, test, assert, watch: (p) => collectErrors(p, jsErrors) });
 
     await test('no JavaScript errors on any page', async () => {

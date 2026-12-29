@@ -129,6 +129,11 @@ inputs. Decide which kind the rule is:
    (a block event of the pinned event), a place taken (`withPinnedPlaces()`) and a fixed time for a paired team.
    A new rule of this kind must also hold against a pin there; `clashCheck()` reports each broken rule as an issue
    with the cells it involves, and only issues between pins alone may remain (`pinProblems`; anything else throws).
+   **Several forms in one run** (Phase 13c, 1.67.0): places are counted per *place* (`ps`: a start time of a pool, else
+   the slot) and bounded per capacity group (a pool, else one event), and teams, events, cutoffs and pair settings
+   carry a `scope` (their form). A rule of this kind reads its settings through the scope (`allowFor()`,
+   `cutoffApplies()`, `closerElsewhere()`), and anything that counts places goes through `poolOf()` / `ps`, never
+   per event. Without `pools`/`scope` the input and the result are as before (checked against the previous solver).
 
 Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
 (`orderedValues()`), never which schedules are allowed.
