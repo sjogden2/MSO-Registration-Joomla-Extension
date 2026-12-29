@@ -95,7 +95,13 @@ class FormfieldTable extends Table
             }
             $config = is_array($config) ? $config : [];
             $config['table'] = MultiColumn::toConfig($table);
-            unset($config['optionLimits']);
+            // Option limits (13b step 5b): one per row, by its key; a limit whose row is gone is dropped
+            $limits = array_filter(array_intersect_key(is_array($config['optionLimits'] ?? null) ? $config['optionLimits'] : [],
+                array_flip(MultiColumn::keys($table))), fn ($n) => is_numeric($n) && (int) $n > 0);
+            $config['optionLimits'] = (object) array_map('intval', $limits);   // an object even for keys "0", "1", …
+            if (!$limits) {
+                unset($config['optionLimits']);
+            }
             $this->field_config = json_encode($config);
             $this->options = null;
         }

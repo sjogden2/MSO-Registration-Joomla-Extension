@@ -318,6 +318,9 @@
 .rf-mc-table .rf-mc-cell {
     min-width: 9rem;
 }
+.rf-mc-limit-col {
+    width: 6rem;
+}
 .rf-mc-handle-col {
     width: 2rem;
 }

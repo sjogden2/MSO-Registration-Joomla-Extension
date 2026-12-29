@@ -137,6 +137,7 @@ if (!empty($this->item->field_config)) {
 
             <fieldset class="options-form mt-3 regforms-hidden" id="tableRowsSection">
                 <legend>Rows</legend>
+                <p class="small text-muted">Each row can have an optional capacity limit: how many entries may choose it. Empty or 0 is unlimited.</p>
                 <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
                     <button type="button" class="btn btn-sm btn-primary" id="mcAddRow">
                         <span class="icon-plus" aria-hidden="true"></span> Add Row

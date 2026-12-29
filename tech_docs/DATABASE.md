@@ -354,7 +354,10 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   read; the key column must be mapped). An older export holding the stored row in one column (`field:<form>:<code>`)
   still imports. `MultiColumn::cell()` and `columnRenames()` serve both.
 - **Show rules** (1.63.0): a rule can depend on one of its columns (`showWhen.column`, below).
-- Not yet supported on this type (the editor says so): Fill from, option limits (later steps of Phase 13b).
+- **Option limits** (1.64.0, M6): `field_config.optionLimits` holds one limit per row, keyed by the row's **key**
+  (`{"30": 1}`); a stored answer counts for its key (`OptionLimits`). The save keeps the limits of keys in the table only
+  (a positive number each); a row whose key changes in the editor keeps its limit under the new key.
+- Not yet supported on this type (the editor says so): Fill from (a later step of Phase 13b).
 
 ## Show rules (`field_config.showWhen`)
 

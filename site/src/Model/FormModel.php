@@ -441,13 +441,15 @@ class FormModel extends BaseDatabaseModel
             }
 
             // Option limits and usage counts for choice fields; an edited submission's own
-            // selection does not count against it (same rule as the server-side check)
-            if (!empty($config['optionLimits']) && !empty($options)) {
+            // selection does not count against it (same rule as the server-side check). A multi-column question's
+            // limits are by row key (13b step 5b).
+            $multi = $field->field_type === MultiColumn::TYPE;
+            if (!empty($config['optionLimits']) && (!empty($options) || $multi)) {
                 $excludeSubmissionId ??= $submissionUuid ? ($this->getSubmissionIdByUuid($submissionUuid) ?: 0) : 0;
                 $q['optionLimits'] = $config['optionLimits'];
                 // A Write back question counts the question it fills from, without the entry it writes to
                 $q['optionCounts'] = $this->optionLimits()->counts($limitsOf, $field->field_type,
-                    $limitsOf === (int) $field->id ? ($excludeSubmissionId ?: null) : $limitsExclude);
+                    $limitsOf === (int) $field->id ? ($excludeSubmissionId ?: null) : $limitsExclude, $multi ? MultiColumn::table($config) : null);
             }
 
             $questions[] = $q;
