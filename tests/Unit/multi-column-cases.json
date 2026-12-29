@@ -1,38 +1,809 @@
 {
     "about": "Multi-column question cases shared by tests/Unit/MultiColumnTest.php (site/src/Service/MultiColumn.php) and the browser suite (media/js/multi-column.js), so the editor and the server cannot drift. A table is field_config.table as stored.",
     "problems": [
-        {"name": "a sound table", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2, "nextId": 3,
-            "rows": [{"1": "Oakbrook", "2": "30"}, {"1": "Oakbrook Second", "2": "31"}]}, "problems": []},
-        {"name": "no columns", "table": {"columns": [], "key": 0, "rows": []}, "problems": ["Add at least one column."]},
-        {"name": "no rows is allowed", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}], "key": 1, "rows": []}, "problems": []},
-        {"name": "a column without a label or a valid code", "table": {"columns": [{"id": 1, "label": "", "code": "a"}, {"id": 2, "label": "Team Number", "code": "Team Number"}], "key": 1, "rows": []},
-            "problems": ["Every column needs a label.", "Column \"Team Number\" needs a code: lowercase letters, numbers and hyphens."]},
-        {"name": "a repeated code is named once", "table": {"columns": [{"id": 1, "label": "A", "code": "x"}, {"id": 2, "label": "B", "code": "x"}, {"id": 3, "label": "C", "code": "x"}], "key": 1, "rows": []},
-            "problems": ["The column code \"x\" is used by more than one column."]},
-        {"name": "no key column chosen, or one that is gone", "table": {"columns": [{"id": 1, "label": "A", "code": "a"}], "key": 7, "rows": []}, "problems": ["Choose the key column."]},
-        {"name": "blank key values", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2,
-            "rows": [{"1": "A", "2": ""}, {"1": "B", "2": "5"}, {"1": "C", "2": "  "}]}, "problems": ["Rows 1 and 3 have no value in the key column \"Team Number\"."]},
-        {"name": "one blank key value", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2, "rows": [{"1": "A", "2": "1"}, {"1": "B", "2": ""}]},
-            "problems": ["Row 2 has no value in the key column \"Team Number\"."]},
-        {"name": "an empty line is not a row: ignored, but it keeps its number", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2,
-            "rows": [{"1": "", "2": ""}, {"1": "A", "2": "1"}, {"1": " ", "2": ""}, {"1": "B", "2": ""}]}, "problems": ["Row 4 has no value in the key column \"Team Number\"."]},
-        {"name": "only empty lines", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}], "key": 1, "rows": [{"1": ""}, {"1": ""}]}, "problems": []},
-        {"name": "repeated key values, ignoring case and spaces", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2,
-            "rows": [{"1": "A", "2": "30"}, {"1": "B", "2": "31"}, {"1": "C", "2": "30 "}, {"1": "D", "2": "31"}, {"1": "E", "2": "31"}]},
-            "problems": ["The key column \"Team Number\" must be unique: \"30\" is in rows 1 and 3.", "The key column \"Team Number\" must be unique: \"31\" is in rows 2, 4 and 5."]},
-        {"name": "a repeated value in a column that is not the key is fine", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 2,
-            "rows": [{"1": "Oakbrook", "2": "30"}, {"1": "Oakbrook", "2": "31"}]}, "problems": []},
-        {"name": "the key can be any column", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}], "key": 1,
-            "rows": [{"1": "Oakbrook", "2": "30"}, {"1": "Oakbrook", "2": "31"}]}, "problems": ["The key column \"School\" must be unique: \"Oakbrook\" is in rows 1 and 2."]},
-        {"name": "a long cell", "table": {"columns": [{"id": 1, "label": "School", "code": "school"}], "key": 1, "rows": [{"1": "ok"}, {"1": "@x300"}]},
-            "problems": ["Row 2, column \"School\" is longer than 255 characters."]}
+        {
+            "name": "a sound table",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "nextId": 3,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "30"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "31"
+                    }
+                ]
+            },
+            "problems": []
+        },
+        {
+            "name": "no columns",
+            "table": {
+                "columns": [],
+                "key": 0,
+                "rows": []
+            },
+            "problems": [
+                "Add at least one column."
+            ]
+        },
+        {
+            "name": "no rows is allowed",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    }
+                ],
+                "key": 1,
+                "rows": []
+            },
+            "problems": []
+        },
+        {
+            "name": "a column without a label or a valid code",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "",
+                        "code": "a"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "Team Number"
+                    }
+                ],
+                "key": 1,
+                "rows": []
+            },
+            "problems": [
+                "Every column needs a label.",
+                "Column \"Team Number\" needs a code: lowercase letters, numbers and hyphens."
+            ]
+        },
+        {
+            "name": "a repeated code is named once",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "A",
+                        "code": "x"
+                    },
+                    {
+                        "id": 2,
+                        "label": "B",
+                        "code": "x"
+                    },
+                    {
+                        "id": 3,
+                        "label": "C",
+                        "code": "x"
+                    }
+                ],
+                "key": 1,
+                "rows": []
+            },
+            "problems": [
+                "The column code \"x\" is used by more than one column."
+            ]
+        },
+        {
+            "name": "no key column chosen, or one that is gone",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "A",
+                        "code": "a"
+                    }
+                ],
+                "key": 7,
+                "rows": []
+            },
+            "problems": [
+                "Choose the key column."
+            ]
+        },
+        {
+            "name": "blank key values",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "A",
+                        "2": ""
+                    },
+                    {
+                        "1": "B",
+                        "2": "5"
+                    },
+                    {
+                        "1": "C",
+                        "2": "  "
+                    }
+                ]
+            },
+            "problems": [
+                "Rows 1 and 3 have no value in the key column \"Team Number\"."
+            ]
+        },
+        {
+            "name": "one blank key value",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "A",
+                        "2": "1"
+                    },
+                    {
+                        "1": "B",
+                        "2": ""
+                    }
+                ]
+            },
+            "problems": [
+                "Row 2 has no value in the key column \"Team Number\"."
+            ]
+        },
+        {
+            "name": "an empty line is not a row: ignored, but it keeps its number",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "",
+                        "2": ""
+                    },
+                    {
+                        "1": "A",
+                        "2": "1"
+                    },
+                    {
+                        "1": " ",
+                        "2": ""
+                    },
+                    {
+                        "1": "B",
+                        "2": ""
+                    }
+                ]
+            },
+            "problems": [
+                "Row 4 has no value in the key column \"Team Number\"."
+            ]
+        },
+        {
+            "name": "only empty lines",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    }
+                ],
+                "key": 1,
+                "rows": [
+                    {
+                        "1": ""
+                    },
+                    {
+                        "1": ""
+                    }
+                ]
+            },
+            "problems": []
+        },
+        {
+            "name": "repeated key values, ignoring case and spaces",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "A",
+                        "2": "30"
+                    },
+                    {
+                        "1": "B",
+                        "2": "31"
+                    },
+                    {
+                        "1": "C",
+                        "2": "30 "
+                    },
+                    {
+                        "1": "D",
+                        "2": "31"
+                    },
+                    {
+                        "1": "E",
+                        "2": "31"
+                    }
+                ]
+            },
+            "problems": [
+                "The key column \"Team Number\" must be unique: \"30\" is in rows 1 and 3.",
+                "The key column \"Team Number\" must be unique: \"31\" is in rows 2, 4 and 5."
+            ]
+        },
+        {
+            "name": "a repeated value in a column that is not the key is fine",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "30"
+                    },
+                    {
+                        "1": "Oakbrook",
+                        "2": "31"
+                    }
+                ]
+            },
+            "problems": []
+        },
+        {
+            "name": "the key can be any column",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    }
+                ],
+                "key": 1,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "30"
+                    },
+                    {
+                        "1": "Oakbrook",
+                        "2": "31"
+                    }
+                ]
+            },
+            "problems": [
+                "The key column \"School\" must be unique: \"Oakbrook\" is in rows 1 and 2."
+            ]
+        },
+        {
+            "name": "a long cell",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    }
+                ],
+                "key": 1,
+                "rows": [
+                    {
+                        "1": "ok"
+                    },
+                    {
+                        "1": "@x300"
+                    }
+                ]
+            },
+            "problems": [
+                "Row 2, column \"School\" is longer than 255 characters."
+            ]
+        }
     ],
     "shown": [
-        {"table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}, {"id": 3, "label": "Role", "code": "role"}], "key": 2},
-            "row": {"1": "Oakbrook Second", "2": "30", "3": "Alternate"}, "shown": "Oakbrook Second \u2014 30 \u2014 Alternate"},
-        {"table": {"columns": [{"id": 1, "label": "School", "code": "school"}, {"id": 2, "label": "Team Number", "code": "team-number"}, {"id": 3, "label": "Role", "code": "role"}], "key": 2},
-            "row": {"1": "Oakbrook", "2": "29", "3": ""}, "shown": "Oakbrook \u2014 29"},
-        {"table": {"columns": [{"id": 3, "label": "Role", "code": "role"}, {"id": 1, "label": "School", "code": "school"}], "key": 1},
-            "row": {"1": "Oakbrook", "3": "Main"}, "shown": "Main \u2014 Oakbrook"}
+        {
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2
+            },
+            "row": {
+                "1": "Oakbrook Second",
+                "2": "30",
+                "3": "Alternate"
+            },
+            "shown": "Oakbrook Second — 30 — Alternate"
+        },
+        {
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2
+            },
+            "row": {
+                "1": "Oakbrook",
+                "2": "29",
+                "3": ""
+            },
+            "shown": "Oakbrook — 29"
+        },
+        {
+            "table": {
+                "columns": [
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    },
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    }
+                ],
+                "key": 1
+            },
+            "row": {
+                "1": "Oakbrook",
+                "3": "Main"
+            },
+            "shown": "Main — Oakbrook"
+        }
+    ],
+    "cell": [
+        {
+            "name": "a key: the table's cell",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "30",
+            "column": 1,
+            "cell": "Oakbrook Second"
+        },
+        {
+            "name": "a stored row: the table's current cell",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "{\"1\":\"Old name\",\"2\":\"30\",\"3\":\"Main\"}",
+            "column": 3,
+            "cell": "Alternate"
+        },
+        {
+            "name": "a row the table lost: the stored cell",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "{\"1\":\"Gone\",\"2\":\"99\",\"3\":\"Main\"}",
+            "column": 1,
+            "cell": "Gone"
+        },
+        {
+            "name": "a key the table lacks: only the key column",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "99",
+            "column": 2,
+            "cell": "99"
+        },
+        {
+            "name": "a key the table lacks: other columns empty",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "99",
+            "column": 1,
+            "cell": ""
+        },
+        {
+            "name": "keys match exactly (trimmed)",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": " 31 ",
+            "column": 1,
+            "cell": "Lakeview"
+        },
+        {
+            "name": "blank",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "  ",
+            "column": 1,
+            "cell": ""
+        },
+        {
+            "name": "an empty cell",
+            "table": {
+                "columns": [
+                    {
+                        "id": 1,
+                        "label": "School",
+                        "code": "school"
+                    },
+                    {
+                        "id": 2,
+                        "label": "Team Number",
+                        "code": "team-number"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Role",
+                        "code": "role"
+                    }
+                ],
+                "key": 2,
+                "rows": [
+                    {
+                        "1": "Oakbrook",
+                        "2": "29",
+                        "3": "Main"
+                    },
+                    {
+                        "1": "Oakbrook Second",
+                        "2": "30",
+                        "3": "Alternate"
+                    },
+                    {
+                        "1": "Lakeview",
+                        "2": "31",
+                        "3": ""
+                    }
+                ]
+            },
+            "stored": "31",
+            "column": 3,
+            "cell": ""
+        }
     ]
 }

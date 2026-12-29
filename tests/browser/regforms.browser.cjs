@@ -3189,9 +3189,64 @@ function collectErrors(page, sink) {
                 return RegForms.MultiColumn.problems(RegForms.MultiColumn.table({ table: t }));
             }),
             shown: c.shown.map((x) => RegForms.MultiColumn.shown(RegForms.MultiColumn.table({ table: x.table }), x.row)),
+            cell: c.cell.map((x) => RegForms.MultiColumn.cell(RegForms.MultiColumn.table({ table: x.table }), x.stored, x.column)),
         }), cases);
+        cases.cell.forEach((c, i) => assert(got.cell[i] === c.cell, `cell "${c.name}": ${json(got.cell[i])}`));
         cases.problems.forEach((c, i) => assert(json(got.problems[i]) === json(c.problems), `${c.name}: ${json(got.problems[i])}`));
         cases.shown.forEach((c, i) => assert(got.shown[i] === c.shown, `shown ${i}: ${got.shown[i]}`));
+        await toolbar('formfield.cancel');
+    });
+
+    await test('multi-column show rule: the page shows a question for the rows whose column has the value; the field editor picks the column, then its values; no column or a column that is gone blocks Save', async () => {
+        const run = (args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const json = JSON.stringify;
+        const x = mcFixture('browser-rule');
+        const rule = { fieldId: x.f_team, op: 'is', value: 'Alternate', column: 3 };
+        run(['--field-config', String(x.f_note), json({ showWhen: rule })]);
+
+        // The page: Note shows for the Alternate row only
+        await page.goto(`${SITE}/registration/${x.slug}`);
+        const note = page.locator(`.question[data-field-id="${x.f_note}"]`);
+        const team = page.locator(`.question[data-field-id="${x.f_team}"] select`);
+        assert(!(await note.isVisible()), 'shown before a team is chosen');
+        await team.selectOption('30');
+        assert(await note.isVisible(), 'hidden for the Alternate row');
+        await team.selectOption('29');
+        assert(!(await note.isVisible()), 'shown for a Main row');
+
+        // The editor: the stored rule with its column; the values follow the column
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const stored = () => JSON.parse(run(['--field-config', String(x.f_note)])).showWhen;
+        const values = () => admin.locator('#showRuleValue option').evaluateAll((os) => os.map((o) => o.value));
+        const tryApply = async () => {
+            await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
+            await admin.waitForTimeout(500);
+            return admin.evaluate(() => window.__alerts);
+        };
+        await admin.goto(`${A}&task=formfield.edit&id=${x.f_note}&form_definition_id=${x.team}`);
+        assert(await admin.locator('#showRuleColumnWrap').isVisible() && await admin.inputValue('#showRuleColumn') === '3' && await admin.inputValue('#showRuleValue') === 'Alternate', 'stored rule not shown');
+        assert(json(await admin.locator('#showRuleColumn option').allInnerTexts()) === json(['— Select column —', 'School Name', 'Team Number', 'Main/Alternate']), 'columns');
+        assert(json(await admin.locator('#showRuleOp option').allInnerTexts()) === json(['is', 'is not']), 'conditions');
+        assert(json(await values()) === json(['', 'Main', 'Alternate']), 'values: ' + json(await values()));
+        await admin.selectOption('#showRuleColumn', '1');
+        assert(json(await values()) === json(['', 'Oakbrook', 'Oakbrook Second', 'Lakeview']), 'school values: ' + json(await values()));
+        await admin.selectOption('#showRuleColumn', '');
+        assert((await tryApply()).some((a) => a.includes('Show only when: choose the column it depends on.')), 'Save not blocked without a column');
+        await admin.selectOption('#showRuleColumn', '1');
+        await admin.selectOption('#showRuleOp', 'is_not');
+        await admin.selectOption('#showRuleValue', 'Lakeview');
+        await toolbar('formfield.apply');
+        assert(json(stored()) === json({ fieldId: x.f_team, op: 'is_not', value: 'Lakeview', column: 1 }), 'saved: ' + json(stored()));
+
+        // A column that is gone: flagged and blocks Save; Always shown hides the Column select
+        run(['--field-config', String(x.f_note), json({ showWhen: { ...rule, column: 9 } })]);
+        await admin.goto(`${A}&view=formfield&layout=edit&id=${x.f_note}&form_definition_id=${x.team}`);
+        assert(await admin.locator('#showRuleColumnWrap .rf-rule-missing').count() === 1, 'no Not available chip on the column');
+        await admin.fill('#jform_help_text', 'changed');   // the save checks run on a changed form
+        const goneAlerts = await tryApply();
+        assert(goneAlerts.some((a) => a.includes('Show only when: the column it depends on is no longer in that question. Choose another.')), 'Save not blocked with a column that is gone: ' + json(goneAlerts));
+        await admin.selectOption('#showRuleSource', '');
+        assert(!(await admin.locator('#showRuleColumnWrap').isVisible()), 'Column shown without a multi-column question');
         await toolbar('formfield.cancel');
     });
 

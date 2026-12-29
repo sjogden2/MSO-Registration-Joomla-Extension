@@ -53,7 +53,7 @@ class HtmlView extends BaseHtmlView
             }
             if (!empty($f['showWhen'])) {
                 $rule = ShowRules::rule(['showWhen' => $f['showWhen']]);
-                $source = $rule ? ($check->fields[$rule['fieldId']]['label'] ?? null) : null;
+                $source = $rule ? $check->ruleSourceLabel($rule) : null;
                 $rules[$id] = [
                     'text' => $rule && $source !== null ? ShowRules::describe($rule, $source) : 'Shown only for some answers',
                     'problem' => $problems['rule'][$id] ?? null,

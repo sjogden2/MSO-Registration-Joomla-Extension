@@ -42,6 +42,24 @@ class MultiColumnTest extends TestCase
         }
     }
 
+    public function testCellCases(): void
+    {
+        foreach (self::cases()['cell'] as $case) {
+            $this->assertSame($case['cell'], MultiColumn::cell(MultiColumn::table(['table' => $case['table']]), $case['stored'], $case['column']), $case['name']);
+        }
+    }
+
+    public function testColumnValuesAndOnly(): void
+    {
+        $table = MultiColumn::table(['table' => self::cases()['cell'][0]['table']]);
+        $this->assertSame(['Main', 'Alternate'], MultiColumn::columnValues($table, 3), 'distinct, non-empty, in table order');
+        $this->assertSame([], MultiColumn::columnValues($table, 9));
+        $only = MultiColumn::only($table, [3]);
+        $this->assertSame([2, 3], array_column($only['columns'], 'id'), 'the key and the rule\'s column');
+        $this->assertSame([2 => '30', 3 => 'Alternate'], $only['rows'][1]);
+        $this->assertSame('Alternate', MultiColumn::cell(MultiColumn::table(['table' => $only]), '30', 3), 'the cut-down table still resolves');
+    }
+
     public function testShownCases(): void
     {
         foreach (self::cases()['shown'] as $case) {

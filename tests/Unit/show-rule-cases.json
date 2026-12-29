@@ -178,6 +178,39 @@
                     "Rocks"
                 ]
             }
+        },
+        {
+            "name": "multi-column: the column",
+            "config": {
+                "showWhen": {
+                    "fieldId": 7,
+                    "op": "is",
+                    "column": "3",
+                    "value": "Alternate"
+                }
+            },
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3
+            }
+        },
+        {
+            "name": "multi-column: column 0 is no column",
+            "config": {
+                "showWhen": {
+                    "fieldId": 7,
+                    "op": "is",
+                    "column": 0,
+                    "value": "Alternate"
+                }
+            },
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate"
+            }
         }
     ],
     "matches": [
@@ -413,6 +446,486 @@
             },
             "answer": "",
             "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "30",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "29",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is_not",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "29",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is_not",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "30",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "{\"1\":\"Oakbrook Second\",\"2\":\"30\",\"3\":\"Main\"}",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "{\"1\":\"Gone\",\"2\":\"99\",\"3\":\"Alternate\"}",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "99",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is_not",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "99",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is_not",
+                "value": "Alternate",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": "",
+            "shown": false
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Main",
+                "column": 3,
+                "table": {
+                    "columns": [
+                        {
+                            "id": 1,
+                            "label": "School",
+                            "code": "school"
+                        },
+                        {
+                            "id": 2,
+                            "label": "Team Number",
+                            "code": "team-number"
+                        },
+                        {
+                            "id": 3,
+                            "label": "Role",
+                            "code": "role"
+                        }
+                    ],
+                    "key": 2,
+                    "rows": [
+                        {
+                            "1": "Oakbrook",
+                            "2": "29",
+                            "3": "Main"
+                        },
+                        {
+                            "1": "Oakbrook Second",
+                            "2": "30",
+                            "3": "Alternate"
+                        },
+                        {
+                            "1": "Lakeview",
+                            "2": "31",
+                            "3": ""
+                        }
+                    ]
+                }
+            },
+            "answer": " 29 ",
+            "shown": true
+        },
+        {
+            "rule": {
+                "fieldId": 7,
+                "op": "is",
+                "value": "Alternate",
+                "column": 3
+            },
+            "answer": "Alternate",
+            "shown": true
         }
     ],
     "visibility": [
@@ -785,6 +1298,130 @@
             "answers": {},
             "shown": {
                 "1": true
+            }
+        },
+        {
+            "name": "multi-column column rule",
+            "fields": [
+                [
+                    7,
+                    null
+                ],
+                [
+                    8,
+                    {
+                        "fieldId": 7,
+                        "op": "is",
+                        "value": "Alternate",
+                        "column": 3,
+                        "table": {
+                            "columns": [
+                                {
+                                    "id": 1,
+                                    "label": "School",
+                                    "code": "school"
+                                },
+                                {
+                                    "id": 2,
+                                    "label": "Team Number",
+                                    "code": "team-number"
+                                },
+                                {
+                                    "id": 3,
+                                    "label": "Role",
+                                    "code": "role"
+                                }
+                            ],
+                            "key": 2,
+                            "rows": [
+                                {
+                                    "1": "Oakbrook",
+                                    "2": "29",
+                                    "3": "Main"
+                                },
+                                {
+                                    "1": "Oakbrook Second",
+                                    "2": "30",
+                                    "3": "Alternate"
+                                },
+                                {
+                                    "1": "Lakeview",
+                                    "2": "31",
+                                    "3": ""
+                                }
+                            ]
+                        }
+                    }
+                ]
+            ],
+            "answers": {
+                "7": "30"
+            },
+            "shown": {
+                "7": true,
+                "8": true
+            }
+        },
+        {
+            "name": "multi-column column rule, other row",
+            "fields": [
+                [
+                    7,
+                    null
+                ],
+                [
+                    8,
+                    {
+                        "fieldId": 7,
+                        "op": "is",
+                        "value": "Alternate",
+                        "column": 3,
+                        "table": {
+                            "columns": [
+                                {
+                                    "id": 1,
+                                    "label": "School",
+                                    "code": "school"
+                                },
+                                {
+                                    "id": 2,
+                                    "label": "Team Number",
+                                    "code": "team-number"
+                                },
+                                {
+                                    "id": 3,
+                                    "label": "Role",
+                                    "code": "role"
+                                }
+                            ],
+                            "key": 2,
+                            "rows": [
+                                {
+                                    "1": "Oakbrook",
+                                    "2": "29",
+                                    "3": "Main"
+                                },
+                                {
+                                    "1": "Oakbrook Second",
+                                    "2": "30",
+                                    "3": "Alternate"
+                                },
+                                {
+                                    "1": "Lakeview",
+                                    "2": "31",
+                                    "3": ""
+                                }
+                            ]
+                        }
+                    }
+                ]
+            ],
+            "answers": {
+                "7": "{\"1\":\"Oakbrook\",\"2\":\"29\",\"3\":\"Main\"}"
+            },
+            "shown": {
+                "7": true,
+                "8": false
             }
         }
     ]

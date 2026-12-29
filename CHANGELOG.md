@@ -2,6 +2,17 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.63.0] - Unreleased
+
+Show rules on a multi-column question (plan Phase 13b step 5, M5). No database change.
+
+### Added
+- A question can be **shown only when a column of a multi-column question** has a value (*Team — Role is
+  "Alternate"*): the field editor's Show Only When section offers a **Column** select for such a question, then that
+  column's values. The page and the server evaluate it on the answer's row (the table's current cells; the stored ones
+  for a row the table no longer has); the page gets only the key column and that column.
+- The Conditional chip, the delete dialog and the save refusals name the column.
+
 ## [1.62.0] - Unreleased
 
 Teams picked from the rows of a multi-column Team Number Field (plan Phase 13b step 4). No database change.

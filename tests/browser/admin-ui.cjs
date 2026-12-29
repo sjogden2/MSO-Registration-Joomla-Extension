@@ -124,6 +124,8 @@ const SCREENS = (site, f) => {
             await p.locator('.ts-pick').first().click();
             await p.locator('.rf-team-pick-dialog[open] .rf-team-pick-ok').waitFor({ timeout: 10000 });
         }],
+        // A show rule on a column of a multi-column question (13b step 5): the Column select beside the Question
+        ['field editor (show rule on a multi-column question\'s column)', `${A}&task=formfield.edit&id=${f.mc.f_note}&form_definition_id=${f.mc.team}`],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
         ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],

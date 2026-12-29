@@ -18,6 +18,7 @@ use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
 
 class HtmlView extends BaseHtmlView
 {
@@ -78,7 +79,10 @@ class HtmlView extends BaseHtmlView
                 // Any question of this form (N26), except one whose own rule depends on this one (a cycle)
                 if ($f['form'] === $fid && $id !== $fieldId && !$check->dependsOn($id, $fieldId) && ShowRules::opsFor($f['type'])) {
                     $sources[] = ['id' => $id, 'label' => $f['label'], 'form' => $check->forms[$fid]['title'] ?? '',
-                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)];
+                        'type' => $f['type'], 'ops' => ShowRules::opsFor($f['type']), 'options' => $check->choicesOf($id)]
+                        // A multi-column question: the rule picks one of its columns, then one of that column's values
+                        + ($f['table'] !== null ? ['columns' => array_map(fn ($c) => ['id' => $c['id'], 'label' => $c['label'],
+                            'values' => MultiColumn::columnValues($f['table'], $c['id'])], $f['table']['columns'])] : []);
                 }
             }
         }

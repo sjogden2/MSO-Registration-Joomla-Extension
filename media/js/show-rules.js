@@ -26,11 +26,16 @@ RegForms.ShowRules = (function () {
             value = Array.isArray(r.value) ? '' : scalar(r.value);
         }
         if (fieldId <= 0 || !OPS.includes(op) || value === '') return null;
-        return { fieldId, op, value };
+        const column = parseInt(r.column, 10) || 0;
+        return column > 0 ? { fieldId, op, value, column } : { fieldId, op, value };
     }
 
     /** Whether an answer of the source shows the question. An unanswered source never does. */
     function matches(r, answer) {
+        // A multi-column source (13b step 5): the answer stands for the rule's column of that row
+        if (r.column && r.table) {
+            answer = RegForms.MultiColumn.cell(RegForms.MultiColumn.table({ table: r.table }), answer, r.column);
+        }
         answer = String(answer ?? '').trim();
         if (answer === '') return false;
         const ticked = answer.split(' | ').map((s) => s.trim());

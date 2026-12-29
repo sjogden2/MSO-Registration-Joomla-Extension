@@ -376,6 +376,10 @@ if (!empty($this->item->field_config)) {
                             <label for="showRuleSource" class="form-label">Question</label>
                             <div class="rf-event-select"><select id="showRuleSource" class="form-select"></select></div>
                         </div>
+                        <div class="col-md-5 regforms-hidden" id="showRuleColumnWrap">
+                            <label for="showRuleColumn" class="form-label">Column</label>
+                            <div class="rf-event-select"><select id="showRuleColumn" class="form-select"></select></div>
+                        </div>
                         <div class="col-md-3">
                             <label for="showRuleOp" class="form-label">Condition</label>
                             <select id="showRuleOp" class="form-select"></select>

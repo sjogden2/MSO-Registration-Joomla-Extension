@@ -800,6 +800,8 @@ if ($filter === '--seed') {
     $f['fill'] = fillFixture('fill-gate');
     $f['oneCopy'] = oneCopyFixture('one-copy-gate');
     $f['mc'] = mcFixture('gate');
+    // 13b step 5: Note shown only when a column of the multi-column question has a value (the field editor's Column select)
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $f['mc']['f_team'], 'op' => 'is', 'value' => 'Alternate', 'column' => 3]]) . "' WHERE id = {$f['mc']['f_note']}");
     $f['mcTeam'] = mcFixture('gate-team', 'open', true);
     // Paired teams (Phase 13a): team 3 picked 11:40, which breaks the rule with its alternate (team 4, 10:20)
     $f['pairRows'] = pairRowsFixture('gate-rows');   // 13b step 4: teams picked from a multi-column team field's rows
@@ -8256,6 +8258,87 @@ $T('[13b-2] team readers take a multi-column team number by its key: block-event
         check(isset($regs['data']['teams']['4701']) && !isset($regs['data']['teams']['{"1":"Alpha","2":"4701"}']), 'team registrations: ' . json_encode($regs));
     } finally {
         blockClashCleanup('mc');
+    }
+});
+
+$T('[13b-5a] a show rule on a column of a multi-column question: the server and the page decide on the answer\'s row; the editor offers the columns and their values; broken column rules and table changes that break one are refused', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('rule');
+    $A = '/administrator/index.php?option=com_regforms';
+    $field = fn (int $id) => one("SELECT * FROM jos_regforms_form_fields WHERE id = $id");
+    $save = function (int $id, array $changes) use ($jar, $token, $field) {
+        $f = $field($id);
+        $jform = ['form_definition_id' => $f['form_definition_id'], 'field_type' => $f['field_type'], 'label' => $f['label'], 'name' => $f['name'],
+            'required' => $f['required'], 'options' => (string) $f['options'], 'field_config' => (string) $f['field_config']];
+        return html_entity_decode(editorApply($jar, $token, 'formfield', $id, $changes + $jform, '&form_definition_id=' . $f['form_definition_id']), ENT_QUOTES);
+    };
+    $rule = fn (array $r) => json_encode(['showWhen' => ['fieldId' => $x['f_team'], 'op' => 'is'] + $r]);
+    try {
+        // "Note" (required) shown only when Team — Main/Alternate is "Alternate"
+        q("UPDATE jos_regforms_form_fields SET required = 1, field_config = '" . $rule(['column' => 3, 'value' => 'Alternate']) . "' WHERE id = {$x['f_note']}");
+
+        // Server: shown for 30 (Alternate), so required; hidden for 29 (Main), so an answer sent for it is dropped
+        [, $r] = mcSubmit($x, '30');
+        check(($r['json']['success'] ?? true) === false && str_contains($r['body'], 'Note'), 'required when shown: ' . substr($r['body'], 0, 300));
+        [$alt, $r] = mcSubmit($x, '30', [$x['f_note'] => 'Alt coach']);
+        ok($r, 'alternate');
+        [$main, $r] = mcSubmit($x, '29', [$x['f_note'] => 'dropped']);
+        ok($r, 'main');
+        check((storedOf($alt)[$x['f_note']] ?? null) === 'Alt coach' && !isset(storedOf($main)[$x['f_note']]), 'stored: ' . json_encode([storedOf($alt), storedOf($main)]));
+
+        // The page: the rule with the key column and the rule's column only
+        $page = http('GET', '/registration/' . $x['slug'])['body'];
+        check(preg_match('#data-show-when="([^"]+)"#', $page, $m) === 1, 'no rule on the page');
+        $sw = json_decode(html_entity_decode($m[1], ENT_QUOTES), true);
+        check(($sw['column'] ?? null) === 3 && array_column($sw['table']['columns'] ?? [], 'id') === [2, 3] && count($sw['table']['rows']) === 3
+            && !array_key_exists('1', $sw['table']['rows'][0]), 'page rule: ' . json_encode($sw));
+
+        // The editor: a multi-column source offers its columns and each column's values
+        http('GET', "$A&task=formfield.edit&id={$x['f_note']}&form_definition_id={$x['team']}", null, [], $jar);
+        $opts = pageOptions(http('GET', "$A&view=formfield&layout=edit&id={$x['f_note']}&form_definition_id={$x['team']}", null, [], $jar)['body'], 'com_regforms.formfield');
+        http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $x['f_note']], $token => 1], [], $jar);
+        $team = array_values(array_filter($opts['showRule']['sources'], fn ($s) => $s['id'] === $x['f_team']))[0] ?? null;
+        check(($team['ops'] ?? null) === ['is', 'is_not'] && ($team['columns'] ?? null) === [
+            ['id' => 1, 'label' => 'School Name', 'values' => ['Oakbrook', 'Oakbrook Second', 'Lakeview']],
+            ['id' => 2, 'label' => 'Team Number', 'values' => ['29', '30', '31']],
+            ['id' => 3, 'label' => 'Main/Alternate', 'values' => ['Main', 'Alternate']]], 'editor source: ' . json_encode($team));
+
+        // The form's list names the column
+        http('GET', "$A&task=formdefinition.edit&id={$x['team']}", null, [], $jar);
+        $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['team']}", null, [], $jar)['body'], ENT_QUOTES);
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['team']], $token => 1], [], $jar);
+        check(str_contains($list, 'Shown when "Team — Main/Alternate" is "Alternate"'), 'chip text missing');
+
+        // Broken column rules are refused
+        $prefix = 'The show rule of "Note" (MC Team): ';
+        foreach ([[['value' => 'Alternate'], 'choose the column of "Team" it depends on.'],
+                  [['column' => 9, 'value' => 'Alternate'], 'the column it depends on is no longer in "Team"; choose another.'],
+                  [['column' => 3, 'value' => 'Reserve'], '"Reserve" is not in the column "Main/Alternate" of "Team".']] as [$r, $msg]) {
+            $out = $save($x['f_note'], ['field_config' => $rule($r)]);
+            check(str_contains($out, $prefix . $msg), 'not refused: ' . $msg . ' / ' . substr(strip_tags($out), 0, 300));
+        }
+        check((json_decode($field($x['f_note'])['field_config'], true)['showWhen']['value'] ?? '') === 'Alternate', 'a refused rule was stored');
+
+        // A table change that breaks the rule is refused: the column removed, or the last row holding the value
+        $noRole = mcTable();
+        unset($noRole['columns'][2]);
+        $noRole['columns'] = array_values($noRole['columns']);
+        $out = $save($x['f_team'], ['field_config' => json_encode(['table' => $noRole])]);
+        check(str_contains($out, $prefix . 'the column it depends on is no longer in "Team"; choose another.'), 'column removal not refused: ' . substr(strip_tags($out), 0, 300));
+        $noAlt = mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main'], ['1' => 'Lakeview', '2' => '31', '3' => '']]);
+        $out = $save($x['f_team'], ['field_config' => json_encode(['table' => $noAlt])]);
+        check(str_contains($out, $prefix . '"Alternate" is not in the column "Main/Alternate" of "Team".'), 'value removal not refused: ' . substr(strip_tags($out), 0, 300));
+        check(count(json_decode($field($x['f_team'])['field_config'], true)['table']['rows'] ?? []) === 3, 'a refused table was stored');
+
+        // The rule follows the table: 30 changed to Main hides the question for a new entry with 30
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main'],
+            ['1' => 'Oakbrook Second', '2' => '30', '3' => 'Main'], ['1' => 'Lakeview', '2' => '31', '3' => 'Alternate']])]) . "' WHERE id = {$x['f_team']}");
+        [$later, $r] = mcSubmit($x, '30');
+        ok($r, 'not required once 30 is Main');
+        check(!isset(storedOf($later)[$x['f_note']]), 'hidden note stored');
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
 });
 
