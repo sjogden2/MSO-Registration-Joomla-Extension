@@ -13,6 +13,8 @@ use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Table\TournamentTable;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\Database\DatabaseInterface;
 
@@ -140,6 +142,14 @@ class SaveImpact
             }
         }
 
+        // Shared timeslots (Phase 13c): the refusals of FormfieldTable::check(), and what the save does to the other
+        // questions of the group and to saved picks
+        $posted = json_decode((string) ($jform['field_config'] ?? $row->field_config), true);
+        [$refusals, $impacts] = $this->shared($id, (int) ($jform['form_definition_id'] ?? $row->form_definition_id), $newType,
+            is_array($posted) ? $posted : [], $tid);
+        $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $refusals)));
+        array_push($out['impacts'], ...$impacts);
+
         // Choices used as schedule event names (the schedule matches them by text): removed, renamed, or all of
         // them when the field stops being a choice field
         if (in_array($row->field_type, self::CHOICE_TYPES, true)) {
@@ -162,6 +172,64 @@ class SaveImpact
         return $out;
     }
 
+    /**
+     * Shared timeslots of question $id saved as $type with $config: [refusals, impacts]. Impacts: a question that joins
+     * gets other timeslots; one that leaves counts its places alone again; saved picks at times the group no longer has.
+     */
+    private function shared(int $id, int $formId, string $type, array $config, int $tournamentId): array
+    {
+        ['forms' => $forms, 'fields' => $fields] = SharedSlots::snapshot($this->db, $tournamentId);
+        $name = fn (int $m) => '"' . SharedSlots::name($m, $fields, $forms) . '"';
+        $stored = $fields[$id]['config'] ?? [];
+        $before = SharedSlots::group($id, $stored);
+        if ($type !== 'SCHEDULE') {
+            return [count($before) > 1 ? ['This question shares its timeslots with ' . implode(', ', array_map($name, array_diff($before, [$id])))
+                . ': it must stay a Schedule question. Remove the shared timeslots first.'] : [], []];
+        }
+        $refusals = SharedSlots::problems($id, $formId, SharedSlots::of($config), $fields, $forms);
+        if ($refusals) {
+            return [$refusals, []];
+        }
+        $after = SharedSlots::group($id, $config);
+        $impacts = [];
+        foreach (array_diff($after, $before) as $m) {
+            if (!SharedSlots::same($config, $fields[$m]['config'])) {
+                $impacts[] = ['title' => 'Sharing timeslots with ' . $name($m) . ':', 'lines' => [
+                    'Its timeslots and length are replaced by this question\'s.']];
+            }
+        }
+        foreach (array_diff($before, $after) as $m) {
+            if (!isset($fields[$m])) {
+                continue;   // a question that is gone: nothing keeps a copy
+            }
+            $impacts[] = ['title' => 'No longer sharing timeslots with ' . $name($m) . ':', 'lines' => [
+                'It keeps its copy of the timeslots. From now on each question counts its own places: a timeslot takes up to its capacity on each question, not on both together.']];
+        }
+        // Saved picks at a time the question will not have (its own and those of the other questions that get this list)
+        $newTimes = SharedSlots::times($config);
+        $lines = [];
+        foreach ($after as $m) {
+            $gone = array_diff(SharedSlots::times($m === $id ? $stored : $fields[$m]['config']), $newTimes);
+            if (!$gone) {
+                continue;
+            }
+            $picks = ScheduleValidator::tallySlotValues($this->db->setQuery($this->db->getQuery(true)
+                ->select($this->db->quoteName('value'))->from($this->db->quoteName('#__regforms_submission_values'))
+                ->where($this->db->quoteName('field_id') . ' = ' . $m)->where($this->db->quoteName('value') . " != ''"))->loadColumn() ?: []);
+            foreach ($gone as $time) {
+                if ($n = $picks[$time] ?? 0) {
+                    $lines[] = $name($m) . ' at ' . $time . ': ' . $n . ' saved ' . ($n === 1 ? 'pick' : 'picks');
+                }
+            }
+        }
+        if ($lines) {
+            $lines[] = 'Those picks stay as they were. Editing such an entry needs another time: the removed one is refused.';
+            $impacts[] = ['title' => 'Removing timeslots that saved picks use:', 'lines' => $lines];
+        }
+
+        return [[], $impacts];
+    }
+
     /** Form definition editor: code rename. */
     public function form(array $jform): array
     {
@@ -176,6 +244,14 @@ class SaveImpact
         if (isset($jform['relationship_type'])) {
             $out['refusals'] = DependencyCheck::load($this->db, $tournamentId)
                 ->formChangeRefusals($id, (int) ($jform['parent_form_id'] ?? 0), (string) $jform['relationship_type']);
+        }
+        // Shared timeslots of its questions: the same refusal as FormdefinitionTable::check()
+        $form = $def->forms[$id];
+        foreach (SharedSlots::formChangeProblems($this->db, $tournamentId, $id, (string) ($jform['title'] ?? $form->title),
+            (int) (($jform['relationship_type'] ?? $form->relationship_type) === 'root' ? 0 : ($jform['parent_form_id'] ?? $form->parent_form_id)),
+            (string) ($jform['relationship_type'] ?? $form->relationship_type),
+            array_key_exists('schedule_config', $jform) ? $jform['schedule_config'] : $form->schedule_config) as $problem) {
+            $out['refusals'][] = $problem;
         }
         // Sanitised as FormdefinitionTable::check() does
         $code = OutputFilter::stringURLSafe(trim((string) ($jform['code'] ?? '')) !== '' ? $jform['code'] : ($jform['title'] ?? $def->forms[$id]->title));

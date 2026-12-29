@@ -14,6 +14,7 @@
  *        php tests/integration/run.php --team-fixture <tag>   (browser tests: fresh team-list tournament it-team-<tag> with registrations, JSON IDs)
  *        php tests/integration/run.php --mc-fixture <tag> [status] [teams]   (browser tests: fresh multi-column tournament it-mc-<tag>, JSON IDs)
  *        php tests/integration/run.php --recipients <template id> <json>   (browser tests: store a recipient_fields value on an it-* template)
+ *        php tests/integration/run.php --shared-fixture <tag> [delete]   (browser tests: fresh shared-timeslots tournament it-shared-<tag>, JSON IDs)
  *
  * Seeds its own tournaments (slugs it-*), deleting previous ones first. Each test is tagged with
  * the audit finding it covers.
@@ -789,6 +790,18 @@ if ($filter === '--pair-fixture') {
     exit(0);
 }
 
+if ($filter === '--shared-fixture') {
+    // Browser tests: a fresh shared-timeslots tournament (sharedFixture(), it-shared-<tag>), nothing shared; "delete" removes it
+    $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug = 'it-shared-$tag'");
+        q("DELETE FROM jos_regforms_tournaments WHERE slug = 'it-shared-$tag'");
+        exit(0);
+    }
+    echo json_encode(sharedFixture($tag)), "\n";
+    exit(0);
+}
+
 if ($filter === '--rules-fixture') {
     // Browser tests: a fresh show-rules tournament (it-rules-<tag>)
     echo json_encode(rulesFixture(preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser'))), "\n";
@@ -812,6 +825,10 @@ if ($filter === '--seed') {
     // Paired teams (Phase 13a): team 3 picked 11:40, which breaks the rule with its alternate (team 4, 10:20)
     $f['pairRows'] = pairRowsFixture('gate-rows');   // 13b step 4: teams picked from a multi-column team field's rows
     $f['pair'] = pairFixture('gate');
+    // Shared timeslots (Phase 13c): B's Boomilever shares with C's; E's lists a question that is gone (flagged in the editor)
+    $f['shared'] = sharedFixture('gate');
+    sharedLink([$f['shared']['b']['boom'], $f['shared']['c']['boom']]);
+    q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['sharedWith' => [999999]] + $f['shared']['boomConfig']) . "' WHERE id = {$f['shared']['e']['boom']}");
     $pairEntry = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['pair']['t'], 'form_definition_id' => $f['pair']['sched'],
         'parent_submission_id' => $f['pair']['sub']['3'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
     ins('regforms_submission_values', ['submission_id' => $pairEntry, 'field_id' => $f['pair']['f_bridge'], 'value' => '11:40:selected']);
@@ -1066,7 +1083,7 @@ $T('[B5] tournament export / import / duplicate remap schedule field refs and re
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '9', 'export not v9');
+    check(($data['version'] ?? '') === '10', 'export not v10');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -2327,7 +2344,7 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         // Export v7 carries both boxes and the BCC flag; import checks them like the editor
         $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '9', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '10', 'export version ' . ($data['version'] ?? ''));
         $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
         check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
@@ -2524,7 +2541,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '9', 'export not v9');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '10', 'export not v10');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -3678,7 +3695,7 @@ $T('[13a] pair settings of older definition files are converted on import; a fil
         $config = ['pairing' => ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral'], 999999], 'allow' => ['apartAfter' => true], 'closerElsewhere' => false]];
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config'] + $config) . "' WHERE id = {$x['sched']}");
         $file = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($file['version'] ?? '') === '9', 'export version: ' . ($file['version'] ?? '?'));
+        check(($file['version'] ?? '') === '10', 'export version: ' . ($file['version'] ?? '?'));
         $newConfig = function (string $slug) {
             $row = one("SELECT fd.id, fd.schedule_config FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug = '$slug' AND fd.code = 'schedule'");
             return [json_decode($row['schedule_config'], true), (int) $row['id']];
@@ -3907,7 +3924,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '9' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '10' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -5120,7 +5137,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '9', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '10', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -8575,6 +8592,338 @@ $T('[13b-1] multi-column question: definition export, import and duplicate keep 
         check($copy !== null && count(json_decode($copy['field_config'], true)['table']['rows']) === 3, 'duplicate: ' . json_encode($copy));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-mc-port%' OR title LIKE 'IT MC port%'");
+    }
+});
+
+/**
+ * Shared timeslots (plan Phase 13c): tournament it-shared-<tag> with root forms "Division B", "C", "D" and "E", each with a
+ * team number, a Student sub-form (name, events) and a self-schedule form ("B Schedule", …) with Single Timeslot
+ * Selection, except D's (availability). Each schedule form has "Boomilever" (40 min, 09:00 / 09:30 / 10:00, one place
+ * each); B's also "Bridge"; C has a second schedule form "C Extra" with a Boomilever. Teams 1 and 2 in B, C and E (the
+ * same numbers), each with one student who has Boomilever. Nothing shared yet.
+ */
+function sharedFixture(string $tag): array
+{
+    q("DELETE s FROM jos_regforms_submissions s JOIN jos_regforms_tournaments t ON t.id = s.tournament_id WHERE t.slug LIKE 'it-shared-$tag%'");
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-shared-$tag%'");
+    $now = date('Y-m-d H:i:s');
+    $t = ins('regforms_tournaments', ['title' => 'IT Shared ' . $tag, 'slug' => 'it-shared-' . $tag, 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null, string $label = '') => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
+        'label' => $label ?: ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
+    $boom = ['fullName' => 'Boomilever', 'abbreviation' => 'BOOM', 'length' => 40, 'passingTime' => 0, 'timeslots' => sharedSlots(['09:00', '09:30', '10:00'], 1)];
+    $x = ['t' => $t, 'slug' => 'it-shared-' . $tag, 'boomConfig' => $boom];
+    foreach (['b', 'c', 'd', 'e'] as $i => $k) {
+        $K = strtoupper($k);
+        $root = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => "Division $K", 'code' => "div-$k", 'sort_order' => $i * 3]);
+        $number = $ff($root, 'TEXT', 'team-number', 0);
+        $student = $fd(['parent_form_id' => $root, 'relationship_type' => 'sub_form', 'title' => "Student $K", 'code' => "student-$k", 'sort_order' => $i * 3 + 1, 'max_instances' => 3]);
+        $name = $ff($student, 'TEXT', 'student-name', 0);
+        $events = $ff($student, 'CHECKBOX', 'events', 1, ['Boomilever', 'Bridge']);
+        $config = ['variant' => $k === 'd' ? 'availability' : 'single_select', 'fieldRefs' => ['teamNumberFieldId' => $number, 'studentNameFieldId' => $name, 'studentEventsFieldId' => $events]];
+        $sched = $fd(['parent_form_id' => $root, 'relationship_type' => 'linked', 'title' => "$K Schedule", 'code' => "sched-$k", 'sort_order' => $i * 3 + 2, 'schedule_config' => $config]);
+        $x[$k] = ['root' => $root, 'number' => $number, 'student' => $student, 'name' => $name, 'events' => $events, 'config' => $config, 'sched' => $sched,
+            'boom' => $ff($sched, 'SCHEDULE', 'boomilever', 0, null, $boom, 'Boomilever')];
+        if ($k === 'd') {
+            continue;
+        }
+        foreach (['1', '2'] as $n) {
+            $uuid = uuid();
+            $sub = ins('regforms_submissions', ['uuid' => $uuid, 'tournament_id' => $t, 'form_definition_id' => $root, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $sub, 'field_id' => $number, 'value' => $n]);
+            $kid = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $t, 'form_definition_id' => $student, 'parent_submission_id' => $sub, 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
+            ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $name, 'value' => "Kid $K$n"]);
+            ins('regforms_submission_values', ['submission_id' => $kid, 'field_id' => $events, 'value' => 'Boomilever']);
+            $x[$k]['sub'][$n] = $sub;
+            $x[$k]['uuid'][$n] = $uuid;
+        }
+    }
+    $x['b']['bridge'] = $ff($x['b']['sched'], 'SCHEDULE', 'bridge', 1, null, ['fullName' => 'Bridge', 'abbreviation' => 'BR', 'length' => 20, 'passingTime' => 0,
+        'timeslots' => sharedSlots(['11:00'], 1)], 'Bridge');
+    $x['c']['extra'] = $fd(['parent_form_id' => $x['c']['root'], 'relationship_type' => 'linked', 'title' => 'C Extra', 'code' => 'c-extra', 'sort_order' => 20, 'schedule_config' => $x['c']['config']]);
+    $x['c']['extra_boom'] = $ff($x['c']['extra'], 'SCHEDULE', 'boomilever', 0, null, $boom, 'Boomilever');
+
+    return $x;
+}
+
+function sharedSlots(array $times, int $capacity): array
+{
+    return array_map(fn ($tm) => ['day' => '', 'startTime' => $tm, 'capacity' => $capacity], $times);
+}
+
+function sharedConfig(int $fieldId): array
+{
+    return json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = $fieldId")['field_config'] ?? '{}', true) ?: [];
+}
+
+/** Store a group as the field editor leaves it (every question lists the others), straight into the database. */
+function sharedLink(array $ids): void
+{
+    foreach ($ids as $id) {
+        $config = sharedConfig($id);
+        $config['sharedWith'] = array_values(array_diff($ids, [$id]));
+        if (!$config['sharedWith']) {
+            unset($config['sharedWith']);
+        }
+        q("UPDATE jos_regforms_form_fields SET field_config = '" . $GLOBALS['db']->real_escape_string(json_encode($config)) . "' WHERE id = $id");
+    }
+}
+
+/** A self-schedule entry of team $n of division $k picking $time at Boomilever, through the public API. */
+function sharedSubmit(array $x, string $k, string $n, string $time): array
+{
+    resetThrottle();
+    return api('form.submit', ['tournament_id' => $x['t'], 'sections' => [['form_definition_id' => $x[$k]['sched'], 'uuid' => uuid(), 'parent_uuid' => $x[$k]['uuid'][$n],
+        'fields' => answers([$x[$k]['boom'] => "$time:selected"])]]]);
+}
+
+/** The uuid of team $n's self-schedule entry in division $k. */
+function sharedEntry(array $x, string $k, string $n): string
+{
+    return one("SELECT uuid FROM jos_regforms_submissions WHERE form_definition_id = {$x[$k]['sched']} AND parent_submission_id = {$x[$k]['sub'][$n]}")['uuid'] ?? '';
+}
+
+/** Save a Boomilever question through the field editor (apply) with $config; returns the editor page after the save. */
+function sharedSave(string $jar, string $token, array $x, string $k, array $config, array $jform = [], string $field = 'boom'): string
+{
+    $form = $field === 'extra_boom' ? $x[$k]['extra'] : $x[$k]['sched'];
+    $id = $x[$k][$field];
+    $label = $field === 'bridge' ? 'Bridge' : 'Boomilever';
+    return html_entity_decode(editorApply($jar, $token, 'formfield', $id, $jform + ['form_definition_id' => $form, 'field_type' => 'SCHEDULE', 'label' => $label,
+        'name' => strtolower($label), 'required' => 0, 'field_config' => json_encode($config)], '&form_definition_id=' . $form), ENT_QUOTES);
+}
+
+$T('[13c-1] shared timeslots in the field editor: linking writes the list both ways and the linking question\'s timeslots and length to the others; each refusal in the save\'s words; leaving keeps the copies', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('edit');
+    try {
+        $b = sharedConfig($x['b']['boom']);
+        $new = array_merge($b, ['length' => 30, 'timeslots' => sharedSlots(['09:00', '09:30', '10:00', '10:30'], 1), 'sharedWith' => [$x['c']['boom']]]);
+        sharedSave($jar, $token, $x, 'b', $new);
+        $c = sharedConfig($x['c']['boom']);
+        check(sharedConfig($x['b']['boom'])['sharedWith'] === [$x['c']['boom']], 'B list: ' . json_encode(sharedConfig($x['b']['boom'])));
+        check(($c['sharedWith'] ?? null) === [$x['b']['boom']] && $c['timeslots'] === $new['timeslots'] && $c['length'] === 30, 'C after the link: ' . json_encode($c));
+        check($c['abbreviation'] === 'BOOM' && $c['fullName'] === 'Boomilever' && $c['passingTime'] === 0, 'C\'s own settings changed: ' . json_encode($c));
+
+        // Editing either one: the other follows; its own settings stay
+        $c['timeslots'][0]['capacity'] = 2;
+        $c['passingTime'] = 5;
+        sharedSave($jar, $token, $x, 'c', $c);
+        $b = sharedConfig($x['b']['boom']);
+        check($b['timeslots'][0]['capacity'] === 2 && $b['passingTime'] === 0 && $b['sharedWith'] === [$x['c']['boom']], 'B after C\'s save: ' . json_encode($b));
+
+        // Refusals, with nothing stored
+        $e = sharedConfig($x['e']['boom']);
+        foreach ([
+            'same root form' => ['b', array_merge($b, ['sharedWith' => [$x['c']['boom'], $x['c']['extra_boom']]]), [],
+                'Shared timeslots: "C Extra — Boomilever" and "C Schedule — Boomilever" are under the same root form "Division C". Each root form can share one question.'],
+            'availability form' => ['e', $e + ['sharedWith' => [$x['d']['boom']]], [],
+                'Shared timeslots: "D Schedule — Boomilever" is on a form without a schedule configuration with Single Timeslot Selection.'],
+            'in another group' => ['e', $e + ['sharedWith' => [$x['b']['boom']]], [],
+                'Shared timeslots: "B Schedule — Boomilever" already shares timeslots with "C Schedule — Boomilever". Remove it from that list first.'],
+            'not a question' => ['e', $e + ['sharedWith' => [999999]], [],
+                'Shared timeslots: question 999999 is not a schedule question of this tournament. Remove it from the list.'],
+            'type change' => ['b', [], ['field_type' => 'TEXT'],
+                'This question shares its timeslots with "C Schedule — Boomilever": it must stay a Schedule question. Remove the shared timeslots first.'],
+        ] as $what => [$k, $config, $jform, $message]) {
+            $before = [sharedConfig($x['b']['boom']), sharedConfig($x['c']['boom']), sharedConfig($x['e']['boom'])];
+            $page = sharedSave($jar, $token, $x, $k, $config, $jform);
+            check(str_contains($page, $message), "$what: message missing: " . substr(strip_tags($page), 0, 400));
+            check([sharedConfig($x['b']['boom']), sharedConfig($x['c']['boom']), sharedConfig($x['e']['boom'])] === $before, "$what: stored anyway");
+            check(one("SELECT field_type FROM jos_regforms_form_fields WHERE id = {$x['b']['boom']}")['field_type'] === 'SCHEDULE', "$what: type changed");
+        }
+        // ... the save preview has the same refusal
+        $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['e']['boom'], 'form_definition_id' => $x['e']['sched'], 'field_type' => 'SCHEDULE',
+            'label' => 'Boomilever', 'name' => 'boomilever', 'field_config' => json_encode($e + ['sharedWith' => [$x['b']['boom']]])]])['data'] ?? [];
+        check(($d['refusals'] ?? []) === ['Shared timeslots: "B Schedule — Boomilever" already shares timeslots with "C Schedule — Boomilever". Remove it from that list first.'], 'preview: ' . json_encode($d));
+
+        // A form whose question shares timeslots keeps single selection
+        $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['c']['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['c']['root'],
+            'relationship_type' => 'linked', 'title' => 'C Schedule', 'code' => 'sched-c', 'max_instances' => 1,
+            'schedule_config' => json_encode(['variant' => 'availability'] + $x['c']['config'])]), ENT_QUOTES);
+        check(str_contains($page, 'The form was not saved. Shared timeslots: "C Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'),
+            'form save: ' . substr(strip_tags($page), 0, 400));
+        check(json_decode(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['c']['sched']}")['schedule_config'], true)['variant'] === 'single_select', 'form saved anyway');
+        $d = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => ['id' => $x['c']['sched'], 'title' => 'C Schedule', 'code' => 'sched-c', 'relationship_type' => 'linked',
+            'parent_form_id' => $x['c']['root'], 'schedule_config' => json_encode(['variant' => 'availability'] + $x['c']['config'])]])['data'] ?? [];
+        check(in_array('Shared timeslots: "C Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.', $d['refusals'] ?? [], true),
+            'form save preview: ' . json_encode($d));
+        // ... moved under another root form, two of the group would share one
+        $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['c']['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['b']['root'],
+            'relationship_type' => 'linked', 'title' => 'C Schedule', 'code' => 'sched-c', 'max_instances' => 1, 'schedule_config' => json_encode($x['c']['config'])]), ENT_QUOTES);
+        check(str_contains($page, 'Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" are under the same root form "Division B".'), 'form move: ' . substr(strip_tags($page), 0, 400));
+        check((int) one("SELECT parent_form_id FROM jos_regforms_form_definitions WHERE id = {$x['c']['sched']}")['parent_form_id'] === $x['c']['root'], 'form moved anyway');
+
+        // A third root form joins through B's list: every member lists the other two
+        $b = sharedConfig($x['b']['boom']);
+        sharedSave($jar, $token, $x, 'b', array_merge($b, ['sharedWith' => [$x['c']['boom'], $x['e']['boom']]]));
+        check(sharedConfig($x['e']['boom'])['sharedWith'] === [$x['b']['boom'], $x['c']['boom']] && sharedConfig($x['c']['boom'])['sharedWith'] === [$x['b']['boom'], $x['e']['boom']]
+            && sharedConfig($x['e']['boom'])['timeslots'] === $b['timeslots'], 'three: ' . json_encode([sharedConfig($x['c']['boom']), sharedConfig($x['e']['boom'])]));
+
+        // Leaving: an empty list makes each one alone, with its own copy of the timeslots
+        unset($b['sharedWith']);
+        sharedSave($jar, $token, $x, 'b', $b);
+        foreach (['b', 'c', 'e'] as $k) {
+            $cfg = sharedConfig($x[$k]['boom']);
+            check(!isset($cfg['sharedWith']) && $cfg['timeslots'] === $b['timeslots'], "$k after leaving: " . json_encode($cfg));
+        }
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-1] shared timeslots are one pool of places: the page counts the other form\'s picks, submit and edit are refused when the other form filled the slot; apart again, each form has its own places', function () {
+    $x = sharedFixture('pool');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        ok(sharedSubmit($x, 'b', '1', '09:00'), 'B team 1 at 09:00');
+        $page = ok(api('form.getScheduleData', null, 'GET', "&field_id={$x['c']['boom']}&parent_uuid={$x['c']['uuid']['1']}"), 'C page data')['data'];
+        check(array_column($page['timeslots'], 'usedCount', 'startTime') === ['09:00' => 1, '09:30' => 0, '10:00' => 0], 'C page: ' . json_encode($page['timeslots']));
+        rejected(sharedSubmit($x, 'c', '1', '09:00'), 'The timeslot "09:00" has reached its capacity and can no longer be selected.', 'C team 1 at B\'s full slot');
+        ok(sharedSubmit($x, 'c', '1', '09:30'), 'C team 1 at 09:30');
+        // ... and the other way round, through an edit; an edit keeping its own pick is fine
+        resetThrottle();
+        rejected(api('form.update', ['submission_uuid' => sharedEntry($x, 'b', '1'), 'fields' => answers([$x['b']['boom'] => '09:30:selected'])]), 'has reached its capacity', 'B edit to C\'s slot');
+        resetThrottle();
+        ok(api('form.update', ['submission_uuid' => sharedEntry($x, 'b', '1'), 'fields' => answers([$x['b']['boom'] => '09:00:selected'])]), 'B edit keeping 09:00');
+        // A question that shares with nobody counts its own places only
+        sharedLink([$x['b']['boom']]);
+        sharedLink([$x['c']['boom']]);
+        ok(sharedSubmit($x, 'c', '2', '09:00'), 'C team 2 at 09:00 once apart');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-1] deleting a shared question or its form: the dialog names the questions that keep the timeslots; they leave its list', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('del');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom'], $x['e']['boom']]);
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['c']['boom']]);
+        $refs = json_encode($r['data']['references'] ?? null, JSON_UNESCAPED_UNICODE);
+        check(($r['data']['needsConfirmation'] ?? false) && str_contains($refs, 'question \"B Schedule — Boomilever\"') && str_contains($refs, 'question \"E Schedule — Boomilever\"')
+            && str_contains($refs, 'Shared timeslots (it keeps its timeslots, and its places are no longer shared with the deleted question)'), 'delete preview: ' . $refs);
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['c']['boom'], 'confirm_data_loss' => 1]);
+        check(($r['success'] ?? false) && sharedConfig($x['b']['boom'])['sharedWith'] === [$x['e']['boom']] && sharedConfig($x['e']['boom'])['sharedWith'] === [$x['b']['boom']],
+            'after the delete: ' . json_encode([$r, sharedConfig($x['b']['boom']), sharedConfig($x['e']['boom'])]));
+
+        $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['e']['sched']], 'GET')['data'] ?? [];
+        check(str_contains(json_encode($p['references'] ?? null, JSON_UNESCAPED_UNICODE), 'question \"B Schedule — Boomilever\"'), 'form delete preview: ' . json_encode($p));
+        $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['e']['sched'], 'confirm_title' => 'E Schedule']);
+        check(($r['success'] ?? false) && !isset(sharedConfig($x['b']['boom'])['sharedWith']) && sharedConfig($x['b']['boom'])['timeslots'] === $x['boomConfig']['timeslots'],
+            'after the form delete: ' . json_encode([$r, sharedConfig($x['b']['boom'])]));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-1] shared timeslots in the definition export (format 10), import and duplicate: the lists point at the copies; a file whose lists or timeslots disagree is refused; a question missing from the file leaves the list', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('port');
+    $boomOf = function (string $slug, string $form): int {
+        return (int) one("SELECT ff.id FROM jos_regforms_form_fields ff JOIN jos_regforms_form_definitions fd ON fd.id = ff.form_definition_id JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id
+            WHERE t.slug = '$slug' AND fd.code = '$form' AND ff.name = 'boomilever'")['id'];
+    };
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '10', 'export version ' . ($data['version'] ?? ''));
+        $edit = function (array $data, string $slug, callable $fn): array {
+            $data['tournament']['slug'] = $slug;
+            foreach ($data['form_definitions'] as &$fd) {
+                foreach ($fd['fields'] as &$f) {
+                    if ($f['name'] === 'boomilever') {
+                        $f['field_config'] = $fn($fd['code'], $f['field_config']);
+                    }
+                }
+            }
+            return $data;
+        };
+
+        importDefinition($jar, $token, json_encode($edit($data, 'it-shared-port-imp', fn ($code, $c) => $c)));
+        [$ib, $ic] = [$boomOf('it-shared-port-imp', 'sched-b'), $boomOf('it-shared-port-imp', 'sched-c')];
+        check($ib && sharedConfig($ib)['sharedWith'] === [$ic] && sharedConfig($ic)['sharedWith'] === [$ib], 'import: ' . json_encode([sharedConfig($ib), sharedConfig($ic)]));
+
+        foreach ([
+            'timeslots differ' => [fn ($code, $c) => $code === 'sched-c' ? ['length' => 20] + $c : $c, 'share timeslots but their timeslots or length differ'],
+            'one-sided list' => [function ($code, $c) { if ($code === 'sched-c') unset($c['sharedWith']); return $c; }, 'whose own list does not match'],
+        ] as $what => [$fn, $message]) {
+            $page = importDefinition($jar, $token, json_encode($edit($data, 'it-shared-port-bad', $fn)));
+            check(str_contains($page, 'Import failed') && str_contains(html_entity_decode($page, ENT_QUOTES), $message), "$what: " . substr(strip_tags($page), 0, 400));
+            check(rowCount('tournaments', "slug LIKE 'it-shared-port-bad%'") === 0, "$what: a refused import left a tournament");
+        }
+
+        // A question the file lacks leaves the list, said so
+        $page = html_entity_decode(importDefinition($jar, $token, json_encode($edit($data, 'it-shared-port-lost',
+            fn ($code, $c) => $code === 'sched-b' ? ['sharedWith' => array_merge($c['sharedWith'], [999999])] + $c : $c))), ENT_QUOTES);
+        check(str_contains($page, 'Question "Boomilever": it shares its timeslots with a question that is not in the file. That question was left out of its shared timeslots.'), 'lost: ' . substr(strip_tags($page), 0, 400));
+        [$lb, $lc] = [$boomOf('it-shared-port-lost', 'sched-b'), $boomOf('it-shared-port-lost', 'sched-c')];
+        check(sharedConfig($lb)['sharedWith'] === [$lc], 'lost: ' . json_encode(sharedConfig($lb)));
+
+        http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $x['t'], [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $dup = one("SELECT slug FROM jos_regforms_tournaments WHERE slug LIKE 'it-shared-port-copy%' ORDER BY id DESC LIMIT 1")['slug'] ?? '';
+        [$db, $dc] = [$boomOf($dup, 'sched-b'), $boomOf($dup, 'sched-c')];
+        check($db && $db !== $x['b']['boom'] && sharedConfig($db)['sharedWith'] === [$dc] && sharedConfig($dc)['sharedWith'] === [$db], 'duplicate: ' . json_encode([$dup, sharedConfig($db), sharedConfig($dc)]));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-shared-port%'");
+    }
+});
+
+$T('[13c-1] the save dialog says what a shared-timeslots save does: another question\'s timeslots replaced, saved picks at removed times (on any question of the group), places no longer shared', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('impact');
+    try {
+        ok(sharedSubmit($x, 'b', '1', '10:00'), 'B team 1 at 10:00');
+        ok(sharedSubmit($x, 'c', '1', '10:00'), 'C team 1 at 10:00 (not shared yet)');
+        $b = sharedConfig($x['b']['boom']);
+        $jform = fn (array $config) => ['id' => $x['b']['boom'], 'form_definition_id' => $x['b']['sched'], 'field_type' => 'SCHEDULE', 'label' => 'Boomilever', 'name' => 'boomilever',
+            'field_config' => json_encode($config)];
+        $linked = array_merge($b, ['timeslots' => sharedSlots(['09:00', '09:30'], 1), 'sharedWith' => [$x['c']['boom']]]);
+        $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($linked)])['data'] ?? [];
+        $byTitle = array_column($d['impacts'] ?? [], 'lines', 'title');
+        check(($byTitle['Sharing timeslots with "C Schedule — Boomilever":'] ?? null) === ['Its timeslots and length are replaced by this question\'s.'], 'replace: ' . json_encode($d));
+        check(($byTitle['Removing timeslots that saved picks use:'] ?? null) === ['"B Schedule — Boomilever" at 10:00: 1 saved pick', '"C Schedule — Boomilever" at 10:00: 1 saved pick',
+            'Those picks stay as they were. Editing such an entry needs another time: the removed one is refused.'], 'picks: ' . json_encode($d));
+        // Same timeslots: nothing to say about joining
+        $same = array_merge($b, ['sharedWith' => [$x['c']['boom']]]);
+        $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($same)])['data'] ?? [];
+        check(($d['impacts'] ?? null) === [] && ($d['refusals'] ?? null) === [], 'same timeslots: ' . json_encode($d));
+
+        // Saved: the picks at 10:00 stay; an edit keeping one is refused (the dialog's claim)
+        sharedSave($jar, $token, $x, 'b', $linked);
+        check(storedOf(sharedEntry($x, 'c', '1'))[$x['c']['boom']] === '10:00:selected', 'C pick not kept');
+        resetThrottle();
+        rejected(api('form.update', ['submission_uuid' => sharedEntry($x, 'c', '1'), 'fields' => answers([$x['c']['boom'] => '10:00:selected'])]), 'invalid timeslot 10:00', 'edit keeping a removed time');
+
+        // Leaving
+        unset($linked['sharedWith']);
+        $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($linked)])['data'] ?? [];
+        check(array_column($d['impacts'] ?? [], 'lines', 'title') === ['No longer sharing timeslots with "C Schedule — Boomilever":' => [
+            'It keeps its copy of the timeslots. From now on each question counts its own places: a timeslot takes up to its capacity on each question, not on both together.']], 'leave: ' . json_encode($d));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-1] Schedule Solver: the picks of the forms a question shares its timeslots with take their places (said so), and the proposal leaves them free', function () {
+    [$jar] = adminSession();
+    $x = sharedFixture('solver');
+    try {
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        ok(sharedSubmit($x, 'c', '1', '09:00'), 'C team 1 at 09:00');
+        $page = http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x['b']['sched'], null, [], $jar)['body'];
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Boomilever at 09:00: 1 of 1 places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, '
+            . 'a team\'s older self-schedule entries, the entries of the forms it shares its timeslots with).'), 'warning: ' . substr(strip_tags($page), 0, 600));
+        $slots = array_map(fn ($cells) => $cells[$x['b']['boom']]['slot'] ?? null, solverCells($page));
+        check(count($slots) === 2 && !in_array('09:00', $slots, true) && count(array_filter($slots)) === 2, 'B proposal: ' . json_encode($slots));
+        // Not shared: 09:00 is B's own
+        sharedLink([$x['b']['boom']]);
+        sharedLink([$x['c']['boom']]);
+        $page = http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x['b']['sched'], null, [], $jar)['body'];
+        check(!str_contains($page, 'Boomilever at 09:00: 1 of 1 places taken'), 'warning while not shared');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }
 });
 

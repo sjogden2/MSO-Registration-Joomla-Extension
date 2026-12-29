@@ -297,11 +297,26 @@ if (!empty($this->item->field_config)) {
                         when the event cannot be placed otherwise.</small></div>
                 </div>
 
+                <!-- Shared timeslots (Phase 13c): media/js/formfield-editor.js fills it from the page options -->
+                <div class="mb-3" id="sharedSlotsBlock">
+                    <label for="sharedSlotsAdd" class="form-label">Shared Timeslots</label>
+                    <p class="small text-muted mb-1">
+                        The same event on the self-schedule forms of other root forms, run in the same timeslots: the
+                        questions listed here use this question's timeslots and length, and a timeslot's capacity
+                        counts the teams of all of them together. Saving this question writes its timeslots and length to them;
+                        each keeps its own name, code and other settings.
+                    </p>
+                    <div id="sharedSlotsList"></div>
+                    <div class="rf-event-select"><select id="sharedSlotsAdd" class="form-select form-select-sm"></select></div>
+                    <p class="small text-muted mb-0 regforms-hidden" id="sharedSlotsBlocked"></p>
+                </div>
+
                 <div class="mb-3">
                     <label class="form-label">Timeslots</label>
                     <p class="small text-muted mb-1">
                         Capacity is only used for "Single Timeslot Selection" variant. Default capacity is 1; 0 means unlimited.
                     </p>
+                    <p class="small mb-1 regforms-hidden" id="sharedSlotsNote"></p>
                     <div id="schedTimeslotList">
                         <?php if (!empty($existingScheduleConfig['timeslots'])) : ?>
                             <?php foreach ($existingScheduleConfig['timeslots'] as $ts) :

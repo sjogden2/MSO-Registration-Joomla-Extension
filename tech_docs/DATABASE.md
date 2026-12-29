@@ -496,10 +496,41 @@ Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
 ```
 
 - **`fullName`**: One of the choices of the form's Student Events Field (`schedule_config.fieldRefs.studentEventsFieldId`), as text: the schedule matches it to students' answers exactly. Chosen from a dropdown; saves refuse any other value (`admin/src/Service/ScheduleEvents.php`). The same holds for a block event's `fullName`.
-- **`capacity`**: Max teams per timeslot (default 1). `0` = unlimited. Ignored for the `availability` variant. Enforced server-side under the same lock as option limits.
+- **`capacity`**: Max teams per timeslot (default 1). `0` = unlimited. Ignored for the `availability` variant. Enforced server-side under the same lock as option limits. With shared timeslots (below) it counts the picks of every question of the group.
+- **`sharedWith`** (optional, 1.66.0): the other questions this one shares its timeslots with; see "Shared timeslots".
 - **`day`**: Optional abbreviated weekday (Mon, Tue, Wed, Thu, Fri, Sat, Sun). Omit or set to empty string if not applicable.
 - **`startTime`** format: `HH:MM` (24-hour time).
 
 **Value storage in `submission_values`:**
 - Single-select: `"Mon 09:00"` (the selected start time)
 - Availability: `"Mon 09:00:preferred | Mon 09:20:if_needed"` (pipe-delimited with preference suffix)
+
+### Shared timeslots (`field_config.sharedWith`)
+
+Plan Phase 13c (N42), 1.66.0. The same event run for several root forms (e.g. two divisions) in one set of timeslots:
+the schedule questions of a **group** use one list of timeslots and one length, and a timeslot's capacity counts the
+picks of all of them together.
+
+```json
+"sharedWith": [ 812, 905 ]
+```
+
+- Stored on **every** question of the group: the ids of the others. Each question keeps its own copy of the shared
+  parts, `timeslots` and `length`, so every reader of a question's timeslots works as before. Name, code, label, event
+  name, passing time, Required, show rule and *Allow conflicts* stay each question's own.
+- **Saving one question** writes its timeslots, length and the list to the others, in the same transaction
+  (`SharedSlots::plan()`, called from `FormfieldTable::store()`). Linking two questions whose timeslots differ: the one
+  being saved wins. A question taken out of the list keeps its copy and counts its places alone again. An empty list
+  leaves each question of the group alone.
+- **Rules** (`SharedSlots::problems()`, the same words in the field editor, its save dialog and the save): questions
+  of self-schedule forms with Single Timeslot Selection, of one tournament, **one per root form**, and a question in
+  another group joins only after leaving it. A question in a group stays a Schedule question; its form keeps Single
+  Timeslot Selection and its root form (`SharedSlots::formChangeProblems()`, form save and its dialog).
+- **Places:** `ScheduleValidator::getScheduleSlotUsageCounts()` counts the picks of the whole group (the page's
+  `usedCount`, the server's capacity check on submit, edit and CSV import). Both forms are in one tournament, so the
+  per-tournament lock serialises the checks. The Schedule Solver counts the other forms' picks as places taken (and
+  says so) until it solves the forms together (plan Phase 13c step 2).
+- **Delete:** a deleted question, or a form deleted with it, leaves the others' lists; the delete dialogs name them.
+- **Duplicate / export / import** (export format 10): the list points at the copies. An import refuses a file whose
+  lists do not agree both ways, whose shared questions have different timeslots or length, or that breaks a rule above;
+  a question the file lacks leaves the list, with a warning.

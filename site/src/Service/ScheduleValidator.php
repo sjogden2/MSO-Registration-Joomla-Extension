@@ -45,15 +45,20 @@ class ScheduleValidator
     }
 
     /**
-     * Count how many submissions have selected each timeslot for a given SCHEDULE field.
+     * Count how many submissions have selected each timeslot for a given SCHEDULE field, and for the questions it shares
+     * its timeslots with (SharedSlots: one pool of places).
      */
     public function getScheduleSlotUsageCounts(int $fieldId, ?int $excludeSubmissionId = null): array
     {
         $db = $this->db;
+        $config = (string) $db->setQuery($db->getQuery(true)
+            ->select($db->quoteName('field_config'))
+            ->from($db->quoteName('#__regforms_form_fields'))
+            ->where($db->quoteName('id') . ' = ' . (int) $fieldId))->loadResult();
         $query = $db->getQuery(true)
             ->select([$db->quoteName('sv.value'), $db->quoteName('sv.submission_id')])
             ->from($db->quoteName('#__regforms_submission_values', 'sv'))
-            ->where($db->quoteName('sv.field_id') . ' = ' . (int) $fieldId)
+            ->whereIn($db->quoteName('sv.field_id'), SharedSlots::group((int) $fieldId, $config))
             ->where($db->quoteName('sv.value') . ' != ' . $db->quote(''));
 
         if ($excludeSubmissionId) {

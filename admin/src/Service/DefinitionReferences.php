@@ -5,6 +5,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 defined('_JEXEC') or die;
 
 use Joomla\Component\Regforms\Site\Service\PairConfig;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -72,6 +73,9 @@ class DefinitionReferences
             }
         }
 
+        // Questions that stay and share their timeslots with one that goes (Phase 13c)
+        array_push($references, ...self::sharedReferences($db, $def->tournamentId, array_keys($goneFields)));
+
         // Show rules (#6) of questions that stay, depending on a question that goes: the delete is refused
         $check = DependencyCheck::load($db, $def->tournamentId);
         $refusals = DependencyCheck::deleteRefusals($db, $def->tournamentId, $check->fieldsOfForms($gone));
@@ -97,7 +101,7 @@ class DefinitionReferences
      * that resolve to it (DefinitionSnapshot resolution rules: a bare code resolves to the nearest form
      * on the path that has a field with that code).
      */
-    public function fieldDeletion(int $fieldId): array
+    public function fieldDeletion(int $fieldId, ?DatabaseInterface $db = null): array
     {
         $def = $this->def;
         $formId = 0;
@@ -128,6 +132,9 @@ class DefinitionReferences
                     'what' => 'Paired event (the pair rule stops applying to it)'];
             }
         }
+        if ($db !== null) {
+            array_push($references, ...self::sharedReferences($db, $def->tournamentId, [$fieldId]));
+        }
         foreach ($def->templates as $tpl) {
             $found = [];
             foreach ($def->templateTokens($tpl) as $token) {
@@ -149,6 +156,21 @@ class DefinitionReferences
             }
             foreach (array_keys($found) as $what) {
                 $references[] = ['where' => $def->templateLabel($tpl), 'what' => $what];
+            }
+        }
+
+        return $references;
+    }
+
+    /** Questions that stay and share their timeslots with one of $goneIds: they keep the timeslots and count their places alone. */
+    private static function sharedReferences(DatabaseInterface $db, int $tournamentId, array $goneIds): array
+    {
+        ['forms' => $forms, 'fields' => $fields] = SharedSlots::snapshot($db, $tournamentId);
+        $references = [];
+        foreach ($fields as $id => $f) {
+            if (!in_array($id, $goneIds, true) && array_intersect(SharedSlots::of($f['config']), $goneIds)) {
+                $references[] = ['where' => 'question "' . SharedSlots::name($id, $fields, $forms) . '"',
+                    'what' => 'Shared timeslots (it keeps its timeslots, and its places are no longer shared with the deleted question)'];
             }
         }
 

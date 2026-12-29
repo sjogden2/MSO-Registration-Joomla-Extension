@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -60,6 +61,8 @@ class HtmlView extends BaseHtmlView
             'showRule' => self::showRuleData($db, (int) $this->formDefinitionId, (int) ($this->item->id ?? 0), $config['showWhen'] ?? null),
             // Fill from (#79): the stored setting and the questions of the earlier forms
             'fillFrom' => self::fillFromData($db, (int) $this->formDefinitionId, is_array($config) ? $config : []),
+            // Shared timeslots (Phase 13c): the questions it shares with and those it may
+            'sharedSlots' => self::sharedSlotsData($db, (int) $this->formDefinitionId, (int) ($this->item->id ?? 0), is_array($config) ? $config : []),
         ]);
 
         parent::display($tpl);
@@ -128,6 +131,44 @@ class HtmlView extends BaseHtmlView
         $warnings = (new WriteBackWarnings($db, DefinitionSnapshot::tournamentOfForm($db, $formId)))->sources($formId);
 
         return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::MODES, 'warnings' => (object) $warnings];
+    }
+
+    /**
+     * The "Shared timeslots" list: the questions this one shares with (a stored one that no longer qualifies is kept,
+     * flagged), and the schedule questions of other self-schedule forms with Single Timeslot Selection it may add, each
+     * with its root form (the editor offers one per root form) and whether it already shares with others (not offered:
+     * it leaves that list first). Blocked when this form cannot share timeslots.
+     */
+    private static function sharedSlotsData(DatabaseInterface $db, int $formId, int $fieldId, array $config): array
+    {
+        ['forms' => $forms, 'fields' => $fields] = SharedSlots::snapshot($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
+        $mine = SharedSlots::group($fieldId, $fields[$fieldId]['config'] ?? []);
+        $members = [];
+        foreach (SharedSlots::of($config) as $id) {
+            $f = $fields[$id] ?? null;
+            $missing = $f === null || $f['type'] !== 'SCHEDULE' || empty($forms[$f['form']]['single']);
+            // The save's own words for it (the editor blocks Save with them), as if this form could share
+            $asSingle = $forms;
+            $asSingle[$formId] = ['single' => true] + ($forms[$formId] ?? ['title' => '', 'parent' => 0, 'relationship' => '']);
+            $members[] = ['id' => $id, 'text' => SharedSlots::name($id, $fields, $forms), 'root' => $f ? SharedSlots::root($f['form'], $forms) : 0,
+                'problem' => $missing ? (SharedSlots::problems($fieldId, $formId, [$id], $fields, $asSingle)[0] ?? null) : null];
+        }
+        $candidates = [];
+        foreach ($fields as $id => $f) {
+            if ($id === $fieldId || $f['form'] === $formId || empty($forms[$f['form']]['single'])) {
+                continue;
+            }
+            $others = array_diff(SharedSlots::group($id, $f['config']), $mine, [$id]);
+            $candidates[] = ['id' => $id, 'form' => $forms[$f['form']]['title'], 'text' => SharedSlots::name($id, $fields, $forms),
+                'root' => SharedSlots::root($f['form'], $forms), 'busy' => (bool) $others];
+        }
+
+        // In the order of the forms (the tournament's form list), then of the questions
+        $formOrder = array_flip(array_keys($forms));
+        usort($candidates, fn ($a, $b) => $formOrder[$fields[$a['id']]['form']] <=> $formOrder[$fields[$b['id']]['form']]);
+
+        return ['members' => $members, 'candidates' => $candidates, 'root' => SharedSlots::root($formId, $forms),
+            'blocked' => empty($forms[$formId]['single']) ? SharedSlots::formProblem((string) ($forms[$formId]['title'] ?? '')) : null];
     }
 
     protected function addToolbar(): void

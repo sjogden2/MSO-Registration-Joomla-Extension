@@ -16,6 +16,7 @@ use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\PairConfig;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
@@ -101,6 +102,13 @@ class FormdefinitionTable extends Table
         }
 
         if (!$this->checkScheduleConfig()) {
+            return false;
+        }
+
+        // ... nor the shared timeslots of its questions (SharedSlots: single selection, one question per root form)
+        if ($problems = SharedSlots::formChangeProblems($db, (int) $this->tournament_id, (int) $this->id, (string) $this->title,
+            (int) $this->parent_form_id, (string) $this->relationship_type, $this->schedule_config)) {
+            $this->setError('The form was not saved. ' . implode(' ', $problems));
             return false;
         }
 

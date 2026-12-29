@@ -11,6 +11,7 @@ use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\PairConfig;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
@@ -282,16 +283,17 @@ class TournamentModel extends AdminModel
     }
 
     /**
-     * Point the questions that depend on another at the copies: show rules (#6, showWhen.fieldId) and Fill from
-     * (#79, fillFrom.fieldId). One whose question has no copy keeps 0: the editors flag it; the public form shows the
-     * question (a rule) or fills nothing (Fill from).
+     * Point the questions that depend on another at the copies: show rules (#6, showWhen.fieldId), Fill from
+     * (#79, fillFrom.fieldId) and shared timeslots (Phase 13c, sharedWith). One whose question has no copy keeps 0: the
+     * editors flag it; the public form shows the question (a rule) or fills nothing (Fill from). A shared-timeslots
+     * question with no copy leaves the list.
      *
      * @param int[] $newFieldIds the copied questions
-     * @return array{rules: string[], fills: string[]} labels of the questions whose reference could not be mapped
+     * @return array{rules: string[], fills: string[], shared: string[]} labels of the questions whose reference could not be mapped
      */
     private function remapFieldDependencies(array $newFieldIds, array $fieldIdMap): array
     {
-        $lost = ['rules' => [], 'fills' => []];
+        $lost = ['rules' => [], 'fills' => [], 'shared' => []];
         if (!$newFieldIds) {
             return $lost;
         }
@@ -301,7 +303,8 @@ class TournamentModel extends AdminModel
             ->from($db->quoteName('#__regforms_form_fields'))
             ->whereIn($db->quoteName('id'), array_map('intval', $newFieldIds))
             ->where('(' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%showWhen%')
-                . ' OR ' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%fillFrom%') . ')'))->loadObjectList() ?: [];
+                . ' OR ' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%fillFrom%')
+                . ' OR ' . $db->quoteName('field_config') . ' LIKE ' . $db->quote('%sharedWith%') . ')'))->loadObjectList() ?: [];
         foreach ($rows as $row) {
             $config = json_decode((string) $row->field_config, true);
             if (!is_array($config)) {
@@ -318,6 +321,10 @@ class TournamentModel extends AdminModel
                 if (!$config['fillFrom']['fieldId']) {
                     $lost['fills'][] = (string) $row->label;
                 }
+            }
+            [$config, $lostShared] = SharedSlots::remap($config, $fieldIdMap);
+            if ($lostShared) {
+                $lost['shared'][] = (string) $row->label;
             }
             $db->setQuery($db->getQuery(true)
                 ->update($db->quoteName('#__regforms_form_fields'))
@@ -418,7 +425,8 @@ class TournamentModel extends AdminModel
             // v9: a self-schedule form's pair settings (schedule_config.pairing: pairs of main/alternate team, the paired
             //     questions as field refs, the allowed combinations of times) replace solverConfig.pairings and
             //     pairingRequiredEvents; older files are converted on import (PairConfig::migrateDatabase)
-            'version' => '9',
+            // v10: shared timeslots (field_config.sharedWith: the other questions' refs), remapped; older files have none
+            'version' => '10',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -760,6 +768,15 @@ class TournamentModel extends AdminModel
             foreach ($lost['fills'] as $label) {
                 $this->importWarnings[] = 'Question "' . $label . '": the question it fills from is not in the file. '
                     . 'It is kept, flagged; choose it in the field editor (until then nothing is filled in).';
+            }
+            foreach ($lost['shared'] as $label) {
+                $this->importWarnings[] = 'Question "' . $label . '": it shares its timeslots with a question that is not in the file. '
+                    . 'That question was left out of its shared timeslots.';
+            }
+            // Shared timeslots as the field editor keeps them: both ways, the same timeslots and length, the editor's rules
+            $snapshot = SharedSlots::snapshot($db, (int) $newTournamentId);
+            if ($problems = SharedSlots::consistency($snapshot['fields'], $snapshot['forms'])) {
+                throw new \RuntimeException(implode(' ', $problems) . ' Fix the file and import it again.');
             }
             // Files before format 9 kept pairs under solverConfig: convert as an update does
             if ((int) ($data['version'] ?? 1) < 9) {
