@@ -8223,6 +8223,97 @@ $T('[13b-2] team readers take a multi-column team number by its key: block-event
     }
 });
 
+$T('[13b-3] [[code.column-code]] in emails (the table\'s current cells), valid in the template editor; a column code rename rewrites them; a field code rename keeps the column part', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('ph');
+    try {
+        $tpl = (int) one("SELECT id FROM jos_regforms_email_templates WHERE form_definition_id = {$x['team']} AND event = 'on_submit'")['id'];
+        q("UPDATE jos_regforms_email_templates SET subject = 'Team [[team.team-number]]', body = '<div id=\"cells\">[[team.school-name]] / [[team:team.main-alternate]] / [[team]]</div>' WHERE id = $tpl");
+        $before = mailFiles();
+        [, $r] = mcSubmit($x, '30');
+        ok($r, 'submit');
+        $mail = mcMail($before);
+        check(str_contains($mail, 'Subject: Team 30') && str_contains($mail, '<div id="cells">Oakbrook Second / Alternate / Oakbrook Second — 30 — Alternate</div>'), 'mail: ' . substr($mail, 0, 900));
+
+        // The template editor accepts them (and still refuses an unknown column)
+        $A = '/administrator/index.php?option=com_regforms';
+        http('GET', "$A&task=emailtemplate.edit&id=$tpl&form_definition_id={$x['team']}", null, [], $jar);
+        $opts = pageOptions(http('GET', "$A&view=emailtemplate&layout=edit&id=$tpl&form_definition_id={$x['team']}", null, [], $jar)['body'], 'com_regforms.emailtemplate');
+        http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'emailtemplate.cancel', 'jform' => ['id' => $tpl], $token => 1], [], $jar);
+        check(in_array('team.school-name', $opts['validSimple'], true) && in_array('team:team.main-alternate', $opts['validSimple'], true) && !in_array('team.nope', $opts['validSimple'], true),
+            'editor placeholders: ' . json_encode($opts['validSimple']));
+
+        // A column code renamed in the field editor: [[team.school-name]] follows (the save dialog says so first)
+        $table = mcTable();
+        $table['columns'][0]['code'] = 'school';
+        $jform = ['id' => $x['f_team'], 'form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Team', 'name' => 'team', 'field_config' => json_encode(['table' => $table])];
+        $impact = json_encode(adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform])['data'], JSON_UNESCAPED_UNICODE);
+        check(str_contains($impact, 'Renaming the column codes rewrites these email placeholders') && str_contains($impact, '[[team.school-name]] → [[team.school]]'), 'save dialog: ' . $impact);
+        $page = editorApply($jar, $token, 'formfield', $x['f_team'], $jform, '&form_definition_id=' . $x['team']);
+        check(str_contains(tplRow($tpl)['body'], '[[team.school]] / [[team:team.main-alternate]]'), 'column rename: ' . tplRow($tpl)['body'] . ' ' . substr(strip_tags($page), 0, 200));
+
+        // Deleting the question names its column placeholders among the references that break
+        $refs = json_encode(adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_team']])['data']['references'] ?? null, JSON_UNESCAPED_UNICODE);
+        check(str_contains($refs, '[[team.school]]') && str_contains($refs, '[[team:team.main-alternate]]'), 'delete preview: ' . $refs);
+
+        // The field code renamed: the column part stays
+        $r = saveFieldCode($jar, $token, $x['f_team'], $x['team'], 'squad');
+        check(($r['success'] ?? false) === true, 'rename: ' . json_encode($r));
+        check(tplRow($tpl)['subject'] === 'Team [[squad.team-number]]' && str_contains(tplRow($tpl)['body'], '[[squad.school]] / [[team:squad.main-alternate]] / [[squad]]'), 'field rename: ' . json_encode(tplRow($tpl)));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
+$T('[13b-3] CSV: a multi-column question exports one column per question column (the table\'s current cells) and imports by its key column; an older export (the stored row in one column) still imports', function () {
+    [$jar, $token] = adminSession();
+    $x = mcFixture('csv');
+    try {
+        [$root] = mcSubmit($x, '30');
+        $rows = exportRows($x['t'], [], true);
+        $col = fn (string $code) => array_search($code, $rows[0], true);
+        check($col('field:team:team.school-name') !== false && $col('field:team:team.team-number') !== false && $col('field:team:team') === false, 'codes: ' . json_encode($rows[0]));
+        check($rows[2][$col('field:team:team.school-name')] === 'Team — School Name', 'label: ' . json_encode($rows[2]));
+        $line = array_values(array_filter($rows, fn ($r) => ($r[$col('uuid:team')] ?? '') === $root))[0];
+        check([$line[$col('field:team:team.school-name')], $line[$col('field:team:team.team-number')], $line[$col('field:team:team.main-alternate')]] === ['Oakbrook Second', '30', 'Alternate'], 'cells: ' . json_encode($line));
+
+        // Change the team to 31 (key column) and import: the table's row for 31 is stored
+        foreach ($rows as $i => $r) {
+            if ($i >= 3 && ($r[$col('uuid:team')] ?? '') === $root) {
+                $rows[$i][$col('field:team:team.team-number')] = '31';
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($rows));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $fp = importFingerprint($preview);
+        check($fp !== '', 'preview: ' . json_encode(importTable($preview, 'importProblems'), JSON_UNESCAPED_UNICODE));
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($root)[$x['f_team']] === '{"1":"Lakeview","2":"31","3":""}', 'stored: ' . json_encode(storedOf($root)));
+
+        // An unknown key is refused like a wrong Dropdown answer
+        foreach ($rows as $i => $r) {
+            if ($i >= 3 && ($r[$col('uuid:team')] ?? '') === $root) {
+                $rows[$i][$col('field:team:team.team-number')] = '99';
+            }
+        }
+        importUpload($jar, $token, $x['t'], csvText($rows));
+        $problems = json_encode(importTable(importPage($jar, $x['t'], 'preview'), 'importProblems'), JSON_UNESCAPED_UNICODE);
+        check(str_contains($problems, '\"99\" is not one of the choices'), 'unknown key: ' . $problems);
+
+        // An older export: the question's stored row in one column
+        $old = [['uuid:team', 'field:team:team', 'field:team:coach-email'], ['MC Team', '', ''], ['UUID', 'Team', 'Coach email'], [$root, '{"1":"x","2":"29","3":"y"}', 'mc-coach@example.org']];
+        importUpload($jar, $token, $x['t'], csvText($old));
+        $fp = importFingerprint(importPage($jar, $x['t'], 'preview'));
+        check($fp !== '', 'older export not accepted');
+        importCommit($jar, $token, $x['t'], $fp);
+        check(storedOf($root)[$x['f_team']] === '{"1":"Oakbrook","2":"29","3":"Main"}', 'older export stored: ' . json_encode(storedOf($root)));
+    } finally {
+        q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
+        q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
+    }
+});
+
 $T('[13b-1] multi-column question: definition export, import and duplicate keep the table; an import with a broken table is refused', function () {
     [$jar, $token] = adminSession();
     $x = mcFixture('port');

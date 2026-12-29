@@ -104,6 +104,7 @@ final class ShownAnswers
             }
             $formCode = (string) ($this->validator->getFormDefinition((int) $sub->tournament_id, (int) $sub->form_definition_id)->code ?? '');
             $text = array_column($this->entry($id), 'text', 'fieldId');
+            $value = array_column($this->entry($id), 'value', 'fieldId');
             foreach ($this->validator->getFields((int) $sub->form_definition_id) as $fid => $field) {
                 if (in_array($field->field_type, SubmissionValidator::DISPLAY_ONLY_TYPES, true)) {
                     continue;
@@ -111,6 +112,17 @@ final class ShownAnswers
                 $map[(string) $field->name] ??= $text[$fid] ?? '';
                 if ($formCode !== '') {
                     $map[$formCode . ':' . $field->name] ??= $text[$fid] ?? '';
+                }
+                // A multi-column question (Phase 13b): [[code.column-code]] is one cell of the row
+                if ($field->field_type === MultiColumn::TYPE) {
+                    $table = MultiColumn::table($field->config);
+                    foreach ($table['columns'] as $c) {
+                        $cell = isset($value[$fid]) ? MultiColumn::cell($table, (string) $value[$fid], $c['id']) : '';
+                        $map[$field->name . '.' . $c['code']] ??= $cell;
+                        if ($formCode !== '') {
+                            $map[$formCode . ':' . $field->name . '.' . $c['code']] ??= $cell;
+                        }
+                    }
                 }
             }
         }

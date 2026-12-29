@@ -134,10 +134,12 @@ class DefinitionReferences
                 if ($token['kind'] !== 'simple') {
                     continue;
                 }
-                if ($token['key'] === $prefixed) {
-                    $found['[[' . $prefixed . ']]'] = true;
-                } elseif ($token['key'] === $code && $resolvesHere($tpl->form_definition_id, $token['each'])) {
-                    $found['[[' . $code . ']]' . ($token['each'] !== null ? ' inside [[#each:' . $token['each'] . ']]' : '')] = true;
+                // [[code.column]] of a multi-column question is its placeholder too (Phase 13b)
+                $base = explode('.', $token['key'], 2)[0];
+                if ($base === $prefixed) {
+                    $found['[[' . $token['key'] . ']]'] = true;
+                } elseif ($base === $code && $resolvesHere($tpl->form_definition_id, $token['each'])) {
+                    $found['[[' . $token['key'] . ']]' . ($token['each'] !== null ? ' inside [[#each:' . $token['each'] . ']]' : '')] = true;
                 }
             }
             foreach ($def->recipients($tpl) as $recipient) {

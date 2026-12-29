@@ -74,11 +74,14 @@ class SaveImpact
 
         // Code (sanitised as FormfieldTable::check() does)
         $code = OutputFilter::stringURLSafe(trim((string) ($jform['name'] ?? '')) !== '' ? $jform['name'] : ($jform['label'] ?? $row->label));
-        if ($code !== $row->name) {
+        // ... and a multi-column question's renamed column codes (Phase 13b: [[code.column]])
+        $columns = ($jform['field_type'] ?? $row->field_type) === MultiColumn::TYPE && $row->field_type === MultiColumn::TYPE && isset($jform['field_config'])
+            ? MultiColumn::columnRenames(MultiColumn::table($row->field_config), MultiColumn::table((string) $jform['field_config'])) : [];
+        if ($code !== $row->name || $columns) {
             [, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
-            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename($id, $code);
+            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename($id, $code, $columns);
             $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
-            $out['impacts'] = CodeRename::impactGroups($plan, 'field code');
+            $out['impacts'] = CodeRename::impactGroups($plan, $code !== $row->name ? 'field code' : 'column codes');
         }
 
         $answers = $db->setQuery($db->getQuery(true)

@@ -506,6 +506,8 @@ something else is refused, naming the other change.
   - Problems (a repeated or blank key, a bad code, no key chosen…) show under the table in the server's words and
     block Save. The save dialog lists the rows that saved answers use and the new table lacks.
   - Fill from is not offered for this type yet; the Required toggle works as for a Dropdown.
+  - Changing a column's **code** rewrites the `[[question.column]]` placeholders that use it (1.61.0); the save dialog
+    lists them first.
 - **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
   form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
   question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;

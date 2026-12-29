@@ -29,8 +29,11 @@ class CodeRename
      * What renaming field $fieldId to $newCode does:
      * ['refusals' => [string], 'templates' => [id => ['parts' => [column => text], 'changes' => [[old, new]…]]],
      *  'ambiguous' => [string], 'from' => old code, 'to' => new code]
+     *
+     * A multi-column question's placeholders [[code.column]] follow the field code too, and $columns (old column code =>
+     * new column code: the columns whose code the save changes) renames their column part (Phase 13b).
      */
-    public function fieldRename(int $fieldId, string $newCode): array
+    public function fieldRename(int $fieldId, string $newCode, array $columns = []): array
     {
         $def = $this->def;
         $formId = 0;
@@ -41,10 +44,20 @@ class CodeRename
         }
         $field = $def->fields[$formId][$fieldId] ?? null;
         $plan = ['refusals' => [], 'templates' => [], 'ambiguous' => [], 'from' => $field->name ?? '', 'to' => $newCode];
-        if (!$field || $field->name === $newCode) {
+        $columns = array_filter($columns, fn ($to, $from) => $to !== $from, ARRAY_FILTER_USE_BOTH);
+        if (!$field || ($field->name === $newCode && !$columns)) {
             return $plan;
         }
+        if ($field->name === $newCode) {
+            $plan['from'] = $plan['to'] = '';   // only columns change: the dialog names them per placeholder
+        }
         $old = $field->name;
+        // A key's field part and its column part: "code.column" (codes never hold a dot)
+        $split = function (string $key): array {
+            $dot = strpos($key, '.');
+            return $dot === false ? [$key, null] : [substr($key, 0, $dot), substr($key, $dot + 1)];
+        };
+        $renamed = fn (?string $col) => $col === null ? '' : '.' . ($columns[$col] ?? $col);
         $fc = $def->forms[$formId]->code;
 
         // How a bare code resolves on a path: 'here' (only F), 'ambiguous' (F and another form), null (not F)
@@ -60,31 +73,35 @@ class CodeRename
             $tf = $tpl->form_definition_id;
             $label = $def->templateLabel($tpl);
             foreach ($def->templateTokens($tpl) as $t) {
-                if ($t['kind'] !== 'simple') {
+                if ($t['kind'] !== 'simple' || $old === $newCode) {
                     continue;
                 }
                 $path = $def->resolutionPath($tf, $t['each']);
-                if ($t['key'] === "$fc:$newCode" || ($t['key'] === $newCode && in_array($formId, $path, true))) {
+                [$tBase] = $split(str_starts_with($t['key'], "$fc:") ? substr($t['key'], strlen("$fc:")) : $t['key']);
+                $prefixed = str_starts_with($t['key'], "$fc:");
+                if (($prefixed && $tBase === $newCode) || (!$prefixed && $tBase === $newCode && !str_contains($t['key'], ':') && in_array($formId, $path, true))) {
                     $plan['refusals'][] = 'The ' . $label . ' already uses [[' . $t['key'] . ']]; after the rename it would show this field '
                         . 'instead of what it shows now. Change that placeholder first, or choose another code.';
                 }
             }
             $ambiguous = [];
-            $rewrite = function (array $t) use ($def, $tf, $fc, $old, $newCode, $bare, &$ambiguous): ?string {
+            $rewrite = function (array $t) use ($def, $tf, $fc, $old, $newCode, $bare, $split, $renamed, &$ambiguous): ?string {
                 if ($t['kind'] !== 'simple') {
                     return null;
                 }
-                if ($t['key'] === "$fc:$old") {
-                    return "$fc:$newCode";
+                if (str_starts_with($t['key'], "$fc:")) {
+                    [$base, $col] = $split(substr($t['key'], strlen("$fc:")));
+                    return $base === $old ? "$fc:$newCode" . $renamed($col) : null;
                 }
-                if ($t['key'] !== $old) {
+                [$base, $col] = $split($t['key']);
+                if ($base !== $old || str_contains($t['key'], ':')) {
                     return null;
                 }
                 $how = $bare($def->resolutionPath($tf, $t['each']), $old);
                 if ($how === 'ambiguous') {
-                    $ambiguous['[[' . $old . ']]' . ($t['each'] !== null ? ' inside [[#each:' . $t['each'] . ']]' : '')] = true;
+                    $ambiguous['[[' . $t['key'] . ']]' . ($t['each'] !== null ? ' inside [[#each:' . $t['each'] . ']]' : '')] = true;
                 }
-                return $how === 'here' ? $newCode : null;
+                return $how === 'here' ? $newCode . $renamed($col) : null;
             };
             $this->collect($plan, $tpl, $rewrite);
             foreach (array_keys($ambiguous) as $what) {
@@ -158,7 +175,8 @@ class CodeRename
                 }
                 $lines[] = $tpl['label'] . ': ' . implode(', ', array_map(fn ($k, $n) => $k . ($n > 1 ? " ($n×)" : ''), array_keys($counts), $counts));
             }
-            $groups[] = ['title' => 'Renaming the ' . $what . ' "' . $plan['from'] . '" to "' . $plan['to'] . '" rewrites these email placeholders:', 'lines' => $lines];
+            $groups[] = ['title' => $plan['from'] === '' ? 'Renaming the ' . $what . ' rewrites these email placeholders:'
+                : 'Renaming the ' . $what . ' "' . $plan['from'] . '" to "' . $plan['to'] . '" rewrites these email placeholders:', 'lines' => $lines];
         }
         if ($plan['ambiguous']) {
             $groups[] = ['title' => 'Not changed — check these by hand (they could mean more than one field):', 'lines' => $plan['ambiguous']];

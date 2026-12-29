@@ -6,14 +6,16 @@ defined('_JEXEC') or die;
 
 /**
  * Which tournament target each CSV column goes to (Joomla-free). Targets: 'uuid:<form id>', 'parent_uuid:<form id>',
- * 'created:<form id>', 'modified:<form id>', 'field:<question id>', '' = not imported.
+ * 'created:<form id>', 'modified:<form id>', 'field:<question id>', 'field:<question id>.<column id>' (one column of a
+ * multi-column question, Phase 13b: the export writes one CSV column per question column), '' = not imported.
  *
  * Auto: by the codes row (form code + question code), else by form title + question label (unique match only;
  * shown as "matched by label" for the admin to check). Display only and Write back questions are never targets:
  * their answer is the earlier question's, imported from that question's own column (Phase 6 decision 9).
  *
  * Catalog (CsvImport::catalog()): list of forms in export order,
- *   ['id', 'code', 'title', 'parent' => parent form id or 0, 'fields' => [['id', 'code', 'label', 'type', 'copy' => null|'display'|'writeback', 'required'], ...]]
+ *   ['id', 'code', 'title', 'parent' => parent form id or 0, 'fields' => [['id', 'code', 'label', 'type', 'copy' => null|'display'|'writeback', 'required',
+ *    'columns' => [['id', 'code', 'label', 'key'], ...] for a multi-column question], ...]]
  */
 final class CsvImportMapping
 {
@@ -38,8 +40,10 @@ final class CsvImportMapping
             $formsByTitle[self::norm($form['title'])][] = $form;
             foreach ($form['fields'] as $field) {
                 if ($field['copy'] === null) {
-                    $byTitleLabel[self::norm($form['title'])][self::norm($field['label'])][] = $field['id'];
-                    $byLabel[self::norm($field['label'])][] = $field['id'];
+                    foreach (self::fieldTargets($field) as [$id, $label]) {
+                        $byTitleLabel[self::norm($form['title'])][self::norm($label)][] = $id;
+                        $byLabel[self::norm($label)][] = $id;
+                    }
                 }
             }
         }
@@ -53,11 +57,16 @@ final class CsvImportMapping
             if ($col['kind'] === 'test') {
                 $m['note'] = 'Test entry column: not imported (new entries are test entries only in a Draft tournament).';
             } elseif ($form && $col['kind'] === 'field') {
-                $field = self::fieldByCode($form, (string) $col['fieldCode']);
+                // "code.column": one column of a multi-column question (codes never hold a dot)
+                [$fieldCode, $columnCode] = array_pad(explode('.', (string) $col['fieldCode'], 2), 2, null);
+                $field = self::fieldByCode($form, $fieldCode);
+                $column = $field && $columnCode !== null ? self::columnByCode($field, $columnCode) : null;
                 if ($field && $field['copy'] !== null) {
                     $m['note'] = self::copyNote($field);
-                } elseif ($field) {
+                } elseif ($field && $columnCode === null) {
                     $m = ['target' => 'field:' . $field['id'], 'how' => self::BY_CODE, 'note' => null];
+                } elseif ($column !== null) {
+                    $m = ['target' => 'field:' . $field['id'] . '.' . $column['id'], 'how' => self::BY_CODE, 'note' => null];
                 }
             } elseif ($form && $col['kind'] !== null && ($col['kind'] !== 'parent_uuid' || $form['parent'])) {
                 $m = ['target' => $col['kind'] . ':' . $form['id'], 'how' => self::BY_CODE, 'note' => null];
@@ -121,12 +130,39 @@ final class CsvImportMapping
             $add('modified:' . $form['id'], 'Modified');
             foreach ($form['fields'] as $field) {
                 if ($field['copy'] === null) {
-                    $add('field:' . $field['id'], $field['label']);
+                    foreach (self::fieldTargets($field) as [$id, $label]) {
+                        $add('field:' . $id, $label);
+                    }
                 }
             }
         }
 
         return $out;
+    }
+
+    /**
+     * The targets of a question: [id, label] — the question itself; a multi-column question also each of its columns
+     * ("Team — School Name"), the way the export writes them.
+     */
+    private static function fieldTargets(array $field): array
+    {
+        $out = [[(string) $field['id'], $field['label']]];
+        foreach ($field['columns'] ?? [] as $c) {
+            $out[] = [$field['id'] . '.' . $c['id'], $field['label'] . ' — ' . $c['label']];
+        }
+
+        return $out;
+    }
+
+    private static function columnByCode(array $field, string $code): ?array
+    {
+        foreach ($field['columns'] ?? [] as $c) {
+            if ($c['code'] === $code) {
+                return $c;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -160,6 +196,32 @@ final class CsvImportMapping
         if (!$seen) {
             return ['No column goes to this tournament: check the mapping.'];
         }
+        // A multi-column question takes its answer from one place: its whole-answer column or its key column
+        $byQuestion = [];
+        foreach ($seen as $target => $i) {
+            if (str_starts_with($target, 'field:')) {
+                [$q, $c] = array_pad(explode('.', substr($target, 6), 2), 2, null);
+                if ($c === null) {
+                    $byQuestion[$q]['whole'] = $i;
+                } else {
+                    $byQuestion[$q]['columns'][$c] = $i;
+                }
+            }
+        }
+        foreach ($catalog as $form) {
+            foreach ($form['fields'] as $field) {
+                $mine = $byQuestion[(string) $field['id']] ?? null;
+                if (!$mine || empty($field['columns'])) {
+                    continue;
+                }
+                $key = array_values(array_filter($field['columns'], fn ($c) => $c['key']))[0] ?? null;
+                if (isset($mine['whole'], $mine['columns'])) {
+                    $problems[] = 'Columns ' . self::letter($mine['whole']) . ' and ' . self::letter(reset($mine['columns'])) . ' both hold "' . $field['label'] . '": map one of them.';
+                } elseif (isset($mine['columns']) && $key !== null && !isset($mine['columns'][(string) $key['id']])) {
+                    $problems[] = '"' . $field['label'] . '": map its key column "' . $field['label'] . ' — ' . $key['label'] . '"; the other columns are read from the question\'s table.';
+                }
+            }
+        }
         foreach ($used as $formId => $kinds) {
             $form = $forms[$formId];
             if (!isset($kinds['uuid'])) {
@@ -183,7 +245,9 @@ final class CsvImportMapping
                 $out[$kind . ':' . $form['id']] = $form['id'];
             }
             foreach ($form['fields'] as $field) {
-                $out['field:' . $field['id']] = $form['id'];
+                foreach (self::fieldTargets($field) as [$id]) {
+                    $out['field:' . $id] = $form['id'];
+                }
             }
         }
 

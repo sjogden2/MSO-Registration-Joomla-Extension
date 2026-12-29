@@ -56,7 +56,10 @@ class SubmissionimportModel extends BaseDatabaseModel
         $notInFile = [];
         foreach ($catalog as $form) {
             foreach ($form['fields'] as $field) {
-                if ($field['copy'] === null && !isset($covered['field:' . $field['id']])) {
+                // A multi-column question is in the file through its whole-answer column or its key column (Phase 13b)
+                $keyColumn = array_values(array_filter($field['columns'] ?? [], fn ($c) => $c['key']))[0]['id'] ?? null;
+                if ($field['copy'] === null && !isset($covered['field:' . $field['id']])
+                    && ($keyColumn === null || !isset($covered['field:' . $field['id'] . '.' . $keyColumn]))) {
                     $notInFile[$form['title']][] = $field['label'];
                 }
             }

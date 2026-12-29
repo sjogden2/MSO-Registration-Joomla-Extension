@@ -129,7 +129,12 @@ class FormfieldTable extends Table
         $this->renamePlan = null;
         if ((int) $this->id) {
             $tournamentId = DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id);
-            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name);
+            // A multi-column question's columns whose code changes (same column id, new code): [[code.column]] follows
+            $columns = $this->field_type !== MultiColumn::TYPE ? [] : MultiColumn::columnRenames(
+                MultiColumn::table((string) $db->setQuery($db->getQuery(true)->select($db->quoteName('field_config'))
+                    ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . (int) $this->id))->loadResult()),
+                MultiColumn::table(is_string($this->field_config) ? $this->field_config : (array) $this->field_config));
+            $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name, $columns);
             if ($plan['refusals']) {
                 $this->setError('The field code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
                 return false;
