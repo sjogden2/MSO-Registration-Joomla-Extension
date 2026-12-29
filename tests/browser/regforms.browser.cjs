@@ -3449,6 +3449,73 @@ function collectErrors(page, sink) {
         }
     });
 
+    // ── shared timeslots (plan Phase 13c) ──
+    await test('admin: shared timeslots in the field editor - one question per root form offered; a save writes this question\'s timeslots and length to the other (the dialog says so when they differ); a question not available blocks Save with the server\'s words; a form without single selection says so', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const json = JSON.stringify;
+        const x = JSON.parse(run('--shared-fixture', 'browser'));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const edit = async (k) => { await admin.goto(`${A}&task=formfield.edit&id=${x[k].boom}&form_definition_id=${x[k].sched}`); await admin.waitForTimeout(500); };
+        const offered = () => admin.locator('#sharedSlotsAdd option').evaluateAll((os) => os.filter((o) => o.value).map((o) => o.textContent));
+        const rows = () => admin.locator('#sharedSlotsList .shared-slot-row .shared-slot-name').allInnerTexts();
+        const config = (id) => JSON.parse(run('--field-config', String(id)));
+        const dialog = admin.locator('#saveImpactDialog[open]');
+        try {
+            await edit('b');
+            // In the forms' order (C Extra is the tournament's last form)
+            assert(json(await offered()) === json(['C Schedule — Boomilever', 'E Schedule — Boomilever', 'C Extra — Boomilever']), 'offered: ' + json(await offered()));
+            assert(await admin.locator('#sharedSlotsNote').isHidden(), 'a note without a list');
+            await admin.selectOption('#sharedSlotsAdd', String(x.c.boom));
+            assert(json(await rows()) === json(['C Schedule — Boomilever']), 'rows: ' + json(await rows()));
+            assert(json(await offered()) === json(['E Schedule — Boomilever']), 'one question per root form: ' + json(await offered()));
+            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots and length too.', 'note: ' + await admin.locator('#sharedSlotsNote').innerText());
+
+            // Another length: C's is replaced, said in the save dialog
+            await admin.fill('#schedEventLength', '25');
+            await admin.locator('#toolbar-apply button').click();
+            await dialog.waitFor({ timeout: 10000 });
+            const text = (await dialog.innerText()).replace(/\s+/g, ' ');
+            assert(text.includes('Sharing timeslots with "C Schedule — Boomilever":') && text.includes('Its timeslots and length are replaced by this question\'s.'), 'dialog: ' + text);
+            await Promise.all([admin.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
+            const c = config(x.c.boom);
+            assert(json(c.sharedWith) === json([x.b.boom]) && c.length === 25 && json(c.timeslots) === json(config(x.b.boom).timeslots), 'C after the save: ' + json(c));
+            assert(json(await rows()) === json(['C Schedule — Boomilever']), 'rows after the save: ' + json(await rows()));
+            // Removing a row offers the question again
+            await admin.locator('#sharedSlotsList .remove-shared-slot-btn').click();
+            assert(json(await rows()) === '[]' && (await offered()).includes('C Schedule — Boomilever'), 'after remove: ' + json(await offered()));
+            await toolbar('formfield.cancel');
+
+            // A listed question that is gone: flagged; Save blocked with the server's words until it is removed
+            run('--field-config', String(x.b.boom), json({ ...config(x.b.boom), sharedWith: [x.c.boom, 999999] }));
+            await edit('b');
+            const stale = admin.locator('#sharedSlotsList .shared-slot-row', { hasText: 'question 999999' });
+            assert(await stale.locator('.badge.rf-error', { hasText: 'Not available' }).isVisible(), 'not flagged');
+            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots and length too.',
+                'the note names only what a save writes to: ' + await admin.locator('#sharedSlotsNote').innerText());
+            await admin.fill('#jform_help_text', 'changed');
+            const alerts = await admin.evaluate(() => new Promise((resolve) => {
+                window.__alerts = [];
+                window.alert = (m) => window.__alerts.push(m);
+                Joomla.submitbutton('formfield.apply');
+                setTimeout(() => resolve(window.__alerts), 600);
+            }));
+            assert(alerts.some((a) => a.includes('Shared timeslots: question 999999 is not a schedule question of this tournament. Remove it from the list.')), 'Save not blocked: ' + json(alerts));
+            await stale.locator('.remove-shared-slot-btn').click();
+            await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+            assert(json(config(x.b.boom).sharedWith) === json([x.c.boom]), 'after removing it: ' + json(config(x.b.boom)));
+            await toolbar('formfield.cancel');
+
+            // A form without Single Timeslot Selection: the section says so and offers nothing
+            await edit('d');
+            const blocked = admin.locator('#sharedSlotsBlocked');
+            assert(await blocked.isVisible() && (await blocked.innerText()).includes('"D Schedule" has no schedule configuration with Single Timeslot Selection')
+                && await admin.locator('#sharedSlotsAdd').isHidden(), 'blocked: ' + await blocked.innerText());
+            await toolbar('formfield.cancel');
+        } finally {
+            run('--shared-fixture', 'browser', 'delete');
+        }
+    });
+
     await require('./admin-ui.cjs').run(browser, { site: SITE, fixture: f, test, assert, watch: (p) => collectErrors(p, jsErrors) });
 
     await test('no JavaScript errors on any page', async () => {

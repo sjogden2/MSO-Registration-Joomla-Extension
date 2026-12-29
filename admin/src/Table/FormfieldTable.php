@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\PairConfig;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseDriver;
 
@@ -22,6 +23,9 @@ class FormfieldTable extends Table
 {
     /** Placeholder rewrite for a code rename, planned in check() and applied in store(). */
     private ?array $renamePlan = null;
+
+    /** Shared timeslots (SharedSlots): the tournament's schedule questions as check() read them, when the save writes others. */
+    private ?array $sharedFields = null;
 
     public function __construct(DatabaseDriver $db)
     {
@@ -115,6 +119,28 @@ class FormfieldTable extends Table
             }
         }
 
+        // Shared timeslots (plan Phase 13c): the list must pass SharedSlots::problems(); a question in a group stays a Schedule question
+        $this->sharedFields = null;
+        $snapshot = SharedSlots::snapshot($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id));
+        $stored = SharedSlots::of($snapshot['fields'][(int) $this->id]['config'] ?? []);
+        if ($this->field_type !== 'SCHEDULE') {
+            if ($stored) {
+                $this->setError('This question shares its timeslots with "' . implode('", "', array_map(fn ($id) => SharedSlots::name($id, $snapshot['fields'], $snapshot['forms']), $stored))
+                    . '": it must stay a Schedule question. Remove the shared timeslots first.');
+                return false;
+            }
+        } else {
+            $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
+            $wanted = SharedSlots::of(is_array($config) ? $config : []);
+            if ($problems = SharedSlots::problems((int) $this->id, (int) $this->form_definition_id, $wanted, $snapshot['fields'], $snapshot['forms'])) {
+                $this->setError(implode(' ', $problems));
+                return false;
+            }
+            if ($wanted || $stored) {
+                $this->sharedFields = $snapshot['fields'];
+            }
+        }
+
         // A form's team field stays a one-choice question (TeamField)
         if ((int) $this->id && !in_array($this->field_type, TeamField::TYPES, true)
             && ($forms = TeamField::formsUsing($db, (int) $this->id))) {
@@ -195,7 +221,7 @@ class FormfieldTable extends Table
             }
         }
 
-        if (empty($this->renamePlan['templates'])) {
+        if (empty($this->renamePlan['templates']) && $this->sharedFields === null) {
             return parent::store($updateNulls);
         }
         $db = $this->getDbo();
@@ -205,13 +231,20 @@ class FormfieldTable extends Table
                 $db->transactionRollback();
                 return false;
             }
-            CodeRename::apply($db, $this->renamePlan);
+            if (!empty($this->renamePlan['templates'])) {
+                CodeRename::apply($db, $this->renamePlan);
+            }
+            // Shared timeslots: the other questions of the group get this question's timeslots and length (SharedSlots::plan)
+            if ($this->sharedFields !== null) {
+                SharedSlots::write($db, SharedSlots::plan((int) $this->id, json_decode((string) $this->field_config, true) ?: [], $this->sharedFields));
+            }
             $db->transactionCommit();
         } catch (\Throwable $e) {
             $db->transactionRollback();
             throw $e;
         }
         $this->renamePlan = null;
+        $this->sharedFields = null;
 
         return true;
     }
@@ -226,11 +259,12 @@ class FormfieldTable extends Table
         }
 
         $id = (int) ($pk ?? $this->id);
-        $formId = (int) $db->setQuery($db->getQuery(true)->select($db->quoteName('form_definition_id'))
-            ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . $id))->loadResult();
+        [$formId, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
         if (!parent::delete($pk)) {
             return false;
         }
+        // A deleted question leaves the shared timeslots of the others; they keep theirs (the delete dialog says so)
+        SharedSlots::forget($db, $tournamentId, [$id]);
         // A deleted paired question leaves the form's pair settings (the delete dialog says so: DefinitionReferences)
         $config = ScheduleEvents::configOfForm($db, $formId);
         if (in_array($id, PairConfig::of($config)['fieldIds'], true)) {

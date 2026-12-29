@@ -280,7 +280,8 @@ them), from the entries as they are now. Opening it writes nothing.
 - **Teams** are the root entries, by the Team Number Field (`012` = `12`). Test entries count only while
   the tournament is a draft. Entries without a team number (counted in the warnings) and second entries with
   the same number (named) are left out. Places such entries already hold in a timeslot stay taken: the
-  proposal does not use them, and the warnings say where. A timeslot with no capacity set holds one team, and a
+  proposal does not use them, and the warnings say where. So do the picks of the forms a question shares its
+  timeslots with (1.66.0; they are solved together in a later version). A timeslot with no capacity set holds one team, and a
   start time listed twice in a SCHEDULE field is one timeslot with the last row's capacity, both as on the site.
 - **Rules every proposal keeps:** timeslot capacity; a student's events (self-schedule events, and the block
   events the student is registered for; block-event team lists take ranges) are at least the larger of their two
@@ -439,6 +440,9 @@ The four editors (tournament, form definition, field, email template) share one 
   | **Choices removed** that saved answers use | Per choice, how many answers use it. Those answers stay; an edit of such an entry must choose again |
   | **Choices removed or renamed** that a schedule uses as an event name | Per choice, the SCHEDULE fields and block events that use it. They are not changed; afterwards they show "not a choice" and cannot be saved until a choice is picked |
   | **Field type changed** with saved answers | The answer count; answers stay as entered, and an entry whose answer does not fit the new type cannot be saved again until it is corrected |
+  | **Shared timeslots** (SCHEDULE): a question joins whose timeslots or length differ | Its timeslots and length are replaced by this question's |
+  | **Shared timeslots**: a question taken out of the list | It keeps its copy of the timeslots; from now on each counts its own places |
+  | **Timeslots removed** (SCHEDULE, also with no shared timeslots) that saved picks use | Per question of the group and time, how many picks. They stay; an edit of such an entry needs another time |
   | Tournament **URL slug** changed | The new address, and that every shared or emailed link (registration, edit, summary, linked forms) stops working |
   | Tournament **status** to Closed or Hidden | What the status means on the site, the registration count; for Hidden, that forms can no longer be deleted |
 
@@ -483,6 +487,8 @@ something else is refused, naming the other change.
   second one appears when the field has saved answers or when references to it would break; it states
   the answer count and lists those references:
   - schedule field references to the field;
+  - questions of other forms that share their timeslots with it (they keep the timeslots and leave its list; the
+    same for the form delete dialog);
   - `[[form:field]]` anywhere in the tournament;
   - the bare `[[field]]` in templates whose parent chain resolves the code to this field,
     i.e. no nearer form has a field with the same code;
@@ -496,6 +502,16 @@ something else is refused, naming the other change.
 - Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
 - SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
 - SCHEDULE **Allow conflicts** (1.32.0): see [Schedule conflicts](#schedule-conflicts).
+- SCHEDULE **Shared Timeslots** (1.66.0, plan Phase 13c; [data model](DATABASE.md#shared-timeslots-field_configsharedwith)):
+  the same event on the self-schedule forms of other root forms (e.g. two divisions run by one supervisor), sharing one
+  list of timeslots and one length, and each timeslot's places. A dropdown offers the schedule questions it may share
+  with: one per root form (this question's root form and those already listed are taken), on self-schedule forms with
+  Single Timeslot Selection, not already sharing with others. Each listed question is a row with a remove button
+  (*Stop sharing timeslots with this question*); one that no longer qualifies stays listed with a red **Not available**
+  chip and blocks Save with the save's words. A line above the timeslots names the questions a save also changes.
+  Saving writes this question's timeslots and length to all of them; name, code, event name, passing time, Required,
+  show rule and Allow conflicts stay each question's own. On a form without Single Timeslot Selection the section says
+  so instead of offering questions.
 - Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config; the Full Event Name is a dropdown — see "Schedule event names" above).
 - **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
 - **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.

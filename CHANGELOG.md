@@ -2,6 +2,32 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.66.0] - Unreleased
+
+Shared timeslots between root forms (plan Phase 13c step 1, N42): the same self-schedule event of several divisions,
+run by one supervisor in one set of timeslots. No database change. The Schedule Solver solving the divisions together
+follows in the next version. Rules: `tech_docs/DATABASE.md` "Shared timeslots".
+
+### Added
+- **Shared Timeslots** in a Schedule question's editor: pick the same event's question on the self-schedule form of
+  another root form (one per root form, any number of them). The questions then use one list of timeslots and one
+  length, editable from any of them (a save writes them to the others), and **share each timeslot's places**: a
+  timeslot's capacity counts the teams of every question together. Name, code, event name, passing time, Required,
+  show rule and Allow conflicts stay each question's own. Families see a slot the other division filled as full, as
+  for their own division, without who holds it.
+- Refused, with the same words in the editor, its save dialog and the save: a question of a form without Single
+  Timeslot Selection, two questions under one root form, a question already sharing with others (it leaves that list
+  first), and changing a shared question's type. A form whose question shares timeslots keeps Single Timeslot
+  Selection and its root form.
+- The save dialog says when a question joining gets other timeslots, when one taken out of the list counts its places
+  alone again, and how many saved picks are at timeslots the save removes (for any Schedule question, shared or not:
+  they stay stored, and an edit of such an entry needs another time).
+- Deleting a shared question, or its form, takes it out of the others' lists; the delete dialogs name them.
+- The **Schedule Solver** counts the other forms' picks as places taken, and its warning says so.
+- Definition **export format 10** carries the lists; Duplicate and import point them at the copies. An import refuses a
+  file whose lists do not match both ways or whose shared questions have different timeslots or length; a shared
+  question the file lacks leaves the list, with a warning.
+
 ## [1.65.0] - 2026-12-25
 
 Fill from / Write back between multi-column questions (plan Phase 13b step 5c, M7). No database change. Completes

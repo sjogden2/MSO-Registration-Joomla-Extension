@@ -13,6 +13,7 @@ use Joomla\Component\Regforms\Administrator\Service\SolverPins;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
@@ -105,6 +106,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         // separate; the full name is what students' answers are matched on.
         $events = [];
         $eventFieldIds = [];
+        $sharedGroups = [];   // event key => the questions whose picks share its places (SharedSlots)
         $problems = [];   // why the proposal must not be applied (blockers())
         foreach ($this->loadScheduleFields((int) $selfScheduleForm->id) as $sf) {
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
@@ -158,6 +160,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'allowConflicts' => !empty($config['allowConflicts']),
             ];
             $eventFieldIds[$eventKey] = (int) $sf->id;
+            $sharedGroups[$eventKey] = SharedSlots::group((int) $sf->id, $config);
         }
         $report['events'] = $events;
         $report['eventFieldIds'] = $eventFieldIds;
@@ -230,12 +233,13 @@ class SchedulesolverModel extends BaseDatabaseModel
         // slot with none left stays in the input, marked full: the search skips it, a pin may still be there (U11).
         $scheduledEntries = array_filter(array_column($teams, 'selfScheduleSubmissionId'));
         foreach ($events as $evKey => &$ev) {
-            $held = $this->heldCounts($ev['fieldId'], $scheduledEntries);
+            $held = $this->heldCounts($sharedGroups[$evKey], $scheduledEntries);
             foreach ($ev['timeslots'] as &$ts) {
                 $taken = $held[$ts['startTime']] ?? 0;
                 if ($ts['capacity'] > 0 && $taken > 0) {
                     $report['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
-                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries).';
+                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries'
+                        . (count($sharedGroups[$evKey]) > 1 ? ', the entries of the forms it shares its timeslots with' : '') . ').';
                     if ($taken >= $ts['capacity']) {
                         $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
                     } else {
@@ -901,14 +905,17 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->where($db->quoteName('id') . ' = ' . $fieldId))->loadResult();
     }
 
-    /** Stored picks of a SCHEDULE field per slot, except those of the entries in $exceptSubmissionIds. */
-    private function heldCounts(int $fieldId, array $exceptSubmissionIds): array
+    /**
+     * Stored picks of SCHEDULE fields per slot (a question and those it shares its timeslots with), except those of the
+     * entries in $exceptSubmissionIds.
+     */
+    private function heldCounts(array $fieldIds, array $exceptSubmissionIds): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
             ->select($db->quoteName('value'))
             ->from($db->quoteName('#__regforms_submission_values'))
-            ->where($db->quoteName('field_id') . ' = ' . $fieldId)
+            ->whereIn($db->quoteName('field_id'), array_map('intval', $fieldIds))
             ->where($db->quoteName('value') . ' != ' . $db->quote(''));
         if ($exceptSubmissionIds) {
             $query->where($db->quoteName('submission_id') . ' NOT IN (' . implode(',', array_map('intval', $exceptSubmissionIds)) . ')');

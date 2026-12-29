@@ -14,6 +14,7 @@ use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
 use Joomla\Component\Regforms\Administrator\Service\TeamRegistrations;
 use Joomla\Component\Regforms\Site\Service\ErrorLog;
+use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
@@ -74,10 +75,18 @@ class FormdefinitionsController extends BaseController
             if (Factory::getApplication()->getInput()->getString('confirm_title', '') !== $preview['title']) {
                 throw new \RuntimeException('The typed title does not match the form\'s title; nothing was deleted.');
             }
+            $tournamentId = DefinitionSnapshot::tournamentOfForm($db, $formId);
+            $def = new DefinitionSnapshot($db, $tournamentId);
+            $goneFields = [];
+            foreach ($def->subtree($formId) as $id) {
+                array_push($goneFields, ...array_keys($def->fields[$id] ?? []));
+            }
             // Child forms, fields, email templates, entries and answers go by ON DELETE CASCADE
             $db->setQuery($db->getQuery(true)
                 ->delete($db->quoteName('#__regforms_form_definitions'))
                 ->where($db->quoteName('id') . ' = ' . $formId))->execute();
+            // Questions of other forms that shared timeslots with a deleted one keep theirs (the dialog says so)
+            SharedSlots::forget($db, $tournamentId, $goneFields);
 
             return ['deleted' => $preview['counts']];
         });

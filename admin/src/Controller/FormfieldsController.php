@@ -73,7 +73,7 @@ class FormfieldsController extends BaseController
             $app->close();
             return;
         }
-        $references = $tournamentId ? (new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)))->fieldDeletion($fieldId) : [];
+        $references = $tournamentId ? (new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)))->fieldDeletion($fieldId, $db) : [];
 
         if (($answerCount > 0 || $references) && !$app->getInput()->getBool('confirm_data_loss', false)) {
             echo new JsonResponse(['answerCount' => $answerCount, 'references' => $references, 'needsConfirmation' => true],

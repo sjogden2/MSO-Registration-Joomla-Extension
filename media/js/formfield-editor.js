@@ -387,6 +387,118 @@ document.addEventListener('DOMContentLoaded', function() {
         configTextarea.value = JSON.stringify(config, null, 2);
     }
 
+    // --- Shared timeslots (Phase 13c): field_config.sharedWith = the ids of the other questions ---
+    // Offered: the schedule questions of other self-schedule forms with Single Timeslot Selection, one per root form,
+    // that share with no other list. A stored one that no longer qualifies stays listed, flagged, and blocks Save.
+    const sharedData = (Joomla.getOptions('com_regforms.formfield') || {}).sharedSlots || { members: [], candidates: [], root: 0, blocked: null };
+    const sharedList = document.getElementById('sharedSlotsList');
+    const sharedAdd = document.getElementById('sharedSlotsAdd');
+    let sharedMembers = sharedData.members.slice();
+
+    function renderShared() {
+        sharedList.textContent = '';
+        sharedMembers.forEach((m) => {
+            const row = document.createElement('div');
+            row.className = 'rf-dense-row shared-slot-row';
+            row.dataset.id = m.id;
+            const name = document.createElement('span');
+            name.className = 'shared-slot-name';
+            name.textContent = m.text;
+            row.appendChild(name);
+            if (m.problem) {
+                const chip = document.createElement('span');
+                chip.className = 'badge rf-chip rf-error';
+                chip.textContent = 'Not available';
+                chip.title = m.problem;
+                row.appendChild(chip);
+            }
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-sm rf-btn-danger rf-icon-btn remove-shared-slot-btn';
+            remove.title = 'Stop sharing timeslots with this question';
+            remove.setAttribute('aria-label', 'Stop sharing timeslots with ' + m.text);
+            remove.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
+            remove.addEventListener('click', () => {
+                sharedMembers = sharedMembers.filter((x) => x !== m);
+                renderShared();
+            });
+            row.appendChild(remove);
+            sharedList.appendChild(row);
+        });
+
+        // One question per root form: this one's and the listed ones' root forms are taken
+        const used = new Set([sharedData.root, ...sharedMembers.map((m) => m.root)]);
+        const offered = sharedData.candidates.filter((c) => !c.busy && !used.has(c.root));
+        sharedAdd.textContent = '';
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = offered.length ? '— Share with a question of another form —'
+            : '— No question to share with (a schedule question of another root form\'s self-schedule form, sharing with no other) —';
+        sharedAdd.appendChild(none);
+        const groups = {};
+        offered.forEach((c) => {
+            if (!groups[c.form]) {
+                groups[c.form] = document.createElement('optgroup');
+                groups[c.form].label = c.form;
+                sharedAdd.appendChild(groups[c.form]);
+            }
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.text;
+            groups[c.form].appendChild(opt);
+        });
+        sharedAdd.value = '';
+        sharedAdd.disabled = !offered.length;
+
+        // The questions a save writes to (not one that is not available)
+        const note = document.getElementById('sharedSlotsNote');
+        const written = sharedMembers.filter((m) => !m.problem);
+        note.textContent = written.length
+            ? 'Shared with ' + written.map((m) => '"' + m.text + '"').join(', ') + ': saving changes their timeslots and length too.'
+            : '';
+        note.classList.toggle('regforms-hidden', !written.length);
+    }
+
+    if (sharedList && sharedAdd) {
+        if (sharedData.blocked) {
+            const blocked = document.getElementById('sharedSlotsBlocked');
+            blocked.textContent = sharedData.blocked;
+            blocked.classList.remove('regforms-hidden');
+            sharedAdd.closest('.rf-event-select').classList.add('regforms-hidden');
+        }
+        renderShared();
+        sharedAdd.addEventListener('change', () => {
+            const c = sharedData.candidates.find((x) => String(x.id) === sharedAdd.value);
+            if (c) sharedMembers.push({ id: c.id, text: c.text, root: c.root, problem: null });
+            renderShared();
+        });
+        // The save's words: a listed question that is not available, or a form that cannot share
+        RegForms.DirtyForm.addCheck(function() {
+            if (fieldTypeSelect.value !== 'SCHEDULE' || !sharedMembers.length) return [];
+            if (sharedData.blocked) return [sharedData.blocked];
+            const gone = sharedMembers.find((m) => m.problem);
+            return gone ? [gone.problem] : [];
+        });
+    }
+
+    /** Write the list into the config JSON (or take it out; a question of another type has none). */
+    function serializeShared() {
+        if (!sharedList) return;
+        let config = {};
+        try {
+            const existing = configTextarea.value.trim();
+            if (existing) config = JSON.parse(existing);
+        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        if (fieldTypeSelect.value === 'SCHEDULE' && sharedMembers.length) {
+            config.sharedWith = sharedMembers.map((m) => m.id);
+        } else if ('sharedWith' in config) {
+            delete config.sharedWith;
+        } else {
+            return;
+        }
+        configTextarea.value = JSON.stringify(config, null, 2);
+    }
+
     // --- Field code (name) auto-generation from label ---
     const labelField = document.getElementById('jform_label');
     const nameField = document.getElementById('jform_name');
@@ -679,6 +791,7 @@ document.addEventListener('DOMContentLoaded', function() {
         serializeTypeEditors();
         serializeFillFrom();
         serializeShowRule();
+        serializeShared();
     }
 
     function serializeTypeEditors() {
