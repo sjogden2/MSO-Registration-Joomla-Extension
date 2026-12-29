@@ -152,7 +152,8 @@
             "uri": "com_regforms/schedule-timeline.js",
             "dependencies": [
                 "com_regforms.form-app",
-                "com_regforms.daypilot-scheduler"
+                "com_regforms.daypilot-scheduler",
+                "com_regforms.pair-rule"
             ],
             "attributes": {
                 "defer": true
@@ -173,6 +174,14 @@
             "name": "com_regforms.event-names",
             "type": "script",
             "uri": "com_regforms/event-names.js",
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
+            "name": "com_regforms.pair-rule",
+            "type": "script",
+            "uri": "com_regforms/pair-rule.js",
             "attributes": {
                 "defer": true
             }

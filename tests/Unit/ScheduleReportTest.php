@@ -50,7 +50,7 @@ class ScheduleReportTest extends TestCase
         $this->assertSame(['f10', 'f11', 'f12', 'b0', 'b1'], array_keys($r['columns']));
         $this->assertSame(['OA', 'Mock Trial', 'QB', 'WA', 'Spelling'], array_column($r['columns'], 'short'));
         $this->assertSame([true, true, false, false, false], array_column($r['columns'], 'required'));
-        $this->assertSame(['teams' => 0, 'submitted' => 0, 'not_submitted' => 0, 'missing' => 0, 'conflict' => 0, 'conflict_accepted' => 0, 'passing' => 0], $r['totals']);
+        $this->assertSame(['teams' => 0, 'submitted' => 0, 'not_submitted' => 0, 'missing' => 0, 'conflict' => 0, 'conflict_accepted' => 0, 'pair_rule' => 0, 'passing' => 0], $r['totals']);
     }
 
     public function testCellsShowThePickWillNotParticipateNotShownAndTheTeamsBlockTimes(): void
@@ -80,8 +80,8 @@ class ScheduleReportTest extends TestCase
         $this->assertSame([], self::lines($r['teams'][3]), 'not submitted');
         $this->assertSame([], self::lines($r['teams'][4]), 'no student in Mock; Quiz is optional');
         $this->assertSame(['missing'], array_column($r['teams'][0]['cells']['f11']['flags'], 'type'));
-        $this->assertSame(['teams' => 5, 'submitted' => 4, 'not_submitted' => 1, 'missing' => 2, 'conflict' => 0, 'conflict_accepted' => 0, 'passing' => 0], $r['totals']);
-        $this->assertSame(['missing' => 1, 'conflict' => 0, 'conflict_accepted' => 0, 'passing' => 0], $r['teams'][0]['flags']);
+        $this->assertSame(['teams' => 5, 'submitted' => 4, 'not_submitted' => 1, 'missing' => 2, 'conflict' => 0, 'conflict_accepted' => 0, 'pair_rule' => 0, 'passing' => 0], $r['totals']);
+        $this->assertSame(['missing' => 1, 'conflict' => 0, 'conflict_accepted' => 0, 'pair_rule' => 0, 'passing' => 0], $r['teams'][0]['flags']);
     }
 
     public function testConflictsAreFlaggedOnBothCellsAcceptedWhenAQuestionAllowsThemAndBlockEventsClashToo(): void

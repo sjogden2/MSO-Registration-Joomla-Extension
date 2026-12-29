@@ -249,6 +249,11 @@ class ScheduleValidator
             'allowConflicts' => !empty($fieldConfig['allowConflicts']),
             'students' => $students,
             'timeslots' => $timeslots,
+            // Phase 13a: the pairs this team is in for a paired question (the partner as people read it, its stored pick),
+            // the allowed combinations and whether a coach may pick a time that breaks the rule
+            'pairs' => $pairs = (new PairCheck($db))->forPage($formDef, (int) $fieldId, (string) $team['team'], (int) ($fieldConfig['length'] ?? 0)),
+            'pairAllow' => $pairs ? PairConfig::of($schedConfig)['allow'] : null,
+            'pairMayBreak' => $pairs ? PairConfig::of($schedConfig)['coachesMayBreak'] : null,
         ];
     }
 
@@ -583,8 +588,9 @@ class ScheduleValidator
      * @param int|null $parentSubmissionId   The team entry above (conflicts are checked when given)
      * @param string[]|null $accepted        Conflicts the submitter confirmed ("fieldId|time" picks); null: every
      *                                       allowed conflict counts as confirmed (an admin's import)
+     * @param string[]|null $acceptedPairs   Pair-rule breaks the submitter confirmed (PairCheck::check(); null as above)
      */
-    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId, array $previousValues = [], ?int $parentSubmissionId = null, ?array $accepted = []): void
+    public function validateScheduleSelection(array $values, object $formDef, array $fieldDefs, ?int $excludeSubmissionId, array $previousValues = [], ?int $parentSubmissionId = null, ?array $accepted = [], ?array $acceptedPairs = []): void
     {
         $variant = self::scheduleConfigOf($formDef)['variant'] ?? 'single_select';
         $allowedStates = self::VARIANT_STATES[$variant] ?? self::VARIANT_STATES['single_select'];
@@ -642,6 +648,7 @@ class ScheduleValidator
 
         if ($parentSubmissionId) {
             $this->checkConflicts($values, $formDef, $fieldDefs, $parentSubmissionId, $previousValues, $accepted);
+            (new PairCheck($this->db))->check($values, $formDef, $fieldDefs, $parentSubmissionId, $previousValues, $acceptedPairs);
         }
     }
 

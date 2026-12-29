@@ -86,6 +86,11 @@ const SCREENS = (site, f) => {
         ['submissions (multi-column team field: one column per question column)', `${A}&view=submissions&tournament_id=${f.mcTeam.t}`, async (p) => {
             await p.locator('#rootSubmissionsTable tbody tr.submission-row').first().waitFor({ timeout: 10000 });
         }],
+        // Paired teams (Phase 13a): the Pair rule flag on the Schedule report and the Submissions page
+        ['schedule report (Pair rule)', `${A}&view=schedulereport&id=${f.pair.t}&form_id=${f.pair.sched}`],
+        ['submissions (Pair rule chip and Problem)', `${A}&view=submissions&tournament_id=${f.pair.t}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+        }],
         ['field editor (save-impact dialog open)', `${A}&task=formfield.edit&id=${f.f_team_number}&form_definition_id=${f.team}`, async (p) => {
             await p.waitForTimeout(600);
             await p.fill('#jform_name', 'team-id');   // a rename that rewrites placeholders and lists shared codes

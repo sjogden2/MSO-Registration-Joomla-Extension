@@ -2,6 +2,26 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.60.0] - Unreleased
+
+Paired teams on the self-schedule page (plan Phase 13a, N46, second part). No database change.
+
+### Added
+- **Self-schedule page:** a paired question shows a note above the grid: the paired team (its number, or its row when the
+  team number is a Dropdown (Several Columns) question), its time once it has picked one, and the rule in words for
+  the ticked combinations and this team's role. Whichever team picks first can pick any time.
+- **Coaches may break the pair rule (with a warning)** (form settings, on by default). On: once the paired team has a
+  time, times that break the rule are amber (*Breaks the pair rule*) and can still be picked; a red line under the
+  grid says the other team must then move, and the submit dialog **Submit with a broken pair rule?** asks to confirm
+  (one dialog with schedule conflicts when both apply). Off: those times are greyed out (*Not allowed (paired
+  event)*) and a tap says why.
+- **Server check** on submit, edit and CSV import, under the tournament lock: a new or changed pick that breaks the
+  rule with the paired team's stored pick is refused when the setting is off, and otherwise unless confirmed. A stored
+  break is not checked again until that answer changes.
+- **Pair rule** flag (amber) on the **Schedule report** (both teams' cells, counted once, in the Flags table and the
+  CSV) and on the **Submissions page** (a chip on both teams' rows, and a Problem with its filter and card).
+- `RegForms.PairRule` (`media/js/pair-rule.js`): the JS twin of `PairRule`, held to the same case file.
+
 ## [1.59.0] - Unreleased
 
 Paired teams (plan Phase 13a, N46/N47), first part: the settings, the pair rule and the Schedule Solver. The public

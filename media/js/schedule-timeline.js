@@ -87,6 +87,9 @@ document.addEventListener('DOMContentLoaded', function () {
         cross_blocked: { text: 'Blocked by Self-Schedule', tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
         // U10: overlaps a block event or another question's pick, and this question allows it (confirmed on submit)
         conflict_allowed: { text: 'Conflict \u2014 allowed', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
+        // Phase 13a: breaks the pair rule with the paired team's pick (clickable when coaches may break it, else not)
+        pair_break:    { text: 'Breaks the pair rule', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
+        pair_blocked:  { text: 'Not allowed (paired event)', tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
         passing:       { text: 'Overlapping Passing-time', tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
         full:          { text: 'Full', tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
         open:          { text: 'Open', tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
@@ -119,9 +122,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // possible states based on variant. The order determines which is displayed when multiple states are active.
     const VARIANT_STATES = {
         single_select: {
-            BLOCKED: ['full', 'conflicted', 'cross_blocked'],
+            BLOCKED: ['full', 'conflicted', 'cross_blocked', 'pair_blocked'],
             SELECTED: ['selected'],
-            WARNING: ['conflict_allowed', 'passing'],
+            WARNING: ['pair_break', 'conflict_allowed', 'passing'],
             DEFAULT: 'open',
         },
         availability: {
@@ -225,6 +228,9 @@ document.addEventListener('DOMContentLoaded', function () {
             hiddenInput: hiddenInput,
             title: (el.querySelector('.questionTitle')?.textContent || fieldConfig.fullName || '').trim(),
             allowConflicts: false,
+            pairs: [],          // Phase 13a: [{role, partner, partnerTime, partnerStart, partnerEnd}] (getScheduleContext)
+            pairAllow: null,
+            pairMayBreak: true,
             loadingEl: loadingEl,
             containerEl: containerEl,
             emptyEl: emptyEl,
@@ -254,6 +260,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 var data = resp.data;
                 widget.variant = data.variant;
                 widget.allowConflicts = !!data.allowConflicts;
+                widget.pairs = Array.isArray(data.pairs) ? data.pairs : [];
+                widget.pairAllow = RegForms.PairRule.allow(data.pairAllow);
+                widget.pairMayBreak = data.pairMayBreak !== false;
                 widget.timeslots = data.timeslots;
                 widget.students = data.students;
 
@@ -428,6 +437,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             }
 
+            // The pair rule against each paired team's stored pick (whichever team picks first is free)
+            var pairBreaks = widget.pairs.filter(function (pr) {
+                if (pr.partnerStart === null || pr.partnerStart === undefined) return false;
+                return pr.role === 'main'
+                    ? !RegForms.PairRule.allowed(tStart, tEnd, pr.partnerStart, pr.partnerEnd, eventLength, widget.pairAllow)
+                    : !RegForms.PairRule.allowed(pr.partnerStart, pr.partnerEnd, tStart, tEnd, eventLength, widget.pairAllow);
+            }).map(function (pr) {
+                return { partner: pr.partner, time: formatMinutes(pr.partnerStart), keys: [widget.fieldId + '|' + ts.startTime] };
+            });
+            if (pairBreaks.length) slotStates.add(widget.pairMayBreak ? 'pair_break' : 'pair_blocked');
+
             var evtData = {
                 id: 'slot_' + ts.startTime.replace(/\s+/g, '_'),
                 start: minutesToISO(tStart),
@@ -449,6 +469,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 // What a conflicted / cross-blocked slot clashes with (N45): same shape as the allowed ones
                 _blockBlocks: widget.allowConflicts ? [] : Object.values(blockConflicts),
                 _crossBlocks: [],
+                _pairBreaks: pairBreaks,
             };
             refreshAllowedConflict(widget, evtData);
 
@@ -483,6 +504,14 @@ document.addEventListener('DOMContentLoaded', function () {
         var endHour = Math.min(24, Math.ceil((maxTime % 1440) / 30) / 2);
         if (endHour <= startHour) endHour = 24;
 
+        // ── The pair rule of a paired event (Phase 13a), above the grid ──
+        if (widget.pairs.length) {
+            widget.pairEl = document.createElement('p');
+            widget.pairEl.className = 'schedule-pair-note';
+            widget.pairEl.textContent = widget.pairs.map((pr) => pairNote(widget, pr)).join('\n');
+            container.appendChild(widget.pairEl);
+        }
+
         // ── Create DayPilot container ──
         var dpEl = document.createElement('div');
         dpEl.id = 'dp-schedule-' + widget.fieldId;
@@ -495,7 +524,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         var legend = document.createElement('div');
         legend.className = 'dp-schedule-legend';
-        legend.innerHTML = getStatePriority(variant).map(constructLegendElement).join('');
+        var pairState = widget.pairs.some((pr) => pr.partnerStart !== null && pr.partnerStart !== undefined)
+            ? (widget.pairMayBreak ? 'pair_break' : 'pair_blocked') : null;
+        legend.innerHTML = getStatePriority(variant)
+            .filter((state) => !state.startsWith('pair_') || state === pairState)
+            .map(constructLegendElement).join('');
         container.appendChild(legend);
 
         // ── Passing-time warning for the selected slot(s) ──
@@ -511,6 +544,13 @@ document.addEventListener('DOMContentLoaded', function () {
         widget.blockedEl.setAttribute('role', 'status');
         widget.blockedEl.hidden = true;
         container.appendChild(widget.blockedEl);
+
+        // ── The selected time breaks the pair rule (Phase 13a): what the coach must do next ──
+        widget.pairBreakEl = document.createElement('p');
+        widget.pairBreakEl.className = 'schedule-pair-break-note';
+        widget.pairBreakEl.setAttribute('role', 'status');
+        widget.pairBreakEl.hidden = true;
+        container.appendChild(widget.pairBreakEl);
 
         // ── Allowed conflicts of the selected slot(s): one line each (U10) ──
         widget.conflictEl = document.createElement('p');
@@ -666,7 +706,36 @@ document.addEventListener('DOMContentLoaded', function () {
         updateHiddenInput(widget);
         updatePassingWarning(widget);
         updateConflictNote(widget);
+        updatePairBreakNote(widget);
         !!widget.dp && widget.dp.update();
+    }
+
+    /** The note above a paired event's grid: the paired team, and its time once it has picked one. */
+    function pairNote(widget, pr) {
+        const other = pr.role === 'main' ? 'alternate' : 'main';
+        if (pr.partnerStart === null || pr.partnerStart === undefined) {
+            return 'Paired event: your ' + other + ' team is ' + pr.partner + '. Your time must '
+                + RegForms.PairRule.rule(widget.pairAllow, pr.role, 'theirs') + '. Whichever team picks first can pick any time.';
+        }
+        const t = formatMinutes(pr.partnerStart);
+        return 'Paired event: ' + pr.partner + ' picked ' + t + '. Your time must ' + RegForms.PairRule.rule(widget.pairAllow, pr.role, t) + '; '
+            + (widget.pairMayBreak
+                ? 'other times are marked; you can still pick one, but you must then move ' + pr.partner + '.'
+                : 'other times are greyed out. To move both teams: first move one to a time that still follows the rule with the other\'s, then move the other.');
+    }
+
+    /** A selected time that breaks the pair rule (allowed with a warning): say what must happen next. */
+    function updatePairBreakNote(widget) {
+        if (!widget.pairBreakEl) return;
+        const lines = [];
+        takenEvents(widget).forEach((evt) => {
+            (evt._pairBreaks || []).forEach((b) => {
+                lines.push('This time breaks the pair rule with ' + b.partner + ' (' + b.time + '). You must change ' + b.partner
+                    + '\'s time so both times follow the rule.');
+            });
+        });
+        widget.pairBreakEl.textContent = lines.join('\n');
+        widget.pairBreakEl.hidden = lines.length === 0;
     }
 
     /** A slot's allowed conflicts (block events, other questions' picks): the amber state and its tooltip. */
@@ -676,6 +745,11 @@ document.addEventListener('DOMContentLoaded', function () {
         else evt._states.delete('conflict_allowed');
         const state = resolveState(widget.variant, evt._states);
         const blocks = blockedBy(widget, evt);
+        if (state === 'pair_blocked' || state === 'pair_break') {
+            evt.toolTip = evt._pairBreaks.map((b) => (state === 'pair_blocked' ? 'Not allowed with ' + b.partner + '\'s ' + b.time + ' (paired event)'
+                : 'Breaks the pair rule with ' + b.partner + ' (' + b.time + ')')).join('; ');
+            return;
+        }
         evt.toolTip = blocks.length
             ? 'Not available: ' + blocks.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
             : all.length && !VARIANT_STATES[widget.variant].BLOCKED.includes(state)
@@ -695,6 +769,11 @@ document.addEventListener('DOMContentLoaded', function () {
     function showBlockedNote(widget, evt) {
         const blocks = blockedBy(widget, evt);
         const time = formatMinutes(evt._startMin);
+        if (resolveState(widget.variant, evt._states) === 'pair_blocked') {
+            widget.blockedEl.textContent = evt._pairBreaks.map((b) => time + ' is not allowed with ' + b.partner + '\'s ' + b.time + ' (paired event).').join('\n');
+            widget.blockedEl.hidden = false;
+            return;
+        }
         widget.blockedEl.textContent = blocks.length
             ? time + ' is not available: it overlaps ' + blocks.map((c) => c.text + ' for ' + c.names.join(', ')).join('; and ') + '.'
             : time + ' is full.';
@@ -828,6 +907,23 @@ document.addEventListener('DOMContentLoaded', function () {
                         // A conflict between two questions shows in both: list it once
                         if (c.keys.length > 1 && out.some((o) => o.keys.slice().sort().join(' ') === c.keys.slice().sort().join(' '))) return;
                         out.push({ keys: c.keys, text: '"' + w.title + '" at ' + formatMinutes(evt._startMin) + ' overlaps ' + c.text + ' for ' + c.names.join(', ') });
+                    });
+                });
+            });
+            return out;
+        },
+    };
+
+    // The pair-rule breaks of every shown question's picks, for the submit dialog (form-app.js): each with the
+    // "fieldId|time" pick (posted as confirmed) and a line for the family
+    RegForms.SchedulePairBreaks = {
+        list: function () {
+            const out = [];
+            widgets.forEach((w) => {
+                if (ruleHidden(w) || !w.dp) return;
+                takenEvents(w).forEach((evt) => {
+                    (evt._pairBreaks || []).forEach((b) => {
+                        out.push({ keys: b.keys, text: '"' + w.title + '" at ' + formatMinutes(evt._startMin) + ' breaks the pair rule with ' + b.partner + ' (' + b.time + ')' });
                     });
                 });
             });

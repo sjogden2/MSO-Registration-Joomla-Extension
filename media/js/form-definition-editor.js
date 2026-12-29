@@ -274,7 +274,7 @@ document.addEventListener('DOMContentLoaded', function() {
             config.solverConfig = solver;
         }
         const pairing = readPairing();
-        if (pairing.pairs.length || pairing.fieldIds.length || !pairing.closerElsewhere
+        if (pairing.pairs.length || pairing.fieldIds.length || !pairing.closerElsewhere || !pairing.coachesMayBreak
             || pairing.allow.overlapAfter !== true || pairing.allow.apartAfter !== false || pairing.allow.overlapBefore !== true) {
             config.pairing = pairing;   // otherwise today's defaults apply (no pairs, overlap in either order)
         }
@@ -375,6 +375,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const pairEvents = document.getElementById('pairEvents');
     const pairAllow = document.getElementById('pairAllow');
     const pairCloser = document.getElementById('pairCloserElsewhere');
+    const pairMayBreak = document.getElementById('pairCoachesMayBreak');
 
     if (pairRows) {
         document.getElementById('addPairBtn')?.addEventListener('click', function() {
@@ -402,6 +403,7 @@ document.addEventListener('DOMContentLoaded', function() {
             fieldIds: Array.from(pairEvents ? pairEvents.querySelectorAll('.pair-event:checked') : []).map((i) => parseInt(i.value, 10)),
             allow: allow,
             closerElsewhere: pairCloser ? pairCloser.checked : true,
+            coachesMayBreak: pairMayBreak ? pairMayBreak.checked : true,
         };
     }
 

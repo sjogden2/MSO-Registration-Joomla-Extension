@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleReport;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
+use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
@@ -129,7 +130,15 @@ class SchedulereportModel extends BaseDatabaseModel
         $solver->markNotShown($teams, $tournamentId, $root, $form, array_combine(array_map('strval', array_keys($fields)), array_keys($fields)));
 
         usort($teams, fn ($a, $b) => strnatcasecmp($a['number'], $b['number']) ?: $a['rootSubmissionId'] <=> $b['rootSubmissionId']);
-        $out['report'] = ScheduleReport::build($fields, $blockEvents, $out['variant'], $teams);
+        // Stored picks that break the pair rule (Phase 13a), on both teams of the pair
+        $pairBreaks = [];
+        foreach ((new PairCheck($db))->breaksOfForm($form, array_map(fn ($f) => $f['label'], $fields), array_map(fn ($f) => $f['length'], $fields)) as $b) {
+            foreach ([$b['main'], $b['alternate']] as $i => $key) {
+                $pairBreaks[$key][] = ['fieldId' => $b['fieldId'], 'text' => $b['text'], 'count' => $i === 0];
+            }
+        }
+        $out['report'] = ScheduleReport::build($fields, $blockEvents, $out['variant'], $teams, $pairBreaks);
+        $out['paired'] = PairCheck::settingsOf($form) !== null;   // the Pair rule count and filter only for forms with pairs
 
         return $out;
     }

@@ -19,10 +19,11 @@ final class ScheduleReport
     public const CONFLICT = 'conflict';
     public const CONFLICT_ACCEPTED = 'conflict_accepted';
     public const PASSING = 'passing';
+    public const PAIR_RULE = 'pair_rule';
     public const NOT_SUBMITTED = 'not_submitted';
 
     /** Flag types in the order they are shown and counted. */
-    public const FLAGS = [self::MISSING, self::CONFLICT, self::CONFLICT_ACCEPTED, self::PASSING];
+    public const FLAGS = [self::MISSING, self::CONFLICT, self::CONFLICT_ACCEPTED, self::PAIR_RULE, self::PASSING];
 
     private const STATES = ['preferred' => 'Preferred', 'available' => 'Available', 'if_needed' => 'If needed'];
 
@@ -36,9 +37,11 @@ final class ScheduleReport
      *                            null, 'entryId' => the self-schedule entry or null, 'students' => [['name',
      *                            'events' => [fullName, …]], …], 'answers' => fieldId => stored answer, 'notShown' =>
      *                            fieldId => why its show rule hides it]
+     * @param array  $pairBreaks  team key (TeamList::key) => [['fieldId', 'text', 'count'], …]: stored picks that break the
+     *                            pair rule (PairCheck::breaksOfForm(), on both teams; 'count' on one of them for the totals)
      * @return array ['columns' => key => column, 'teams' => rows, 'students' => rows, 'totals' => counts]
      */
-    public static function build(array $fields, array $blockEvents, string $variant, array $teams): array
+    public static function build(array $fields, array $blockEvents, string $variant, array $teams, array $pairBreaks = []): array
     {
         $single = $variant !== 'availability';
         $columns = [];
@@ -118,9 +121,15 @@ final class ScheduleReport
                     $byStudent[$k][] = $text;
                 }
             }
+            // The pair rule (Phase 13a): a warning on the cell of the paired question, whoever moved last
+            foreach ($pairBreaks[TeamList::key((string) $team['number'])] ?? [] as $b) {
+                if (isset($cells['f' . $b['fieldId']])) {
+                    $cells['f' . $b['fieldId']]['flags'][] = ['type' => self::PAIR_RULE, 'text' => $b['text'], 'count' => !empty($b['count'])];
+                }
+            }
             foreach ($cells as $cell) {
                 foreach ($cell['flags'] as $flag) {
-                    if ($flag['type'] === self::MISSING) {
+                    if ($flag['type'] === self::MISSING || $flag['type'] === self::PAIR_RULE) {
                         $lines[] = $flag;
                     }
                 }
@@ -129,7 +138,7 @@ final class ScheduleReport
             $count = array_fill_keys(self::FLAGS, 0);
             foreach ($lines as $line) {
                 $count[$line['type']]++;
-                $totals[$line['type']]++;
+                $totals[$line['type']] += ($line['count'] ?? true) ? 1 : 0;   // a pair-rule break is on both teams: counted once
             }
 
             $rows[] = ['number' => (string) $team['number'], 'label' => $team['label'] ?? null, 'entryId' => $submitted ? (int) $team['entryId'] : null,

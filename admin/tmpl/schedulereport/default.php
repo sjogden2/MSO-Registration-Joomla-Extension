@@ -16,9 +16,14 @@ $chips = [
     ScheduleReport::MISSING => ['COM_REGFORMS_SCHEDULEREPORT_MISSING', 'rf-error', 'COM_REGFORMS_SCHEDULEREPORT_N_MISSING'],
     ScheduleReport::CONFLICT => ['COM_REGFORMS_SCHEDULEREPORT_CONFLICT', 'rf-error', 'COM_REGFORMS_SCHEDULEREPORT_N_CONFLICT'],
     ScheduleReport::CONFLICT_ACCEPTED => ['COM_REGFORMS_SCHEDULESOLVER_CONFLICT', 'rf-pending', 'COM_REGFORMS_SCHEDULEREPORT_N_ACCEPTED'],
+    ScheduleReport::PAIR_RULE => ['COM_REGFORMS_SCHEDULEREPORT_PAIR_RULE', 'rf-pending', 'COM_REGFORMS_SCHEDULEREPORT_N_PAIR_RULE'],
     ScheduleReport::PASSING => ['COM_REGFORMS_SCHEDULEREPORT_PASSING', 'rf-pending', 'COM_REGFORMS_SCHEDULEREPORT_N_PASSING'],
 ];
 $totals = $report['totals'] ?? [];
+// The Pair rule flag (Phase 13a) is counted and filtered only on a form with pair settings
+if (empty($data['paired'])) {
+    unset($chips[ScheduleReport::PAIR_RULE]);
+}
 // Teams per filter (a team counts once per kind of flag)
 $teamsWith = array_fill_keys(array_merge(ScheduleReport::FLAGS, [ScheduleReport::NOT_SUBMITTED, 'any']), 0);
 foreach ($report['teams'] ?? [] as $t) {

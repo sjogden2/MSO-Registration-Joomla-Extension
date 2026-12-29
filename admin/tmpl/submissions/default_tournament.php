@@ -93,6 +93,9 @@ $conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
 $clashChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-error regforms-block-clash" title="'
     . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Block clash</span>';
 // Edited by the family (N40): a label, not a problem; the title gives the last edit
+// A stored pick that breaks the pair rule (Phase 13a): a warning for the director; the title lists them
+$pairChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-pending regforms-pair-rule" title="'
+    . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Pair rule</span>';
 $editedChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-tag regforms-edited" title="'
     . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">Edited</span>';
 $hasEdited = (bool) array_filter($submissions, fn ($s) => $s['edited'] !== null);
@@ -477,6 +480,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                     echo $emailChip($sub['emailFlag']);
                                     echo $conflictChip($sub['scheduleConflict']);
                                     echo $clashChip($sub['blockClash']);
+                                    echo $pairChip($sub['pairRule']);
                                     echo $editedChip($sub['edited']);
                                 ?></td>
                                 <?php if ($hasTeams) : ?>

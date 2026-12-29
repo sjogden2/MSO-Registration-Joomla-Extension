@@ -446,14 +446,14 @@ Stored on `form_definitions.schedule_config`. Shared configuration for all SCHED
   - `fieldIds`: the form's SCHEDULE questions the rule applies to (field ids; a multi-phase event has one per phase).
     Remapped on Duplicate and import; a deleted question leaves the list; a paired question cannot change type.
   - `allow`: the combinations of times that follow the rule, `PairRule` (`site/src/Service/PairRule.php`, Joomla-free,
-    JS twin to come, cases in `tests/Unit/pair-rule-cases.json`). Two times *overlap* when they share at least a
+    JS twin `media/js/pair-rule.js`, cases in `tests/Unit/pair-rule-cases.json`). Two times *overlap* when they share at least a
     quarter of the event; the alternate starts *after* the main team at or after its start. `overlapAfter` (overlap,
     alternate after), `apartAfter` (no overlap, alternate after), `overlapBefore` (overlap, alternate before); no overlap
     with the alternate before the main team is never allowed. Missing = overlapAfter + overlapBefore (the rule that was).
     With pairs and paired events, at least one must be ticked.
   - `closerElsewhere`: the solver also prefers closer start times for paired teams in the other events (missing = on).
-  - `coachesMayBreak`: the public page lets a coach choose a time that breaks the rule, with a warning (missing = on;
-    read from the next release on).
+  - `coachesMayBreak`: the public page lets a coach choose a time that breaks the rule, with a warning and a
+    confirmation (missing = on; 1.60.0). Off, such times are greyed out and the server refuses them.
   - **Conversion:** `PairConfig::migrateDatabase()` converts stored configurations on an update (`script.php`) and
     files of export format 8 or older on import: `teamA` → `main`, event names → the form's SCHEDULE questions with that
     full name (a name with no question is dropped and named in the message), `allow` = overlapAfter + overlapBefore.
