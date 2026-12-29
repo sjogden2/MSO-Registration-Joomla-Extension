@@ -162,11 +162,16 @@ final class PairCheck
         }
         $teams = $this->teams($formDef, $pairing);
         $out = [];
+        $keys = new TeamKeys($this->db);
+        $teamFieldId = (int) ($pairing['teamFieldId'] ?? 0);
         foreach (self::partnersOf($pairing, $team) as $p) {
             $partner = $teams[TeamList::key($p['partner'])] ?? null;
             $time = $partner['picks'][$fieldId] ?? null;
             $start = $time !== null ? ScheduleConflicts::minutes($time) : null;
-            $out[] = ['role' => $p['role'], 'partner' => $partner['label'] ?? 'team ' . $p['partner'], 'partnerTime' => $time,
+            // A partner not registered yet: its row of a multi-column team field (13b step 4), else "team <number>"
+            $row = $partner === null && $keys->table($teamFieldId) !== null ? $keys->text($teamFieldId, $p['partner']) : '';
+            $label = $partner['label'] ?? ($row !== '' && $row !== $p['partner'] ? $row : 'team ' . $p['partner']);
+            $out[] = ['role' => $p['role'], 'partner' => $label, 'partnerTime' => $time,
                 'partnerStart' => $start, 'partnerEnd' => $start !== null ? $start + $length : null];
         }
 

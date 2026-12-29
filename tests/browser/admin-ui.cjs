@@ -113,6 +113,17 @@ const SCREENS = (site, f) => {
         ['form definition (paired teams and schedule solver settings)', `${A}&task=formdefinition.edit&id=${f.solver.sched}`, async (p) => {
             await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
         }],
+        // Teams from the rows of a multi-column Team Number Field (13b step 4): row chips (one Not a row), the Pick teams dialog
+        ['form definition (pairs and timeslots from a multi-column team field)', `${A}&task=formdefinition.edit&id=${f.pairRows.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('#addPairBtn').click();
+            await p.locator('.pair-row').nth(1).locator('.pr-main').fill('99');
+        }],
+        ['form definition (Pick teams dialog open)', `${A}&task=formdefinition.edit&id=${f.pairRows.sched}`, async (p) => {
+            await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+            await p.locator('.ts-pick').first().click();
+            await p.locator('.rf-team-pick-dialog[open] .rf-team-pick-ok').waitFor({ timeout: 10000 });
+        }],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
         ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],
