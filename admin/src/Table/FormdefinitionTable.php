@@ -7,9 +7,11 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Administrator\Service\FormStructure;
 use Joomla\Component\Regforms\Administrator\Service\ListOrder;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
@@ -119,6 +121,13 @@ class FormdefinitionTable extends Table
         if ($problems = SharedSlots::formChangeProblems($db, (int) $this->tournament_id, (int) $this->id, (string) $this->title,
             (int) $this->parent_form_id, (string) $this->relationship_type, $this->schedule_config)) {
             $this->setError('The form was not saved. ' . implode(' ', $problems));
+            return false;
+        }
+
+        // P11: the Form Type is fixed once the form has questions or attached forms; a form is not attached below itself,
+        // nor elsewhere while it or a form below it has entries (FormStructure)
+        if ((int) $this->id && ($refusals = FormStructure::load($db, (int) $this->id)->refusals((int) $this->parent_form_id, (string) $this->relationship_type))) {
+            $this->setError(Text::_('COM_REGFORMS_FD_NOT_SAVED') . ' ' . implode(' ', $refusals));
             return false;
         }
 

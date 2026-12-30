@@ -12,6 +12,8 @@ use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
+use Joomla\Component\Regforms\Administrator\Service\FormRoles;
+use Joomla\Component\Regforms\Administrator\Service\FormStructure;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Database\DatabaseInterface;
@@ -26,8 +28,15 @@ class HtmlView extends BaseHtmlView
     public $fields;
     public $emailTemplates;
     public $fieldTypes;
-    public $otherFormDefs;
     public $tournamentFields;
+
+    /** P11/P12: every form's role (FormRoles), this form's role, the forms it can be attached to (not itself nor a form
+     *  below it), whether its Form Type is fixed, and its [questions, attached forms] counts (FormStructure). */
+    public array $roles = [];
+    public string $role = 'division';
+    public array $attachOptions = [];
+    public bool $typeFixed = false;
+    public array $structureCounts = [0, 0];
 
     /** A new form from an Add-menu preset (N51): FormdefinitionModel::presetDefaults(), else null. */
     public ?array $preset = null;
@@ -80,13 +89,6 @@ class HtmlView extends BaseHtmlView
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
         $this->fieldTypes = FormfieldModel::getFieldTypes();
-        // N41: who reads what (a sub-form's description is not shown; the editor swaps the chip when the type changes)
-        RegformsHelper::audienceLabel($this->form, 'display_title', RegformsHelper::AUDIENCE_FAMILIES);
-        RegformsHelper::audienceLabel($this->form, 'description', $this->form->getValue('relationship_type') === 'sub_form'
-            ? RegformsHelper::AUDIENCE_NONE : RegformsHelper::AUDIENCE_FAMILIES);
-        foreach (['COM_REGFORMS_AUDIENCE_FAMILIES', 'COM_REGFORMS_AUDIENCE_NONE', 'COM_REGFORMS_AUDIENCE_NONE_DESC'] as $key) {
-            Text::script($key);
-        }
 
         $model = $this->getModel();
         $tournamentId = $this->item->tournament_id
@@ -95,15 +97,27 @@ class HtmlView extends BaseHtmlView
         $this->tournamentFields = $model->getAllTournamentFields($tournamentId);
         $this->locked = RegformsHelper::lockEditor($this->form, (int) $tournamentId);
 
+        // P11/P12: roles, the forms this one can be attached to, a fixed Form Type
+        $allForms = $model->getOtherFormDefinitions((int) $tournamentId);
+        $this->roles = FormRoles::of($allForms);
+        if (!empty($this->item->id)) {
+            $structure = FormStructure::load(Factory::getContainer()->get(DatabaseInterface::class), (int) $this->item->id);
+            $below = array_flip($structure->descendants());
+            $this->attachOptions = array_values(array_filter($allForms, fn ($f) => (int) $f->id !== (int) $this->item->id && !isset($below[(int) $f->id])));
+            $this->typeFixed = $structure->typeFixed();
+            $this->structureCounts = $structure->counts();
+            $this->role = $this->roles[(int) $this->item->id] ?? (string) $this->item->relationship_type;
+        } else {
+            $this->attachOptions = $allForms;
+        }
+
         if (!empty($this->item->id)) {
             $this->fields = $model->getFields($this->item->id);
             [$this->showRules, $this->fills] = self::dependencyChips((int) $tournamentId, (int) $this->item->id);
             $this->emailTemplates = $model->getEmailTemplates($this->item->id);
-            $this->otherFormDefs = $model->getOtherFormDefinitions($tournamentId, $this->item->id);
         } else {
             $this->fields = [];
             $this->emailTemplates = [];
-            $this->otherFormDefs = $model->getOtherFormDefinitions($tournamentId);
 
             // For new items, apply URL params so the template can use them for initial state
             $input = Factory::getApplication()->getInput();
@@ -142,6 +156,15 @@ class HtmlView extends BaseHtmlView
         ]);
 
         $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
+        foreach (['COM_REGFORMS_FD_VARIANT_SINGLE_SHORT', 'COM_REGFORMS_FD_VARIANT_AVAIL_SHORT', 'COM_REGFORMS_FD_SUMMARY_REFS',
+            'COM_REGFORMS_FD_N_BLOCK_EVENTS', 'COM_REGFORMS_FD_N_BLOCK_EVENTS_1', 'COM_REGFORMS_FD_N_BLOCK_EVENTS_0',
+            'COM_REGFORMS_FD_JS_CHECK_TEAMS', 'COM_REGFORMS_FD_JS_N_OF_M', 'COM_REGFORMS_FD_JS_N_OF_M_TITLE', 'COM_REGFORMS_FD_JS_NOT_REGISTERED',
+            'COM_REGFORMS_FD_JS_N_TEAMS', 'COM_REGFORMS_FD_JS_N_TEAMS_1', 'COM_REGFORMS_FD_JS_LISTED', 'COM_REGFORMS_FD_JS_AND_MORE',
+            'COM_REGFORMS_FD_JS_SUMMARY', 'COM_REGFORMS_FD_JS_UNLISTED', 'COM_REGFORMS_FD_JS_DRAFT_TEST', 'COM_REGFORMS_FD_JS_N_LISTED',
+            'COM_REGFORMS_FD_JS_NOT_SHOWN', 'COM_REGFORMS_FD_JS_ALSO_IN', 'COM_REGFORMS_FD_JS_NOT_A_ROW', 'COM_REGFORMS_FD_JS_NOT_A_ROW_TITLE',
+            'COM_REGFORMS_FD_PICK_TEAMS', 'COM_REGFORMS_FD_PICK_DESC', 'COM_REGFORMS_FD_PICK_UNUSABLE', 'COM_REGFORMS_FD_PICK_OK', 'JCANCEL', 'JCLOSE'] as $key) {
+            Text::script($key);
+        }
         RegformsHelper::useDirtyForm($this->getDocument(), 'formdefinition', 'formdefinitions.saveImpact');
         parent::display($tpl);
     }
@@ -160,6 +183,6 @@ class HtmlView extends BaseHtmlView
         }
         ToolbarHelper::apply('formdefinition.apply');
         ToolbarHelper::save('formdefinition.save');
-        ToolbarHelper::cancel('formdefinition.cancel');
+        ToolbarHelper::cancel('formdefinition.cancel', 'JTOOLBAR_CLOSE');   // P5: Close everywhere
     }
 }

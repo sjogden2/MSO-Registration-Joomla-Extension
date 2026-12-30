@@ -230,7 +230,7 @@ class SaveImpact
         return [[], $impacts];
     }
 
-    /** Form definition editor: code rename. */
+    /** Form definition editor: code rename, Form Type and Attached to (P11), Self-scheduling turned off (P13). */
     public function form(array $jform): array
     {
         $out = ['refusals' => [], 'impacts' => []];
@@ -253,12 +253,25 @@ class SaveImpact
             array_key_exists('schedule_config', $jform) ? $jform['schedule_config'] : $form->schedule_config) as $problem) {
             $out['refusals'][] = $problem;
         }
+        // P11: a fixed Form Type, a form attached below itself, a move with entries: the same refusals as FormdefinitionTable::check();
+        // a move lists the forms that go with it
+        $structure = FormStructure::load($this->db, $id);
+        $type = (string) ($jform['relationship_type'] ?? $form->relationship_type);
+        $parent = (int) ($jform['parent_form_id'] ?? $form->parent_form_id);
+        $out['refusals'] = array_merge($out['refusals'], $structure->refusals($parent, $type));
+        if ($move = $structure->moveImpact($parent, $type)) {
+            $out['impacts'][] = $move;
+        }
+        // P13: Self-scheduling turned off removes the schedule configuration
+        if (array_key_exists('self_scheduling', $jform) && !(int) $jform['self_scheduling'] && FormRoles::hasSchedule($form->schedule_config)) {
+            $out['impacts'][] = self::scheduleOffImpact((string) $form->schedule_config);
+        }
         // Sanitised as FormdefinitionTable::check() does
         $code = OutputFilter::stringURLSafe(trim((string) ($jform['code'] ?? '')) !== '' ? $jform['code'] : ($jform['title'] ?? $def->forms[$id]->title));
         if ($code !== $def->forms[$id]->code) {
             $plan = (new CodeRename($def))->formRename($id, $code);
             $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
-            $out['impacts'] = CodeRename::impactGroups($plan, 'form code');
+            $out['impacts'] = array_merge($out['impacts'], CodeRename::impactGroups($plan, 'form code'));
         }
         // The question order (N25): the same refusal as FormdefinitionTable::check()
         $order = is_array($jform['field_order'] ?? null) ? ListOrder::questionsPlan($this->db, $id, $jform['field_order']) : null;
@@ -267,6 +280,24 @@ class SaveImpact
         }
 
         return $out;
+    }
+
+    /** What turning Self-scheduling off removes (P13): the counts of the stored schedule configuration. */
+    private static function scheduleOffImpact(string $raw): array
+    {
+        $c = json_decode($raw, true);
+        $c = is_array($c) ? $c : [];
+        $blocks = array_values(array_filter(is_array($c['blockEvents'] ?? null) ? $c['blockEvents'] : [], 'is_array'));
+        $slots = array_sum(array_map(fn (array $b) => is_array($b['timeslots'] ?? null) ? count($b['timeslots']) : 0, $blocks));
+        $pairs = is_array($c['pairing']['pairs'] ?? null) ? count($c['pairing']['pairs']) : 0;
+        $cutoffs = is_array($c['solverConfig']['teamCutoffs'] ?? null) ? count($c['solverConfig']['teamCutoffs']) : 0;
+
+        return ['title' => Text::_('COM_REGFORMS_FD_SCHEDULE_OFF_TITLE'), 'lines' => [
+            Text::sprintf('COM_REGFORMS_FD_SCHEDULE_OFF_LINE', Text::plural('COM_REGFORMS_FD_N_BLOCK_EVENTS', count($blocks)),
+                Text::plural('COM_REGFORMS_FD_N_TIMESLOTS', $slots), Text::plural('COM_REGFORMS_FD_N_PAIRS', $pairs),
+                Text::plural('COM_REGFORMS_FD_N_CUTOFFS', $cutoffs)),
+            Text::_('COM_REGFORMS_FD_SCHEDULE_OFF_AGAIN'),
+        ]];
     }
 
     /** Tournament editor: slug change, status moved to closed or hidden, opened with setup check warnings. */

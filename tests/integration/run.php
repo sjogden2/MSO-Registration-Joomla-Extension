@@ -21,7 +21,7 @@
  */
 
 // The definition export format the component writes now (TournamentModel::export)
-const EXPORT_VERSION = '13';
+const EXPORT_VERSION = '14';
 
 $cfg = [
     'site' => rtrim(getenv('SITE_URL') ?: 'http://127.0.0.1:8080', '/'),
@@ -47,6 +47,20 @@ function one(string $sql): ?array
 {
     $r = q($sql);
     return $r instanceof mysqli_result ? ($r->fetch_assoc() ?: null) : null;
+}
+
+/** A quoted SQL string. */
+function dbq(string $s): string
+{
+    global $db;
+    return "'" . $db->real_escape_string($s) . "'";
+}
+
+/** Every row of a query. */
+function all(string $sql): array
+{
+    $r = q($sql);
+    return $r instanceof mysqli_result ? $r->fetch_all(MYSQLI_ASSOC) : [];
 }
 
 function ins(string $table, array $row): int
@@ -2509,10 +2523,9 @@ $T('[N35] a form\'s Display Name is what families see (page heading, sub-form he
         // The admin keeps the Name: the form editor shows both, the Submissions page the Name
         http('GET', "/administrator/index.php?option=com_regforms&task=formdefinition.edit&id={$x['student']}", null, [], $jar);
         $editor = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=formdefinition&layout=edit&id={$x['student']}", null, [], $jar)['body'], ENT_QUOTES);
-        // N41: the Display Name and a sub-form's Description carry who reads them
-        check(str_contains($editor, 'value="Student 2026 internal"') && str_contains($editor, 'value="Competitor"')
-            && preg_match('#id="jform_display_title-lbl"[^>]*>\s*Display Name<span class="badge rf-chip rf-tag rf-audience ms-2" data-audience="families">Shown to families</span>#', $editor) === 1
-            && preg_match('#id="jform_description-lbl"[^>]*>\s*Description<span[^>]*data-audience="none" title="Sub-forms show no description">Not shown</span>#', $editor) === 1, 'form editor');
+        // P10 (was N41's chips): no audience chips; a sub-form's Description is not offered (families never see it)
+        check(str_contains($editor, 'value="Student 2026 internal"') && str_contains($editor, 'value="Competitor"') && !str_contains($editor, 'rf-audience')
+            && str_contains($editor, '<div id="descriptionGroup" class="regforms-hidden">'), 'form editor');
         http('GET', "/administrator/index.php?option=com_regforms&task=formdefinition.cancel&id={$x['student']}&" . $token . '=1', null, [], $jar);
         $subs = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         check(str_contains($subs, 'Team 2026 internal') && !str_contains($subs, 'Team Registration'), 'Submissions page uses the Name');
@@ -5161,7 +5174,8 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
             'parent_form_id' => $perm['parent_form_id'], 'relationship_type' => $perm['relationship_type'], 'title' => $perm['title'], 'code' => $perm['code'],
             'description' => '', 'max_instances' => $perm['max_instances'], 'schedule_config' => '']), ENT_QUOTES);
         $out = $formSave(['relationship_type' => 'sub_form']);
-        check(str_contains($out, 'The form was not saved. Fill from of "Student (from the coach)" (Rules Permission): "Student Name" ' . $msg), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
+        // P11: the Form Type is fixed (the form has questions), refused before the Fill from check
+        check(str_contains($out, 'The form was not saved. The Form Type stays Linked form: the form has '), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $formSave(['parent_form_id' => $x['team']]);
         check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be on the same form or a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
         $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
@@ -9331,7 +9345,7 @@ $T('[N51] Add-menu presets: Students starts as a sub-form with Max Entries empty
         // Self-scheduling: Student Name / Events = the one Text / Checkboxes question of the Students form; Team Number = the division's team field (none here)
         $p = $add("parent_form_id={$x['team']}&relationship_type=linked&preset=self_scheduling");
         check(str_contains($p, 'New form from the <strong>Self-scheduling form</strong> preset.') && !str_contains($p, 'id="scheduleConfigSection" class="row mt-4 regforms-hidden"')
-            && preg_match('/id="enableScheduleConfig"[^>]*checked/', $p), 'schedule on: ' . (preg_match('/id="enableScheduleConfig"[^>]*>/', $p, $m) ? $m[0] : 'none'));
+            && preg_match('/<input[^>]*id="jform_self_scheduling1"[^>]*>/', $p, $m) && str_contains($m[0], 'checked'), 'schedule on: ' . ($m[0] ?? 'none'));
         $selected = function (string $id) use ($p): ?string {
             $sel = explode('</select>', explode('id="' . $id . '"', $p, 2)[1] ?? '', 2)[0];
             return preg_match('/<option value="(\d+)"[^>]*selected/', $sel, $m) ? $m[1] : null;
@@ -9438,6 +9452,154 @@ $T('[N24 tournament editor] sections and Advanced settings, the public address (
         check(!str_contains($off, 'asks first while the setup check'), 'check off: no line about opening');
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+/** The form editor page of a form ($id) or of a new form ($id = 0, $extra = its URL parameters); left with Close. */
+function formEditorPage(string $jar, string $token, int $id, string $extra = ''): string
+{
+    $A = '/administrator/index.php?option=com_regforms';
+    http('GET', $id ? "$A&task=formdefinition.edit&id=$id" : "$A&task=formdefinition.add$extra", null, [], $jar);
+    $raw = http('GET', "$A&view=formdefinition&layout=edit&id=$id" . ($id ? '' : $extra), null, [], $jar)['body'];
+    http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $id], $token => 1], [], $jar);
+
+    return $raw;
+}
+
+$T('[N24 form editor] the Form section beside Advanced settings (Form Code, Team field, Self-scheduling); a fixed Form Type (P11), role names in Attached to (P12), the schedule summary and no Day input (P13-P15), Close; no untranslated key', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n24-form');
+    try {
+        foreach (['team' => $x['team'], 'student' => $x['student'], 'family' => $x['family'], 'sched' => $x['sched'], 'new' => 0] as $what => $id) {
+            $raw = formEditorPage($jar, $token, $id, "&tournament_id={$x['t']}&parent_form_id={$x['team']}&relationship_type=linked");
+            $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $raw);
+            check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), "$what: untranslated key " . ($m[0] ?? ''));
+            $p[$what] = html_entity_decode($raw, ENT_QUOTES);
+        }
+        // Sections: the form's own settings in the main column, the rest in Advanced settings
+        [$main, $side] = explode('class="options-form rf-advanced"', $p['team'], 2) + [1 => ''];
+        $side = explode('id="scheduleConfigSection"', $side, 2)[0];
+        check(str_contains($main, '<legend>Form</legend>') && str_contains($side, '<legend>Advanced settings</legend>'), 'sections');
+        foreach (['jform_code', 'jform_team_field_id', 'jform_self_scheduling'] as $f) {
+            check(str_contains($side, 'id="' . $f) && !str_contains($main, 'id="' . $f), "$f not in Advanced settings");
+        }
+        foreach (['jform_parent_form_id', 'jform_max_instances', 'jform_title', 'jform_display_title', 'jform_description', 'jform_notes'] as $f) {
+            check(str_contains($main, 'id="' . $f . '"'), "$f not in the Form section");
+        }
+        // P11: the type is fixed with questions or attached forms, and says why; a form with neither keeps the select
+        check(str_contains($p['student'], 'id="formTypeFixed"') && preg_match('#<span class="badge rf-chip rf-tag">Students</span>\s*<span class="rf-type-name">Sub-form</span>#', $p['student'])
+            && str_contains($p['student'], '(this one has 2 questions and 1 attached form)'), 'student: fixed type');
+        check(str_contains($p['team'], '(this one has no questions and 2 attached forms)'), 'team: fixed by its attached forms');
+        check(!str_contains($p['family'], 'id="formTypeFixed"') && preg_match('#<select[^>]*id="jform_relationship_type"#', $p['family']), 'family: type select');
+        check(str_contains($p['family'], '<span data-type="linked">Linked form: a separate entry') && str_contains($p['family'], '<span data-type="division" class="regforms-hidden">'), 'type help');
+        // P12: Attached to lists forms with their role, never the form itself nor a form below it
+        $options = fn (string $page) => preg_match_all('#<option value="(\d+)"[^>]*>\s*([^<]+?)\s*</option>#', explode('</select>', explode('id="jform_parent_form_id"', $page, 2)[1], 2)[0], $m) ? array_combine($m[1], $m[2]) : [];
+        check($options($p['student']) == [$x['team'] => 'N51 Team (Division)', $x['sched'] => 'N51 Sched (Self-scheduling)'], 'student options: ' . json_encode($options($p['student'])));
+        check(count($options($p['new'])) === 4, 'new form: every form');
+        // P13: Self-scheduling Yes on the schedule form, No elsewhere; the summary line; P15: no Day input, a hint under the teams
+        check(preg_match('/<input[^>]*id="jform_self_scheduling1"[^>]*checked/', $p['sched']) && preg_match('/<input[^>]*id="jform_self_scheduling0"[^>]*checked/', $p['team']), 'self-scheduling switch');
+        check(str_contains($p['sched'], '<span class="rf-summary-meta" id="scheduleSummary">Single timeslot · 2 of 3 field references set · no block events</span>'), 'summary line');
+        check(!str_contains($p['sched'], 'ts-day') && str_contains($p['sched'], '<template id="tplTimeslotRow">') && str_contains($p['sched'], 'aria-label="Start time"')
+            && str_contains($p['sched'], 'Teams: numbers and ranges, separated by commas'), 'timeslot row');
+        check(str_contains($p['sched'], '<optgroup label="N51 Student (Students)">') && str_contains($p['sched'], 'Name (name, Text)'), 'field reference groups');
+        // P5: Close; a new form says what comes after the first save
+        check(preg_match('#id="toolbar-cancel".*?Close\s*</button>#s', $p['team']) && preg_match('#id="toolbar-cancel".*?Close\s*</button>#s', $p['new'])
+            && str_contains($p['new'], 'Save the form to add its questions and emails.'), 'Close; new form');
+        check(str_contains($p['student'], '<legend>Questions</legend>') && str_contains($p['student'], 'Add Question') && str_contains($p['team'], 'No questions yet.'), 'questions');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[P11 form type and moves] a fixed Form Type is refused; a form is not attached below itself; a move lists the forms that go with it and is refused while there are entries', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-p11-move');
+    $impact = fn (int $id, array $jform) => adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => $jform + ['id' => $id]])['data'] ?? [];
+    $row = fn (int $id) => one("SELECT relationship_type, parent_form_id FROM jos_regforms_form_definitions WHERE id = $id");
+    $student = ['title' => 'N51 Student', 'code' => 'student', 'max_instances' => 3, 'tournament_id' => $x['t']];
+    try {
+        // The Form Type stays: the student form has questions and an attached form
+        $d = $impact($x['student'], $student + ['relationship_type' => 'linked', 'parent_form_id' => $x['team']]);
+        check(in_array('The Form Type stays Sub-form: the form has 2 questions and 1 attached form. Make a new form of the other type instead.', $d['refusals'] ?? [], true), 'type refusal: ' . json_encode($d));
+        $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'linked', 'parent_form_id' => $x['team']]), ENT_QUOTES);
+        check(str_contains($page, 'The form was not saved. The Form Type stays Sub-form') && $row($x['student'])['relationship_type'] === 'sub_form', 'type saved');
+        // Not below itself
+        $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['family']]);
+        check(in_array('"N51 Family" is attached below this form, so this form cannot be attached to it.', $d['refusals'] ?? [], true), 'below itself: ' . json_encode($d));
+        editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['family']]);
+        check((int) $row($x['student'])['parent_form_id'] === $x['team'], 'attached below itself');
+        // A move: asks, names what moves with it, then the attached form follows
+        $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
+        check(($d['refusals'] ?? null) === [] && in_array(['title' => 'Attaching "N51 Student" to "N51 Sched":', 'lines' => ['These attached forms move with it: "N51 Family".']], $d['impacts'] ?? [], true), 'move impact: ' . json_encode($d));
+        check(!array_filter($impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['team']])['impacts'] ?? [], fn ($i) => str_starts_with($i['title'], 'Attaching')), 'no move, no impact');
+        editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
+        check((int) $row($x['student'])['parent_form_id'] === $x['sched'] && (int) $row($x['family'])['parent_form_id'] === $x['student'], 'moved');
+        $d = $impact($x['family'], ['title' => 'N51 Family', 'code' => 'family', 'relationship_type' => 'linked', 'parent_form_id' => $x['team'], 'tournament_id' => $x['t']]);
+        check(in_array(['title' => 'Attaching "N51 Family" to "N51 Team":', 'lines' => ['No other form is attached to it, so it moves alone.']], $d['impacts'] ?? [], true), 'moves alone: ' . json_encode($d));
+        editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['team']]);
+        check((int) $row($x['student'])['parent_form_id'] === $x['team'], 'moved back');
+        // Entries below it: the move is refused (a test entry counts too)
+        $now = date('Y-m-d H:i:s');
+        ins('regforms_submissions', ['uuid' => 'it-p11-' . bin2hex(random_bytes(8)), 'tournament_id' => $x['t'], 'form_definition_id' => $x['family'], 'status' => 'submitted', 'is_test' => 1, 'created' => $now, 'modified' => $now]);
+        $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
+        check(in_array('This form and the forms below it have 1 entry, made under an entry of "N51 Team". A form with entries stays where it is.', $d['refusals'] ?? [], true), 'entries: ' . json_encode($d));
+        $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]), ENT_QUOTES);
+        check(str_contains($page, 'A form with entries stays where it is.') && (int) $row($x['student'])['parent_form_id'] === $x['team'], 'moved with entries');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[P13 self-scheduling off] the save dialog says what turning it off removes; the save empties the schedule configuration; a save without the switch keeps it', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-p13-off');
+    $config = json_decode(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['sched']}")['schedule_config'], true);
+    $config['blockEvents'] = [['fullName' => 'Relay', 'abbreviation' => 'R', 'length' => 30, 'passingTime' => 10, 'timeslots' => [['day' => 'Sat', 'startTime' => '09:00', 'teams' => '1-3'], ['startTime' => '09:30', 'teams' => '4']]]];
+    $config['pairing'] = ['pairs' => [['main' => '1', 'alternate' => '2']], 'fieldIds' => [], 'allow' => ['overlapAfter' => true, 'apartAfter' => false, 'overlapBefore' => true]];
+    q("UPDATE jos_regforms_form_definitions SET schedule_config = " . dbq(json_encode($config)) . " WHERE id = {$x['sched']}");
+    $sched = ['title' => 'N51 Sched', 'code' => 'sched', 'relationship_type' => 'linked', 'parent_form_id' => $x['team'], 'tournament_id' => $x['t']];
+    try {
+        $d = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => $sched + ['id' => $x['sched'], 'self_scheduling' => 0]])['data'] ?? [];
+        check(in_array(['title' => 'Turning Self-scheduling off:', 'lines' => ['The schedule configuration is removed: 1 block event with 2 timeslots, 1 pair, no cutoff rules.', 'Turning it on again starts empty.']], $d['impacts'] ?? [], true), 'impact: ' . json_encode($d));
+        $d = adminJson($jar, $token, 'formdefinitions.saveImpact', ['jform' => $sched + ['id' => $x['sched'], 'self_scheduling' => 1]])['data'] ?? [];
+        check(!array_filter($d['impacts'] ?? [], fn ($i) => str_starts_with($i['title'], 'Turning')), 'on: no impact');
+        // A save that does not post the switch (e.g. an older page) keeps the configuration as it is
+        editorApply($jar, $token, 'formdefinition', $x['sched'], $sched);
+        check(json_decode(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['sched']}")['schedule_config'], true)['blockEvents'][0]['timeslots'][0]['day'] === 'Sat', 'kept (the stored day too)');
+        editorApply($jar, $token, 'formdefinition', $x['sched'], $sched + ['self_scheduling' => 0, 'schedule_config' => json_encode($config)]);
+        check(one("SELECT schedule_config FROM jos_regforms_form_definitions WHERE id = {$x['sched']}")['schedule_config'] === null, 'not removed');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[P10 form notes] a form\'s Notes: saved by the editor, exported (v14), imported, copied by Duplicate; an older file has none', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-p10-fnotes');
+    $A = '/administrator/index.php?option=com_regforms';
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-p10-fimp%' OR slug LIKE 'it-p10-fnotes-copy-%'");
+    $notesOf = fn (string $slug) => array_column(all("SELECT fd.code, fd.notes FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug LIKE " . dbq($slug) . " ORDER BY t.id DESC, fd.code"), 'notes', 'code');
+    try {
+        editorApply($jar, $token, 'formdefinition', $x['team'], ['title' => 'N51 Team', 'code' => 'team', 'relationship_type' => 'division', 'tournament_id' => $x['t'], 'notes' => "Coach parking\nlot C"]);
+        check(one("SELECT notes FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['notes'] === "Coach parking\nlot C", 'not saved');
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
+        $team = array_values(array_filter($data['form_definitions'], fn ($f) => $f['code'] === 'team'))[0];
+        check(($data['version'] ?? '') === EXPORT_VERSION && $team['notes'] === "Coach parking\nlot C", 'export: ' . json_encode([$data['version'] ?? null, $team['notes'] ?? null]));
+        $data['tournament']['slug'] = 'it-p10-fimp';
+        importDefinition($jar, $token, json_encode($data));
+        check(($notesOf('it-p10-fimp')['team'] ?? null) === "Coach parking\nlot C", 'import');
+        foreach ($data['form_definitions'] as &$f) {
+            unset($f['notes']);
+        }
+        unset($f);
+        $data['version'] = '13';
+        $data['tournament']['slug'] = 'it-p10-fimp-old';
+        importDefinition($jar, $token, json_encode($data));
+        check(($notesOf('it-p10-fimp-old')['team'] ?? null) === '', 'older file');
+        http('POST', "$A&task=tournament.duplicate&id={$x['t']}", [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        check(($notesOf('it-p10-fnotes-copy-%')['team'] ?? null) === "Coach parking\nlot C", 'duplicate');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-p10-fimp%' OR slug LIKE 'it-p10-fnotes-copy-%'");
     }
 });
 
