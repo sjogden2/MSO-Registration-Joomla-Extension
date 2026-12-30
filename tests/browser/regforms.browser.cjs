@@ -992,7 +992,8 @@ function collectErrors(page, sink) {
         // Tournament form tree: same row parts, same height as the definition editor's rows
         await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
         const tree = await rowsOf('#formDefinitionsList');
-        assert(tree.length >= 5 && tree.every((r) => r.title && ['Division', 'Sub-form', 'Linked'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
+        // N51: the first chip is the form's role
+        assert(tree.length >= 5 && tree.every((r) => r.title && ['Division', 'Students', 'Family form', 'Self-scheduling', 'Sub-form', 'Linked form'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
         assert(tree.every((r) => r.h === [...heights][0]), `form tree row heights ${json([...new Set(tree.map((r) => r.h))])}, editor rows ${[...heights][0]}`);
         await toolbar('tournament.cancel');
     });
@@ -1106,7 +1107,12 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         await admin.waitForTimeout(600);
         await admin.selectOption('#jform_status', 'open');
-        await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+        // N51: the fixture has setup warnings, so opening asks first
+        await admin.locator('#toolbar-apply button').click();
+        const opening = admin.locator('#saveImpactDialog[open]');
+        await opening.waitFor();
+        assert(/Opening with \d+ setup warning/.test(await opening.innerText()), 'opening dialog: ' + await opening.innerText());
+        await Promise.all([admin.waitForNavigation(), opening.locator('#saveImpactConfirm').click()]);
         await admin.waitForTimeout(600);
         assert(!(await notice()).includes('locked') && await admin.locator('#jform_title').getAttribute('readonly') === null, 'still locked after the status change');
         assert(await admin.locator('.form-def-delete-btn').count() === 4 && await admin.locator('a[href*="formdefinition.add"]').count() > 0, 'write controls not back');
