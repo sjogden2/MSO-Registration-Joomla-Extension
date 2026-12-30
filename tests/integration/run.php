@@ -5136,16 +5136,16 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         check($data['fill'] === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'stored setting not handed to the editor: ' . json_encode($data['fill']));
         $byId = array_column($data['sources'], null, 'id');
         check(isset($byId[$x['f_student']], $byId[$x['f_name']], $byId[$x['f_events']]) && !isset($byId[$x['f_photo']]), 'sources: ' . json_encode(array_keys($byId)));
-        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name / Text)'
+        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name)'
             && $byId[$x['f_student']]['type'] === 'TEXT', 'option: ' . json_encode($byId[$x['f_student']]));
         check($byId[$x['f_events']]['options'] === ['Pair Event', 'Solo Event'], 'choices: ' . json_encode($byId[$x['f_events']]));
         check($editorData($x['f_student'], $x['student'])['sources'] === [], 'a sub-form has no earlier form');
 
         // Own setting: its own form, another type, a mode that is not available, a sub-form question
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_photo_name'])]);
-        check(str_contains($out, 'Fill from of "Student (from the coach)" (Rules Permission): "Name for photos" ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'Prefill of "Student (from the coach)" (Rules Permission): "Name for photos" ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_bus'])]);
-        check(str_contains($out, '"Coming by bus?" is a Multiple Choice question and this one is Text; Fill from needs the same type.'), 'other type saved');
+        check(str_contains($out, '"Coming by bus?" is a Radio (single select) question and this one is Text; Prefill needs the same type.'), 'other type saved');
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_student'], 'copy')]);
         check(str_contains($out, 'choose how it fills ("Starting value", "Display only", "Write back").'), 'an unknown mode saved');
         check($fill($x['p_student']) === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'a refused setting was stored');
@@ -5153,7 +5153,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         check(str_contains($out, '"Team Name" ' . $msg), 'sub-form Fill from saved');
         // ... and a change to the source that breaks it: its type
         $out = $save($x['f_name'], ['field_type' => 'PARAGRAPH_TEXT']);
-        check(str_contains($out, 'Fill from of "Team (from the coach)" (Rules Permission): "Team Name" is a Paragraph Text question and this one is Text'), 'source type change saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'Prefill of "Team (from the coach)" (Rules Permission): "Team Name" is a Paragraph Text question and this one is Text'), 'source type change saved: ' . substr(strip_tags($out), 0, 300));
         $impact = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['p_team'], 'field_type' => 'TEXT', 'label' => 'Team (from the coach)',
             'name' => 'squad', 'field_config' => $cfg($x['f_photo_name'])]])['data'] ?? [];
         check(count(array_filter($impact['refusals'] ?? [], fn ($r) => str_contains($r, '"Name for photos" ' . $msg))) === 1, 'save preview: ' . json_encode($impact));
@@ -5188,8 +5188,8 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         http('GET', "$A&task=formdefinition.edit&id={$x['perm']}", null, [], $jar);
         $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['perm']}", null, [], $jar)['body'], ENT_QUOTES);
         http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['perm']], $token => 1], [], $jar);
-        check(str_contains($list, 'title="Starting value from "Student Name" (Rules Student)">Fill from Rules Student</span>'), 'no Fill from chip');
-        check(preg_match('/rf-error rf-fill-chip" title="Fill from of "Events \(from the coach\)"[^"]*: choose the question/', $list) === 1, 'no Fill broken chip');
+        check(str_contains($list, 'title="Starting value from "Student Name" (Rules Student)">Prefill from Rules Student</span>'), 'no Fill from chip');
+        check(preg_match('/rf-error rf-fill-chip" title="Prefill of "Events \(from the coach\)"[^"]*: choose the question/', $list) === 1, 'no Fill broken chip');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
@@ -5254,7 +5254,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             check($fillOf($tid, 'Team name (same code, no Fill from)') === ['fieldId' => $idOf($tid, 'Team Name'), 'mode' => 'start'], "v$v: code match not converted");
             check($fillOf($tid, 'Student (from the coach)') === null, "v$v: converted without a code match");
             check($fillOf($tid, 'Bus permission') === ['fieldId' => 0, 'mode' => 'start'], "v$v: different types not kept flagged: " . json_encode($fillOf($tid, 'Bus permission')));
-            check(str_contains($page, '"Bus permission" (Rules Permission) was filled from "Coming by bus?" (Rules Team) by its code; they are different types, so it no longer is. Its Fill from is kept, flagged'),
+            check(str_contains($page, '"Bus permission" (Rules Permission) was filled from "Coming by bus?" (Rules Team) by its code; they are different types, so it no longer is. Its Prefill is kept, flagged'),
                 "v$v: no type mismatch warning: " . substr(strip_tags($page), 0, 400));
         }
     } finally {
@@ -6167,7 +6167,7 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
         $teamFieldOf = fn (int $form) => one("SELECT team_field_id v FROM jos_regforms_form_definitions WHERE id = $form")['v'];
 
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_notes']));
-        check(str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Multiple Choice question'), 'a Text question was not refused');
+        check(str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Radio (single select) question'), 'a Text question was not refused');
         check((int) $teamFieldOf($x['team']) === $x['f_name'], 'a refused save changed the team field');
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_vol']));
         check(str_contains($page, 'The team field must be a question of this form.'), 'a question of another form was not refused');
@@ -6401,7 +6401,7 @@ $T('[P7 dashboard] one root form, no team field: today\'s table plus a column pe
 
         q("UPDATE jos_regforms_form_definitions SET team_field_id = {$x['f_notes']} WHERE id = {$x['team']}");
         $page = http('GET', $url, null, [], $jar)['body'];
-        check(str_contains($page, 'id="teamFieldProblem"') && str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Multiple Choice question'), 'stale team field not reported');
+        check(str_contains($page, 'id="teamFieldProblem"') && str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Radio (single select) question'), 'stale team field not reported');
         // ... and not used: the entries as without a team field
         check(array_column(overviewTable($page)['rows'], 'status') === array_fill(0, 5, ''), 'a stale team field was used: ' . json_encode(array_column(overviewTable($page)['rows'], 'status')));
     } finally {
@@ -6438,7 +6438,7 @@ $T('[P7 dashboard] the team field survives duplicate and export/import (remapped
         $data['form_definitions'][0]['team_field_ref'] = $x['f_notes'];
         $list = importDefinition($jar, $token, json_encode($data));
         $bad = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-overview-copy-%' ORDER BY id DESC LIMIT 1")['id'];
-        check($bad !== $imported && $teamFieldName($bad) === null && str_contains($list, 'its team field is not a Dropdown or Multiple Choice question'), 'bad import');
+        check($bad !== $imported && $teamFieldName($bad) === null && str_contains($list, 'its team field is not a Dropdown or Radio (single select) question'), 'bad import');
         http('POST', '/administrator/index.php?option=com_regforms&task=tournament.duplicate&id=' . $x['t'], [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
         $dup = (int) one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-overview-copy-copy-%' ORDER BY id DESC LIMIT 1")['id'];
         check($dup && $teamFieldName($dup) === 'team-name', 'duplicate: team field not remapped');
@@ -8212,7 +8212,7 @@ $T('[13b-1] multi-column question in the field editor: a broken table is refused
 
         // Fill from a question of another type is refused (Fill from between multi-column questions: [13b-5c])
         $page = $save(['table' => $good, 'fillFrom' => ['fieldId' => $x['f_note'], 'mode' => 'start']]);
-        check(str_contains($page, 'Fill from') && str_contains($page, 'Save failed'), 'Fill from not refused: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Prefill') && str_contains($page, 'Save failed'), 'Fill from not refused: ' . substr(strip_tags($page), 0, 400));
 
         // The save dialog: rows that saved answers use and the new table lacks
         $without = mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main']]);
@@ -8513,7 +8513,7 @@ $T('[13b-5c] Fill from between multi-column questions: refused unless the column
     $cfg = fn () => json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = $f")['field_config'], true);
     try {
         // Other codes, or another key column: refused
-        $refusal = 'Fill from of "Team again" (MC Follow-up): "Team" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.';
+        $refusal = 'Prefill of "Team again" (MC Follow-up): "Team" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.';
         $other = $mine;
         $other['columns'][0]['code'] = 'role';
         check(str_contains($save(['table' => $other, 'fillFrom' => $fill('start')]), $refusal), 'other codes not refused');
@@ -9600,6 +9600,87 @@ $T('[P10 form notes] a form\'s Notes: saved by the editor, exported (v14), impor
         check(($notesOf('it-p10-fnotes-copy-%')['team'] ?? null) === "Coach parking\nlot C", 'duplicate');
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-p10-fimp%' OR slug LIKE 'it-p10-fnotes-copy-%'");
+    }
+});
+
+/** The question editor page of a question ($id) or of a new one ($id = 0) on form $formId; left with Close. */
+function questionEditorPage(string $jar, string $token, int $id, int $formId): string
+{
+    $A = '/administrator/index.php?option=com_regforms';
+    http('GET', $id ? "$A&task=formfield.edit&id=$id&form_definition_id=$formId" : "$A&task=formfield.add&form_definition_id=$formId", null, [], $jar);
+    $raw = http('GET', "$A&view=formfield&layout=edit&id=$id&form_definition_id=$formId", null, [], $jar)['body'];
+    http('POST', $A, ['task' => 'formfield.cancel', 'jform' => ['id' => $id], 'form_definition_id' => $formId, $token => 1], [], $jar);
+
+    return $raw;
+}
+
+$T('[N24 question editor] the Question section beside Advanced settings (Question Code, Prefill, Conditional); type groups with Radio (single select) and no Rating (P27, P23); no raw JSON (P25); Schedule timeslots without Day (P15); Close; no untranslated key', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n24-question');
+    try {
+        $now = date('Y-m-d H:i:s');
+        $slot = ['length' => 30, 'timeslots' => [['day' => 'Sat', 'startTime' => '09:00', 'capacity' => 2]]];
+        q("UPDATE jos_regforms_form_fields SET field_config = " . dbq(json_encode($slot)) . " WHERE id = {$x['relay']}");
+        $header = ins('regforms_form_fields', ['form_definition_id' => $x['family'], 'field_type' => 'SECTION_HEADER', 'label' => 'About you', 'name' => 'about',
+            'required' => 0, 'sort_order' => 1, 'created' => $now, 'modified' => $now]);
+        foreach (['name' => [$x['name'], $x['student']], 'relay' => [$x['relay'], $x['sched']], 'header' => [$header, $x['family']], 'new' => [0, $x['family']]] as $what => [$id, $form]) {
+            $raw = questionEditorPage($jar, $token, $id, $form);
+            $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $raw);
+            check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), "$what: untranslated key " . ($m[0] ?? ''));
+            $p[$what] = html_entity_decode($raw, ENT_QUOTES);
+        }
+        [$main, $side] = explode('class="options-form rf-advanced"', $p['name'], 2) + [1 => ''];
+        check(str_contains($main, '<legend>Question</legend>') && str_contains($side, '<legend>Advanced settings</legend>'), 'sections');
+        foreach (['id="jform_name"', 'id="fillFromSource"', 'id="fillFromMode"', 'id="showRuleSource"', 'id="showRuleOp"', 'id="showRuleValue"'] as $f) {
+            check(str_contains($side, $f) && !str_contains($main, $f), "$f not in Advanced settings");
+        }
+        foreach (['id="jform_field_type"', 'id="jform_label"', 'id="jform_help_text"', 'id="jform_required'] as $f) {
+            check(str_contains($main, $f), "$f not in the Question section");
+        }
+        check(str_contains($side, '<h3 class="rf-advanced-heading">Prefill</h3>') && str_contains($side, '<h3 class="rf-advanced-heading">Conditional</h3>')
+            && !str_contains($p['name'], '<details id="fillFromDetails"') && !str_contains($p['name'], 'Show Only When'), 'Prefill and Conditional headings');
+        check(str_contains($side, 'Used in email placeholders: [[name]]. Empty: made from the Label.') && str_contains($main, 'Shown under the question on the form.')
+            && !str_contains($p['name'], 'rf-audience'), 'help texts');
+        // P27 groups and names; P23 no Rating
+        preg_match_all('#<optgroup label="([^"]+)">#', explode('</select>', explode('id="jform_field_type"', $p['name'], 2)[1], 2)[0], $g);
+        check($g[1] === ['Short answer', 'Choose', 'Tournament', 'Date and time', 'Scales and grids', 'Page layout'], 'groups: ' . json_encode($g[1]));
+        check(str_contains($p['name'], '<option value="MULTIPLE_CHOICE">Radio (single select)</option>') && !str_contains($p['name'], 'value="RATING"'), 'type names');
+        // P25: the config is a hidden input
+        check(preg_match('#<input type="hidden" name="jform\[field_config\]" id="jform_field_config"#', $p['name']) && !str_contains($p['name'], 'rawConfigDetails'), 'no raw JSON');
+        // P15: a stored day kept on its row, no Day input; P22: no Required for a section header
+        check(str_contains($p['relay'], 'data-day="Sat"') && !str_contains($p['relay'], 'ts-day') && str_contains($p['relay'], 'aria-label="Capacity"'), 'schedule timeslot row');
+        check(str_contains($p['header'], '<div id="requiredGroup" class="regforms-hidden">') && str_contains($p['name'], '<div id="requiredGroup">'), 'Required for a section header');
+        check(preg_match('#id="toolbar-cancel".*?Close\s*</button>#s', $p['name']) && preg_match('#id="toolbar-cancel".*?Close\s*</button>#s', $p['new']), 'Close');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[P23 P22 question types] a Rating question is refused by the editor and the import; a question with nothing to answer is saved not required; the schedule question keeps a stored day', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-p23-types');
+    $A = '/administrator/index.php?option=com_regforms';
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-p23-imp%'");
+    $save = fn (int $id, array $jform) => html_entity_decode(editorApply($jar, $token, 'formfield', $id, $jform + ['form_definition_id' => $x['family']], '&form_definition_id=' . $x['family']), ENT_QUOTES);
+    try {
+        $page = $save(0, ['field_type' => 'RATING', 'label' => 'Stars', 'name' => 'stars', 'required' => 1, 'field_config' => '{"min":1,"max":5}']);
+        check(str_contains($page, 'the type "RATING" is not offered any more') && rowCount('form_fields', "form_definition_id = {$x['family']} AND name = 'stars'") === 0, 'Rating saved');
+        $save(0, ['field_type' => 'SECTION_HEADER', 'label' => 'Part two', 'name' => 'part-two', 'required' => 1]);
+        check((int) (one("SELECT required FROM jos_regforms_form_fields WHERE form_definition_id = {$x['family']} AND name = 'part-two'")['required'] ?? -1) === 0, 'section header saved required');
+        // The editor posts a schedule timeslot without a day; the stored day comes back from the row (data-day), here posted as stored
+        $cfg = ['fullName' => 'Relay', 'abbreviation' => 'R', 'length' => 30, 'passingTime' => 0, 'timeslots' => [['day' => 'Sat', 'startTime' => '09:00', 'capacity' => 2]]];
+        editorApply($jar, $token, 'formfield', $x['relay'], ['form_definition_id' => $x['sched'], 'field_type' => 'SCHEDULE', 'label' => 'Relay', 'name' => 'relay', 'required' => 1,
+            'field_config' => json_encode($cfg)], '&form_definition_id=' . $x['sched']);
+        check((json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = {$x['relay']}")['field_config'], true)['timeslots'][0]['day'] ?? null) === 'Sat', 'stored day lost');
+        // Import: a Rating question in the file is refused, naming it
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
+        $data['tournament']['slug'] = 'it-p23-imp';
+        $data['form_definitions'][0]['fields'][] = ['field_type' => 'RATING', 'label' => 'Old stars', 'name' => 'old-stars', 'required' => 0, 'sort_order' => 9];
+        $out = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
+        check(str_contains($out, 'question "Old stars" has the type "RATING", which is not offered any more') && one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-p23-imp'") === null,
+            'Rating imported: ' . substr(strip_tags($out), 0, 300));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-p23-imp%'");
     }
 });
 

@@ -74,7 +74,7 @@ class HtmlView extends BaseHtmlView
             if ($f['fill'] !== null) {
                 $source = $check->fields[$f['fill']['fieldId']] ?? null;
                 $sources[$id] = [
-                    'chip' => $source ? 'Fill from ' . $check->formTitle($source['form']) : '',
+                    'chip' => $source ? Text::sprintf('COM_REGFORMS_FD_CHIP_PREFILL', $check->formTitle($source['form'])) : '',
                     'text' => $source ? (FillFrom::MODES[$f['fill']['mode']] ?? $f['fill']['mode']) . ' from "' . $source['label'] . '" (' . $check->formTitle($source['form']) . ')' : '',
                     'problem' => $problems['fill'][$id] ?? null,
                 ];

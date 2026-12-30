@@ -182,7 +182,7 @@ final class FillFrom
             [$q, $s] = [$rows[$pair['field']], $rows[$pair['source']]];
             $lines[] = '"' . $q->label . '" (' . $titles[(int) $q->form_definition_id] . ') was filled from "' . $s->label . '" ('
                 . $titles[(int) $s->form_definition_id] . ') by its code; they are different types, so it no longer is. '
-                . 'Its Fill from is kept, flagged: choose a question of the same type in the field editor, or remove it.';
+                . 'Its Prefill is kept, flagged: choose a question of the same type in the question editor, or remove it.';
         }
 
         return ['set' => count($result['set']) - count($lines), 'mismatch' => $lines];

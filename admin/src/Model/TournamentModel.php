@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
@@ -566,6 +567,18 @@ class TournamentModel extends AdminModel
             $data['form_definitions'][$i]['relationship_type'] = $rel;
         }
 
+        // Question types: only those the editor offers (P23: a Rating question is refused; Scale is the nearest type)
+        $types = FormfieldModel::getFieldTypes();
+        foreach ($data['form_definitions'] as $fdData) {
+            foreach (is_array($fdData['fields'] ?? null) ? $fdData['fields'] : [] as $fieldData) {
+                $type = (string) ($fieldData['field_type'] ?? 'TEXT');
+                if (!isset($types[$type])) {
+                    $this->setError(Text::sprintf('COM_REGFORMS_Q_TYPE_IMPORT_REFUSED', $fdData['title'] ?? '', $fieldData['label'] ?? '', $type));
+                    return false;
+                }
+            }
+        }
+
         // Block-event team lists and passing times are checked as the editors check them: a bad file is refused, not stored
         foreach ($data['form_definitions'] as $fdData) {
             $blockEvents = is_array($fdData['schedule_config']['blockEvents'] ?? null) ? $fdData['schedule_config']['blockEvents'] : [];
@@ -758,7 +771,7 @@ class TournamentModel extends AdminModel
                         $query->set($db->quoteName('team_field_id') . ' = ' . $teamFieldId);
                         $changed = true;
                     } else {
-                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": its team field is not a Dropdown or Multiple Choice question of the form in the file. Choose it in the form\'s settings.';
+                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": its team field is not a Dropdown or Radio (single select) question of the form in the file. Choose it in the form\'s settings.';
                     }
                 }
 

@@ -136,11 +136,11 @@ const SCREENS = (site, f) => {
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
         ['field editor (show rule whose choice is gone)', `${A}&task=formfield.edit&id=${f.rules.f_seat}&form_definition_id=${f.rules.student}`],
         ['form definition (Conditional and Rule broken chips)', `${A}&task=formdefinition.edit&id=${f.rules.student}`],
-        // Fill from (#79): the picker, a question that is not available, the Fill from / Fill broken chips
+        // Prefill (#79): the picker, a question that is not available, the Prefill / Prefill broken chips
         ['field editor (Fill from)', `${A}&task=formfield.edit&id=${f.fill.p_student}&form_definition_id=${f.fill.perm}`],
         ['field editor (Fill from, question not available)', `${A}&task=formfield.edit&id=${f.fill.p_team}&form_definition_id=${f.fill.perm}`],
         ['field editor (Fill from, choices the question lacks)', `${A}&task=formfield.edit&id=${f.fill.p_events}&form_definition_id=${f.fill.perm}`],
-        ['form definition (Fill from and Fill broken chips)', `${A}&task=formdefinition.edit&id=${f.fill.perm}`],
+        ['form definition (Prefill and Prefill broken chips)', `${A}&task=formdefinition.edit&id=${f.fill.perm}`],
         // Display only and Write back (#78, #80): the Write back warning, Required turned off, a recipient families can change
         ['field editor (Write back to an address that receives emails)', `${A}&task=formfield.edit&id=${f.oneCopy.w_coach}&form_definition_id=${f.oneCopy.perm}`],
         ['field editor (Display only)', `${A}&task=formfield.edit&id=${f.oneCopy.d_team}&form_definition_id=${f.oneCopy.perm}`],

@@ -10,36 +10,14 @@
             type="hidden"
             required="true"
         />
+        <!-- The groups and names come from FormfieldModel::GROUPS (the view fills them in) -->
         <field
             name="field_type"
-            type="list"
+            type="groupedlist"
             label="COM_REGFORMS_FIELD_TYPE"
             required="true"
-        >
-            <option value="TEXT">Text</option>
-            <option value="NUMBER">Number</option>
-            <option value="EMAIL">Email</option>
-            <option value="PHONE">Phone</option>
-            <option value="PARAGRAPH_TEXT">Paragraph Text</option>
-            <option value="MULTIPLE_CHOICE">Multiple Choice</option>
-            <option value="CHECKBOX">Checkboxes</option>
-            <option value="LIST">Dropdown</option>
-            <option value="MULTI_COLUMN">Dropdown (Several Columns)</option>
-            <option value="RANK">Rank (Sortable)</option>
-            <option value="GRID">Grid (Radio)</option>
-            <option value="CHECKBOX_GRID">Grid (Checkbox)</option>
-            <option value="SCALE">Scale</option>
-            <option value="RATING">Rating</option>
-            <option value="DATE">Date</option>
-            <option value="DATETIME">Date &amp; Time</option>
-            <option value="TIME">Time</option>
-            <option value="DURATION">Duration</option>
-            <option value="SECTION_HEADER">Section Header</option>
-            <option value="PAGE_BREAK">Page Break</option>
-            <option value="IMAGE">Image</option>
-            <option value="VIDEO">Video</option>
-            <option value="SCHEDULE">Schedule</option>
-        </field>
+            default="TEXT"
+        />
         <field
             name="label"
             type="text"
@@ -51,13 +29,13 @@
             name="name"
             type="text"
             label="COM_REGFORMS_FIELD_NAME"
-            description="COM_REGFORMS_FIELD_NAME_DESC"
             size="40"
         />
         <field
             name="help_text"
             type="textarea"
             label="COM_REGFORMS_FIELD_HELP_TEXT"
+            description="COM_REGFORMS_FIELD_HELP_TEXT_DESC"
             rows="2"
         />
         <field
@@ -70,19 +48,15 @@
             <option value="0">JNO</option>
             <option value="1">JYES</option>
         </field>
+        <!-- Written by media/js/formfield-editor.js from the type's editors (P25: no raw JSON box) -->
         <field
             name="options"
-            type="textarea"
-            label="COM_REGFORMS_FIELD_OPTIONS"
-            description="COM_REGFORMS_FIELD_OPTIONS_DESC"
-            rows="4"
+            type="hidden"
+            filter="raw"
         />
         <field
             name="field_config"
-            type="textarea"
-            label="COM_REGFORMS_FIELD_CONFIG"
-            description="COM_REGFORMS_FIELD_CONFIG_DESC"
-            rows="4"
+            type="hidden"
             filter="raw"
         />
     </fieldset>

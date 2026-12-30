@@ -8,6 +8,11 @@ window.RegForms = window.RegForms || {};
 RegForms.MultiColumnEditor = (function () {
     const MC = RegForms.MultiColumn;
     const SEPARATORS = { tab: '\t', comma: ',', semicolon: ';', pipe: '|' };
+    /** A language string (passed by the question editor's view) with %s / %d / %1$s filled in. */
+    const t = (key, ...args) => {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    };
 
     /** @param {{configTextarea: HTMLTextAreaElement}} opts */
     function init(opts) {
@@ -31,7 +36,8 @@ RegForms.MultiColumnEditor = (function () {
                 if (n > 0) row._limit = n;
             });
             if (!state.columns.length) {
-                state = { columns: [{ id: 1, label: 'Column 1', code: 'column-1' }], key: 1, rows: [], nextId: 2 };
+                const first = t('COM_REGFORMS_MC_COLUMN_N', 1);
+                state = { columns: [{ id: 1, label: first, code: MC.slug(first) }], key: 1, rows: [], nextId: 2 };
             }
             state.columns.forEach((c) => { if (c.code !== MC.slug(c.label)) codesByHand.add(c.id); });
         }
@@ -64,27 +70,27 @@ RegForms.MultiColumnEditor = (function () {
                 row.dataset.colId = String(c.id);
                 row.draggable = !locked;
                 const handle = el('span', 'drag-handle' + (locked ? ' regforms-hidden' : ''));
-                handle.title = 'Drag to reorder';
+                handle.title = t('COM_REGFORMS_TREE_DRAG');
                 handle.textContent = '\u2630';
                 const label = el('input', 'form-control form-control-sm rf-mc-label');
                 label.type = 'text';
                 label.value = c.label;
-                label.placeholder = 'Column label';
-                label.setAttribute('aria-label', 'Column label');
+                label.placeholder = t('COM_REGFORMS_MC_COLUMN_LABEL');
+                label.setAttribute('aria-label', t('COM_REGFORMS_MC_COLUMN_LABEL'));
                 const code = el('input', 'form-control form-control-sm rf-mc-code');
                 code.type = 'text';
                 code.value = c.code;
                 code.placeholder = 'code';
-                code.setAttribute('aria-label', 'Column code');
+                code.setAttribute('aria-label', t('COM_REGFORMS_MC_COLUMN_CODE'));
                 const keyWrap = el('label', 'rf-mc-key');
                 const key = el('input', 'form-check-input');
                 key.type = 'radio';
                 key.name = 'mc_key';
                 key.value = String(c.id);
                 key.checked = state.key === c.id;
-                keyWrap.append(key, el('span', '', 'Key'));
-                keyWrap.title = 'The key column identifies the row: its values are unique';
-                const remove = iconButton('icon-trash', 'Remove column');
+                keyWrap.append(key, el('span', '', t('COM_REGFORMS_MC_KEY')));
+                keyWrap.title = t('COM_REGFORMS_MC_KEY_TITLE');
+                const remove = iconButton('icon-trash', t('COM_REGFORMS_MC_REMOVE_COLUMN'));
                 row.append(handle, label, code, keyWrap, remove);
 
                 label.addEventListener('input', () => {
@@ -131,7 +137,7 @@ RegForms.MultiColumnEditor = (function () {
                 return;
             }
             const filled = state.rows.filter((r) => String(r[c.id] || '').trim() !== '').length;
-            if (filled && !window.confirm('Remove the column "' + (c.label || c.code) + '"? Its ' + filled + ' filled cell' + (filled === 1 ? '' : 's') + ' will be removed from the rows.')) {
+            if (filled && !window.confirm(t(filled === 1 ? 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM_1' : 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM', c.label || c.code, filled))) {
                 return;
             }
             state.columns = state.columns.filter((x) => x.id !== c.id);
@@ -155,17 +161,17 @@ RegForms.MultiColumnEditor = (function () {
             const tr = el('tr');
             tr.appendChild(el('th', 'rf-mc-handle-col'));
             state.columns.forEach((c) => {
-                const th = el('th', '', c.label || '(no label)');
+                const th = el('th', '', c.label || t('COM_REGFORMS_MC_NO_LABEL'));
                 th.scope = 'col';
                 if (c.id === state.key) {
                     th.appendChild(document.createTextNode(' '));
-                    th.appendChild(el('span', 'badge rf-chip rf-tag', 'Key'));
+                    th.appendChild(el('span', 'badge rf-chip rf-tag', t('COM_REGFORMS_MC_KEY')));
                 }
                 tr.appendChild(th);
             });
-            const limit = el('th', 'rf-mc-limit-col', 'Limit');
+            const limit = el('th', 'rf-mc-limit-col', t('COM_REGFORMS_MC_LIMIT'));
             limit.scope = 'col';
-            limit.title = 'How many entries may choose this row (empty: unlimited)';
+            limit.title = t('COM_REGFORMS_MC_LIMIT_TITLE');
             tr.appendChild(limit);
             tr.appendChild(el('th', 'rf-actions-col'));
             head.appendChild(tr);
@@ -176,7 +182,7 @@ RegForms.MultiColumnEditor = (function () {
             tr._row = row;
             const handleCell = el('td', 'rf-mc-handle-col');
             const handle = el('span', 'drag-handle' + (locked ? ' regforms-hidden' : ''));
-            handle.title = 'Drag to reorder';
+            handle.title = t('COM_REGFORMS_TREE_DRAG');
             handle.textContent = '\u2630';
             handleCell.appendChild(handle);
             tr.appendChild(handleCell);
@@ -185,7 +191,7 @@ RegForms.MultiColumnEditor = (function () {
                 const input = el('input', 'form-control form-control-sm rf-mc-cell');
                 input.type = 'text';
                 input.value = row[c.id] === undefined ? '' : row[c.id];
-                input.setAttribute('aria-label', c.label || 'Cell');
+                input.setAttribute('aria-label', c.label || t('COM_REGFORMS_MC_CELL'));
                 input.addEventListener('input', () => { row[c.id] = input.value; refresh(); });
                 td.appendChild(input);
                 tr.appendChild(td);
@@ -196,13 +202,13 @@ RegForms.MultiColumnEditor = (function () {
             limit.min = '0';
             limit.step = '1';
             limit.placeholder = '\u221e';
-            limit.setAttribute('aria-label', 'Limit');
+            limit.setAttribute('aria-label', t('COM_REGFORMS_MC_LIMIT'));
             limit.value = row._limit ? String(row._limit) : '';
             limit.addEventListener('input', () => { const n = parseInt(limit.value, 10); if (n > 0) row._limit = n; else delete row._limit; });
             limitCell.appendChild(limit);
             tr.appendChild(limitCell);
             const actions = el('td', 'rf-actions-col');
-            const remove = iconButton('icon-trash', 'Remove row');
+            const remove = iconButton('icon-trash', t('COM_REGFORMS_MC_REMOVE_ROW'));
             remove.addEventListener('click', () => {
                 state.rows.splice(state.rows.indexOf(row), 1);
                 tr.remove();
@@ -254,7 +260,7 @@ RegForms.MultiColumnEditor = (function () {
             const keep = select.value;
             select.textContent = '';
             state.columns.forEach((c) => {
-                const o = el('option', '', c.label || '(no label)');
+                const o = el('option', '', c.label || t('COM_REGFORMS_MC_NO_LABEL'));
                 o.value = String(c.id);
                 select.appendChild(o);
             });
@@ -271,9 +277,8 @@ RegForms.MultiColumnEditor = (function () {
 
         // ---- paste from a spreadsheet ----
         function pasteHelp() {
-            $('mcPasteHelp').textContent = 'One row per line, with the columns in this order: '
-                + state.columns.map((c) => c.label || '(no label)').join(', ')
-                + '. Copy the cells from your spreadsheet (separated by tabs).' + (state.columns.length === 1 ? ' With one column, each line is one row.' : '');
+            $('mcPasteHelp').textContent = t('COM_REGFORMS_MC_PASTE_HELP', state.columns.map((c) => c.label || t('COM_REGFORMS_MC_NO_LABEL')).join(', '))
+                + (state.columns.length === 1 ? t('COM_REGFORMS_MC_PASTE_HELP_ONE') : '');
         }
 
         /** Rows of pasted text, or {error}. */
@@ -285,8 +290,7 @@ RegForms.MultiColumnEditor = (function () {
                 if (lines[i].trim() === '') continue;
                 const cells = n === 1 ? [lines[i].trim()] : lines[i].split(SEPARATORS[separator]).map((c) => c.trim());
                 if (cells.length > n) {
-                    return { error: 'Line ' + (i + 1) + ' has ' + cells.length + ' cells, but the question has ' + n + ' column' + (n === 1 ? '' : 's')
-                        + '. Check the column separator, or add the columns first.' };
+                    return { error: t(n === 1 ? 'COM_REGFORMS_MC_PASTE_TOO_MANY_1' : 'COM_REGFORMS_MC_PASTE_TOO_MANY', i + 1, cells.length, n) };
                 }
                 const row = {};
                 state.columns.forEach((c, k) => { row[c.id] = cells[k] || ''; });

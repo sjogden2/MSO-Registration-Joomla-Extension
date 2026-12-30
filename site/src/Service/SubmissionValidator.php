@@ -450,7 +450,6 @@ class SubmissionValidator
                 break;
 
             case 'SCALE':
-            case 'RATING':
                 $min = (int) ($config['min'] ?? 1);
                 $max = (int) ($config['max'] ?? 5);
                 if (!ctype_digit($answer) || (int) $answer < $min || (int) $answer > $max) {

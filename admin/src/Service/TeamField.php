@@ -23,7 +23,7 @@ final class TeamField
             return 'The team field must be a question of this form.';
         }
         if (!in_array($field->field_type, self::TYPES, true)) {
-            return 'The team field "' . $field->label . '" must be a Dropdown, Dropdown (Several Columns) or Multiple Choice question (one choice per entry).';
+            return 'The team field "' . $field->label . '" must be a Dropdown, Dropdown (Several Columns) or Radio (single select) question (one choice per entry).';
         }
 
         return null;

@@ -54,8 +54,7 @@ RegForms.Responses = (function () {
             }
             case 'MULTIPLE_CHOICE':
             case 'CHECKBOX':
-            case 'SCALE':
-            case 'RATING': {
+            case 'SCALE': {
                 const els = Array.from(qEl.querySelectorAll('input[type="radio"], input[type="checkbox"]'));
                 return {
                     question: label,

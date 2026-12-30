@@ -31,12 +31,84 @@ class HtmlView extends BaseHtmlView
     protected $fieldTypes;
     protected $formDefinitionId;
 
+    /** The language strings media/js/formfield-editor.js and multi-column-editor.js build with. */
+    private const SCRIPT_KEYS = [
+        'COM_REGFORMS_Q_SCHED_PASSING',
+        'COM_REGFORMS_MC_CELL',
+        'COM_REGFORMS_MC_COLUMN_CODE',
+        'COM_REGFORMS_MC_COLUMN_LABEL',
+        'COM_REGFORMS_MC_COLUMN_N',
+        'COM_REGFORMS_MC_KEY',
+        'COM_REGFORMS_MC_KEY_TITLE',
+        'COM_REGFORMS_MC_LIMIT',
+        'COM_REGFORMS_MC_LIMIT_TITLE',
+        'COM_REGFORMS_MC_NO_LABEL',
+        'COM_REGFORMS_MC_PASTE_HELP',
+        'COM_REGFORMS_MC_PASTE_HELP_ONE',
+        'COM_REGFORMS_MC_PASTE_TOO_MANY',
+        'COM_REGFORMS_MC_PASTE_TOO_MANY_1',
+        'COM_REGFORMS_MC_REMOVE_COLUMN',
+        'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM',
+        'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM_1',
+        'COM_REGFORMS_MC_REMOVE_ROW',
+        'COM_REGFORMS_FD_BE_PASSING',
+        'COM_REGFORMS_FD_PASTE_REPLACE',
+        'COM_REGFORMS_Q_COND_CHOOSE_FIRST',
+        'COM_REGFORMS_Q_COND_COLUMN_GONE',
+        'COM_REGFORMS_Q_COND_COLUMN_GONE_TITLE',
+        'COM_REGFORMS_Q_COND_ERR_COLUMN',
+        'COM_REGFORMS_Q_COND_ERR_COLUMN_GONE',
+        'COM_REGFORMS_Q_COND_ERR_NOT_A_CHOICE',
+        'COM_REGFORMS_Q_COND_ERR_NOT_IN_COLUMN',
+        'COM_REGFORMS_Q_COND_ERR_OP',
+        'COM_REGFORMS_Q_COND_ERR_SOURCE',
+        'COM_REGFORMS_Q_COND_ERR_VALUE',
+        'COM_REGFORMS_Q_COND_NONE',
+        'COM_REGFORMS_Q_COND_NONE_EMPTY',
+        'COM_REGFORMS_Q_COND_NOT_A_CHOICE',
+        'COM_REGFORMS_Q_COND_NOT_IN_COLUMN',
+        'COM_REGFORMS_Q_COND_OP_MISFIT',
+        'COM_REGFORMS_Q_COND_SELECT_CHOICE',
+        'COM_REGFORMS_Q_COND_SELECT_COLUMN',
+        'COM_REGFORMS_Q_COND_SOURCE_GONE',
+        'COM_REGFORMS_Q_COND_SOURCE_GONE_TITLE',
+        'COM_REGFORMS_Q_MODE_DISPLAY_DESC',
+        'COM_REGFORMS_Q_MODE_START_DESC',
+        'COM_REGFORMS_Q_MODE_WRITEBACK_DESC',
+        'COM_REGFORMS_Q_NOT_AVAILABLE',
+        'COM_REGFORMS_Q_NOT_A_CHOICE',
+        'COM_REGFORMS_Q_NOT_A_CHOICE_TITLE',
+        'COM_REGFORMS_Q_OPTION_LIMIT',
+        'COM_REGFORMS_Q_OPTION_TEXT',
+        'COM_REGFORMS_Q_PREFILL_ERR_COLUMNS',
+        'COM_REGFORMS_Q_PREFILL_ERR_SOURCE',
+        'COM_REGFORMS_Q_PREFILL_MISSING_CHOICES',
+        'COM_REGFORMS_Q_PREFILL_NONE',
+        'COM_REGFORMS_Q_PREFILL_NONE_EMPTY',
+        'COM_REGFORMS_Q_PREFILL_SOURCE_GONE',
+        'COM_REGFORMS_Q_PREFILL_SOURCE_GONE_TITLE',
+        'COM_REGFORMS_Q_REMOVE_OPTION',
+        'COM_REGFORMS_Q_REPLACE_N',
+        'COM_REGFORMS_Q_REPLACE_N_1',
+        'COM_REGFORMS_Q_REPLACE_WARNING',
+        'COM_REGFORMS_Q_REPLACE_WARNING_1',
+        'COM_REGFORMS_Q_SCHED_FULL_NAME',
+        'COM_REGFORMS_Q_SHARED_ADD',
+        'COM_REGFORMS_Q_SHARED_NONE',
+        'COM_REGFORMS_Q_SHARED_NOTE',
+        'COM_REGFORMS_Q_SHARED_REMOVE',
+        'COM_REGFORMS_Q_SHARED_REMOVE_LABEL',
+        'COM_REGFORMS_TREE_DRAG',
+        'JCANCEL',
+        'JCLOSE',
+    ];
+
     public function display($tpl = null): void
     {
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
         $this->fieldTypes = FormfieldModel::getFieldTypes();
-        RegformsHelper::audienceLabel($this->form, 'help_text', RegformsHelper::AUDIENCE_FAMILIES);   // N41
+        $this->typeList();
 
         $this->formDefinitionId = $this->item->form_definition_id
             ?? Factory::getApplication()->getInput()->getInt('form_definition_id', 0);
@@ -48,6 +120,9 @@ class HtmlView extends BaseHtmlView
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.formfield-editor');
         RegformsHelper::useDirtyForm($this->getDocument(), 'formfield', 'formfields.saveImpact');
+        foreach (self::SCRIPT_KEYS as $key) {
+            Text::script($key);
+        }
 
         // Option capacity limits, keyed by option text (media/js/formfield-editor.js)
         $config = $this->item->field_config ?? null;
@@ -55,6 +130,7 @@ class HtmlView extends BaseHtmlView
         $db = Factory::getContainer()->get(DatabaseInterface::class);
         $this->getDocument()->addScriptOptions('com_regforms.formfield', [
             'optionLimits' => (object) ($config['optionLimits'] ?? []),
+            'noAnswerTypes' => FormfieldModel::NO_ANSWER_TYPES,
             // SCHEDULE "Full Event Name" (N9): choices of the form's Student Events Field; null = none set
             'scheduleEvents' => ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->formDefinitionId)),
             // Show only when (#6): the stored rule and the questions it may depend on
@@ -89,9 +165,7 @@ class HtmlView extends BaseHtmlView
                 }
             }
         }
-        $blocked = isset($check->scheduleRefs[$fieldId])
-            ? 'This question is the schedule\'s ' . $check->scheduleRefs[$fieldId] . ', which every team needs, so it cannot be shown only for some answers.'
-            : null;
+        $blocked = isset($check->scheduleRefs[$fieldId]) ? Text::sprintf('COM_REGFORMS_Q_COND_BLOCKED', $check->scheduleRefs[$fieldId]) : null;
 
         return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::OPS, 'blocked' => $blocked];
     }
@@ -105,7 +179,6 @@ class HtmlView extends BaseHtmlView
     private static function fillFromData(DatabaseInterface $db, int $formId, array $config): array
     {
         $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
-        $types = FormfieldModel::getFieldTypes();
         $earlier = $check->earlierForms($formId);
         $codes = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'name']))
@@ -121,7 +194,8 @@ class HtmlView extends BaseHtmlView
                         // A multi-column question: its column codes and key column's code (Fill from needs the same, 13b step 5c)
                         'columns' => $f['table'] !== null ? ['codes' => array_column($f['table']['columns'], 'code'),
                             'key' => MultiColumn::column($f['table'], (int) $f['table']['key'])['code'] ?? null] : null,
-                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
+                        // The code tells apart two questions with the same label (e.g. on two Conditional paths); the type always matches
+                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ')'];
                 }
             }
         }
@@ -171,6 +245,27 @@ class HtmlView extends BaseHtmlView
             'blocked' => empty($forms[$formId]['single']) ? SharedSlots::formProblem((string) ($forms[$formId]['title'] ?? '')) : null];
     }
 
+    /**
+     * The Question Type list in groups (P27, FormfieldModel::GROUPS). A stored type that is no longer offered (Rating)
+     * stays selected, named as stored, so the editor shows it; saving it is refused (FormfieldTable).
+     */
+    private function typeList(): void
+    {
+        $xml = new \SimpleXMLElement('<field name="field_type" type="groupedlist" label="COM_REGFORMS_FIELD_TYPE" required="true" default="TEXT"/>');
+        foreach (FormfieldModel::GROUPS as $groupKey => $types) {
+            $group = $xml->addChild('group');
+            $group->addAttribute('label', Text::_($groupKey));
+            foreach ($types as $type) {
+                $group->addChild('option', htmlspecialchars($this->fieldTypes[$type]['label']))->addAttribute('value', $type);
+            }
+        }
+        $stored = (string) ($this->item->field_type ?? '');
+        if ($stored !== '' && !isset($this->fieldTypes[$stored])) {
+            $xml->addChild('option', htmlspecialchars(Text::sprintf('COM_REGFORMS_TYPE_GONE', $stored)))->addAttribute('value', $stored);
+        }
+        $this->form->setField($xml, null, true, 'details');
+    }
+
     protected function addToolbar(): void
     {
         Factory::getApplication()->getInput()->set('hidemainmenu', true);
@@ -185,6 +280,6 @@ class HtmlView extends BaseHtmlView
         }
         ToolbarHelper::apply('formfield.apply');
         ToolbarHelper::save('formfield.save');
-        ToolbarHelper::cancel('formfield.cancel');
+        ToolbarHelper::cancel('formfield.cancel', 'JTOOLBAR_CLOSE');   // P5: Close everywhere
     }
 }

@@ -7,6 +7,8 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Filter\OutputFilter;
+use Joomla\CMS\Language\Text;
+use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\CodeRename;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
@@ -42,6 +44,17 @@ class FormfieldTable extends Table
         if (empty($this->field_type)) {
             $this->setError('Field type is required.');
             return false;
+        }
+
+        // Only the types the editor offers (P23: Rating is gone; a stored one is not saved again as Rating)
+        $types = FormfieldModel::getFieldTypes();
+        if (!isset($types[$this->field_type])) {
+            $this->setError(Text::sprintf('COM_REGFORMS_Q_TYPE_REFUSED', $this->field_type));
+            return false;
+        }
+        // P22: a question with nothing to answer is never required
+        if (in_array($this->field_type, FormfieldModel::NO_ANSWER_TYPES, true)) {
+            $this->required = 0;
         }
 
         if (empty($this->label)) {
@@ -145,7 +158,7 @@ class FormfieldTable extends Table
         // A form's team field stays a one-choice question (TeamField)
         if ((int) $this->id && !in_array($this->field_type, TeamField::TYPES, true)
             && ($forms = TeamField::formsUsing($db, (int) $this->id))) {
-            $this->setError('This question is the team field of "' . implode('", "', $forms) . '": it must stay a Dropdown or Multiple Choice question. Choose another team field in the form\'s settings first.');
+            $this->setError('This question is the team field of "' . implode('", "', $forms) . '": it must stay a Dropdown or Radio (single select) question. Choose another team field in the form\'s settings first.');
             return false;
         }
 

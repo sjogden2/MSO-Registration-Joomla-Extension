@@ -292,7 +292,6 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 | `GRID` | Radio grid table | — | `rows` (array), `columns` (array) | Matrix with radio per row. Stored `Row: Column | Row: Column` |
 | `CHECKBOX_GRID` | Checkbox grid table | — | `rows`, `columns` | Matrix with checkboxes. Stored `Row: A, B | Row: C` |
 | `SCALE` | Radio scale | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Linear scale |
-| `RATING` | Icon rating | — | `min`, `max`, `scaleLabelLow`, `scaleLabelHigh` | Star-style rating |
 | `DATE` | `<input type="date">` | — | — | |
 | `DATETIME` | `<input type="datetime-local">` | — | — | |
 | `TIME` | `<input type="time">` | — | — | |
