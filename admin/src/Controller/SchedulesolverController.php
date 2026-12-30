@@ -45,36 +45,39 @@ class SchedulesolverController extends BaseController
             return;
         }
 
+        $refused = fn (string $why) => $app->enqueueMessage(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_NOT_APPLIED', $why), 'error');
         try {
             TournamentLock::assertEditable(Factory::getContainer()->get('DatabaseDriver'), $id);
         } catch (\RuntimeException $e) {
-            $app->enqueueMessage('The proposal was not applied: ' . $e->getMessage(), 'error');
+            $refused($e->getMessage());
             return;
         }
         try {
             $r = $this->getModel()->applyProposal($id, $formId, $input->post->getString('fingerprint', ''), $keepOwn);
         } catch (ValidationException $e) {
-            $app->enqueueMessage('The proposal was not applied: ' . $e->getMessage(), 'error');
+            $refused($e->getMessage());
             return;
         } catch (\Throwable $e) {
-            $app->enqueueMessage('The proposal was not applied: an error occurred (reference ' . ErrorLog::error('Schedule Solver apply failed', $e) . '). Nothing was written.', 'error');
+            $refused(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_APPLY_ERROR', ErrorLog::error('Schedule Solver apply failed', $e)));
             return;
         }
 
-        $app->enqueueMessage(sprintf(
-            'Proposal applied to %d %s%s: %d %s written (%d replacing a different pick), %d cleared, %d set to "Will not participate", %d removed by show rules, %d new self-schedule %s. No emails were sent.%s',
-            $r['teams'], $r['teams'] === 1 ? 'team' : 'teams', ($r['forms'] ?? 1) > 1 ? ' of ' . $r['forms'] . ' forms solved together' : '',
-            $r['slots'], $r['slots'] === 1 ? 'timeslot' : 'timeslots', $r['changed'], $r['cleared'], $r['notParticipating'], $r['notShown'],
-            $r['newEntries'], $r['newEntries'] === 1 ? 'entry' : 'entries',
-            $r['pinsCleared'] ? ' ' . $r['pinsCleared'] . ($r['pinsCleared'] === 1 ? ' pin was' : ' pins were') . ' cleared.' : ''
-        ), 'success');
+        // One sentence per part, each from the language file (plural forms by count)
+        $teams = Text::plural('COM_REGFORMS_SCHEDULESOLVER_APPLIED_TEAMS', $r['teams']);
+        if (($r['forms'] ?? 1) > 1) {
+            $teams = Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_APPLIED_FORMS', $teams, $r['forms']);
+        }
+        $app->enqueueMessage(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_APPLIED', $teams,
+            Text::plural('COM_REGFORMS_SCHEDULESOLVER_APPLIED_SLOTS', $r['slots']), $r['changed'], $r['cleared'], $r['notParticipating'], $r['notShown'],
+            Text::plural('COM_REGFORMS_SCHEDULESOLVER_APPLIED_ENTRIES', $r['newEntries']))
+            . ($r['pinsCleared'] ? ' ' . Text::plural('COM_REGFORMS_SCHEDULESOLVER_APPLIED_PINS', $r['pinsCleared']) : ''), 'success');
     }
 
     /** POST (the pin dialog): pin one cell to a timeslot. Back to the solver page, which solves again around it. */
     public function pin(): void
     {
         $in = Factory::getApplication()->getInput();
-        $this->pinAction('The time was not pinned', fn (SchedulesolverModel $m, int $id, int $formId) => $m->setPin($id, $formId,
+        $this->pinAction('COM_REGFORMS_SCHEDULESOLVER_NOT_PINNED', fn (SchedulesolverModel $m, int $id, int $formId) => $m->setPin($id, $formId,
             $in->getInt('entry', 0), $in->getInt('field', 0), trim($in->post->getString('start', ''))));
     }
 
@@ -82,16 +85,15 @@ class SchedulesolverController extends BaseController
     public function unpin(): void
     {
         $in = Factory::getApplication()->getInput();
-        $this->pinAction('The pin was not removed', fn (SchedulesolverModel $m, int $id, int $formId) => $m->removePin($id, $formId,
+        $this->pinAction('COM_REGFORMS_SCHEDULESOLVER_NOT_UNPINNED', fn (SchedulesolverModel $m, int $id, int $formId) => $m->removePin($id, $formId,
             $in->getInt('entry', 0), $in->getInt('field', 0)));
     }
 
     /** POST (Clear pins): remove every pin of the form. */
     public function clearPins(): void
     {
-        $this->pinAction('The pins were not cleared', function (SchedulesolverModel $m, int $id, int $formId) {
-            $n = $m->clearPins($id, $formId);
-            Factory::getApplication()->enqueueMessage($n . ($n === 1 ? ' pin' : ' pins') . ' cleared.', 'success');
+        $this->pinAction('COM_REGFORMS_SCHEDULESOLVER_NOT_CLEARED', function (SchedulesolverModel $m, int $id, int $formId) {
+            Factory::getApplication()->enqueueMessage(Text::plural('COM_REGFORMS_SCHEDULESOLVER_PINS_CLEARED', $m->clearPins($id, $formId)), 'success');
         });
     }
 
@@ -117,12 +119,16 @@ class SchedulesolverController extends BaseController
         } catch (ValidationException $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         } catch (\Throwable $e) {
-            echo new JsonResponse(null, 'The times could not be read (reference ' . ErrorLog::error('Schedule Solver pin options failed', $e) . ').', true);
+            echo new JsonResponse(null, Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_TIMES_ERROR', ErrorLog::error('Schedule Solver pin options failed', $e)), true);
         }
         $app->close();
     }
 
-    /** Token, core.edit and a tournament that is not hidden, then $action; back to the solver page with the outcome. */
+    /**
+     * Token, core.edit and a tournament that is not hidden, then $action; back to the solver page with the outcome
+     * ($refused: the language key of "…was not done: %s"). The page solves again around the pins (the admin is
+     * working on a proposal).
+     */
     private function pinAction(string $refused, callable $action): void
     {
         $this->checkToken();
@@ -130,7 +136,7 @@ class SchedulesolverController extends BaseController
         $in = $app->getInput();
         $id = $in->getInt('id', 0);
         $formId = $in->getInt('form_id', 0);
-        $this->setRedirect($this->pageUrl($id, $formId, $in->getBool('keep', false)));
+        $this->setRedirect($this->pageUrl($id, $formId, $in->getBool('keep', false), true));
         try {
             $this->assertMayEdit();
             if (($locked = TournamentLock::lockError(Factory::getContainer()->get('DatabaseDriver'), $id)) !== null) {
@@ -138,9 +144,9 @@ class SchedulesolverController extends BaseController
             }
             $action($this->getModel(), $id, $formId);
         } catch (ValidationException $e) {
-            $app->enqueueMessage($refused . ': ' . $e->getMessage(), 'error');
+            $app->enqueueMessage(Text::sprintf($refused, $e->getMessage()), 'error');
         } catch (\Throwable $e) {
-            $app->enqueueMessage($refused . ': an error occurred (reference ' . ErrorLog::error('Schedule Solver pin failed', $e) . ').', 'error');
+            $app->enqueueMessage(Text::sprintf($refused, Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_PIN_ERROR', ErrorLog::error('Schedule Solver pin failed', $e))), 'error');
         }
     }
 
@@ -152,8 +158,10 @@ class SchedulesolverController extends BaseController
         }
     }
 
-    private function pageUrl(int $id, int $formId, bool $keepOwn): string
+    /** The solver page; $solve: solved (Q4: opened without it, the page shows the stored picks) */
+    private function pageUrl(int $id, int $formId, bool $keepOwn, bool $solve = false): string
     {
-        return Route::_('index.php?option=com_regforms&view=schedulesolver&id=' . $id . ($formId ? '&form_id=' . $formId : '') . ($keepOwn ? '&keep=1' : ''), false);
+        return Route::_('index.php?option=com_regforms&view=schedulesolver&id=' . $id . ($formId ? '&form_id=' . $formId : '') . ($keepOwn ? '&keep=1' : '')
+            . ($solve ? '&solve=1' : ''), false);
     }
 }

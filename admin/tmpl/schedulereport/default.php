@@ -65,7 +65,7 @@ foreach ($report['teams'] ?? [] as $t) {
     <?php endif; ?>
 
     <?php if ($form && $report) : ?>
-        <p class="text-muted small mb-2" id="reportSummary">
+        <p class="mb-2" id="reportSummary">
             <?php echo $this->escape($form->title); ?><?php echo $data['variant'] === 'availability' ? ' (' . Text::_('COM_REGFORMS_SCHEDULEREPORT_AVAILABILITY') . ')' : ''; ?>:
             <?php echo Text::sprintf('COM_REGFORMS_SCHEDULEREPORT_SUMMARY', (int) $totals['teams'], (int) $totals['submitted']); ?>
             <?php foreach ($chips as $type => [, , $count]) : ?>

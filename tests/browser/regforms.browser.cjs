@@ -1954,7 +1954,7 @@ function collectErrors(page, sink) {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--pins-fixture', 'browser-pins'));
         try {
-            const url = `${SITE}/administrator/index.php?option=com_regforms&view=schedulesolver&id=${x.t}`;
+            const url = `${SITE}/administrator/index.php?option=com_regforms&view=schedulesolver&solve=1&id=${x.t}`;
             await admin.goto(url);
             const cell = (team, field) => admin.locator(`.schedulesolver-table tr[data-team="${team}"] td[data-event="${field}"]`);
             assert((await cell(1, x.f_oral).locator('.ss-slot').innerText()) === 'Mon 10:00', 'free proposal');
@@ -1970,6 +1970,8 @@ function collectErrors(page, sink) {
             assert((await cell(1, x.f_oral).innerText()).replace(/\s+/g, ' ').startsWith('Mon 09:00'), 'pinned: ' + await cell(1, x.f_oral).innerText());
             assert(await cell(1, x.f_oral).locator('.rf-error').getAttribute('title') === '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.', 'Breaks a rule');
             assert(await admin.locator('#solverPins tbody tr').count() === 1, 'Pinned times');
+            // N22: open while a pin breaks a rule, the count in its heading
+            assert(await admin.locator('#solverPins').evaluate((d) => d.open) && (await admin.locator('#solverPins > summary').innerText()).replace(/\s+/g, ' ').trim() === 'Pinned times (1) 1 breaks a rule', 'Pinned times heading: ' + await admin.locator('#solverPins > summary').innerText());
             // Remove from the dialog
             await cell(1, x.f_oral).locator('.ss-pick').click();
             await admin.locator('#pinDialogRemove:not([hidden])').waitFor({ timeout: 30000 });
@@ -1981,6 +1983,10 @@ function collectErrors(page, sink) {
             await admin.locator('.schedulesolver-pin-time input[value="Mon 09:00"]').check();
             await Promise.all([admin.waitForNavigation(), admin.click('#pinDialogPin')]);
             assert((await cell(1, x.f_mock).locator('.ss-slot').innerText()) === 'Mon 09:30' && (await cell(2, x.f_mock).locator('.ss-slot').innerText()) === 'Mon 09:00', 'team 1 moves out of the pinned place');
+            // N22: a pin that breaks nothing leaves the list closed; it opens on a click
+            assert(!(await admin.locator('#solverPins').evaluate((d) => d.open)) && (await admin.locator('#solverPins > summary').innerText()).trim() === 'Pinned times (1)', 'closed list');
+            assert(!(await admin.locator('#clearPinsBtn').isVisible()), 'Clear pins shown in the closed list');
+            await admin.locator('#solverPins > summary').click();
             await admin.click('#clearPinsBtn');
             await Promise.all([admin.waitForNavigation(), admin.click('#clearPinsDialog button[type=submit]')]);
             assert(await admin.locator('#solverPins').count() === 0, 'cleared');
@@ -2223,8 +2229,21 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar a:has-text("Schedule Solver"), #toolbar button:has-text("Schedule Solver")').first().click()]);
         assert(admin.url().includes('view=schedulesolver') && admin.url().includes('id=' + x.t), 'toolbar link went to ' + admin.url());
+        // Q4: opened, the page shows the stored picks; Solve proposes (P37: the status says how long it took)
+        assert(await admin.locator('#solveBtn').isVisible() && await admin.locator('#applyProposalBtn').count() === 0
+            && await admin.locator('.ss-cell.ss-assigned, .ss-cell.ss-infeasible').count() === 0, 'solved on opening');
+        assert((await admin.locator('#solverSummary').innerText()).includes("the picks stored in the teams' entries"), 'stored status');
+        await Promise.all([admin.waitForNavigation(), admin.click('#solveBtn')]);
+        assert(admin.url().includes('solve=1'), 'Solve went to ' + admin.url());
+        assert(/^Solved in \d+\.\d seconds\. /.test((await admin.locator('#solverSummary').innerText()).trim())
+            && (await admin.locator('#solverSummary').innerText()).includes('Nothing is saved until you Apply.'), 'solved status: ' + await admin.locator('#solverSummary').innerText());
         assert(await admin.locator('tr[data-team]').count() === 4, 'teams in the grid: ' + await admin.locator('tr[data-team]').count());
         assert(await admin.locator('.ss-cell.ss-infeasible').count() === 1 && await admin.locator('.ss-cell.ss-absent').count() === 3, 'cells: infeasible/absent');
+        // N21: the cell that could not be placed is tinted as an error; one that differs from the stored pick is a notice
+        assert(await admin.locator('.ss-cell.ss-infeasible.ss-sev-error').count() === 1, 'error tint');
+        const notice = admin.locator('.ss-cell.ss-mismatch').first();
+        assert(await notice.count() === 1 && await notice.evaluate((c) => getComputedStyle(c).backgroundColor) === await admin.locator('.ss-cell.ss-assigned:not(.ss-mismatch)').first().evaluate((c) => getComputedStyle(c).backgroundColor)
+            && await notice.evaluate((c) => getComputedStyle(c, '::after').borderRightStyle) === 'solid', 'the notice is not tinted, and has its mark');
         assert(await admin.locator('.badge.rf-chip.rf-pending', { hasText: 'Partial' }).count() === 1, 'no Partial chip');
 
         await admin.locator('#applyProposalBtn').click();
@@ -2239,7 +2258,27 @@ function collectErrors(page, sink) {
         await Promise.all([admin.waitForNavigation(), admin.locator('#applyProposalConfirm').click()]);
         const msg = await admin.locator('joomla-alert[type="success"], .alert-success').first().innerText();
         assert(msg.includes('Proposal applied to 4 teams') && msg.includes('No emails were sent.'), 'message: ' + msg);
+        // Back on the stored picks; solved again, nothing is left to apply
+        assert(await admin.locator('#solveBtn').isVisible(), 'after Apply: the stored picks');
+        await Promise.all([admin.waitForNavigation(), admin.click('#solveBtn')]);
         assert(await admin.locator('#applyProposalBtn').count() === 0 && await admin.locator('text=Nothing to apply').count() === 1, 'Apply still offered');
+
+        // P38 at phone width: the page title wraps instead of widening the page; the team column stays in view
+        const size = admin.viewportSize();
+        await admin.setViewportSize({ width: 390, height: 900 });
+        try {
+            for (const view of ['schedulesolver&solve=1', 'schedulereport']) {
+                await admin.goto(`${A}&view=${view}&id=${x.t}`);
+                const m = await admin.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+                assert(m.sw <= m.cw, `${view}: the page is ${m.sw} px wide at ${m.cw}`);
+                const wrap = admin.locator('.schedulesolver-table-wrap');
+                await wrap.evaluate((w) => { w.scrollLeft = w.scrollWidth; });
+                const [w, th] = await Promise.all([wrap.boundingBox(), admin.locator('tbody th.ss-sticky-col').first().boundingBox()]);
+                assert(Math.abs(th.x - w.x) <= 2, `${view}: the team column scrolled away (${th.x} vs ${w.x})`);
+            }
+        } finally {
+            await admin.setViewportSize(size);
+        }
         assert(await admin.locator('.ss-cell.ss-mismatch').count() === 0, 'differences left after applying');
     });
 
@@ -3745,7 +3784,7 @@ function collectErrors(page, sink) {
         try {
             run('--field-config', String(x.b.boom), json({ ...config(x.b.boom), sharedWith: [x.c.boom] }));
             run('--field-config', String(x.c.boom), json({ ...config(x.c.boom), sharedWith: [x.b.boom] }));
-            await admin.goto(`${A}&view=schedulesolver&id=${x.t}&form_id=${x.b.sched}`);
+            await admin.goto(`${A}&view=schedulesolver&solve=1&id=${x.t}&form_id=${x.b.sched}`);
             const runLine = (await admin.locator('#solverRun').innerText()).replace(/\s+/g, ' ');
             assert(runLine === 'Solved together with "C Schedule", which share timeslots with it: 3 events placed and 1 not placed in all. No schedule places more required events, or more events in all with as many required ones.', 'run line: ' + runLine);
             assert(!(await admin.locator('#solverSummary').innerText()).includes('No schedule places more'), 'the proof is the run\'s, not on the form\'s line');
@@ -3795,7 +3834,7 @@ function collectErrors(page, sink) {
             assert(config(x.b.boom).timePreference === 'cluster', 'B: ' + JSON.stringify(config(x.b.boom)));
             assert(config(x.c.boom).timePreference === 'cluster', 'C follows: ' + JSON.stringify(config(x.c.boom)));
             assert(await admin.locator('#schedTimePreference').inputValue() === 'cluster', 'shown again after the save');
-            await admin.goto(`${A}&view=schedulesolver&id=${x.t}&form_id=${x.b.sched}`);
+            await admin.goto(`${A}&view=schedulesolver&solve=1&id=${x.t}&form_id=${x.b.sched}`);
             const chip = admin.locator('thead .ss-cluster');
             assert(await chip.count() === 1 && await chip.isVisible(), 'cluster chip');
             assert(/^Timeslot Use: Cluster \(as few timeslots as possible, without gaps\)\. This proposal uses \d+ of 3 timeslots/.test(await chip.getAttribute('title')), 'chip title: ' + await chip.getAttribute('title'));
