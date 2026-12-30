@@ -1,17 +1,30 @@
 /**
- * Form Definition Editor — handles relationship type toggle, code auto-generation,
- * and schedule configuration UI in the admin form definition edit page: block-event team lists are
+ * Form editor — Form Type toggles, code auto-generation, and the schedule configuration: block-event team lists are
  * checked as typed (RegForms.TeamList; the server repeats the check on save) and counted against the
- * teams that registered a student for the event (formdefinitions.teamRegistrations, U12).
+ * teams that registered a student for the event (formdefinitions.teamRegistrations, U12). Every string comes from the
+ * language file (Text::script in the view); new rows are cloned from the page's <template>s.
  */
 document.addEventListener('DOMContentLoaded', function() {
-    const DEFAULT_EVENT_LENGTH = 30;
-    const DEFAULT_PASSING_TIME = 10;
+    /** A language string with %s / %d / %1$s filled in. */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
+    /** KEY_1 for one, KEY_0 for none when the language file has it, KEY otherwise; the count filled in. */
+    function plural(key, n) {
+        const k = n === 1 ? key + '_1' : (n === 0 && Joomla.Text._(key + '_0', '') ? key + '_0' : key);
+        return t(k, n);
+    }
+    /** A copy of a <template> of the page (its first element). */
+    function fromTemplate(id) {
+        return document.getElementById(id).content.firstElementChild.cloneNode(true);
+    }
 
     const relType = document.getElementById('jform_relationship_type');
     const parentGroup = document.getElementById('parentFormGroup');
     const maxInstancesGroup = document.getElementById('maxInstancesGroup');
     const teamFieldGroup = document.getElementById('teamFieldGroup');
+    const descriptionGroup = document.getElementById('descriptionGroup');
     // Max Entries is required for a sub-form (P9: no default)
     const maxInput = document.getElementById('jform_max_instances');
     const syncMaxRequired = () => {
@@ -27,15 +40,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'division');
             if (maxInstancesGroup) maxInstancesGroup.classList.toggle('regforms-hidden', relType.value !== 'sub_form');
             if (teamFieldGroup) teamFieldGroup.classList.toggle('regforms-hidden', relType.value !== 'division');
-            // N41: a sub-form's description is not shown to families
-            const chip = document.querySelector('#jform_description-lbl .rf-audience');
-            if (chip) {
-                const none = relType.value === 'sub_form';
-                chip.dataset.audience = none ? 'none' : 'families';
-                chip.textContent = Joomla.Text._(none ? 'COM_REGFORMS_AUDIENCE_NONE' : 'COM_REGFORMS_AUDIENCE_FAMILIES');
-                if (none) chip.title = Joomla.Text._('COM_REGFORMS_AUDIENCE_NONE_DESC');
-                else chip.removeAttribute('title');
-            }
+            // P10: families never see a sub-form's description
+            if (descriptionGroup) descriptionGroup.classList.toggle('regforms-hidden', relType.value === 'sub_form');
+            document.querySelectorAll('#formTypeHelp [data-type]').forEach((s) => s.classList.toggle('regforms-hidden', s.dataset.type !== relType.value));
         });
     }
 
@@ -72,37 +79,33 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // --- Schedule Configuration ---
-    const enableSchedCb = document.getElementById('enableScheduleConfig');
+    // --- Schedule Configuration: on while Self-scheduling is Yes (P13) ---
+    const schedRadios = document.querySelectorAll('input[name="jform[self_scheduling]"]');
+    const schedOn = () => document.querySelector('input[name="jform[self_scheduling]"]:checked')?.value === '1';
     const schedSection = document.getElementById('scheduleConfigSection');
     const schedHidden = document.getElementById('jform_schedule_config');
     const blockContainer = document.getElementById('blockEventsContainer');
     const addBlockBtn = document.getElementById('addBlockEventBtn');
 
-    if (enableSchedCb && schedSection) {
-        enableSchedCb.addEventListener('change', function() {
-            schedSection.classList.toggle('regforms-hidden', !this.checked);
-            // Collapsed by default on load; opened when the admin enables it
+    if (schedSection) {
+        schedRadios.forEach((r) => r.addEventListener('change', function() {
+            schedSection.classList.toggle('regforms-hidden', !schedOn());
+            // Collapsed by default on load; opened when the admin turns it on
             const details = document.getElementById('scheduleConfigDetails');
-            if (this.checked && details) details.open = true;
-            if (!this.checked && schedHidden) {
+            if (schedOn() && details) details.open = true;
+            if (!schedOn() && schedHidden) {
                 schedHidden.value = '';
             }
-        });
+        }));
     }
 
+    /** A timeslot row (P15: no Day input; a stored day stays in data-day and is saved as it was). */
     function createTimeslotRow(day, time, teams) {
-        const row = document.createElement('div');
-        row.className = 'timeslot-row rf-dense-row';
-        row.innerHTML = `
-            <input type="time" class="form-control form-control-sm ts-time ts-time-input">
-            <input type="text" class="form-control form-control-sm ts-teams" placeholder="Team IDs, e.g. 1-15, 22, 63-87">
-            <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)">
-            <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-timeslot-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
+        const row = fromTemplate('tplTimeslotRow');
         // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
         row.querySelector('.ts-time').value = time || '';
         row.querySelector('.ts-teams').value = teams || '';
-        row.querySelector('.ts-day').value = day || '';
+        row.dataset.day = day || '';
         return row;
     }
 
@@ -127,8 +130,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const time = (cols[0] || '').trim();
             const teams = (cols[1] || '').trim();
-            const day = (cols[2] || '').trim();
-            list.appendChild(createTimeslotRow(day, time, teams));
+            list.appendChild(createTimeslotRow('', time, teams));
         });
 
         const panel = card.querySelector('.be-paste-panel');
@@ -138,59 +140,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function createBlockEventCard() {
-        const card = document.createElement('div');
-        card.className = 'card mb-3 block-event-entry';
-        card.innerHTML = `
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <h6 class="mb-0">Block Event</h6>
-                    <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-block-event-btn" title="Remove block event" aria-label="Remove block event"><span class="icon-trash" aria-hidden="true"></span></button>
-                </div>
-                <div class="row mb-2">
-                    <div class="col-md-4">
-                        <label class="form-label">Full Name</label>
-                        <div class="rf-event-select">
-                            <select class="form-select be-fullName" aria-label="Full Name" data-value=""></select>
-                        </div>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Abbreviation</label>
-                        <input type="text" class="form-control be-abbreviation" value="">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Length (min)</label>
-                        <input type="number" class="form-control be-length" value="${DEFAULT_EVENT_LENGTH}" min="1">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label">Passing Time (min)</label>
-                        <input type="number" class="form-control be-passingTime" value="${DEFAULT_PASSING_TIME}" min="0">
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-12">
-                        <label class="form-label">Timeslots</label>
-                        <p class="small text-muted mb-1 be-team-summary" aria-live="polite"></p>
-                        <div class="be-timeslot-list"></div>
-                        <div class="mt-1 d-flex gap-2">
-                            <button type="button" class="btn btn-sm rf-btn add-timeslot-btn">
-                                <span class="icon-plus" aria-hidden="true"></span> Add Timeslot
-                            </button>
-                            <button type="button" class="btn btn-sm rf-btn toggle-be-paste-btn">
-                                <span class="icon-clipboard" aria-hidden="true"></span> Paste from Spreadsheet
-                            </button>
-                        </div>
-                        <div class="be-paste-panel rf-panel mt-2 p-2 rounded regforms-hidden">
-                            <p class="small text-muted mb-1">Paste timeslots: columns are Time, Teams, Day (Teams and Day optional), tab-separated as copied from a spreadsheet.</p>
-                            <textarea class="form-control form-control-sm be-paste-input" rows="3" placeholder="09:00&#9;1-15, 22&#9;Mon"></textarea>
-                            <div class="mt-1 d-flex gap-2">
-                                <button type="button" class="btn btn-sm btn-primary be-paste-replace-btn"><span class="icon-upload" aria-hidden="true"></span> Replace</button>
-                                <button type="button" class="btn btn-sm rf-btn be-paste-append-btn"><span class="icon-plus" aria-hidden="true"></span> Append</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>`;
-        return card;
+        return fromTemplate('tplBlockEvent');
     }
 
     if (addBlockBtn && blockContainer) {
@@ -213,13 +163,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const addTs = e.target.closest('.add-timeslot-btn');
             if (addTs) {
-                const list = addTs.closest('.col-12').querySelector('.be-timeslot-list');
+                const list = addTs.closest('.rf-be-timeslots').querySelector('.be-timeslot-list');
                 list.appendChild(createTimeslotRow('', '', ''));
                 return;
             }
             const togglePaste = e.target.closest('.toggle-be-paste-btn');
             if (togglePaste) {
-                const panel = togglePaste.closest('.col-12').querySelector('.be-paste-panel');
+                const panel = togglePaste.closest('.rf-be-timeslots').querySelector('.be-paste-panel');
                 panel.classList.toggle('regforms-hidden');
                 return;
             }
@@ -241,7 +191,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function serializeScheduleConfig() {
-        if (!enableSchedCb || !enableSchedCb.checked) {
+        if (!schedOn()) {
             if (schedHidden) schedHidden.value = '';
             return;
         }
@@ -260,7 +210,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const timeslots = [];
             card.querySelectorAll('.timeslot-row').forEach(function(row) {
-                const day = row.querySelector('.ts-day')?.value?.trim() || '';
+                const day = (row.dataset.day || '').trim();
                 const time = row.querySelector('.ts-time')?.value?.trim() || '';
                 const teams = row.querySelector('.ts-teams')?.value?.trim() || '';
                 if (time) {
@@ -316,7 +266,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     /** The names the server would refuse (ScheduleEvents::blockEventErrors), for the block events that are saved. */
     function eventNameProblems() {
-        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        if (!schedOn()) return [];
         const problems = [];
         let n = 0;
         document.querySelectorAll('.block-event-entry').forEach(function(card) {
@@ -339,12 +289,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const solverCutoffs = document.getElementById('solverCutoffsContainer');
 
     function cutoffRow() {
-        const row = document.createElement('div');
-        row.className = 'rf-dense-row solver-cutoff-row';
-        row.innerHTML = `<input type="number" class="form-control form-control-sm solver-team-input sc-maxTeam" min="1" step="1" placeholder="Highest team number" aria-label="Highest team number">
-               <input type="time" class="form-control form-control-sm ts-time-input sc-latestStart" aria-label="Latest start">
-               <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-solver-row-btn" title="Remove cutoff rule" aria-label="Remove cutoff rule"><span class="icon-trash" aria-hidden="true"></span></button>`;
-        return row;
+        return fromTemplate('tplCutoffRow');
     }
     if (solverCutoffs) {
         document.getElementById('addSolverCutoffBtn')?.addEventListener('click', function() { solverCutoffs.appendChild(cutoffRow()); });
@@ -366,7 +311,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     /** SolverConfig::errors() */
     function solverProblems() {
-        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        if (!schedOn()) return [];
         const problems = [];
         readSolverConfig().teamCutoffs.forEach(function(r, i) {
             const what = 'Cutoff rule ' + (i + 1);
@@ -389,12 +334,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (pairRows) {
         document.getElementById('addPairBtn')?.addEventListener('click', function() {
-            const row = document.createElement('div');
-            row.className = 'pair-row rf-dense-row';
-            row.innerHTML = `<input type="text" class="form-control form-control-sm solver-team-input pr-main" placeholder="Main team" aria-label="Main team">
-               <input type="text" class="form-control form-control-sm solver-team-input pr-alt" placeholder="Alternate team" aria-label="Alternate team">
-               <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-pair-row-btn" title="Remove pair" aria-label="Remove pair"><span class="icon-trash" aria-hidden="true"></span></button>`;
-            pairRows.appendChild(row);
+            pairRows.appendChild(fromTemplate('tplPairRow'));
         });
         pairRows.addEventListener('click', function(e) {
             const rm = e.target.closest('.remove-pair-row-btn');
@@ -419,7 +359,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     /** PairConfig::errors() (the paired questions are the form's own checkboxes, so only stale ids could be wrong: the server checks those) */
     function pairProblems() {
-        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        if (!schedOn()) return [];
         const c = readPairing();
         const problems = [];
         c.pairs.forEach(function(p, i) {
@@ -440,7 +380,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let registrations = null;     // {teams: {team key: [events]}, testEntries} from the server, or null
     let registrationsNote = '';   // why there are no counts (no field refs, request failed)
     const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-    const listText = (teams, max) => teams.slice(0, max).join(', ') + (teams.length > max ? ' and ' + (teams.length - max) + ' more' : '');
+    const listText = (teams, max) => teams.length > max ? t('COM_REGFORMS_FD_JS_AND_MORE', teams.slice(0, max).join(', '), teams.length - max) : teams.join(', ');
 
     /** Per block event: its name and, per timeslot row, the parsed list and slot label. */
     function readBlockEvents() {
@@ -451,7 +391,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return {
                     row: row,
                     parsed: TL.parse(row.querySelector('.ts-teams')?.value || ''),
-                    label: TL.slotLabel(row.querySelector('.ts-day')?.value, row.querySelector('.ts-time')?.value),
+                    label: TL.slotLabel(row.dataset.day, row.querySelector('.ts-time')?.value),
                 };
             });
             const slotsOf = new Map();   // team key => labels of the slots listing it
@@ -468,7 +408,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     /** The messages the server would refuse the save with (TeamList::blockEventErrors). */
     function teamListProblems() {
-        if (!enableSchedCb || !enableSchedCb.checked) return [];
+        if (!schedOn()) return [];
         const problems = [];
         readBlockEvents().forEach(function(be) {
             be.rows.forEach(function(r) {
@@ -511,7 +451,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 r.parsed.teams.forEach(function(team) {
                     const others = be.slotsOf.get(TL.key(team)).filter((l) => l !== r.label);
                     if (be.slotsOf.get(TL.key(team)).length > 1) {
-                        own.push('Team ' + TL.key(team) + ' is also in this event at ' + (others.join(', ') || r.label) + '.');
+                        own.push(t('COM_REGFORMS_FD_JS_ALSO_IN', TL.key(team), others.join(', ') || r.label));
                     }
                 });
                 input.classList.toggle('is-invalid', own.length > 0);
@@ -519,17 +459,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 const teams = r.parsed.teams.map(TL.key);
                 listed += teams.length;
                 if (own.length) {
-                    setChip(r.row, 'rf-error', 'Check teams', own.join(' '));
+                    setChip(r.row, 'rf-error', t('COM_REGFORMS_FD_JS_CHECK_TEAMS'), own.join(' '));
                 } else if (!teams.length) {
                     setChip(r.row, '', '', '');
                 } else if (registrations && be.fullName) {
                     const missing = teams.filter((k) => !registeredFor(k)).sort(natural);
                     registered += teams.length - missing.length;
-                    setChip(r.row, 'rf-tag', (teams.length - missing.length) + ' of ' + teams.length + ' registered',
-                        teams.length + ' teams listed; ' + (teams.length - missing.length) + ' have a student registered for ' + be.fullName + '.'
-                        + (missing.length ? ' Not registered: ' + listText(missing, 40) + '.' : ''));
+                    setChip(r.row, 'rf-tag', t('COM_REGFORMS_FD_JS_N_OF_M', teams.length - missing.length, teams.length),
+                        t('COM_REGFORMS_FD_JS_N_OF_M_TITLE', teams.length, teams.length - missing.length, be.fullName)
+                        + (missing.length ? t('COM_REGFORMS_FD_JS_NOT_REGISTERED', listText(missing, 40)) : ''));
                 } else {
-                    setChip(r.row, 'rf-tag', teams.length + (teams.length === 1 ? ' team' : ' teams'), 'Listed: ' + listText(teams.slice().sort(natural), 40));
+                    setChip(r.row, 'rf-tag', plural('COM_REGFORMS_FD_JS_N_TEAMS', teams.length), t('COM_REGFORMS_FD_JS_LISTED', listText(teams.slice().sort(natural), 40)));
                 }
             });
 
@@ -538,13 +478,13 @@ document.addEventListener('DOMContentLoaded', function() {
             let text = '';
             if (registrations && be.fullName) {
                 const unlisted = Object.keys(registrations.teams).filter((k) => registeredFor(k) && !be.slotsOf.has(k)).sort(natural);
-                text = registered + ' of ' + listed + ' listed teams have a student registered for ' + be.fullName + '.'
-                    + (unlisted.length ? ' Registered but in no timeslot: ' + listText(unlisted, 40) + '.' : '')
-                    + (registrations.testEntries ? ' (Draft: test entries count.)' : '');
+                text = t('COM_REGFORMS_FD_JS_SUMMARY', registered, listed, be.fullName)
+                    + (unlisted.length ? t('COM_REGFORMS_FD_JS_UNLISTED', listText(unlisted, 40)) : '')
+                    + (registrations.testEntries ? t('COM_REGFORMS_FD_JS_DRAFT_TEST') : '');
             } else if (registrationsNote) {
                 text = registrationsNote;
             } else if (listed) {
-                text = listed + ' teams listed.';
+                text = t('COM_REGFORMS_FD_JS_N_LISTED', listed);
             }
             if (summary.textContent !== text) summary.textContent = text;
         });
@@ -562,7 +502,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function loadRegistrations() {
         const teamRef = parseInt(document.getElementById('schedRefTeamNumber')?.value) || 0;
         const eventsRef = parseInt(document.getElementById('schedRefStudentEvents')?.value) || 0;
-        if (!pageOpts.teamRegistrationsUrl || !enableSchedCb || !enableSchedCb.checked) {
+        if (!pageOpts.teamRegistrationsUrl || !schedOn()) {
             registrations = null;
             registrationsNote = '';
             scheduleRefresh();
@@ -576,7 +516,7 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .catch(function(err) {
                 registrations = null;
-                registrationsNote = 'Registered teams are not shown: ' + err.message;
+                registrationsNote = t('COM_REGFORMS_FD_JS_NOT_SHOWN', err.message);
             })
             .finally(scheduleRefresh);
     }
@@ -586,7 +526,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ['schedRefTeamNumber', 'schedRefStudentEvents'].forEach(function(id) {
             document.getElementById(id)?.addEventListener('change', loadRegistrations);
         });
-        if (enableSchedCb) enableSchedCb.addEventListener('change', loadRegistrations);
+        schedRadios.forEach((r) => r.addEventListener('change', loadRegistrations));
         refreshTeamLists();
         loadRegistrations();
     }
@@ -606,9 +546,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const pickDialog = document.createElement('dialog');
     pickDialog.className = 'regforms-admin-dialog rf-team-pick-dialog';
     pickDialog.setAttribute('closedby', 'any');
-    pickDialog.innerHTML = `<div class="dialog-header"><h5>Pick teams</h5><button type="button" class="btn-close" aria-label="Close"></button></div>
-        <div class="dialog-body"><p class="small text-muted mb-2">Tick the teams of this timeslot. OK replaces the list with the ticked teams, in table order.</p><div class="rf-team-pick-list"></div></div>
-        <div class="dialog-footer"><button type="button" class="btn rf-btn rf-team-pick-cancel">Cancel</button><button type="button" class="btn btn-primary rf-team-pick-ok">OK</button></div>`;
+    pickDialog.innerHTML = `<div class="dialog-header"><h5>${t('COM_REGFORMS_FD_PICK_TEAMS')}</h5><button type="button" class="btn-close" aria-label="${t('JCLOSE')}"></button></div>
+        <div class="dialog-body"><p class="small text-muted mb-2">${t('COM_REGFORMS_FD_PICK_DESC')}</p><div class="rf-team-pick-list"></div></div>
+        <div class="dialog-footer"><button type="button" class="btn rf-btn rf-team-pick-cancel">${t('JCANCEL')}</button><button type="button" class="btn btn-primary rf-team-pick-ok">${t('COM_REGFORMS_FD_PICK_OK')}</button></div>`;
     document.body.appendChild(pickDialog);
     let pickTarget = null;
 
@@ -636,8 +576,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 hint.classList.toggle('rf-tag', text !== null);
                 hint.classList.toggle('rf-pending', text === null);
-                hint.textContent = text !== null ? text : 'Not a row';
-                hint.title = text !== null ? '' : '"' + value + '" is not a value of the key column of the Team Number Field. Teams may not have registered yet; check the number.';
+                hint.textContent = text !== null ? text : t('COM_REGFORMS_FD_JS_NOT_A_ROW');
+                hint.title = text !== null ? '' : t('COM_REGFORMS_FD_JS_NOT_A_ROW_TITLE', value);
             });
         });
         document.querySelectorAll('.timeslot-row').forEach(function(row) {
@@ -650,8 +590,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'btn btn-sm rf-btn rf-icon-btn ts-pick';
-                btn.title = 'Pick teams';
-                btn.setAttribute('aria-label', 'Pick teams');
+                btn.title = t('COM_REGFORMS_FD_PICK_TEAMS');
+                btn.setAttribute('aria-label', t('COM_REGFORMS_FD_PICK_TEAMS'));
                 btn.innerHTML = '<span class="icon-list" aria-hidden="true"></span>';
                 row.querySelector('.ts-teams').after(btn);
             }
@@ -678,7 +618,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (/[\s,]/.test(r.key)) {
                 cb.disabled = true;
                 cb.checked = false;
-                label.textContent += ' (its key holds a space or comma: not usable in a team list)';
+                label.textContent += t('COM_REGFORMS_FD_PICK_UNUSABLE');
             }
             wrap.append(cb, label);
             return wrap;
@@ -709,6 +649,19 @@ document.addEventListener('DOMContentLoaded', function() {
         }).observe(el, { childList: true, subtree: true });
     });
     decorateTeams();
+
+    // --- The collapsed section's summary line: variant · field references set · block events ---
+    const schedSummary = document.getElementById('scheduleSummary');
+    function refreshSummary() {
+        if (!schedSummary) return;
+        const variant = document.querySelector('input[name="sched_variant"]:checked')?.value || 'single_select';
+        const refs = ['schedRefTeamNumber', 'schedRefStudentName', 'schedRefStudentEvents'].filter((id) => (parseInt(document.getElementById(id)?.value) || 0) > 0).length;
+        const text = [t(variant === 'availability' ? 'COM_REGFORMS_FD_VARIANT_AVAIL_SHORT' : 'COM_REGFORMS_FD_VARIANT_SINGLE_SHORT'),
+            t('COM_REGFORMS_FD_SUMMARY_REFS', refs), plural('COM_REGFORMS_FD_N_BLOCK_EVENTS', document.querySelectorAll('.block-event-entry').length)].join(' · ');
+        if (schedSummary.textContent !== text) schedSummary.textContent = text;
+    }
+    document.getElementById('scheduleConfigSection')?.addEventListener('change', refreshSummary);
+    if (blockContainer) new MutationObserver(refreshSummary).observe(blockContainer, { childList: true });
 
     // Serialize before form submission, and before every save-state comparison
     RegForms.DirtyForm.addSerializer(serializeScheduleConfig);

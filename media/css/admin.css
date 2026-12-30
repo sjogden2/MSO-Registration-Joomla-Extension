@@ -408,3 +408,18 @@
 .rf-inline-details summary::-webkit-details-marker {
     display: none;
 }
+
+/* Form editor (plan Phase 10): the collapsed schedule configuration's summary line; dense rows wrap on a phone (P16) */
+.rf-summary-meta {
+    margin-inline-start: 0.5rem;
+    font-size: 0.875em;
+}
+#scheduleConfigSection .rf-dense-row {
+    flex-wrap: wrap;
+}
+.be-timeslot-list .rf-dense-row .ts-teams {
+    flex: 1 1 12rem;
+}
+.rf-type-name {
+    margin-inline-start: 0.25rem;
+}

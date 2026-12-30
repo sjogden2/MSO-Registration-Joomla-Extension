@@ -431,8 +431,8 @@ class TournamentModel extends AdminModel
             // v10: shared timeslots (field_config.sharedWith: the other questions' refs), remapped; older files have none
             // v11: a top-level form's relationship_type is 'division' (N50); older files say 'root', read as division
             // v12: the setup check (setup_check, missing = 1; setup_ignored: the ignored warning keys, missing = none)
-            // v13: the tournament's admin-only text is "notes"; older files call it "description"
-            'version' => '13',
+            // v13: the tournament's admin-only text is "notes"; older files call it "description"; v14: forms' notes
+            'version' => '14',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -465,6 +465,7 @@ class TournamentModel extends AdminModel
                 'display_title' => (string) ($fd->display_title ?? ''),
                 'code' => $fd->code,
                 'description' => $fd->description,
+                'notes' => (string) ($fd->notes ?? ''),
                 'relationship_type' => $fd->relationship_type,
                 'sort_order' => (int) $fd->sort_order,
                 'max_instances' => (int) $fd->max_instances,
@@ -653,6 +654,7 @@ class TournamentModel extends AdminModel
                     'display_title' => trim((string) ($fdData['display_title'] ?? '')),
                     'code' => $fdData['code'] ?? '',
                     'description' => $fdData['description'] ?? '',
+                    'notes' => (string) ($fdData['notes'] ?? ''),
                     'sort_order' => $fdData['sort_order'] ?? 0,
                     'max_instances' => $fdData['max_instances'] ?? 1,
                     'schedule_config' => null, // remapped in second pass

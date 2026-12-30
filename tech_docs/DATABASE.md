@@ -47,7 +47,8 @@ Defines the structure of a form. Forms are organized in a tree via `parent_form_
 | `title` | VARCHAR(255) | The form's **Name** (required; admin use). Families see it when `display_title` is empty |
 | `display_title` | VARCHAR(255) | **Display Name** (1.48.0, N35): what families see, `''` = the Name (`FormName::shown()`) |
 | `code` | VARCHAR(100) | URL-safe identifier for email block placeholders. Auto-generated from the Name. Unique within a tournament |
-| `description` | TEXT | Instructions shown above form fields (divisions and linked forms; a sub-form's is not shown) |
+| `description` | TEXT | Instructions shown above form fields (divisions and linked forms; a sub-form's is not shown, and the editor does not offer it) |
+| `notes` | TEXT, NULL | **Notes** (1.72.0, P10): for administrators only; never shown on the site |
 | `sort_order` | INT | Display order among siblings |
 | `max_instances` | INT UNSIGNED | Max entries per parent submission (`sub_form`; enforced server-side). A `linked` form can be submitted once per parent |
 | `schedule_config` | JSON, NULL | Schedule configuration for self-schedule linked forms. See [Schedule Config](#schedule_config-json-structure) |

@@ -2,6 +2,35 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.72.0] - Unreleased
+
+The form editor gets the editor layout of plan Phase 10 (N24) and its items of the clarity audit (P10–P16).
+`tech_docs/ADMIN.md` "Form Definition Editor".
+
+### Changed
+- **Layout:** the **Form** section (Form Type, Attached to, Max Entries, Name, Display Name, Description, Notes) sits
+  beside **Advanced settings** (Form Code, Team field, Self-scheduling); the schedule configuration, **Questions** (was
+  Form Fields; *Add Question*) and Email Templates stay full width below. The toolbar says **Close**.
+- **Notes** (P10) on every form, for administrators only. The **Description** is offered only on divisions and linked
+  forms (families never see a sub-form's), and the form editor shows no audience chips.
+- **Form Type** (P11) is fixed once the form has questions or attached forms: the editor shows the role and type and
+  says why; the server refuses a change. Each type has a one-line help.
+- **Attached to** (P11, P12) lists forms with their role (*Team Registration (Division)*), never the form itself or a
+  form below it. A change asks first in the save dialog, naming the attached forms that move with it; it is refused
+  while the form or a form below it has entries, and when the new form is below it.
+- **Self-scheduling** (P13) is a Yes/No switch (was the *Enable schedule configuration* checkbox). No on a form with a
+  schedule configuration asks first, saying what is removed.
+- **Schedule configuration** (P14–P16): a help line per group (variant, field references, block events, pairs,
+  cutoffs) on what it is for and what an empty one means; the collapsed section's summary line (*Single timeslot · 3 of
+  3 field references set · 2 block events*); field references list each form with its role and each question with its
+  type's name. Timeslot rows lose the **Day** input (a stored day is kept), get labels for screen readers and a hint on
+  team lists; paste reads Time and Teams. On a phone the rows wrap instead of scrolling sideways.
+- Every string of the form editor and its script comes from the language file.
+
+### Database
+- `#__regforms_form_definitions.notes` (TEXT).
+- Tournament definition export format **v14**: each form's `notes`.
+
 ## [1.71.0] - Unreleased
 
 The tournament editor gets the editor layout of plan Phase 10 (N24) and the tournament editor's items of the clarity

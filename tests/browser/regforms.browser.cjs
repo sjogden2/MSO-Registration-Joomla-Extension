@@ -648,16 +648,16 @@ function collectErrors(page, sink) {
             await lp.fill('#mod-login-password', process.env.ADMIN_PASS);
             await Promise.all([lp.waitForNavigation(), lp.click('#btn-login-submit')]);
 
-            // In-page link (Add Field) on a dirty form definition
+            // In-page link (Add Question) on a dirty form definition
             await lp.goto(`${A}&task=formdefinition.edit&id=${f.team}`);
             await lp.waitForTimeout(800);
             await lp.fill('#jform_title', 'Team Registration (unsaved)');
-            await lp.locator('a', { hasText: 'Add Field' }).click();
+            await lp.locator('a', { hasText: 'Add Question' }).click();
             await lp.waitForTimeout(800);
             assert(dialogs.length === 1 && dialogs[0][0] === 'confirm' && /unsaved changes/.test(dialogs[0][1]), 'link: ' + JSON.stringify(dialogs));
             assert(/task=formdefinition.edit|view=formdefinition/.test(lp.url()) && await lp.inputValue('#jform_title') === 'Team Registration (unsaved)', 'dismissed link left the page');
             answer = 'accept';
-            await Promise.all([lp.waitForNavigation(), lp.locator('a', { hasText: 'Add Field' }).click()]);
+            await Promise.all([lp.waitForNavigation(), lp.locator('a', { hasText: 'Add Question' }).click()]);
             assert(/view=formfield|task=formfield.add/.test(lp.url()), 'accepted link did not navigate: ' + lp.url());
             await Promise.all([lp.waitForNavigation(), lp.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
 
@@ -1085,7 +1085,7 @@ function collectErrors(page, sink) {
         };
         await child(`${A}&task=formdefinition.edit&id=${x.kid}`, 'formdefinition.cancel', async () => {
             assert(await admin.locator('.field-delete-btn, .email-template-delete-btn, .email-template-duplicate-btn, a[href*="formfield.add"], a[href*="emailtemplate.add"], #formFieldsList .drag-handle').count() === 0, 'form editor write controls shown');
-            assert(await admin.locator('#formFieldsList a[title="View field"]').count() === 2, 'field View links');
+            assert(await admin.locator('#formFieldsList a[title="View question"]').count() === 2, 'question View links');
         });
         await child(`${A}&task=formfield.edit&id=${x.f_kid_events}&form_definition_id=${x.kid}`, 'formfield.cancel', async () => {
             assert(await admin.locator('#addOptionBtn').isDisabled() && await admin.locator('#jform_label').getAttribute('readonly') !== null, 'field editor editable');
@@ -1131,18 +1131,19 @@ function collectErrors(page, sink) {
             assert(c.imgs === 0 && !c.pwned, `${where}: pasted markup was parsed ${json(c)}`);
         };
 
-        // Form definition: block-event timeslots (Time, Team IDs, Day)
+        // Form definition: block-event timeslots (Time, Teams; P15: no Day, a third column is not read)
         await admin.goto(`${A}&task=formdefinition.edit&id=${f.sched}`);
         await admin.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
         const card = admin.locator('.block-event-entry').first();
         await card.locator('.toggle-be-paste-btn').click();
         await card.locator('.be-paste-input').fill(`09:00\t101,${tricky}\tMon ${tricky}`);
         await card.locator('.be-paste-replace-btn').click();
-        await check('block-event timeslot', await values('.block-event-entry:first-child .timeslot-row', ['.ts-time', '.ts-teams', '.ts-day']),
-            [['09:00', `101,${tricky}`, `Mon ${tricky}`]]);
-        // Time and Day keep their widths, Team IDs takes the rest
-        const w = await card.locator('.timeslot-row').first().evaluate((r) => ['.ts-time', '.ts-teams', '.ts-day'].map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)));
-        assert(w[0] === 140 && w[2] === 120 && w[1] > 300, 'block-event timeslot widths ' + json(w));
+        await check('block-event timeslot', await values('.block-event-entry:first-child .timeslot-row', ['.ts-time', '.ts-teams']),
+            [['09:00', `101,${tricky}`]]);
+        assert(await card.locator('.timeslot-row').first().getAttribute('data-day') === '' && await card.locator('.ts-day').count() === 0, 'day kept from the paste');
+        // Time keeps its width, Teams takes the rest
+        const w = await card.locator('.timeslot-row').first().evaluate((r) => ['.ts-time', '.ts-teams'].map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)));
+        assert(w[0] === 140 && w[1] > 300, 'block-event timeslot widths ' + json(w));
         await toolbar('formdefinition.cancel');
 
         // Field editor: options paste (text + capacity)
@@ -1186,9 +1187,9 @@ function collectErrors(page, sink) {
         assert(await admin.locator('.be-length').first().inputValue() === '25', 'block event length lost on save');
         await toolbar('formdefinition.cancel');
 
-        // Enabling the schedule on a form without one shows the section expanded
+        // Turning Self-scheduling on for a form without one shows the section expanded (P13)
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.travel}`);
-        await admin.locator('#enableScheduleConfig').check();
+        await admin.locator('label[for="jform_self_scheduling1"]').click();
         assert(await admin.locator('#schedRefTeamNumber').isVisible(), 'enabling did not show the field refs');
         await toolbar('formdefinition.cancel');
     });
@@ -1353,26 +1354,30 @@ function collectErrors(page, sink) {
         await p.close();
     });
 
-    await test('admin: description fields say who reads them (N41): tournament Admin only, form and field Shown to families, a sub-form Not shown (swaps with the type)', async () => {
+    await test('admin: P10 descriptions only where families see them - the tournament and every form have Notes, a sub-form no Description; a new form swaps both with its type (no audience chips)', async () => {
         const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
         const x = JSON.parse(run('--block-clash-fixture', 'n41'));
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
-        const chip = (id) => admin.locator(`#${id}-lbl .rf-audience`);
+        const shown = (sel) => admin.locator(sel).isVisible();
         try {
             await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
-            // P10: the tournament has admin-only Notes (no chip) and no Description
-            assert(await admin.locator('#jform_description').count() === 0 && await admin.locator('#jform_notes').count() === 1
-                && await admin.locator('#jform_notes-lbl .rf-audience').count() === 0, 'tournament notes');
+            assert(await admin.locator('#jform_description').count() === 0 && await shown('#jform_notes'), 'tournament notes');
+            // The question editor keeps its help-text chip until its own redesign
             await admin.goto(`${A}&task=formfield.edit&id=${x.f_number}&form_definition_id=${x.team}`);
-            assert(await chip('jform_help_text').innerText() === 'Shown to families', 'help text');
+            assert(await admin.locator('#jform_help_text-lbl .rf-audience').innerText() === 'Shown to families', 'help text');
             await admin.goto(`${A}&task=formdefinition.edit&id=${x.team}`);
-            assert(await chip('jform_description').innerText() === 'Shown to families' && await chip('jform_display_title').innerText() === 'Shown to families', 'root form');
-            await admin.selectOption('#jform_relationship_type', 'sub_form');
-            assert(await chip('jform_description').innerText() === 'Not shown' && await chip('jform_description').getAttribute('title') === 'Sub-forms show no description', 'swapped to sub-form');
-            await admin.selectOption('#jform_relationship_type', 'linked');
-            assert(await chip('jform_description').innerText() === 'Shown to families' && await chip('jform_description').getAttribute('title') === null, 'swapped to linked');
+            assert(await shown('#jform_description') && await shown('#jform_notes') && await admin.locator('#adminForm .rf-audience').count() === 0, 'division');
             await admin.goto(`${A}&task=formdefinition.edit&id=${x.student}`);
-            assert(await chip('jform_description').innerText() === 'Not shown', 'sub-form');
+            assert(!await shown('#jform_description') && await shown('#jform_notes'), 'sub-form');
+            // A new form: the Description, Attached to, Max Entries, Team field and the type's help line follow the type
+            await admin.goto(`${A}&task=formdefinition.add&tournament_id=${x.t}&parent_form_id=${x.team}&relationship_type=linked`);
+            const help = () => admin.locator('#formTypeHelp span:not(.regforms-hidden)').innerText();
+            assert(await shown('#jform_description') && /^Linked form:/.test(await help()), 'new linked');
+            await admin.selectOption('#jform_relationship_type', 'sub_form');
+            assert(!await shown('#jform_description') && await shown('#jform_max_instances') && /^Sub-form:/.test(await help()), 'swapped to sub-form');
+            await admin.selectOption('#jform_relationship_type', 'division');
+            assert(await shown('#jform_description') && !await shown('#jform_parent_form_id') && await shown('#jform_team_field_id') && /^Division:/.test(await help()), 'swapped to division');
+            await admin.goto(`${A}&view=tournaments`);
         } finally {
             run('--block-clash-fixture', 'n41', 'delete');
         }
@@ -2402,6 +2407,59 @@ function collectErrors(page, sink) {
             await admin.selectOption('#jform_status', 'draft');   // nothing left unsaved
         } finally {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`).catch(() => {});
+            cli('delete');
+        }
+    });
+
+    await test('admin: N24 form editor: Self-scheduling Yes shows the configuration and No asks first on save (P13); a new timeslot has labels and no Day (P15); the summary follows; no sideways scroll at 390 px (P16); a move asks first (P11)', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n51-fixture', 'n24f', ...args]).toString();
+        const x = JSON.parse(cli());
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        try {
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+            const summary = admin.locator('#scheduleSummary');
+            assert(await summary.innerText() === 'Single timeslot · 2 of 3 field references set · no block events', 'summary: ' + await summary.innerText());
+            await admin.locator('#scheduleConfigDetails summary').click();
+            await admin.locator('#addBlockEventBtn').click();
+            await admin.locator('label[for="schedVariantAvail"]').click();
+            assert(await summary.innerText() === 'Availability · 2 of 3 field references set · 1 block event', 'summary after changes: ' + await summary.innerText());
+            const card = admin.locator('.block-event-entry').last();
+            await card.locator('.add-timeslot-btn').click();
+            const row = card.locator('.timeslot-row').last();
+            assert(await row.locator('.ts-time').getAttribute('aria-label') === 'Start time' && await row.locator('.ts-teams').getAttribute('aria-label') === 'Teams'
+                && await row.locator('.ts-day').count() === 0 && await card.getByText('Teams: numbers and ranges').isVisible(), 'timeslot row');
+            await admin.setViewportSize({ width: 390, height: 900 });
+            await admin.waitForTimeout(200);
+            assert(await admin.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'sideways scroll at 390 px');
+            await admin.setViewportSize({ width: 1280, height: 720 });
+            await toolbar('formdefinition.cancel');
+
+            // No: the save dialog says what goes; Cancel keeps everything
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
+            await admin.locator('label[for="jform_self_scheduling0"]').click();
+            assert(!await admin.locator('#scheduleConfigSection').isVisible(), 'section still shown');
+            await admin.locator('#toolbar-apply button').click();
+            const dialog = admin.locator('#saveImpactDialog[open]');
+            await dialog.waitFor();
+            assert(/Turning Self-scheduling off:[\s\S]*The schedule configuration is removed: no block events with no timeslots, no pairs, no cutoff rules\./.test(await dialog.innerText()), 'dialog: ' + await dialog.innerText());
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            await admin.locator('label[for="jform_self_scheduling1"]').click();
+            assert(await admin.locator('#scheduleConfigSection').isVisible(), 'Yes does not show the section');
+            await toolbar('formdefinition.cancel');
+
+            // P11: a form with no entries moves after the dialog names what moves with it
+            await admin.goto(`${A}&task=formdefinition.edit&id=${x.student}`);
+            assert(await admin.locator('#formTypeFixed').isVisible() && await admin.locator('select#jform_relationship_type').count() === 0, 'type not fixed');
+            await admin.selectOption('#jform_parent_form_id', String(x.sched));
+            await admin.locator('#toolbar-apply button').click();
+            await dialog.waitFor();
+            assert(/Attaching "N51 Student" to "N51 Sched":[\s\S]*These attached forms move with it: "N51 Family"\./.test(await dialog.innerText()), 'move dialog: ' + await dialog.innerText());
+            await Promise.all([admin.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
+            assert(await admin.inputValue('#jform_parent_form_id') === String(x.sched), 'not moved');
+            await toolbar('formdefinition.cancel');
+        } finally {
+            await admin.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
+            await admin.goto(`${A}&view=tournaments`).catch(() => {});
             cli('delete');
         }
     });

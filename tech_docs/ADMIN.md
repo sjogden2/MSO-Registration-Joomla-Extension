@@ -128,7 +128,7 @@ New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Editor layout
 
-Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the tournament editor first):
+Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the tournament editor, then the form editor):
 
 - The **main column** (8 of 12 columns from 992 px) holds the editor's sections; **Advanced settings** (4 of 12) holds
   the settings most admins leave alone, with labels above their fields. On a phone it comes after the main column.
@@ -234,7 +234,7 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
   off, do not ask.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export Definition** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 13, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export Definition** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 14, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13, each form's notes since 14; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
@@ -242,16 +242,31 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
-- Relationship type, parent form selector, **Name**, **Display Name**, code (URL-safe identifier, auto-generated from
-  the Name), description, max instances.
+Laid out as every editor is ([Editor layout](#editor-layout)), except that the schedule configuration, Questions and
+Email Templates run full width below (they need the width).
+
+- **Form**: **Form Type** (Division, Sub-form, Linked form; one help line for the chosen type), **Attached to** (the
+  form it belongs to, listed with its role, e.g. *N51 Team (Division)*; never the form itself nor a form below it),
+  **Max Entries** (sub-forms), **Name**, **Display Name**, **Description** (divisions and linked forms only: families
+  never see a sub-form's), **Notes** (for administrators only; never shown on the site).
+- **Advanced settings**: **Form Code** (used in email placeholders; empty = made from the Name), **Team field**
+  (divisions), **Self-scheduling** (Yes = the form has a schedule configuration).
+- **Fixed Form Type** (P11): once the form has questions or attached forms, its role chip and type are shown instead of
+  the select, with what fixes it (*this one has 2 questions and 1 attached form*); the server refuses a type change too
+  (`FormStructure`).
+- **Moving a form** (P11): a new *Attached to* asks first in the save dialog, naming the attached forms that move with
+  it. Refused (save dialog and server): attaching a form below itself, and moving a form while it or a form below it
+  has entries (test entries count), since those entries were made under entries of the old form.
+- **Self-scheduling No** (P13) on a form with a schedule configuration asks first in the save dialog (*The schedule
+  configuration is removed: 1 block event with 2 timeslots, 1 pair, no cutoff rules.*); saving empties it. A save that
+  does not post the switch keeps the configuration.
 - **Name and Display Name** (1.48.0, N35): the Name is required and is what the admin shows everywhere (lists,
   pickers, the form tree, the Submissions page, the CSV export, messages). Families see the Display Name: the page
   heading, a sub-form's headings and Add / Remove buttons, the summary page and the messages on the form; when it is
   empty, the Name. The browser tab keeps the tournament title. Export, import and Duplicate carry it.
-- **Who reads a text field** (1.48.0, N41): a grey chip after the label, from one helper
-  (`RegformsHelper::audienceLabel()`): **Shown to families** on a division's or linked form's Description, the Display Name
-  and a field's Help Text; **Not shown** on a sub-form's Description (tooltip: sub-forms show no description; the chip
-  follows the Relationship Type as it changes); **Admin only** on the tournament's Description.
+- **Who reads a text field** (1.48.0, N41; P10 since 1.72.0): the form editor shows no audience chips: a text only
+  admins read is **Notes**, and the Description is offered only where families see it. The field editor's Help Text
+  keeps its **Shown to families** chip (`RegformsHelper::audienceLabel()`) until that editor's redesign.
 - **Team field** (divisions, 1.30.0; Settings): a Dropdown, Dropdown (Several Columns) or Multiple Choice question of
   this form, each of its choices one expected team (e.g. *Team Name*; for a Several Columns question the team is the
   value of its key column, and the Submissions page shows every column, see below). The Submissions page then lists every team, registered or not, and
@@ -260,7 +275,14 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
   another type; deleting it lists *Team field* among the references that break and leaves the form without one.
   Duplicate and the definition export/import (format 6, `team_field_ref`) keep it. Mistakes in the choices (a team
   missing or listed twice) show as such on the Submissions page: the list is the admin's to keep right.
-- **Schedule configuration** (for linked forms): enable toggle, variant selector, field reference dropdowns (grouped by form), block schedule events with row-based timeslot entry and spreadsheet paste. The section is collapsed by default (expand "Variant, field references and block events"); ticking the enable toggle opens it, and a field in it that fails browser validation opens it too. Day field is at the end of timeslot rows; paste from spreadsheet expects tab-separated columns in order: Time, Teams, Day.
+- **Schedule configuration** (Self-scheduling Yes): variant, field references (grouped by form, each form with its
+  role; each question with its code and type), block schedule events with row-based timeslot entry and spreadsheet
+  paste, paired teams, solver cutoffs. Each group has a line saying what it is for and what happens when it is empty
+  (P14). The section is collapsed by default; its summary line says *Single timeslot · 3 of 3 field references set · 2
+  block events* and follows the page. Turning Self-scheduling on opens it, and a field in it that fails browser validation
+  opens it too. A timeslot row is *Start time* and *Teams* (labelled for screen readers, a hint under the list: numbers
+  and ranges); the old **Day** input is gone (P15), a stored day stays as it was. Paste from spreadsheet reads two
+  tab-separated columns, Time and Teams. On a phone the rows wrap instead of scrolling sideways (P16).
   - **Schedule event names** (N9): a block event's Full Name, and a SCHEDULE field's Full Event Name (field
     editor), are chosen from a dropdown of the choices of the **Student Events Field** selected in the schedule
     configuration (for a SCHEDULE field: its own form's). The schedule matches them to students' answers by
@@ -322,7 +344,7 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
   The self-schedule page's pairing note names a partner that has not registered yet by its row too.
 - **Close** returns to the form's tournament editor (the Tournaments list only for a new form opened without a tournament).
 - Code must be unique within the tournament.
-- Embedded field list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)). Deleting a field that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted.
+- **Questions**: the list with drag-and-drop reorder; the order is saved with the form's Save ([Saving](#saving)); **Add Question**. Deleting a question that already has saved answers asks for a second confirmation stating how many answers will be permanently deleted. A new form says *Save the form to add its questions and emails.*
 - Embedded email template list: one row per template (event, subject, Enabled / Disabled) with Edit, Duplicate and Delete (Duplicate and Delete use AJAX, not nested forms). Both lists use the shared row design ([Lists of items](#lists-of-items)).
 
 ### Schedule conflicts

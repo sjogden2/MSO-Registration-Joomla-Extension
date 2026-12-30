@@ -38,6 +38,11 @@ class FormdefinitionModel extends AdminModel
     {
         $this->postedOrder = isset($data['field_order']) && is_array($data['field_order']) ? array_values($data['field_order']) : null;
         unset($data['field_order']);
+        // P13: Self-scheduling No removes the schedule configuration (the save dialog said so first: SaveImpact::form)
+        if (array_key_exists('self_scheduling', $data) && !(int) $data['self_scheduling']) {
+            $data['schedule_config'] = '';
+        }
+        unset($data['self_scheduling']);
 
         return parent::save($data);
     }
@@ -122,6 +127,13 @@ class FormdefinitionModel extends AdminModel
 
         $input = Factory::getApplication()->getInput();
 
+        // P13: the Self-scheduling switch shows whether the form has a schedule configuration
+        if (is_object($data)) {
+            $data->self_scheduling = trim((string) ($data->schedule_config ?? '')) !== '' ? 1 : 0;
+        } elseif (is_array($data) && !isset($data['self_scheduling'])) {
+            $data['self_scheduling'] = trim((string) ($data['schedule_config'] ?? '')) !== '' ? 1 : 0;
+        }
+
         // For new items, pull context from the URL
         if (is_object($data)) {
             if (empty($data->tournament_id)) {
@@ -199,7 +211,7 @@ class FormdefinitionModel extends AdminModel
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select([$db->quoteName('id'), $db->quoteName('title'), $db->quoteName('relationship_type')])
+            ->select([$db->quoteName('id'), $db->quoteName('title'), $db->quoteName('relationship_type'), $db->quoteName('parent_form_id'), $db->quoteName('schedule_config')])
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
             ->order($db->quoteName('sort_order') . ' ASC');
