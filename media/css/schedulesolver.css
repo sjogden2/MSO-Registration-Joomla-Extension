@@ -166,7 +166,7 @@
 
 /* The status line beside Solve / Apply; on a phone the buttons go under it */
 .schedulesolver-status #solverStatus { flex: 1 1 0; min-width: 0; }
-.schedulesolver-status-actions { flex: none; }
+.schedulesolver-status-actions { flex: 0 1 auto; min-width: 0; }
 @media (max-width: 767.98px) {
     .schedulesolver-status { flex-wrap: wrap; }
     .schedulesolver-status #solverStatus { flex-basis: 100%; }
