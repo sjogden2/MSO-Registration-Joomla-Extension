@@ -1576,7 +1576,7 @@ function collectErrors(page, sink) {
         assert(await admin.inputValue('#fillFromSource') === String(x.f_student), 'stored question not selected');
         const groups = await admin.locator('#fillFromSource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
         assert(JSON.stringify(groups) === JSON.stringify(['Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
-        assert(await admin.locator(`#fillFromSource option[value="${x.f_name}"]`).innerText() === 'Team Name (team-name / Text)', 'option text');
+        assert(await admin.locator(`#fillFromSource option[value="${x.f_name}"]`).innerText() === 'Team Name (team-name)', 'option text');
         assert(await admin.locator(`#fillFromSource option[value="${x.f_bus}"]`).count() === 0, 'a question of another type offered');
         assert(await admin.inputValue('#fillFromMode') === 'start', 'mode');
         await admin.selectOption('#fillFromSource', String(x.f_name));

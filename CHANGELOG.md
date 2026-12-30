@@ -14,6 +14,7 @@ P27). `tech_docs/ADMIN.md` "Question Editor".
   The toolbar says **Close**.
 - **Prefill** (was *Fill From an Earlier Form*; its *How* is now **Mode**) and **Conditional** (was *Show Only
   When*), also in the form editor's chips (*Prefill from …*, *Prefill broken*) and in the messages that refuse a save.
+  Its questions read *Label (code)*, without the type, which always matches.
   When nothing on an earlier form fits, Prefill says so (*No earlier form has a Text question*) and is off; Condition and
   Choice say *Choose a question first* until a question is chosen (P20).
 - **Question Type** in groups (P27): Short answer, Choose, Tournament, Date and time, Scales and grids (with Rank), Page

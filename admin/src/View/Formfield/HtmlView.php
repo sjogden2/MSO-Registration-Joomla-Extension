@@ -179,7 +179,6 @@ class HtmlView extends BaseHtmlView
     private static function fillFromData(DatabaseInterface $db, int $formId, array $config): array
     {
         $check = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, $formId));
-        $types = FormfieldModel::getFieldTypes();
         $earlier = $check->earlierForms($formId);
         $codes = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'name']))
@@ -195,7 +194,8 @@ class HtmlView extends BaseHtmlView
                         // A multi-column question: its column codes and key column's code (Fill from needs the same, 13b step 5c)
                         'columns' => $f['table'] !== null ? ['codes' => array_column($f['table']['columns'], 'code'),
                             'key' => MultiColumn::column($f['table'], (int) $f['table']['key'])['code'] ?? null] : null,
-                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ' / ' . ($types[$f['type']]['label'] ?? $f['type']) . ')'];
+                        // The code tells apart two questions with the same label (e.g. on two Conditional paths); the type always matches
+                        'text' => $f['label'] . ' (' . ($codes[$id] ?? '') . ')'];
                 }
             }
         }

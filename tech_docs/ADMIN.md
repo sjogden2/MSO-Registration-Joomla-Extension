@@ -702,7 +702,7 @@ editors (Options, Columns and Rows, Number, Grid, Scale, Image or Video, Schedul
 - **Prefill** (#79, was *Fill From an Earlier Form*): *Question* — a question **of the same
   type** on an *earlier form*: a form above this one whose entry is always saved before this form opens, i.e. with a
   linked form on the way down (Student Information under Student under Team Registration takes Student and Team
-  Registration; a sub-form such as Student has none). Grouped by form, as "Label (code / type)"; stored by field id,
+  Registration; a sub-form such as Student has none). Grouped by form, as "Label (code)" (the type always matches); stored by field id,
   so renaming a code changes nothing. When no earlier form has a question of this type, the select says so (*No earlier
   form has a Text question*) and Question and Mode are off (P20). *Mode*: **Starting value** — a new entry starts with that answer, and so does an
   edit where the question has none (blank, added later, or an entry the Schedule Solver created); the family can

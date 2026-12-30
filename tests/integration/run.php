@@ -5136,7 +5136,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         check($data['fill'] === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'stored setting not handed to the editor: ' . json_encode($data['fill']));
         $byId = array_column($data['sources'], null, 'id');
         check(isset($byId[$x['f_student']], $byId[$x['f_name']], $byId[$x['f_events']]) && !isset($byId[$x['f_photo']]), 'sources: ' . json_encode(array_keys($byId)));
-        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name / Text)'
+        check($byId[$x['f_student']]['form'] === 'Rules Student' && $byId[$x['f_student']]['text'] === 'Student Name (student-name)'
             && $byId[$x['f_student']]['type'] === 'TEXT', 'option: ' . json_encode($byId[$x['f_student']]));
         check($byId[$x['f_events']]['options'] === ['Pair Event', 'Solo Event'], 'choices: ' . json_encode($byId[$x['f_events']]));
         check($editorData($x['f_student'], $x['student'])['sources'] === [], 'a sub-form has no earlier form');
