@@ -12,7 +12,7 @@ delivered in email links:
 
 | Link | Grants |
 |------|--------|
-| `/registration/{slug}` | Start a new registration (root form) |
+| `/registration/{slug}` | Start a new registration (division) |
 | `?edit={uuid}` | Read the summary of that submission **and its descendants** |
 | `?edit_form={uuid}` | Edit that one submission |
 | `?linked_to={uuid}&form={id}` | Add a child entry (linked form / sub-form) under that submission |
@@ -36,8 +36,8 @@ Rules that keep a link from granting more than its subtree:
   `SubmissionValidator::UUID_PATTERN` before use, so a UUID can never carry markup.
 - **IDs in one request must belong together.** For every submitted section the server checks:
   form ∈ tournament, every answered field ∈ that form, parent submission is of the form's parent
-  form and in the same tournament. Root forms take no parent; sub-forms and linked forms require one.
-- **Public deletion is limited to sub-form entries** (e.g. one student). Registrations (root)
+  form and in the same tournament. Divisions take no parent; sub-forms and linked forms require one.
+- **Public deletion is limited to sub-form entries** (e.g. one student). Registrations (division entries)
   and linked forms cannot be deleted from the site.
 - A linked form can be submitted **once** per parent submission; sub-form entries are capped at
   the form's `max_instances`.
@@ -184,7 +184,7 @@ Limits are constants at the top of `site/src/Controller/FormController.php`. The
 `IpHelper::getIp()`; if the site is behind a proxy that hides client IPs, enable Joomla's
 "Behind Load Balancer" option, otherwise all visitors share one bucket.
 
-**Captcha** — new registrations (any request containing a root-form section) are checked by the
+**Captcha** — new registrations (any request containing a division section) are checked by the
 captcha plugin chosen in Components → Registration Forms → Options (default: Global Configuration →
 Default Captcha). Joomla 5.4 ships no captcha plugin; install one (e.g. a Turnstile or hCaptcha
 provider plugin). The widget is rendered inside `#regformsCaptchaContainer` and the value of its first

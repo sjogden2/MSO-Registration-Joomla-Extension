@@ -2,6 +2,31 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.69.0] - Unreleased
+
+The top-level form is now called a **division**, and the admin says **Attached to** instead of *parent* (plan Phase 10,
+N50). The database changes one stored value; code, columns, CSV columns and URL/API parameters keep *parent*.
+
+### Changed
+- **Division** replaces *Root form* everywhere in the admin: the form type dropdown, the form tree chip, **Add Division**
+  under the tree, the Submissions list (*Division Entries*), the solver/report/shared-timeslot messages and the captcha
+  help. The stored `relationship_type` value is `division` (was `root`): the update converts every form.
+- **Attached to** replaces *Parent Form* in the form editor (*— Select a form —*). The form type help says what each type is
+  with tournament examples. The email template sidebar lists **Attached to:** and **Further up:** instead of *Parent* and
+  *Ancestor*, and **Sub-form:** instead of *Child:* (the dead *Linked* chip there is gone; only sub-forms are listed).
+  Save messages about recipients and `#list`/`#each` placeholders say "the form it is attached to" and "sub-form"
+  instead of parent/child form. The submission view's *Child Submissions* is *Attached Entries*.
+- Not renamed (decided 2026-12-30): `parent_form_id`, `parent_submission_id`, the CSV `Parent UUID` column and its
+  messages, URL and API parameters (`root_form_id`, `parent_uuid`, `relationship_type`'s name). Developer docs keep
+  *parent*; `tech_docs/ADMIN.md` "Words for the form tree" maps the two vocabularies.
+- **Tournament definition export format v11:** a division is written as `division`. Importing a v1–v10 file reads
+  `root` as a division; a v11 file with `root`, or any file with an unknown type, is refused naming the form.
+
+### Database
+- `relationship_type` is `ENUM('division','sub_form','linked')`, default `division`. `script.php` widens the column
+  before the update (Joomla's database checker flags any `MODIFY` that is not the column's final type) and
+  `1.69.0.sql` converts the rows and narrows it.
+
 ## [1.68.0] - Unreleased
 
 Timeslot Use per schedule question: the Schedule Solver can cluster an event into as few timeslots as possible (plan

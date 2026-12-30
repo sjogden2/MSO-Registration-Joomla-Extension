@@ -8,7 +8,7 @@ use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Database\DatabaseInterface;
 
 /**
- * A root form's team field (plan Phase 7, U3/U6): a one-choice question of that form whose options are the
+ * A division's team field (plan Phase 7, U3/U6): a one-choice question of that form whose options are the
  * expected teams; a Dropdown (Several Columns) question's expected teams are the values of its key column (Phase 13b). One check for the form editor's save, the field editor's type change and the Submissions page.
  */
 final class TeamField

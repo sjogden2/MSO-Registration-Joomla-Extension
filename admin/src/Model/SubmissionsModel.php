@@ -102,7 +102,7 @@ class SubmissionsModel extends ListModel
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * Get all tournaments with root-submission counts for the landing page.
+     * Get all tournaments with division-entry counts for the landing page.
      */
     public function getTournamentSummaries(): array
     {
@@ -111,13 +111,13 @@ class SubmissionsModel extends ListModel
             ->select('t.*')
             ->from($db->quoteName('#__regforms_tournaments', 't'));
 
-        // Count root submissions (parent_submission_id IS NULL)
+        // Count division entries (parent_submission_id IS NULL)
         $subQuery = $db->getQuery(true)
             ->select('COUNT(*)')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.tournament_id') . ' = ' . $db->quoteName('t.id'))
             ->where($db->quoteName('s.parent_submission_id') . ' IS NULL');
-        $query->select('(' . $subQuery . ') AS root_submission_count');
+        $query->select('(' . $subQuery . ') AS division_entry_count');
 
         // Hidden tournaments only with "Show hidden tournaments" on (N29)
         if (!\Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::showHidden()) {
@@ -134,11 +134,11 @@ class SubmissionsModel extends ListModel
     // ──────────────────────────────────────────────────────────────
 
     /**
-     * The tournament's root forms in order, with their number of entries (the Submissions page's tabs).
+     * The tournament's divisions in order, with their number of entries (the Submissions page's tabs).
      *
      * @return array<int, object{id: int, title: string, team_field_id: ?int, entries: int}>
      */
-    public function getRootForms(int $tournamentId): array
+    public function getDivisionForms(int $tournamentId): array
     {
         $db = $this->getDatabase();
         $count = $db->getQuery(true)
@@ -150,7 +150,7 @@ class SubmissionsModel extends ListModel
             ->select(['fd.id', 'fd.title', 'fd.team_field_id', '(' . $count . ') AS ' . $db->quoteName('entries')])
             ->from($db->quoteName('#__regforms_form_definitions', 'fd'))
             ->where($db->quoteName('fd.tournament_id') . ' = ' . $tournamentId)
-            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('root'))
+            ->where($db->quoteName('fd.relationship_type') . ' = ' . $db->quote('division'))
             ->order($db->quoteName('fd.sort_order') . ' ASC, ' . $db->quoteName('fd.id') . ' ASC'))->loadObjectList() ?: [];
     }
 
@@ -184,25 +184,25 @@ class SubmissionsModel extends ListModel
     }
 
     /**
-     * A root form's entries with their answers, one column per linked form beneath it, and — when the form has a
+     * A division's entries with their answers, one column per linked form beneath it, and — when the form has a
      * team field — every expected team (rows in team order, placeholders for teams without an entry) and the stats.
      * Test entries count in the stats and register a team only while the tournament is a draft.
      *
      * @return array{fields: array, submissions: array, linkedForms: array, rows: array, team: ?array, stats: array}
      */
-    public function getRootSubmissions(int $tournamentId, int $rootFormDefId, bool $countTests): array
+    public function getDivisionSubmissions(int $tournamentId, int $divisionFormId, bool $countTests): array
     {
         $db = $this->getDatabase();
         $overview = $this->overview($tournamentId);
-        $fields = $this->getFormFieldDefs($rootFormDefId);
-        $linkedForms = $overview->linkedForms($rootFormDefId);
+        $fields = $this->getFormFieldDefs($divisionFormId);
+        $linkedForms = $overview->linkedForms($divisionFormId);
 
-        // This root form's entries, newest first
+        // This division's entries, newest first
         $query = $db->getQuery(true)
             ->select('s.id, s.uuid, s.status, s.is_test, s.created, s.modified, s.submitted_by_email, s.form_definition_id')
             ->from($db->quoteName('#__regforms_submissions', 's'))
             ->where($db->quoteName('s.tournament_id') . ' = ' . (int) $tournamentId)
-            ->where($db->quoteName('s.form_definition_id') . ' = ' . (int) $rootFormDefId)
+            ->where($db->quoteName('s.form_definition_id') . ' = ' . (int) $divisionFormId)
             ->where($db->quoteName('s.parent_submission_id') . ' IS NULL')
             ->order($db->quoteName('s.created') . ' DESC, ' . $db->quoteName('s.id') . ' DESC');
         $submissions = $db->setQuery($query)->loadObjectList() ?: [];
@@ -211,7 +211,7 @@ class SubmissionsModel extends ListModel
         $valuesMap = $this->bulkLoadFieldValues($submissionIds);
         $historyCounts = $this->historyCounts($submissionIds);
 
-        // Email log (U8): attempts per entry. Failed and bounced addresses (EmailState): a root row carries those of its
+        // Email log (U8): attempts per entry. Failed and bounced addresses (EmailState): a division row carries those of its
         // entry and of every entry below it
         $emails = (new EmailLog($db))->summary($submissionIds);
         $emailState = (new EmailState($db))->ofTournament($tournamentId);
@@ -219,9 +219,9 @@ class SubmissionsModel extends ListModel
         $flaggedEntries = 0;
         $isRow = array_flip($submissionIds);
         foreach ($emailState['entries'] as $entryId => $items) {
-            [$rootId] = $overview->rootOf($entryId);
-            if (isset($isRow[$rootId])) {
-                $emailItems[$rootId] = array_merge($emailItems[$rootId] ?? [], $items);
+            [$divisionEntryId] = $overview->divisionEntryOf($entryId);
+            if (isset($isRow[$divisionEntryId])) {
+                $emailItems[$divisionEntryId] = array_merge($emailItems[$divisionEntryId] ?? [], $items);
                 $flaggedEntries++;
             }
         }
@@ -230,18 +230,18 @@ class SubmissionsModel extends ListModel
         // Schedule conflicts (U10): a team row carries those of the entries below it
         $conflictsBelow = [];
         foreach ((new ScheduleValidator($db))->conflictsOfTournament($tournamentId) as $entryId => $list) {
-            [$rootId] = $overview->rootOf($entryId);
-            if (isset($isRow[$rootId])) {
-                $conflictsBelow[$rootId] = array_merge($conflictsBelow[$rootId] ?? [], $list);
+            [$divisionEntryId] = $overview->divisionEntryOf($entryId);
+            if (isset($isRow[$divisionEntryId])) {
+                $conflictsBelow[$divisionEntryId] = array_merge($conflictsBelow[$divisionEntryId] ?? [], $list);
             }
         }
 
         // Pair-rule breaks (Phase 13a): a team row carries those of its self-schedule entry
         $pairBelow = [];
         foreach ((new PairCheck($db))->breaksOfTournament($tournamentId) as $entryId => $texts) {
-            [$rootId] = $overview->rootOf((int) $entryId);
-            if (isset($isRow[$rootId])) {
-                $pairBelow[$rootId] = array_values(array_unique(array_merge($pairBelow[$rootId] ?? [], $texts)));
+            [$divisionEntryId] = $overview->divisionEntryOf((int) $entryId);
+            if (isset($isRow[$divisionEntryId])) {
+                $pairBelow[$divisionEntryId] = array_values(array_unique(array_merge($pairBelow[$divisionEntryId] ?? [], $texts)));
             }
         }
 
@@ -251,10 +251,10 @@ class SubmissionsModel extends ListModel
         $clashes = $this->blockClashesOf($tournamentId);
         $labels = $this->entryLabels(array_keys($clashes));
         foreach ($clashes as $entryId => $list) {
-            [$rootId] = $overview->rootOf($entryId);
-            if (isset($isRow[$rootId])) {
+            [$divisionEntryId] = $overview->divisionEntryOf($entryId);
+            if (isset($isRow[$divisionEntryId])) {
                 foreach ($list as $c) {
-                    $clashesBelow[$rootId][] = SubmissionProblems::clashLine($c, $entryId === $rootId ? '' : ($labels[$entryId] ?? 'Entry ' . $entryId));
+                    $clashesBelow[$divisionEntryId][] = SubmissionProblems::clashLine($c, $entryId === $divisionEntryId ? '' : ($labels[$entryId] ?? 'Entry ' . $entryId));
                 }
             }
         }
@@ -262,16 +262,16 @@ class SubmissionsModel extends ListModel
         // Family edits (N40): a team row carries the latest of its entry and the entries below it
         $editedBelow = [];
         foreach ($this->familyEdits(null, $tournamentId) as $entryId => $last) {
-            [$rootId] = $overview->rootOf((int) $entryId);
-            if (isset($isRow[$rootId]) && ($editedBelow[$rootId] ?? '') < $last) {
-                $editedBelow[$rootId] = $last;
+            [$divisionEntryId] = $overview->divisionEntryOf((int) $entryId);
+            if (isset($isRow[$divisionEntryId]) && ($editedBelow[$divisionEntryId] ?? '') < $last) {
+                $editedBelow[$divisionEntryId] = $last;
             }
         }
 
         // A multi-column team field: its table (one Submissions column per question column) and the entries' cells
         $teamFieldOfForm = (int) $db->setQuery($db->getQuery(true)
             ->select($db->quoteName('team_field_id'))->from($db->quoteName('#__regforms_form_definitions'))
-            ->where($db->quoteName('id') . ' = ' . (int) $rootFormDefId))->loadResult();
+            ->where($db->quoteName('id') . ' = ' . (int) $divisionFormId))->loadResult();
         $teamTable = null;
         foreach ($fields as $field) {
             if ((int) $field->id === $teamFieldOfForm && $field->field_type === MultiColumn::TYPE) {
@@ -316,7 +316,7 @@ class SubmissionsModel extends ListModel
         $teamFieldId = $teamFieldOfForm;
         if ($teamFieldId) {
             $field = TeamField::load($db, $teamFieldId);
-            $problem = TeamField::problem($field, $rootFormDefId);
+            $problem = TeamField::problem($field, $divisionFormId);
             $team = ['fieldId' => $teamFieldId, 'label' => $field->label ?? '', 'problem' => $problem, 'columns' => null, 'rowCells' => []];
             if ($problem === null) {
                 $answers = [];
@@ -341,7 +341,7 @@ class SubmissionsModel extends ListModel
             'linkedForms' => $linkedForms,
             'rows' => $rows,
             'team' => $team,
-            'stats' => $overview->stats($rootFormDefId, $countTests, ($team && $team['problem'] === null) ? $rows : null)
+            'stats' => $overview->stats($divisionFormId, $countTests, ($team && $team['problem'] === null) ? $rows : null)
                 + ['emails' => ['entries' => $flaggedEntries, 'rows' => count($emailItems), 'byFilter' => $emailRows,
                     'tournament' => array_map(fn ($i) => $i + ['whenText' => self::emailTime($i['when'])], $emailState['tournament'])]],
         ];
@@ -571,7 +571,7 @@ class SubmissionsModel extends ListModel
      * Column order: current form fields → linked form fields → sub-form fields (recursive).
      * One row per leaf submission; ancestor values repeated on every row.
      *
-     * With $includeMetadata each form's block starts with uuid, parent_uuid (not on root forms), created
+     * With $includeMetadata each form's block starts with uuid, parent_uuid (not on divisions), created
      * and modified columns, and the controller writes every column's token as an extra first row
      * (import format: tech_docs/ADMIN.md "CSV export").
      *
@@ -606,11 +606,11 @@ class SubmissionsModel extends ListModel
         // Filter to selected forms (if specified)
         $selectedSet = !empty($selectedFormIds) ? array_flip($selectedFormIds) : null;
 
-        // Build column headers in hierarchical order starting from root
+        // Build column headers in hierarchical order starting from the divisions
         $columns = [];
-        $rootDefs = $childrenByParent[0] ?? [];
-        foreach ($rootDefs as $rootDef) {
-            $this->buildExportColumns($rootDef, $childrenByParent, $columns, $selectedSet, $includeMetadata);
+        $divisionDefs = $childrenByParent[0] ?? [];
+        foreach ($divisionDefs as $divisionDef) {
+            $this->buildExportColumns($divisionDef, $childrenByParent, $columns, $selectedSet, $includeMetadata);
         }
 
         if (empty($columns)) {
@@ -650,18 +650,18 @@ class SubmissionsModel extends ListModel
             $colIndex[$col['kind'] . ':' . $col['formDefId'] . ':' . $col['fieldId'] . (isset($col['column']) ? '.' . $col['column'] : '')] = $i;
         }
 
-        // Walk from root submissions, building rows
+        // Walk from division entries, building rows
         $rows = [];
         $rowIsTest = [];
-        $rootSubs = array_filter($submissions, fn($s) => empty($s->parent_submission_id));
+        $divisionSubs = array_filter($submissions, fn($s) => empty($s->parent_submission_id));
         $walk = [
             'childrenOf' => $childrenOf, 'subById' => $subById, 'valueMap' => $valueMap, 'allFields' => $allFields,
             'formDefById' => $formDefById, 'colIndex' => $colIndex, 'columnCount' => count($columns),
             'selectedSet' => $selectedSet,
         ];
 
-        foreach ($rootSubs as $rootSub) {
-            $this->buildExportRowsHierarchical($rootSub, [], $rows, $walk, false, $rowIsTest);
+        foreach ($divisionSubs as $divisionSub) {
+            $this->buildExportRowsHierarchical($divisionSub, [], $rows, $walk, false, $rowIsTest);
         }
 
         // Test entries (made in draft): a first "Test entry" column, only when the export has any

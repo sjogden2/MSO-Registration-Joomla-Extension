@@ -312,7 +312,7 @@ if (!empty($this->item->field_config)) {
                 <div class="mb-3" id="sharedSlotsBlock">
                     <label for="sharedSlotsAdd" class="form-label">Shared Timeslots</label>
                     <p class="small text-muted mb-1">
-                        The same event on the self-schedule forms of other root forms, run in the same timeslots: the
+                        The same event on the self-schedule forms of other divisions, run in the same timeslots: the
                         questions listed here use this question's timeslots, length and Timeslot Use, and a timeslot's capacity
                         counts the teams of all of them together. Saving this question writes its timeslots, length and Timeslot Use to them;
                         each keeps its own name, code and other settings.

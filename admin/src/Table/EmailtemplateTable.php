@@ -166,7 +166,7 @@ class EmailtemplateTable extends Table
                 return false;
             }
             if (!in_array($row['field_id'], $allowed, true)) {
-                $this->setError($prefix . 'Recipient field #' . $row['field_id'] . ' is not an email field of this form or its parent forms.');
+                $this->setError($prefix . 'Recipient field #' . $row['field_id'] . ' is not an email field of this form or a form it is attached to.');
 
                 return false;
             }
@@ -283,9 +283,9 @@ class EmailtemplateTable extends Table
             $formCode = trim($m[1]);
             if ($formCode !== $ownCode && $formCode !== $parentCode) {
                 if (in_array($formCode, $childCodes)) {
-                    $this->setError("[[#list:{$formCode}]] can only reference this form or its parent form. '{$formCode}' is a child form — use [[#each:{$formCode}]] or [[#table:{$formCode}]] instead.");
+                    $this->setError("[[#list:{$formCode}]] can only reference this form or the form it is attached to. '{$formCode}' is a sub-form of this form — use [[#each:{$formCode}]] or [[#table:{$formCode}]] instead.");
                 } else {
-                    $this->setError("[[#list:{$formCode}]] references '{$formCode}', which is not this form or its parent form.");
+                    $this->setError("[[#list:{$formCode}]] references '{$formCode}', which is not this form or the form it is attached to.");
                 }
                 return false;
             }
@@ -328,7 +328,7 @@ class EmailtemplateTable extends Table
 
                 if (isset($allChildFieldCodes[$fieldCode])) {
                     $childFormCode = $allChildFieldCodes[$fieldCode][0];
-                    $this->setError("The field '[[{$fieldCode}]]' belongs to the child form '{$childFormCode}' and can only be used inside an [[#each:{$childFormCode}]]...[[/each]] block in the email body.");
+                    $this->setError("The field '[[{$fieldCode}]]' belongs to the sub-form '{$childFormCode}' and can only be used inside an [[#each:{$childFormCode}]]...[[/each]] block in the email body.");
                     return false;
                 }
             }

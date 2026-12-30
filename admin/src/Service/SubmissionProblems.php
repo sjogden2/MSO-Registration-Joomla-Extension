@@ -5,7 +5,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 defined('_JEXEC') or die;
 
 /**
- * What needs a look on the Submissions page (N36): per root row, its problems from the data its chips carry - team
+ * What needs a look on the Submissions page (N36): per division row, its problems from the data its chips carry - team
  * status, schedule conflicts, block-event clashes, pair-rule breaks (Phase 13a), email failures and bounces. They feed the Problems panel, the
  * Problem filter and the stats card. Joomla-free. Rules: tech_docs/ADMIN.md "Problems".
  */
@@ -23,9 +23,9 @@ final class SubmissionProblems
     ];
 
     /**
-     * The problems of one root row.
+     * The problems of one division row.
      *
-     * @param array|null  $sub      the entry (getRootSubmissions()['submissions'] item); null for a team without one
+     * @param array|null  $sub      the entry (getDivisionSubmissions()['submissions'] item); null for a team without one
      * @param string|null $status   the row's team status (null without a team field)
      * @param string      $team     the row's answer to the team field
      * @param int         $sameTeam how many entries chose this team (for Duplicate)

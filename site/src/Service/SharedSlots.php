@@ -15,7 +15,7 @@ use Joomla\Database\DatabaseInterface;
  * keeps its own copy of the shared parts (SHARED_KEYS), so every reader of a question's timeslots works unchanged; the
  * save of any one of them writes its copy to the others (plan()).
  *
- * A group takes questions of self-schedule forms with Single Timeslot Selection, one per root form, all in one
+ * A group takes questions of self-schedule forms with Single Timeslot Selection, one per division, all in one
  * tournament (the per-tournament lock serialises the capacity checks). The checks work on a snapshot (snapshot()):
  *   forms   form id => ['title' => string, 'parent' => int, 'relationship' => string, 'single' => bool]
  *   fields  field id => ['form' => int, 'label' => string, 'type' => string, 'config' => array]  (SCHEDULE questions)
@@ -118,13 +118,13 @@ final class SharedSlots
         return array_values(array_filter(array_keys($forms), fn ($id) => isset($run[$id])));
     }
 
-    /** The root form above a form (itself for a root form), or 0. */
-    public static function root(int $formId, array $forms): int
+    /** The division above a form (itself for a division), or 0. */
+    public static function division(int $formId, array $forms): int
     {
         $seen = [];
         for ($id = $formId; $id && isset($forms[$id]) && !isset($seen[$id]); $id = (int) $forms[$id]['parent']) {
             $seen[$id] = true;
-            if (($forms[$id]['relationship'] ?? '') === 'root') {
+            if (($forms[$id]['relationship'] ?? '') === 'division') {
                 return $id;
             }
         }
@@ -150,7 +150,7 @@ final class SharedSlots
         if (empty($forms[$formId]['single'])) {
             $problems[] = self::formProblem((string) ($forms[$formId]['title'] ?? ''));
         }
-        $roots = [self::root($formId, $forms) => $id ? self::name($id, $fields, $forms) : 'this question'];
+        $divisions = [self::division($formId, $forms) => $id ? self::name($id, $fields, $forms) : 'this question'];
         $before = $id ? self::group($id, $fields[$id]['config'] ?? []) : [$id];
         foreach ($wanted as $w) {
             $f = $fields[$w] ?? null;
@@ -162,12 +162,12 @@ final class SharedSlots
             if (empty($forms[$f['form']]['single'])) {
                 $problems[] = 'Shared timeslots: ' . $name . ' is on a form without a schedule configuration with Single Timeslot Selection.';
             }
-            $root = self::root($f['form'], $forms);
-            if (isset($roots[$root])) {
-                $problems[] = 'Shared timeslots: ' . $name . ' and "' . $roots[$root] . '" are under the same root form ' . $title($root)
-                    . '. Each root form can share one question.';
+            $division = self::division($f['form'], $forms);
+            if (isset($divisions[$division])) {
+                $problems[] = 'Shared timeslots: ' . $name . ' and "' . $divisions[$division] . '" are in the same division ' . $title($division)
+                    . '. Each division can share one question.';
             } else {
-                $roots[$root] = self::name($w, $fields, $forms);
+                $divisions[$division] = self::name($w, $fields, $forms);
             }
             // A question of another group joins only by leaving it first: its list is edited there
             $others = array_diff(self::group($w, $f['config']), $before, $wanted);

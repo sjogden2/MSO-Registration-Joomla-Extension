@@ -2,7 +2,7 @@
  * Admin form tree (tournament editor). Row design: .rf-item-row in admin.css.
  */
 
-/* each level is indented; templates set --rf-depth (0 = root) on the row */
+/* each level is indented; templates set --rf-depth (0 = division) on the row */
 .form-def-row {
     margin-left: calc(var(--rf-depth, 0) * 2rem);
 }

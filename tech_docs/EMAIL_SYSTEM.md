@@ -335,7 +335,7 @@ entry and address**, not per entry:
 
 Where it shows:
 
-- **Chips** on the entry (and its root row, for the entries below it): red **Email failed**, **Bounced** or
+- **Chips** on the entry (and its division row, for the entries below it): red **Email failed**, **Bounced** or
   **Notification failed** while nobody was told; amber **Email failed · notified** / **Bounced · notified** once the
   notice went out. The worst one names the chip; its tooltip lists every address with when, why and what became of the
   notice (*notice sent*, *not notified: the template's notice is off*, *… read more than 48 hours after it arrived*, *a

@@ -125,7 +125,7 @@ class HtmlView extends BaseHtmlView
             }
 
             if (!$parent || (int) $parent->tournament_id !== (int) $this->tournament->id
-                || !$childDef || $childDef->relationship_type === 'root'
+                || !$childDef || $childDef->relationship_type === 'division'
                 || (int) $childDef->parent_form_id !== (int) $parent->form_definition_id) {
                 throw new RouteNotFoundException('Form not found.');
             }
@@ -143,10 +143,10 @@ class HtmlView extends BaseHtmlView
                 }
             }
         } else {
-            // Default — show root form
-            $rootDef = $model->getRootFormDefinition($this->tournament->id);
-            $this->formDefinitionId = $rootDef ? (int) $rootDef->id : 0;
-            if (!$rootDef) {
+            // Default — show the division
+            $divisionDef = $model->getDivisionFormDefinition($this->tournament->id);
+            $this->formDefinitionId = $divisionDef ? (int) $divisionDef->id : 0;
+            if (!$divisionDef) {
                 throw new RouteNotFoundException('Form not found.');
             }
 

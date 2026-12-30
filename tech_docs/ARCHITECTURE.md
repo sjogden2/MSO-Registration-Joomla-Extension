@@ -56,7 +56,7 @@ com_regforms/
 │   │   │   ├── DefinitionReferences.php # What deleting a form/field removes and which references break
 │   │   │   ├── SubmissionOverview.php   # Submissions page: expected teams, a column per linked form, stats (Joomla-free)
 │   │   │   ├── Reminders.php            # Reminders: invitations to a linked form, hourly limit, ticks (Joomla-free)
-│   │   │   ├── TeamField.php            # A root form's team field: the one check (form save, field type change, page)
+│   │   │   ├── TeamField.php            # A division's team field: the one check (form save, field type change, page)
 │   │   │   ├── TeamKeys.php (site)      # A team's number from a stored answer: a multi-column answer by its key, else as is
 │   │   │   ├── CsvCells.php             # CSV export formula guard and its exact inverse
 │   │   │   ├── CsvImportFile.php        # CSV import: read the file (codes, titles, labels, rows) (Joomla-free)
@@ -188,7 +188,7 @@ Core submission logic (~970 lines). Delegates email sending to `EmailService` an
 |--------|-------------|
 | `getTournament($slugOrId)` | Loads tournament by slug or numeric ID |
 | `getFormStructure($formDefId, $fkValue, $submissionUuid)` | Builds JSON for frontend renderer. Injects UUID-FK and TIMESTAMP fields. Pre-fills from existing submission when editing |
-| `submitForm($data)` | Validates every section (form ∈ tournament, fields ∈ form, parent ∈ parent form, answers, limits, captcha for root forms) and inserts submissions + values under a per-tournament lock in one transaction. Returns email `warnings` |
+| `submitForm($data)` | Validates every section (form ∈ tournament, fields ∈ form, parent ∈ parent form, answers, limits, captcha for divisions) and inserts submissions + values under a per-tournament lock in one transaction. Returns email `warnings` |
 | `updateSubmission($data)` | Validates and upserts field values (open tournaments only). Sets status to `edited`. Triggers `sendEditEmails()` |
 | `resendSubmissionEmail($uuid)` | Re-sends `on_submit` templates; throws with the reason when nothing was sent |
 | `getChildSubmissionStructures($parentUuid)` | Loads pre-filled sub-form data for edit mode |

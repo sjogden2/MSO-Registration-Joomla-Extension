@@ -48,27 +48,27 @@ class FormdefinitionTable extends Table
         }
 
         if (empty($this->relationship_type)) {
-            $this->relationship_type = 'root';
+            $this->relationship_type = 'division';
         }
 
-        if (!in_array($this->relationship_type, ['root', 'sub_form', 'linked'])) {
-            $this->setError('Relationship type must be root, sub_form, or linked.');
+        if (!in_array($this->relationship_type, ['division', 'sub_form', 'linked'])) {
+            $this->setError('Relationship type must be division, sub_form, or linked.');
             return false;
         }
 
-        // Non-root forms must have a parent
-        if ($this->relationship_type !== 'root' && empty($this->parent_form_id)) {
-            $this->setError('Sub-forms and linked forms must have a parent form.');
+        // Sub-forms and linked forms must have a parent (UI: "Attached to")
+        if ($this->relationship_type !== 'division' && empty($this->parent_form_id)) {
+            $this->setError('Sub-forms and linked forms must be attached to another form.');
             return false;
         }
 
-        // Root forms must not have a parent
-        if ($this->relationship_type === 'root') {
+        // Divisions must not have a parent
+        if ($this->relationship_type === 'division') {
             $this->parent_form_id = null;
         }
 
-        // Team field (root forms only): a one-choice question of this form (TeamField)
-        if ($this->relationship_type !== 'root' || !(int) $this->team_field_id) {
+        // Team field (divisions only): a one-choice question of this form (TeamField)
+        if ($this->relationship_type !== 'division' || !(int) $this->team_field_id) {
             $this->team_field_id = null;
         } elseif ($problem = TeamField::problem(TeamField::load($this->getDbo(), (int) $this->team_field_id), (int) $this->id)) {
             $this->setError('The form was not saved. ' . $problem);
@@ -105,7 +105,7 @@ class FormdefinitionTable extends Table
             return false;
         }
 
-        // ... nor the shared timeslots of its questions (SharedSlots: single selection, one question per root form)
+        // ... nor the shared timeslots of its questions (SharedSlots: single selection, one question per division)
         if ($problems = SharedSlots::formChangeProblems($db, (int) $this->tournament_id, (int) $this->id, (string) $this->title,
             (int) $this->parent_form_id, (string) $this->relationship_type, $this->schedule_config)) {
             $this->setError('The form was not saved. ' . implode(' ', $problems));

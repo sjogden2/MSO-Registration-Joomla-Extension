@@ -15,11 +15,11 @@ final class SharedSlotsTest extends TestCase
     private function forms(): array
     {
         return [
-            1 => SharedSlots::formRow('Division B', 0, 'root', null),
+            1 => SharedSlots::formRow('Division B', 0, 'division', null),
             2 => SharedSlots::formRow('B Schedule', 1, 'linked', ['variant' => 'single_select']),
-            3 => SharedSlots::formRow('Division C', 0, 'root', null),
+            3 => SharedSlots::formRow('Division C', 0, 'division', null),
             4 => SharedSlots::formRow('C Schedule', 3, 'linked', '{"fieldRefs":{}}'),
-            5 => SharedSlots::formRow('Division D', 0, 'root', null),
+            5 => SharedSlots::formRow('Division D', 0, 'division', null),
             6 => SharedSlots::formRow('D Schedule', 5, 'linked', ['variant' => 'availability']),
             7 => SharedSlots::formRow('C Extra Schedule', 3, 'linked', ['variant' => 'single_select']),
         ];
@@ -75,10 +75,10 @@ final class SharedSlotsTest extends TestCase
         $this->assertTrue($forms[4]['single'], 'no variant = single selection');
         $this->assertFalse($forms[6]['single'], 'availability');
         $this->assertFalse($forms[1]['single'], 'no schedule configuration');
-        $this->assertFalse(SharedSlots::formRow('x', 0, 'root', '{}')['single'], 'an empty configuration');
-        $this->assertSame(3, SharedSlots::root(7, $forms));
-        $this->assertSame(1, SharedSlots::root(1, $forms));
-        $this->assertSame(0, SharedSlots::root(99, $forms));
+        $this->assertFalse(SharedSlots::formRow('x', 0, 'division', '{}')['single'], 'an empty configuration');
+        $this->assertSame(3, SharedSlots::division(7, $forms));
+        $this->assertSame(1, SharedSlots::division(1, $forms));
+        $this->assertSame(0, SharedSlots::division(99, $forms));
     }
 
     public function testTheSaveCheckRefusesEachRuleWithItsWords(): void
@@ -97,11 +97,11 @@ final class SharedSlotsTest extends TestCase
         $this->assertSame(['Shared timeslots: "D Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],
             SharedSlots::problems(30, 6, [20], $fields, $forms));
         // Same form, or another form under the same root form
-        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "B Schedule — Boomilever" are under the same root form "Division B". Each root form can share one question.'],
+        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "B Schedule — Boomilever" are in the same division "Division B". Each division can share one question.'],
             SharedSlots::problems(10, 2, [11], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "C Extra Schedule — Boomilever" and "C Schedule — Boomilever" are under the same root form "Division C". Each root form can share one question.'],
+        $this->assertSame(['Shared timeslots: "C Extra Schedule — Boomilever" and "C Schedule — Boomilever" are in the same division "Division C". Each division can share one question.'],
             SharedSlots::problems(10, 2, [20, 40], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "this question" are under the same root form "Division B". Each root form can share one question.'],
+        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "this question" are in the same division "Division B". Each division can share one question.'],
             SharedSlots::problems(0, 2, [11], $fields, $forms));
 
         // A question of another group: refused until it leaves it; the question's own group is fine

@@ -26,8 +26,8 @@ CREATE TABLE IF NOT EXISTS `#__regforms_tournaments` (
 CREATE TABLE IF NOT EXISTS `#__regforms_form_definitions` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `tournament_id` INT UNSIGNED NOT NULL,
-    `parent_form_id` INT UNSIGNED DEFAULT NULL COMMENT 'FK to parent form definition (NULL for root forms)',
-    `relationship_type` ENUM('root', 'sub_form', 'linked') NOT NULL DEFAULT 'root',
+    `parent_form_id` INT UNSIGNED DEFAULT NULL COMMENT 'FK to parent form definition (NULL for divisions)',
+    `relationship_type` ENUM('division', 'sub_form', 'linked') NOT NULL DEFAULT 'division',
     `title` VARCHAR(255) NOT NULL DEFAULT '',
     `display_title` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Shown to families instead of title when set (N35)',
     `code` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'URL-safe identifier for email placeholders',
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_form_definitions` (
     `sort_order` INT NOT NULL DEFAULT 0,
     `max_instances` INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Max entries (e.g. 15 students per team)',
     `schedule_config` JSON DEFAULT NULL COMMENT 'Schedule configuration for self-schedule linked forms',
-    `team_field_id` INT UNSIGNED DEFAULT NULL COMMENT 'Root forms: the question whose options are the expected teams',
+    `team_field_id` INT UNSIGNED DEFAULT NULL COMMENT 'Divisions: the question whose options are the expected teams',
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
@@ -269,7 +269,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_bounce_mailbox` (
 CREATE TABLE IF NOT EXISTS `#__regforms_solver_pins` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `form_id` INT UNSIGNED NOT NULL COMMENT 'The self-schedule form',
-    `submission_id` INT UNSIGNED NOT NULL COMMENT 'The team (root) entry',
+    `submission_id` INT UNSIGNED NOT NULL COMMENT 'The team (division) entry',
     `field_id` INT UNSIGNED NOT NULL COMMENT 'The SCHEDULE question',
     `start_time` VARCHAR(32) NOT NULL COMMENT 'A timeslot of the question, e.g. Sat 09:00',
     `user_id` INT UNSIGNED NULL COMMENT 'The admin who pinned it',

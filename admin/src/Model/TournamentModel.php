@@ -417,7 +417,7 @@ class TournamentModel extends AdminModel
             // v4: the tournament's sender (email_from, email_from_name, email_reply_to) and track_history (missing = 1);
             //     show rules (field_config.showWhen.fieldId, #6), remapped like fieldRefs
             // v5: Fill from (field_config.fillFrom.fieldId, #79), remapped; older files are converted from code matching
-            // v6: a root form's team field (team_field_ref: a field's ref; missing = none)
+            // v6: a division's team field (team_field_ref: a field's ref; missing = none)
             // v7: an email template's fixed addresses (fixed_to, fixed_bcc; missing = none) and BCC recipients
             //     (recipient_fields rows with "bcc": true; missing = To)
             // v8: an email template's Failures and bounces section (failure_enabled, failure_subject, failure_body,
@@ -426,7 +426,8 @@ class TournamentModel extends AdminModel
             //     questions as field refs, the allowed combinations of times) replace solverConfig.pairings and
             //     pairingRequiredEvents; older files are converted on import (PairConfig::migrateDatabase)
             // v10: shared timeslots (field_config.sharedWith: the other questions' refs), remapped; older files have none
-            'version' => '10',
+            // v11: a top-level form's relationship_type is 'division' (N50); older files say 'root', read as division
+            'version' => '11',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -543,6 +544,20 @@ class TournamentModel extends AdminModel
             return false;
         }
 
+        // Relationship types: files before v11 call a division 'root' (N50); anything else unknown is refused
+        foreach ($data['form_definitions'] as $i => $fdData) {
+            $rel = $fdData['relationship_type'] ?? 'division';
+            if ($rel === 'root' && (int) ($data['version'] ?? 1) < 11) {
+                $rel = 'division';
+            }
+            if (!in_array($rel, ['division', 'sub_form', 'linked'], true)) {
+                $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '" has the relationship type "' . $rel
+                    . '"; it must be division, sub_form or linked. Fix the file and import it again.');
+                return false;
+            }
+            $data['form_definitions'][$i]['relationship_type'] = $rel;
+        }
+
         // Block-event team lists and passing times are checked as the editors check them: a bad file is refused, not stored
         foreach ($data['form_definitions'] as $fdData) {
             $blockEvents = is_array($fdData['schedule_config']['blockEvents'] ?? null) ? $fdData['schedule_config']['blockEvents'] : [];
@@ -623,7 +638,7 @@ class TournamentModel extends AdminModel
                 $fdObj = (object) [
                     'tournament_id' => $newTournamentId,
                     'parent_form_id' => null, // remapped in second pass
-                    'relationship_type' => $fdData['relationship_type'] ?? 'root',
+                    'relationship_type' => $fdData['relationship_type'],
                     'title' => $fdData['title'] ?? '',
                     'display_title' => trim((string) ($fdData['display_title'] ?? '')),
                     'code' => $fdData['code'] ?? '',
@@ -723,8 +738,8 @@ class TournamentModel extends AdminModel
                     $changed = true;
                 }
 
-                // Team field (v6): a one-choice question of this root form (TeamField), else left unset with a warning
-                if (!empty($fdData['team_field_ref']) && ($fdData['relationship_type'] ?? 'root') === 'root') {
+                // Team field (v6): a one-choice question of this division (TeamField), else left unset with a warning
+                if (!empty($fdData['team_field_ref']) && $fdData['relationship_type'] === 'division') {
                     $teamFieldId = $fieldIdMap[(int) $fdData['team_field_ref']] ?? 0;
                     if ($teamFieldId && ($newFieldForm[$teamFieldId][0] ?? null) === $index
                         && in_array($newFieldForm[$teamFieldId][1], TeamField::TYPES, true)) {
@@ -795,7 +810,7 @@ class TournamentModel extends AdminModel
             }
             foreach (RecipientFields::migrateDatabase($db, (int) $newTournamentId)['missing'] as $lost) {
                 $this->importWarnings[] = 'Email template "' . $subject($lost['template']) . '": recipient "' . $lost['code']
-                    . '" matches no field of its form or its parent forms. It is kept as a flagged recipient; choose a field in the template editor.';
+                    . '" matches no field of its form or a form it is attached to. It is kept as a flagged recipient; choose a field in the template editor.';
             }
 
             $db->transactionCommit();

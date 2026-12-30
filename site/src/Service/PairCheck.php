@@ -74,7 +74,7 @@ final class PairCheck
 
     /**
      * The teams of a self-schedule form: team key => ['label' => the team as people read it ("team 30", or the
-     * multi-column row), 'root' => entry id, 'entry' => latest self-schedule entry id or null, 'picks' => fieldId =>
+     * multi-column row), 'division' => division entry id, 'entry' => latest self-schedule entry id or null, 'picks' => fieldId =>
      * start time ("Sat 10:40"), for the paired questions].
      */
     public function teams(object $formDef, array $pairing): array
@@ -102,7 +102,7 @@ final class PairCheck
             $query->where($db->quoteName('s.is_test') . ' = 0');
         }
         $keys = new TeamKeys($db);
-        $rootOf = [];
+        $keyOfDivisionEntry = [];
         foreach ($db->setQuery($query)->loadObjectList() ?: [] as $row) {
             $number = $keys->of($teamFieldId, (string) $row->value);
             $key = TeamList::key($number);
@@ -110,19 +110,19 @@ final class PairCheck
                 continue;   // no number, or entered twice: the first entry is the team
             }
             $text = $keys->table($teamFieldId) !== null ? $keys->text($teamFieldId, (string) $row->value) : '';
-            $out[$key] = ['label' => $text !== '' ? $text : 'team ' . $number, 'root' => (int) $row->id, 'entry' => null, 'picks' => []];
-            $rootOf[(int) $row->id] = $key;
+            $out[$key] = ['label' => $text !== '' ? $text : 'team ' . $number, 'division' => (int) $row->id, 'entry' => null, 'picks' => []];
+            $keyOfDivisionEntry[(int) $row->id] = $key;
         }
-        if ($rootOf) {
+        if ($keyOfDivisionEntry) {
             $entryOf = [];
-            foreach (array_chunk(array_keys($rootOf), 1000) as $chunk) {
+            foreach (array_chunk(array_keys($keyOfDivisionEntry), 1000) as $chunk) {
                 foreach ($db->setQuery($db->getQuery(true)
                     ->select($db->quoteName(['id', 'parent_submission_id']))
                     ->from($db->quoteName('#__regforms_submissions'))
                     ->where($db->quoteName('form_definition_id') . ' = ' . $formId)
                     ->whereIn($db->quoteName('parent_submission_id'), $chunk)
                     ->order([$db->quoteName('created') . ' DESC', $db->quoteName('id') . ' DESC']))->loadObjectList() ?: [] as $row) {
-                    $key = $rootOf[(int) $row->parent_submission_id];
+                    $key = $keyOfDivisionEntry[(int) $row->parent_submission_id];
                     if ($out[$key]['entry'] === null) {
                         $out[$key]['entry'] = (int) $row->id;
                         $entryOf[(int) $row->id] = $key;

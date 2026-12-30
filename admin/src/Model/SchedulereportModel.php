@@ -17,7 +17,7 @@ use Joomla\Component\Regforms\Site\Service\TeamList;
 /**
  * The Schedule report (plan Phase 7, U7; tech_docs/ADMIN.md "Schedule report"): the stored self-schedule picks of one
  * schedule form against the block events, per team, with the flags (ScheduleReport). Teams as the Schedule Solver
- * sees them (SchedulesolverModel's readers): root entries with a team number, test entries while a draft.
+ * sees them (SchedulesolverModel's readers): division entries with a team number, test entries while a draft.
  */
 class SchedulereportModel extends BaseDatabaseModel
 {
@@ -69,35 +69,35 @@ class SchedulereportModel extends BaseDatabaseModel
         }
         $blockEvents = is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : [];
 
-        $root = $solver->findRootFormForLinked($form);
+        $divisionForm = $solver->findDivisionForLinked($form);
         $teamFieldId = (int) ($config['fieldRefs']['teamNumberFieldId'] ?? 0);
-        if (!$root || !$teamFieldId) {
-            $out['warnings'][] = !$root ? 'Could not find the root (team) form above "' . $form->title . '".'
+        if (!$divisionForm || !$teamFieldId) {
+            $out['warnings'][] = !$divisionForm ? 'Could not find the division above "' . $form->title . '".'
                 : 'Set the Team Number field in the schedule configuration of "' . $form->title . '"; until then no team is matched.';
             $out['report'] = ScheduleReport::build($fields, $blockEvents, $out['variant'], []);
             return $out;
         }
 
-        $entries = $solver->loadRootSubmissions($tournamentId, (int) $root->id, $tournament->status === 'draft');
-        $rootIds = array_map(fn ($e) => (int) $e->id, $entries);
-        $contexts = (new ScheduleValidator($db))->teamContexts($rootIds, $config);
+        $entries = $solver->loadDivisionEntries($tournamentId, (int) $divisionForm->id, $tournament->status === 'draft');
+        $divisionEntryIds = array_map(fn ($e) => (int) $e->id, $entries);
+        $contexts = (new ScheduleValidator($db))->teamContexts($divisionEntryIds, $config);
 
         // The team field (plan U6) as a second column when it is not the team number itself
-        $labelFieldId = (int) ($root->team_field_id ?? 0);
+        $labelFieldId = (int) ($divisionForm->team_field_id ?? 0);
         $labels = [];
         if ($labelFieldId && $labelFieldId !== $teamFieldId) {
             $out['labelTitle'] = (string) $db->setQuery($db->getQuery(true)->select($db->quoteName('label'))
                 ->from($db->quoteName('#__regforms_form_fields'))->where($db->quoteName('id') . ' = ' . $labelFieldId))->loadResult();
-            $labels = $this->values($rootIds, [$labelFieldId]);
+            $labels = $this->values($divisionEntryIds, [$labelFieldId]);
             $keys = new TeamKeys($db);
-            foreach ($labels as $rootId => $byField) {
-                $labels[$rootId][$labelFieldId] = $keys->text($labelFieldId, (string) ($byField[$labelFieldId] ?? ''));
+            foreach ($labels as $divisionEntryId => $byField) {
+                $labels[$divisionEntryId][$labelFieldId] = $keys->text($labelFieldId, (string) ($byField[$labelFieldId] ?? ''));
             }
         }
 
         // Each team's latest self-schedule entry (as the solver and the site read it) and its answers
         $entryOf = [];
-        foreach (array_chunk($rootIds, 1000) as $chunk) {
+        foreach (array_chunk($divisionEntryIds, 1000) as $chunk) {
             foreach ($db->setQuery($db->getQuery(true)
                 ->select($db->quoteName(['id', 'parent_submission_id']))
                 ->from($db->quoteName('#__regforms_submissions'))
@@ -113,8 +113,8 @@ class SchedulereportModel extends BaseDatabaseModel
         $withoutNumber = 0;
         $seen = [];
         $twice = [];
-        foreach ($rootIds as $rootId) {
-            $number = trim((string) $contexts[$rootId]['team']);
+        foreach ($divisionEntryIds as $divisionEntryId) {
+            $number = trim((string) $contexts[$divisionEntryId]['team']);
             if ($number === '') {
                 $withoutNumber++;
                 continue;
@@ -123,10 +123,10 @@ class SchedulereportModel extends BaseDatabaseModel
                 $twice[$number] = true;
             }
             $seen[TeamList::key($number)] = true;
-            $entryId = $entryOf[$rootId] ?? null;
-            $teams[] = ['number' => $number, 'label' => $labelFieldId && $out['labelTitle'] !== null ? ($labels[$rootId][$labelFieldId] ?? '') : null,
-                'entryId' => $entryId, 'rootSubmissionId' => $rootId, 'selfScheduleSubmissionId' => $entryId,
-                'students' => $contexts[$rootId]['students'], 'answers' => $entryId ? ($answers[$entryId] ?? []) : []];
+            $entryId = $entryOf[$divisionEntryId] ?? null;
+            $teams[] = ['number' => $number, 'label' => $labelFieldId && $out['labelTitle'] !== null ? ($labels[$divisionEntryId][$labelFieldId] ?? '') : null,
+                'entryId' => $entryId, 'divisionSubmissionId' => $divisionEntryId, 'selfScheduleSubmissionId' => $entryId,
+                'students' => $contexts[$divisionEntryId]['students'], 'answers' => $entryId ? ($answers[$entryId] ?? []) : []];
         }
         if ($withoutNumber) {
             $out['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
@@ -136,9 +136,9 @@ class SchedulereportModel extends BaseDatabaseModel
         }
 
         // Questions a team's show rules hide, by field id (the solver's reading; its event keys are the field ids)
-        $solver->markNotShown($teams, $tournamentId, $root, $form, array_combine(array_map('strval', array_keys($fields)), array_keys($fields)));
+        $solver->markNotShown($teams, $tournamentId, $divisionForm, $form, array_combine(array_map('strval', array_keys($fields)), array_keys($fields)));
 
-        usort($teams, fn ($a, $b) => strnatcasecmp($a['number'], $b['number']) ?: $a['rootSubmissionId'] <=> $b['rootSubmissionId']);
+        usort($teams, fn ($a, $b) => strnatcasecmp($a['number'], $b['number']) ?: $a['divisionSubmissionId'] <=> $b['divisionSubmissionId']);
         // Stored picks that break the pair rule (Phase 13a), on both teams of the pair
         $pairBreaks = [];
         foreach ((new PairCheck($db))->breaksOfForm($form, array_map(fn ($f) => $f['label'], $fields), array_map(fn ($f) => $f['length'], $fields)) as $b) {

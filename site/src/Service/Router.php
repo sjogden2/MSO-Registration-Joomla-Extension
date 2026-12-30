@@ -10,7 +10,7 @@ use Joomla\CMS\Component\Router\RouterBase;
  * SEF Router for com_regforms.
  *
  * URL patterns:
- *   /registration/{slug}                                → root form
+ *   /registration/{slug}                                → division
  *   /registration/{slug}?linked_to={uuid}&form={id}    → linked form
  *   /registration/{slug}?edit={uuid}                   → submission summary
  *   /registration/{slug}?edit_form={uuid}              → edit one submission

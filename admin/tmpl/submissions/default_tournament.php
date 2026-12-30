@@ -10,12 +10,12 @@ use Joomla\CMS\Session\Session;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissions\HtmlView $this */
 
-$fields = $this->rootData['fields'] ?? [];
-$submissions = $this->rootData['submissions'] ?? [];
-$linkedForms = $this->rootData['linkedForms'] ?? [];
-$rows = $this->rootData['rows'] ?? [];
-$team = $this->rootData['team'] ?? null;
-$stats = $this->rootData['stats'] ?? null;
+$fields = $this->divisionData['fields'] ?? [];
+$submissions = $this->divisionData['submissions'] ?? [];
+$linkedForms = $this->divisionData['linkedForms'] ?? [];
+$rows = $this->divisionData['rows'] ?? [];
+$team = $this->divisionData['team'] ?? null;
+$stats = $this->divisionData['stats'] ?? null;
 $hasTeams = $team !== null && $team['problem'] === null;
 // A multi-column team field (Phase 13b): one column per question column, at the front, in place of the one answer column
 $teamColumns = $hasTeams ? ($team['columns'] ?? null) : null;
@@ -99,7 +99,7 @@ $pairChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-
 $editedChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-tag regforms-edited" title="'
     . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">Edited</span>';
 $hasEdited = (bool) array_filter($submissions, fn ($s) => $s['edited'] !== null);
-// Problems (N36): per root row, from the data its chips carry
+// Problems (N36): per division row, from the data its chips carry
 $teamCount = array_count_values(array_map(fn ($r) => (string) $r['team'], array_filter($rows, fn ($r) => $r['entry'] !== null && $r['team'] !== null)));
 $problems = [];
 foreach ($rows as $i => $row) {
@@ -152,10 +152,10 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                 </button>
             </div>
 
-            <?php if (count($this->rootForms) > 1) : ?>
-                <ul class="nav nav-tabs mb-3" id="rootFormTabs">
-                    <?php foreach ($this->rootForms as $rf) : ?>
-                        <?php $active = (int) $rf->id === (int) $this->rootFormId; ?>
+            <?php if (count($this->divisionForms) > 1) : ?>
+                <ul class="nav nav-tabs mb-3" id="divisionTabs">
+                    <?php foreach ($this->divisionForms as $rf) : ?>
+                        <?php $active = (int) $rf->id === (int) $this->divisionFormId; ?>
                         <li class="nav-item">
                             <a class="nav-link<?php echo $active ? ' active' : ''; ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>
                                href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $tournamentId . '&root_form_id=' . (int) $rf->id); ?>">
@@ -169,7 +169,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
             <?php if ($team && $team['problem'] !== null) : ?>
                 <div class="alert alert-danger" id="teamFieldProblem">
                     The team field of this form cannot be used: <?php echo $this->escape($team['problem']); ?>
-                    Choose another in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->rootFormId); ?>">form’s settings</a>.
+                    Choose another in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId); ?>">form’s settings</a>.
                     Until then this table lists the entries only.
                 </div>
             <?php endif; ?>
@@ -199,7 +199,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <div class="rf-stat-label">Entries</div>
                             <div class="rf-stat-value"><?php echo $n($stats['entries']); ?></div>
                             <?php if (!$team) : ?>
-                                <div class="rf-stat-note">Set a team field in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->rootFormId); ?>">form’s settings</a> to see which teams have not registered.</div>
+                                <div class="rf-stat-note">Set a team field in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId); ?>">form’s settings</a> to see which teams have not registered.</div>
                             <?php endif; ?>
                         </div>
                     <?php endif; ?>
@@ -268,7 +268,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                     <form method="post" action="<?php echo Route::_('index.php?option=com_regforms'); ?>" id="checkBouncesForm">
                                         <input type="hidden" name="task" value="submissions.checkBounces">
                                         <input type="hidden" name="tournament_id" value="<?php echo (int) $tournamentId; ?>">
-                                        <input type="hidden" name="root_form_id" value="<?php echo (int) $this->rootFormId; ?>">
+                                        <input type="hidden" name="root_form_id" value="<?php echo (int) $this->divisionFormId; ?>">
                                         <?php echo HTMLHelper::_('form.token'); ?>
                                         <button type="submit" class="btn btn-sm rf-btn" id="checkBouncesBtn" title="Read the bounce mailbox now (it is also read by the cron URL)">
                                             <span class="icon-refresh" aria-hidden="true"></span> Check now
@@ -422,7 +422,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                 <span class="small text-muted ms-auto" id="filterCount" aria-live="polite"></span>
               </div>
               <div class="table-responsive">
-                <table class="table table-striped rf-rows-middle" id="rootSubmissionsTable">
+                <table class="table table-striped rf-rows-middle" id="divisionSubmissionsTable">
                     <thead>
                         <tr>
                             <th class="w-1"><span class="visually-hidden">Expand</span></th>

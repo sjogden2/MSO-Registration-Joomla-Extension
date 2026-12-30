@@ -122,10 +122,10 @@ $appliedAt = $d['lastApply'] ? HTMLHelper::_('date', $d['lastApply']['appliedAt'
                     </tr>
                 </thead>
                 <?php foreach ($d['groups'] as $gi => $g) : ?>
-                    <tbody class="reminder-group" data-root="<?php echo (int) $g['root']; ?>">
+                    <tbody class="reminder-group" data-division="<?php echo (int) $g['division']; ?>">
                         <tr class="rf-group-row">
                             <td><input class="form-check-input group-tick" type="checkbox" id="group<?php echo $gi; ?>"<?php echo $d['invitations'] ? '' : ' disabled'; ?> aria-label="Tick <?php echo $this->escape($g['label']); ?>"></td>
-                            <th colspan="5" scope="rowgroup"><label for="group<?php echo $gi; ?>"><?php echo $this->escape($g['label'] !== '' ? $g['label'] : 'Entry #' . $g['root']); ?></label>
+                            <th colspan="5" scope="rowgroup"><label for="group<?php echo $gi; ?>"><?php echo $this->escape($g['label'] !== '' ? $g['label'] : 'Entry #' . $g['division']); ?></label>
                                 <?php if ($g['detail'] !== '') : ?><span class="text-muted"> · <?php echo $this->escape($g['detail']); ?></span><?php endif; ?>
                                 <span class="small text-muted">(<?php echo count($g['rows']); ?>)</span></th>
                         </tr>

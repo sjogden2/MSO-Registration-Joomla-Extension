@@ -300,7 +300,7 @@ final class ShownAnswers
         }
     }
 
-    /** The entry above (0 for a root entry) */
+    /** The entry above (0 for a division entry) */
     public function parentOf(int $submissionId): int
     {
         return (int) ($this->submission($submissionId)->parent_submission_id ?? 0);

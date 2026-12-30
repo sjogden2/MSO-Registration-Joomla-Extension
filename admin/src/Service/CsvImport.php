@@ -60,7 +60,7 @@ final class CsvImport
         $walk = function (int $parent) use (&$walk, &$out, $children) {
             $kids = $children[$parent] ?? [];
             // Same order as the export: the form, its linked forms, then its sub-forms
-            foreach (['root', 'linked', 'sub_form'] as $rel) {
+            foreach (['division', 'linked', 'sub_form'] as $rel) {
                 foreach ($kids as $f) {
                     if ($f->relationship_type !== $rel) {
                         continue;

@@ -115,16 +115,16 @@ class FormModel extends BaseDatabaseModel
     }
 
     /**
-     * Get the root form definition for a tournament.
+     * Get the (first) division of a tournament.
      */
-    public function getRootFormDefinition(int $tournamentId): ?object
+    public function getDivisionFormDefinition(int $tournamentId): ?object
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
             ->select('*')
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
-            ->where($db->quoteName('relationship_type') . ' = ' . $db->quote('root'))
+            ->where($db->quoteName('relationship_type') . ' = ' . $db->quote('division'))
             ->order($db->quoteName('sort_order') . ' ASC')
             ->setLimit(1);
 
@@ -323,8 +323,8 @@ class FormModel extends BaseDatabaseModel
             ];
         }
 
-        // Timestamp for root and linked forms
-        if (in_array($formDef->relationship_type, ['root', 'linked'])) {
+        // Timestamp for divisions and linked forms
+        if (in_array($formDef->relationship_type, ['division', 'linked'])) {
             $questions[] = [
                 'type' => 'TIMESTAMP',
                 'title' => 'Timestamp',
@@ -546,10 +546,10 @@ class FormModel extends BaseDatabaseModel
 
         $validator = $this->getSubmissionValidator();
 
-        // A new registration (root form) is the public entry point and the one gated by captcha
+        // A new registration (division) is the public entry point and the one gated by captcha
         foreach ($sections as $section) {
             $formDef = $validator->getFormDefinition($tournamentId, (int) ($section['form_definition_id'] ?? 0));
-            if ($formDef->relationship_type === 'root') {
+            if ($formDef->relationship_type === 'division') {
                 $this->verifyCaptcha($data['captcha'] ?? '');
                 break;
             }
@@ -685,12 +685,12 @@ class FormModel extends BaseDatabaseModel
     /**
      * Resolve and check the parent of a new section.
      *
-     * Root forms take no parent. Sub-forms and linked forms need a parent submission of their
+     * Divisions take no parent. Sub-forms and linked forms need a parent submission of their
      * parent form, either created earlier in this request or already stored in this tournament.
      */
     private function resolveParentForNewSection(object $formDef, mixed $parentUuid, int $tournamentId, array $uuidToId, array $uuidToFormDef): ?int
     {
-        if ($formDef->relationship_type === 'root') {
+        if ($formDef->relationship_type === 'division') {
             if (!empty($parentUuid)) {
                 throw new ValidationException('Malformed form data.');
             }
@@ -861,7 +861,7 @@ class FormModel extends BaseDatabaseModel
 
     /**
      * Delete a sub-form entry and all its descendant submissions (children, grandchildren, etc.).
-     * Submission values are cascade-deleted by the database. Root registrations and linked forms
+     * Submission values are cascade-deleted by the database. Division entries and linked forms
      * cannot be deleted from the public site (admins delete them in the Submissions view).
      */
     public function deleteSubmission(string $uuid, bool $isManager): void

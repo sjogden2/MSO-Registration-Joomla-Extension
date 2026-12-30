@@ -198,7 +198,7 @@ $userName = function (?int $id): string {
                                             <input type="hidden" name="task" value="schedulesolver.unpin">
                                             <input type="hidden" name="id" value="<?php echo (int) $this->tournamentId; ?>">
                                             <input type="hidden" name="form_id" value="<?php echo (int) $form->id; ?>">
-                                            <input type="hidden" name="entry" value="<?php echo (int) $teams[$p['key']]['rootSubmissionId']; ?>">
+                                            <input type="hidden" name="entry" value="<?php echo (int) $teams[$p['key']]['divisionSubmissionId']; ?>">
                                             <input type="hidden" name="field" value="<?php echo (int) $ev['fieldId']; ?>">
                                             <?php if ($keep) : ?><input type="hidden" name="keep" value="1"><?php endif; ?>
                                             <?php echo HTMLHelper::_('form.token'); ?>
@@ -296,7 +296,7 @@ $userName = function (?int $id): string {
                             ?>
                             <td class="ss-cell <?php echo $cls . ($mismatch ? ' ss-mismatch' : '') . ($pin ? ' ss-pinned' : ''); ?>" data-event="<?php echo (int) $ev['fieldId']; ?>">
                                 <?php if ($pickable) : ?>
-                                    <button type="button" class="ss-pick" data-entry="<?php echo (int) $team['rootSubmissionId']; ?>" data-field="<?php echo (int) $ev['fieldId']; ?>"
+                                    <button type="button" class="ss-pick" data-entry="<?php echo (int) $team['divisionSubmissionId']; ?>" data-field="<?php echo (int) $ev['fieldId']; ?>"
                                         aria-label="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_PICK_TIME', $team['teamNumber'], $ev['label'])); ?>">
                                 <?php endif; ?>
                                 <?php if ($need === ScheduleSolver::NOT_SHOWN) : ?>

@@ -155,7 +155,7 @@ class SubmissionsController extends AdminController
     }
 
     /**
-     * AJAX (POST): Delete a submission (root, sub-form entry or linked form) with everything under it.
+     * AJAX (POST): Delete a submission (division entry, sub-form entry or linked form) with everything under it.
      */
     public function deleteEntry(): void
     {

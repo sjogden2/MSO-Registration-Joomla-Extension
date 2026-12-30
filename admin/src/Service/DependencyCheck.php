@@ -355,7 +355,7 @@ final class DependencyCheck
             return [];   // a new form has no questions yet
         }
         $before = $this->problems();
-        $this->forms[$formId]['parent'] = $relationship === 'root' ? 0 : $parentId;
+        $this->forms[$formId]['parent'] = $relationship === 'division' ? 0 : $parentId;
         $this->forms[$formId]['relationship'] = $relationship;
 
         return self::newProblems($before, $this->problems());

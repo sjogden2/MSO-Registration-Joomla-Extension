@@ -46,7 +46,7 @@ class FillFromTest extends TestCase
     {
         $q = fn (string $code, string $type, bool $fill = false) => ['code' => $code, 'type' => $type, 'hasFill' => $fill];
         return [
-            1 => ['parent' => 0, 'relationship' => 'root', 'fields' => [10 => $q('team-name', 'LIST'), 11 => $q('student-name', 'TEXT'), 12 => $q('intro', 'SECTION_HEADER')]],
+            1 => ['parent' => 0, 'relationship' => 'division', 'fields' => [10 => $q('team-name', 'LIST'), 11 => $q('student-name', 'TEXT'), 12 => $q('intro', 'SECTION_HEADER')]],
             2 => ['parent' => 1, 'relationship' => 'sub_form', 'fields' => [20 => $q('student-name', 'TEXT'), 21 => $q('parent-email', 'EMAIL'), 22 => $q('team-name', 'TEXT')]],
             3 => ['parent' => 2, 'relationship' => 'linked', 'fields' => [
                 30 => $q('student-name', 'TEXT'), 31 => $q('parent-email', 'EMAIL'), 32 => $q('team-name', 'TEXT'), 33 => $q('own', 'TEXT'),

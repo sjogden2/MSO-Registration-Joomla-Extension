@@ -388,9 +388,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Shared timeslots (Phase 13c): field_config.sharedWith = the ids of the other questions ---
-    // Offered: the schedule questions of other self-schedule forms with Single Timeslot Selection, one per root form,
+    // Offered: the schedule questions of other self-schedule forms with Single Timeslot Selection, one per division,
     // that share with no other list. A stored one that no longer qualifies stays listed, flagged, and blocks Save.
-    const sharedData = (Joomla.getOptions('com_regforms.formfield') || {}).sharedSlots || { members: [], candidates: [], root: 0, blocked: null };
+    const sharedData = (Joomla.getOptions('com_regforms.formfield') || {}).sharedSlots || { members: [], candidates: [], division: 0, blocked: null };
     const sharedList = document.getElementById('sharedSlotsList');
     const sharedAdd = document.getElementById('sharedSlotsAdd');
     let sharedMembers = sharedData.members.slice();
@@ -426,14 +426,14 @@ document.addEventListener('DOMContentLoaded', function() {
             sharedList.appendChild(row);
         });
 
-        // One question per root form: this one's and the listed ones' root forms are taken
-        const used = new Set([sharedData.root, ...sharedMembers.map((m) => m.root)]);
-        const offered = sharedData.candidates.filter((c) => !c.busy && !used.has(c.root));
+        // One question per division: this one's and the listed ones' divisions are taken
+        const used = new Set([sharedData.division, ...sharedMembers.map((m) => m.division)]);
+        const offered = sharedData.candidates.filter((c) => !c.busy && !used.has(c.division));
         sharedAdd.textContent = '';
         const none = document.createElement('option');
         none.value = '';
         none.textContent = offered.length ? '— Share with a question of another form —'
-            : '— No question to share with (a schedule question of another root form\'s self-schedule form, sharing with no other) —';
+            : '— No question to share with (a schedule question of another division\'s self-schedule form, sharing with no other) —';
         sharedAdd.appendChild(none);
         const groups = {};
         offered.forEach((c) => {
@@ -469,7 +469,7 @@ document.addEventListener('DOMContentLoaded', function() {
         renderShared();
         sharedAdd.addEventListener('change', () => {
             const c = sharedData.candidates.find((x) => String(x.id) === sharedAdd.value);
-            if (c) sharedMembers.push({ id: c.id, text: c.text, root: c.root, problem: null });
+            if (c) sharedMembers.push({ id: c.id, text: c.text, division: c.division, problem: null });
             renderShared();
         });
         // The save's words: a listed question that is not available, or a form that cannot share

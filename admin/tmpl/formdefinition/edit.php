@@ -38,13 +38,13 @@ $viewOrEdit = fn (string $what) => $this->locked
                 <legend><?php echo Text::_('COM_REGFORMS_FORMDEFINITION_DETAILS'); ?></legend>
                 <?php echo $this->form->renderField('relationship_type'); ?>
 
-                <div id="parentFormGroup" class="control-group<?php if (($this->item->relationship_type ?? 'root') === 'root') echo ' regforms-hidden'; ?>">
+                <div id="parentFormGroup" class="control-group<?php if (($this->item->relationship_type ?? 'division') === 'division') echo ' regforms-hidden'; ?>">
                     <div class="control-label">
-                        <label for="jform_parent_form_id">Parent Form</label>
+                        <label for="jform_parent_form_id">Attached to</label>
                     </div>
                     <div class="controls">
                         <select name="jform[parent_form_id]" id="jform_parent_form_id" class="form-select">
-                            <option value="">— Select parent form —</option>
+                            <option value="">— Select a form —</option>
                             <?php foreach ($this->otherFormDefs as $fd) : ?>
                                 <option value="<?php echo $fd->id; ?>"
                                     <?php if (($this->item->parent_form_id ?? 0) == $fd->id) echo 'selected'; ?>>
@@ -65,16 +65,16 @@ $viewOrEdit = fn (string $what) => $this->locked
         <div class="col-lg-4">
             <fieldset class="options-form">
                 <legend><?php echo Text::_('COM_REGFORMS_SETTINGS'); ?></legend>
-                <div id="maxInstancesGroup"<?php if (($this->item->relationship_type ?? 'root') !== 'sub_form') echo ' class="regforms-hidden"'; ?>>
+                <div id="maxInstancesGroup"<?php if (($this->item->relationship_type ?? 'division') !== 'sub_form') echo ' class="regforms-hidden"'; ?>>
                     <?php echo $this->form->renderField('max_instances'); ?>
                 </div>
                 <?php
-                // Team field (root forms): a one-choice question of this form; its options are the expected teams
+                // Team field (divisions): a one-choice question of this form; its options are the expected teams
                 $teamFieldId = (int) ($this->item->team_field_id ?? 0);
                 $teamChoices = array_filter($this->fields, fn ($f) => in_array($f->field_type, TeamField::TYPES, true));
                 $teamStale = $teamFieldId && !in_array($teamFieldId, array_map(fn ($f) => (int) $f->id, $teamChoices), true);
                 ?>
-                <div id="teamFieldGroup" class="control-group<?php if (($this->item->relationship_type ?? 'root') !== 'root') echo ' regforms-hidden'; ?>">
+                <div id="teamFieldGroup" class="control-group<?php if (($this->item->relationship_type ?? 'division') !== 'division') echo ' regforms-hidden'; ?>">
                     <div class="control-label">
                         <label for="jform_team_field_id">Team field</label>
                     </div>
@@ -166,7 +166,7 @@ $viewOrEdit = fn (string $what) => $this->locked
                                 </optgroup>
                             <?php endforeach; ?>
                         </select>
-                        <small class="text-muted">Field from the parent form for team number/identifier</small>
+                        <small class="text-muted">Question of the division that holds the team number</small>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-bold" for="schedRefStudentName">Student Name Field</label>
