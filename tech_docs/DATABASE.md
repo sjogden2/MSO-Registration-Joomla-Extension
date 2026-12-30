@@ -22,6 +22,8 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `email_from_name` | VARCHAR(100) | Sender name; empty = the site's From name. Added in 1.21.0 |
 | `email_reply_to` | VARCHAR(255) | Reply-To address; empty = the site's Reply-To. Added in 1.21.0 |
 | `track_history` | TINYINT(1) | Record answer history (`#__regforms_value_history`); default 1, set on for existing tournaments by the 1.22.0 update. Added in 1.22.0 |
+| `setup_check` | TINYINT(1) | Show the setup check in the tournament editor ([ADMIN.md](ADMIN.md#setup-check)); default 1. Added in 1.70.0 |
+| `setup_ignored` | TEXT | The setup check warnings an admin ignored: JSON list of warning keys (`team-field:<form code>` …); NULL = none. Added in 1.70.0 |
 | `created` | DATETIME | |
 | `modified` | DATETIME | Auto-updated |
 | `created_by` | INT UNSIGNED | Joomla user ID |

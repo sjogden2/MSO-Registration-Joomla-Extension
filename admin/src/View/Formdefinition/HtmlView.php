@@ -29,6 +29,9 @@ class HtmlView extends BaseHtmlView
     public $otherFormDefs;
     public $tournamentFields;
 
+    /** A new form from an Add-menu preset (N51): FormdefinitionModel::presetDefaults(), else null. */
+    public ?array $preset = null;
+
     /** Show rules (#6): field id => ['text' => 'Shown when …', 'problem' => message|null] */
     public array $showRules = [];
 
@@ -107,6 +110,12 @@ class HtmlView extends BaseHtmlView
             $rt = $input->getString('relationship_type', '');
             if ($rt) {
                 $this->item->relationship_type = $rt;
+            }
+            // An Add-menu preset (N51): its starting values, and a line saying so
+            if ($this->preset = $model->presetDefaults()) {
+                $this->item->relationship_type = $this->preset['relationship_type'];
+                $this->item->title = $this->preset['title'];
+                $this->item->schedule_config = $this->preset['schedule_config'];
             }
             $parentId = $input->getInt('parent_form_id', 0);
             if ($parentId) {

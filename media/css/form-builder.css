@@ -6,3 +6,96 @@
 .form-def-row {
     margin-left: calc(var(--rf-depth, 0) * 2rem);
 }
+
+/* N51: row meta (question and email counts) */
+.rf-tree-meta {
+    color: var(--rf-admin-text-muted);
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+/* N51: the Add menu of a tree row (presets first, then the plain types) */
+.rf-add-menu .dropdown-menu {
+    min-width: 22rem;
+    max-width: calc(100vw - 2rem);
+}
+.rf-add-menu .dropdown-item {
+    white-space: normal;
+}
+.rf-add-menu .dropdown-item small {
+    display: block;
+    color: var(--rf-admin-text-muted);
+}
+.rf-add-menu .dropdown-item:hover small,
+.rf-add-menu .dropdown-item:focus small {
+    color: inherit;
+}
+
+/* N51: the setup check above the tree */
+.rf-setup-check {
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 0.25rem;
+}
+.rf-setup-check h3 {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 1rem;
+    margin: 0 0 0.5rem;
+}
+.rf-setup-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.rf-setup-list li {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+    padding: 0.35rem 0;
+    border-top: 1px solid var(--rf-admin-border);
+}
+.rf-setup-list li:first-child {
+    border-top: 0;
+}
+.rf-setup-text {
+    flex: 1 1 14rem;
+}
+.rf-setup-actions {
+    display: flex;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+.rf-setup-ignored summary {
+    color: var(--rf-admin-text-muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+#setupCheckTitle:not(.regforms-hidden) + .rf-setup-list + .rf-setup-ignored {
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--rf-admin-border);
+}
+.rf-setup-ignored .rf-setup-go {
+    display: none;
+}
+
+/* N51 / P1: a tournament with no forms yet */
+.rf-empty-state {
+    border: 1px dashed var(--rf-admin-control-border);
+    border-radius: 0.25rem;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+    text-align: center;
+}
+.rf-empty-state p {
+    margin-bottom: 0.75rem;
+}
+
+@media (max-width: 575.98px) {
+    .form-def-row {
+        margin-left: calc(var(--rf-depth, 0) * 0.75rem);
+    }
+}

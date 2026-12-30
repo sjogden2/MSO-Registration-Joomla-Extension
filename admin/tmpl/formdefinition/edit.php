@@ -31,6 +31,9 @@ $viewOrEdit = fn (string $what) => $this->locked
 <form action="<?php echo Route::_('index.php?option=com_regforms&layout=edit&id=' . (int) $this->item->id); ?>"
       method="post" name="adminForm" id="adminForm" class="form-validate">
     <?php if ($this->locked) : ?><fieldset class="rf-locked" disabled><?php endif; ?>
+    <?php if ($this->preset) : ?>
+        <div class="alert alert-info" id="formPresetNote">New form from the <strong><?php echo $this->escape($this->preset['label']); ?></strong> preset. Every setting can still be changed.</div>
+    <?php endif; ?>
 
     <div class="row">
         <div class="col-lg-8">

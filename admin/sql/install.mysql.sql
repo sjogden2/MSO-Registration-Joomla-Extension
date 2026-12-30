@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS `#__regforms_tournaments` (
     `email_from_name` VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'Sender name; empty = the site''s',
     `email_reply_to` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Reply-To address; empty = the site''s',
     `track_history` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Record changes of stored answers in #__regforms_value_history',
+    `setup_check` TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Show the setup check in the tournament editor (N51)',
+    `setup_ignored` TEXT COMMENT 'Setup check warnings ignored: JSON list of warning keys',
     `created` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     `created_by` INT UNSIGNED NOT NULL DEFAULT 0,

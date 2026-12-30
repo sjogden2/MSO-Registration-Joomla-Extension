@@ -75,6 +75,18 @@
             <option value="1">JYES</option>
         </field>
         <field
+            name="setup_check"
+            type="radio"
+            label="COM_REGFORMS_FIELD_SETUP_CHECK"
+            description="COM_REGFORMS_FIELD_SETUP_CHECK_DESC"
+            default="1"
+            class="btn-group"
+            filter="integer"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+        <field
             name="bcc_emails"
             type="text"
             label="COM_REGFORMS_FIELD_BCC_EMAILS"

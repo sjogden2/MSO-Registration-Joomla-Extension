@@ -269,7 +269,7 @@ class SaveImpact
         return $out;
     }
 
-    /** Tournament editor: slug change, status moved to closed or hidden. */
+    /** Tournament editor: slug change, status moved to closed or hidden, opened with setup check warnings. */
     public function tournament(array $jform): array
     {
         $out = ['refusals' => [], 'impacts' => []];
@@ -301,6 +301,14 @@ class SaveImpact
             }
             $lines[] = 'It has ' . $counted . '.';
             $out['impacts'][] = ['title' => 'Changing the status from ' . ($labels[$row->status] ?? $row->status) . ' to ' . ($labels[$status] ?? $status) . ':', 'lines' => array_values(array_filter($lines))];
+        }
+        // N51: opening with setup check warnings (when the check is on in the posted form) asks first
+        if ($status !== $row->status && $status === TournamentStatus::OPEN && (int) ($jform['setup_check'] ?? SetupCheck::settings($db, $id)[0])) {
+            [$shown] = SetupCheck::split(SetupCheck::warnings($db, $id), SetupCheck::settings($db, $id)[1]);
+            if ($shown) {
+                $out['impacts'][] = ['title' => 'Opening with ' . count($shown) . ' setup ' . (count($shown) === 1 ? 'warning' : 'warnings')
+                    . '; families can register as soon as it is open. Not finished yet:', 'lines' => array_map([SetupCheck::class, 'line'], $shown)];
+            }
         }
         // The form order (N25): the same refusal as TournamentTable::check()
         $order = is_array($jform['form_order'] ?? null) ? ListOrder::formsPlan($db, $id, $jform['form_order']) : null;

@@ -12,7 +12,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const parentGroup = document.getElementById('parentFormGroup');
     const maxInstancesGroup = document.getElementById('maxInstancesGroup');
     const teamFieldGroup = document.getElementById('teamFieldGroup');
+    // Max Entries is required for a sub-form (P9: no default)
+    const maxInput = document.getElementById('jform_max_instances');
+    const syncMaxRequired = () => {
+        if (!maxInput || !relType) return;
+        const on = relType.value === 'sub_form';
+        maxInput.required = on;
+        maxInput.classList.toggle('required', on);
+    };
+    syncMaxRequired();
     if (relType) {
+        relType.addEventListener('change', syncMaxRequired);
         relType.addEventListener('change', function() {
             if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'division');
             if (maxInstancesGroup) maxInstancesGroup.classList.toggle('regforms-hidden', relType.value !== 'sub_form');

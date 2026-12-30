@@ -67,6 +67,16 @@ class FormdefinitionTable extends Table
             $this->parent_form_id = null;
         }
 
+        // Max Entries (P9): no default for a sub-form, so a new one is not silently limited to one entry
+        if ($this->relationship_type === 'sub_form') {
+            if ((int) $this->max_instances < 1) {
+                $this->setError('The form was not saved. Max Entries is required for a sub-form: the most entries one team can add (e.g. students per team).');
+                return false;
+            }
+        } elseif ((int) $this->max_instances < 1) {
+            $this->max_instances = 1;
+        }
+
         // Team field (divisions only): a one-choice question of this form (TeamField)
         if ($this->relationship_type !== 'division' || !(int) $this->team_field_id) {
             $this->team_field_id = null;

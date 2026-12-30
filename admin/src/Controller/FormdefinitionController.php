@@ -34,6 +34,10 @@ class FormdefinitionController extends FormController
         if ($relationshipType) {
             $append .= '&relationship_type=' . urlencode($relationshipType);
         }
+        // N51: the Add menu's preset (FormRoles::PRESETS) reaches the new form's page
+        if (($preset = $input->getCmd('preset', '')) !== '') {
+            $append .= '&preset=' . $preset;
+        }
 
         return $append;
     }

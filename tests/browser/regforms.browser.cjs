@@ -992,7 +992,8 @@ function collectErrors(page, sink) {
         // Tournament form tree: same row parts, same height as the definition editor's rows
         await admin.goto(`${A}&task=tournament.edit&id=${f.t}`);
         const tree = await rowsOf('#formDefinitionsList');
-        assert(tree.length >= 5 && tree.every((r) => r.title && ['Division', 'Sub-form', 'Linked'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
+        // N51: the first chip is the form's role
+        assert(tree.length >= 5 && tree.every((r) => r.title && ['Division', 'Students', 'Family form', 'Self-scheduling', 'Sub-form', 'Linked form'].includes(r.chips[0])), 'form tree rows: ' + json(tree.slice(0, 3)));
         assert(tree.every((r) => r.h === [...heights][0]), `form tree row heights ${json([...new Set(tree.map((r) => r.h))])}, editor rows ${[...heights][0]}`);
         await toolbar('tournament.cancel');
     });
@@ -1106,7 +1107,12 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         await admin.waitForTimeout(600);
         await admin.selectOption('#jform_status', 'open');
-        await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+        // N51: the fixture has setup warnings, so opening asks first
+        await admin.locator('#toolbar-apply button').click();
+        const opening = admin.locator('#saveImpactDialog[open]');
+        await opening.waitFor();
+        assert(/Opening with \d+ setup warning/.test(await opening.innerText()), 'opening dialog: ' + await opening.innerText());
+        await Promise.all([admin.waitForNavigation(), opening.locator('#saveImpactConfirm').click()]);
         await admin.waitForTimeout(600);
         assert(!(await notice()).includes('locked') && await admin.locator('#jform_title').getAttribute('readonly') === null, 'still locked after the status change');
         assert(await admin.locator('.form-def-delete-btn').count() === 4 && await admin.locator('a[href*="formdefinition.add"]').count() > 0, 'write controls not back');
@@ -2343,6 +2349,57 @@ function collectErrors(page, sink) {
             await Promise.all([admin.waitForNavigation(), admin.click('#importCommitBtn')]);
             assert(/0 new entries, 1 changed/.test(await message()), 'restore: ' + await message());
         } finally {
+            cli('delete');
+        }
+    });
+
+    await test('admin: N51 tournament editor: the Add menu opens a preset, the setup check ignores a warning in place, saving as Open asks first', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n51-fixture', 'browser', ...args]).toString();
+        const x = JSON.parse(cli());
+        const edit = `${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${x.t}`;
+        try {
+            // Add ▾ on the division: presets first; Students opens the new-form page with its starting values
+            await admin.goto(edit);
+            const row = admin.locator(`.form-def-row[data-form-def-id="${x.team}"]`);
+            await row.locator('.dropdown-toggle').click();
+            const menu = row.locator('.dropdown-menu.show');
+            assert(await menu.isVisible(), 'Add menu did not open');
+            const items = await menu.locator('a.dropdown-item').evaluateAll((as) => as.map((a) => a.dataset.preset || a.dataset.type));
+            assert(JSON.stringify(items) === JSON.stringify(['students', 'self_scheduling', 'sub_form', 'linked']), 'menu items: ' + JSON.stringify(items));
+            await Promise.all([admin.waitForNavigation(), menu.locator('a[data-preset="students"]').click()]);
+            assert(await admin.locator('#formPresetNote').isVisible(), 'no preset note');
+            assert(await admin.inputValue('#jform_relationship_type') === 'sub_form' && await admin.inputValue('#jform_title') === 'Student', 'preset values');
+            assert(await admin.locator('#jform_max_instances').evaluate((i) => i.required && i.value === ''), 'Max Entries not empty and required');
+            await admin.selectOption('#jform_relationship_type', 'linked');
+            assert(!await admin.locator('#jform_max_instances').evaluate((i) => i.required), 'Max Entries still required on a linked form');
+            await Promise.all([admin.waitForNavigation(), admin.evaluate(() => Joomla.submitbutton('formdefinition.cancel'))]);
+
+            // Setup check: Ignore moves the warning to the ignored list, saved at once (kept after a reload); Stop ignoring brings it back
+            await admin.goto(edit);
+            const shown = admin.locator('#setupCheckShown > li');
+            assert(await shown.count() === 6 && await admin.locator('#setupCheckIgnored').isHidden(), 'shown: ' + await shown.count());
+            await admin.locator('#setupCheckShown li[data-key="questions:family"] .rf-setup-toggle').click();
+            await admin.locator('#setupCheckIgnored li[data-key="questions:family"]').waitFor({ state: 'attached' });
+            assert(await shown.count() === 5 && await admin.innerText('#setupCheckCount') === '5 things' && await admin.innerText('#setupCheckIgnoredCount') === '1 ignored warning', 'after Ignore');
+            await admin.reload();
+            assert(await admin.locator('#setupCheckIgnored li[data-key="questions:family"]').count() === 1 && await shown.count() === 5, 'ignore not saved');
+            await admin.locator('#setupCheckIgnored summary').click();
+            await admin.locator('#setupCheckIgnored li[data-key="questions:family"] .rf-setup-toggle').click();
+            await admin.locator('#setupCheckShown li[data-key="questions:family"]').waitFor({ state: 'attached' });
+            assert(await shown.count() === 6 && await admin.locator('#setupCheckIgnored').isHidden(), 'after Stop ignoring');
+
+            // Saving as Open with warnings: the save-impact dialog lists them; Cancel keeps it a draft
+            await admin.selectOption('#jform_status', 'open');
+            await admin.evaluate(() => { Joomla.submitbutton('tournament.apply'); });
+            const dialog = admin.locator('#saveImpactDialog[open]');
+            await dialog.waitFor();
+            const text = await dialog.innerText();
+            assert(/Opening with 6 setup warnings/.test(text) && /N51 Family has no questions yet\./.test(text), 'dialog: ' + text);
+            await dialog.getByRole('button', { name: 'Cancel' }).click();
+            assert(await admin.locator('#saveImpactDialog').count() === 0, 'dialog still open');
+            await admin.selectOption('#jform_status', 'draft');   // nothing left unsaved
+        } finally {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`).catch(() => {});
             cli('delete');
         }
     });

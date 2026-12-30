@@ -2,6 +2,35 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.70.0] - Unreleased
+
+The tournament editor speaks tournament roles and says what is still missing before a tournament opens (plan Phase 10,
+N51; `tech_docs/ADMIN.md` "Form roles and the Add menu", "Setup check").
+
+### Added
+- **Form roles** in the form tree: *Division*, *Students*, *Family form*, *Self-scheduling*, worked out from the stored
+  relationship and schedule configuration (nothing new is stored; a shape that matches no role shows *Sub-form* or
+  *Linked form*). Each row also shows "n questions · n emails", and *Up to n* replaces *Max n* on sub-forms.
+- **Add ▾** on each tree row replaces *Add Sub-form* and *Add Linked Form*: the row's presets first (Students and
+  Self-scheduling form on a division, Family form on Students), then Sub-form and Linked form. A preset opens the new-form
+  page with its starting values and says so; every setting stays editable. The Self-scheduling preset turns the schedule
+  configuration on and sets each field reference that exactly one question fits.
+- **Setup check** above the tree: forms with no questions, a division with no team field or no enabled On Submit email,
+  a schedule configuration missing a field reference, a Schedule question with no timeslots, each with a button to fix
+  it. **Ignore** / **Stop ignoring** per warning (saved at once); **Setup Check: No** in the tournament's settings turns it
+  off. Saving a tournament as **Open** with warnings shown asks first in the save dialog.
+- A tournament with no forms says *Next: add a division* with the button, instead of "No form definitions yet. Save the
+  tournament first, then add forms."
+
+### Changed
+- **Max Entries** has no default: a sub-form saved without it is refused ("Max Entries is required for a sub-form"),
+  so a new one is no longer silently limited to one entry (P9). Other forms store 1 as before.
+- Tournament definition export format **v12**: `setup_check` and `setup_ignored`. Older files import with the check on
+  and nothing ignored; duplicate copies both.
+
+### Database
+- `#__regforms_tournaments.setup_check` (TINYINT, default 1) and `setup_ignored` (TEXT, JSON list of warning keys).
+
 ## [1.69.0] - Unreleased
 
 The top-level form is now called a **division**, and the admin says **Attached to** instead of *parent* (plan Phase 10,
