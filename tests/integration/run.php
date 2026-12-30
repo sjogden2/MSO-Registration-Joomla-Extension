@@ -622,6 +622,17 @@ if ($filter === '--fill-fixture') {
     exit(0);
 }
 
+if ($filter === '--n51-fixture') {
+    // Browser tests: the half-built setup-check tournament (it-n51-<tag>); "delete" removes it
+    $slug = 'it-n51-' . preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
+    if (($argv[3] ?? '') === 'delete') {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug = '$slug'");
+        exit(0);
+    }
+    echo json_encode(n51Fixture($slug)), "\n";
+    exit(0);
+}
+
 if ($filter === '--reminder-fixture') {
     // Browser tests and the admin UI gate: the reminders fixture (it-overview-<tag>); "delete" removes it
     $tag = preg_replace('/[^a-z0-9-]/', '', $argv[2] ?? 'browser');
@@ -1086,7 +1097,7 @@ $T('[B5] tournament export / import / duplicate remap schedule field refs and re
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '11', 'export not v11');
+    check(($data['version'] ?? '') === '12', 'export not v12');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -2218,13 +2229,13 @@ function importDefinition(string $jar, string $token, string $json): string
     return http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
 }
 
-$T('[N50] definition files: the export says "division" (v11); a v1–v10 file\'s "root" imports as a division; a v11 file with "root" or an unknown type is refused', function () use ($f) {
+$T('[N50] definition files: the export says "division" (v11 and later); a v1–v10 file\'s "root" imports as a division; a v11 file with "root" or an unknown type is refused', function () use ($f) {
     [$jar, $token] = adminSession();
     q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n50%'");
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar)['body'], true);
         $types = array_count_values(array_column($data['form_definitions'], 'relationship_type'));
-        check(($data['version'] ?? '') === '11' && ($types['division'] ?? 0) === 1 && !isset($types['root']), 'export: ' . json_encode([$data['version'] ?? null, $types]));
+        check(($data['version'] ?? '') === '12' && ($types['division'] ?? 0) === 1 && !isset($types['root']), 'export: ' . json_encode([$data['version'] ?? null, $types]));
         check(one("SELECT COUNT(*) c FROM jos_regforms_form_definitions WHERE relationship_type NOT IN ('division', 'sub_form', 'linked')")['c'] === '0', 'a stored type other than division, sub_form, linked');
 
         // The same file as v10 with 'root': imported, the top form stored as a division with its tree intact
@@ -2397,7 +2408,7 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         // Export v7 carries both boxes and the BCC flag; import checks them like the editor
         $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '11', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '12', 'export version ' . ($data['version'] ?? ''));
         $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
         check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
@@ -2594,7 +2605,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '11', 'export not v11');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '12', 'export not v12');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -3748,7 +3759,7 @@ $T('[13a] pair settings of older definition files are converted on import; a fil
         $config = ['pairing' => ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral'], 999999], 'allow' => ['apartAfter' => true], 'closerElsewhere' => false]];
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config'] + $config) . "' WHERE id = {$x['sched']}");
         $file = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($file['version'] ?? '') === '11', 'export version: ' . ($file['version'] ?? '?'));
+        check(($file['version'] ?? '') === '12', 'export version: ' . ($file['version'] ?? '?'));
         $newConfig = function (string $slug) {
             $row = one("SELECT fd.id, fd.schedule_config FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug = '$slug' AND fd.code = 'schedule'");
             return [json_decode($row['schedule_config'], true), (int) $row['id']];
@@ -3977,7 +3988,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '11' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '12' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -5190,7 +5201,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '11', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '12', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -8881,7 +8892,7 @@ $T('[13c-1] shared timeslots in the definition export (format 10), import and du
     try {
         sharedLink([$x['b']['boom'], $x['c']['boom']]);
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '11', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '12', 'export version ' . ($data['version'] ?? ''));
         $edit = function (array $data, string $slug, callable $fn): array {
             $data['tournament']['slug'] = $slug;
             foreach ($data['form_definitions'] as &$fd) {
@@ -9158,6 +9169,181 @@ $T('[13c-3] the Schedule Solver clusters a Cluster event into the fewest timeslo
         }
         sort($times);
         check($times === ['09:00', '09:30', '10:00', '10:30'], 'the two divisions together: ' . json_encode($times));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+/** A half-built tournament for the setup check (N51): every rule fires once. */
+function n51Fixture(string $slug, string $status = 'draft'): array
+{
+    $now = date('Y-m-d H:i:s');
+    q("DELETE FROM jos_regforms_tournaments WHERE slug = '$slug'");
+    $x = ['t' => ins('regforms_tournaments', ['title' => 'IT N51', 'slug' => $slug, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now])];
+    $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $x['t'], 'description' => '', 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $field = fn (int $form, string $type, string $label, string $name, array $config = []) => ins('regforms_form_fields', ['form_definition_id' => $form,
+        'field_type' => $type, 'label' => $label, 'name' => $name, 'required' => 0, 'sort_order' => 0, 'options' => $type === 'CHECKBOX' ? '["Relay","Boom"]' : null,
+        'field_config' => $config ? json_encode($config) : null, 'created' => $now, 'modified' => $now]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'N51 Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'N51 Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
+    $x['name'] = $field($x['student'], 'TEXT', 'Name', 'name');
+    $x['events'] = $field($x['student'], 'CHECKBOX', 'Events', 'events');
+    $x['family'] = $fd(['parent_form_id' => $x['student'], 'relationship_type' => 'linked', 'title' => 'N51 Family', 'code' => 'family', 'sort_order' => 2]);
+    $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'N51 Sched', 'code' => 'sched', 'sort_order' => 3,
+        'schedule_config' => json_encode(['variant' => 'single_select', 'fieldRefs' => ['teamNumberFieldId' => 0, 'studentNameFieldId' => $x['name'], 'studentEventsFieldId' => $x['events']]])]);
+    $x['relay'] = $field($x['sched'], 'SCHEDULE', 'Relay', 'relay', ['length' => 30, 'timeslots' => []]);
+
+    return $x;
+}
+
+/** The setup check's warning keys on the tournament editor page: [shown, ignored]. */
+function n51Keys(string $page): array
+{
+    $part = fn (string $from, string $to) => preg_match_all('/data-key="([^"]+)"/', explode($to, explode($from, $page, 2)[1] ?? '', 2)[0], $m) ? $m[1] : [];
+
+    return [$part('id="setupCheckShown"', '</ul>'), $part('id="setupCheckIgnored"', '</details>')];
+}
+
+$T('[N51] setup check: one warning per missing piece in tree order, Ignore / Stop ignoring saved at once, off per tournament; the tree shows each form\'s role', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n51');
+    $A = '/administrator/index.php?option=com_regforms';
+    $page = fn () => html_entity_decode(http('GET', "$A&task=tournament.edit&id={$x['t']}", null, [], $jar)['body']
+        . http('GET', "$A&view=tournament&layout=edit&id={$x['t']}", null, [], $jar)['body'], ENT_QUOTES);
+    try {
+        $p = $page();
+        $all = ['questions:team', 'team-field:team', 'confirmation:team', 'questions:family', 'schedule-refs:sched', 'timeslots:sched:relay'];
+        check(n51Keys($p) === [$all, []], 'warnings: ' . json_encode(n51Keys($p)));
+        check(str_contains($p, 'N51 Sched</strong> has no Team Number Field set in its schedule configuration.')
+            && str_contains($p, 'N51 Sched</strong> has a Schedule question with no timeslots: "Relay".')
+            && str_contains($p, 'Setup check: <span id="setupCheckCount">6 things</span>'), 'wording');
+        check(str_contains($p, 'task=emailtemplate.add&form_definition_id=' . $x['team']), 'Add email button');
+        preg_match_all('/data-form-def-id="(\d+)" data-role="([a-z_]+)"/', $p, $m);
+        check(array_combine($m[1], $m[2]) == [$x['team'] => 'division', $x['student'] => 'students', $x['family'] => 'family', $x['sched'] => 'self_scheduling'], 'roles: ' . json_encode(array_combine($m[1], $m[2])));
+        check(str_contains($p, 'no questions · no emails') && str_contains($p, '2 questions · no emails') && str_contains($p, 'Up to 3'), 'row meta');
+        // Add menus: presets under a division and under Students, the plain types everywhere
+        check(str_contains($p, "parent_form_id={$x['team']}&relationship_type=sub_form&preset=students")
+            && str_contains($p, "parent_form_id={$x['team']}&relationship_type=linked&preset=self_scheduling")
+            && str_contains($p, "parent_form_id={$x['student']}&relationship_type=linked&preset=family")
+            && str_contains($p, "parent_form_id={$x['family']}&relationship_type=sub_form\"")
+            && !str_contains($p, "parent_form_id={$x['family']}&relationship_type=linked&preset="), 'add menus');
+
+        // Ignore: saved at once, listed as ignored; Stop ignoring brings it back
+        $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'team-field:team', 'ignore' => 1]);
+        check($j['success'] && one("SELECT setup_ignored FROM jos_regforms_tournaments WHERE id = {$x['t']}")['setup_ignored'] === '["team-field:team"]', 'ignore: ' . json_encode($j));
+        check(n51Keys($page()) === [array_values(array_diff($all, ['team-field:team'])), ['team-field:team']], 'after ignore: ' . json_encode(n51Keys($page())));
+        $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'team-field:team', 'ignore' => 0]);
+        check($j['success'] && n51Keys($page()) === [$all, []], 'stop ignoring');
+        $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'no spaces allowed', 'ignore' => 1]);
+        check(!$j['success'] && str_contains($j['message'], 'Not a setup check warning'), 'bad key: ' . json_encode($j));
+
+        // A fixed warning goes away: the division gets a question, a team field and a confirmation email
+        $now = date('Y-m-d H:i:s');
+        $team = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'LIST', 'label' => 'Team', 'name' => 'team', 'required' => 1, 'sort_order' => 0,
+            'options' => '["A","B"]', 'created' => $now, 'modified' => $now]);
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = $team WHERE id = {$x['team']}");
+        ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => 'on_submit', 'subject' => 'Hi', 'body' => 'Hi', 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        check(n51Keys($page()) === [['questions:family', 'schedule-refs:sched', 'timeslots:sched:relay'], []], 'after fixing the division: ' . json_encode(n51Keys($page())));
+
+        // Off for this tournament: no warnings shown
+        q("UPDATE jos_regforms_tournaments SET setup_check = 0 WHERE id = {$x['t']}");
+        check(n51Keys($page()) === [[], []], 'off');
+
+        // A hidden tournament: nothing to ignore
+        q("UPDATE jos_regforms_tournaments SET setup_check = 1, status = 'hidden' WHERE id = {$x['t']}");
+        $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'questions:family', 'ignore' => 1]);
+        check(!$j['success'] && str_contains($j['message'], 'hidden'), 'hidden: ' . json_encode($j));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[N51] opening a tournament with setup warnings asks first (saveImpact), ignored warnings and the check off do not', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n51-open');
+    $impact = fn (array $jform) => adminJson($jar, $token, 'tournaments.saveImpact', ['jform' => $jform + ['id' => $x['t'], 'title' => 'IT N51', 'slug' => 'it-n51-open']]);
+    $opening = fn (array $j) => array_values(array_filter($j['data']['impacts'] ?? [], fn ($i) => str_starts_with($i['title'], 'Opening with')));
+    try {
+        $o = $opening($impact(['status' => 'open']));
+        check(count($o) === 1 && str_starts_with($o[0]['title'], 'Opening with 6 setup warnings;') && count($o[0]['lines']) === 6
+            && in_array('N51 Family has no questions yet.', $o[0]['lines'], true), 'open: ' . json_encode($o));
+        q("UPDATE jos_regforms_tournaments SET setup_ignored = '[\"questions:family\"]' WHERE id = {$x['t']}");
+        $o = $opening($impact(['status' => 'open']));
+        check(count($o) === 1 && str_starts_with($o[0]['title'], 'Opening with 5 setup warnings;') && !in_array('N51 Family has no questions yet.', $o[0]['lines'], true), 'ignored: ' . json_encode($o));
+        check($opening($impact(['status' => 'open', 'setup_check' => '0'])) === [], 'turned off in the same save');
+        check($opening($impact(['status' => 'closed'])) === [] && $opening($impact(['status' => 'draft'])) === [], 'not opening');
+        q("UPDATE jos_regforms_tournaments SET status = 'open' WHERE id = {$x['t']}");
+        check($opening($impact(['status' => 'open'])) === [], 'already open');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[N51] the setup check setting and its ignored warnings go through export (v12), import and duplicate; an older file has it on with none ignored', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n51-exp');
+    $A = '/administrator/index.php?option=com_regforms';
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n51-imp%' OR slug LIKE 'it-n51-exp-copy-%'");
+    try {
+        q("UPDATE jos_regforms_tournaments SET setup_check = 0, setup_ignored = '[\"questions:family\",\"team-field:team\"]' WHERE id = {$x['t']}");
+        $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
+        check(($data['version'] ?? '') === '12' && $data['tournament']['setup_check'] === 0 && $data['tournament']['setup_ignored'] === ['questions:family', 'team-field:team'],
+            'export: ' . json_encode([$data['version'] ?? null, $data['tournament']['setup_check'] ?? null, $data['tournament']['setup_ignored'] ?? null]));
+        $data['tournament']['slug'] = 'it-n51-imp';
+        $data['tournament']['setup_ignored'][] = 'not a key';
+        importDefinition($jar, $token, json_encode($data));
+        $imp = one("SELECT setup_check, setup_ignored FROM jos_regforms_tournaments WHERE slug = 'it-n51-imp'");
+        check($imp !== null && (int) $imp['setup_check'] === 0 && $imp['setup_ignored'] === '["questions:family","team-field:team"]', 'import: ' . json_encode($imp));
+        unset($data['tournament']['setup_check'], $data['tournament']['setup_ignored']);
+        $data['version'] = '11';
+        $data['tournament']['slug'] = 'it-n51-imp-old';
+        importDefinition($jar, $token, json_encode($data));
+        $old = one("SELECT setup_check, setup_ignored FROM jos_regforms_tournaments WHERE slug = 'it-n51-imp-old'");
+        check($old !== null && (int) $old['setup_check'] === 1 && $old['setup_ignored'] === '[]', 'older file: ' . json_encode($old));
+        http('POST', "$A&task=tournament.duplicate&id={$x['t']}", [$token => 1, 'jform' => ['id' => $x['t']]], [], $jar);
+        $dup = one("SELECT setup_check, setup_ignored FROM jos_regforms_tournaments WHERE slug LIKE 'it-n51-exp-copy-%' ORDER BY id DESC LIMIT 1");
+        check($dup !== null && (int) $dup['setup_check'] === 0 && $dup['setup_ignored'] === '["questions:family","team-field:team"]', 'duplicate: ' . json_encode($dup));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-n51-imp%' OR slug LIKE 'it-n51-exp-copy-%'");
+    }
+});
+
+$T('[N51] Add-menu presets: Students starts as a sub-form with Max Entries empty and required, Self-scheduling with the field references one question fits; a sub-form without Max Entries is refused', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n51-preset');
+    $A = '/administrator/index.php?option=com_regforms';
+    $add = function (string $query) use ($A, $x, $jar): string {
+        $r = http('GET', "$A&task=formdefinition.add&tournament_id={$x['t']}&$query", null, [], $jar);
+        check(preg_match('/^Location: (.+)$/mi', $r['headers'] ?? '', $m) || isset($r['location']), 'add: no redirect');
+        $to = trim($m[1] ?? $r['location']);
+        check(str_contains($to, 'preset='), 'the redirect drops the preset: ' . $to);
+        return html_entity_decode(http('GET', preg_replace('#^https?://[^/]+#', '', $to), null, [], $jar)['body'], ENT_QUOTES);
+    };
+    try {
+        $p = $add("parent_form_id={$x['team']}&relationship_type=sub_form&preset=students");
+        check(str_contains($p, 'New form from the <strong>Students</strong> preset.') && preg_match('/<option value="sub_form"[^>]*selected/', $p)
+            && preg_match('/id="jform_title"\s+value="Student"/', $p) && preg_match('/id="jform_max_instances"\s+value=""/', $p), 'students preset');
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => 0], $token => 1], [], $jar);
+
+        // Self-scheduling: Student Name / Events = the one Text / Checkboxes question of the Students form; Team Number = the division's team field (none here)
+        $p = $add("parent_form_id={$x['team']}&relationship_type=linked&preset=self_scheduling");
+        check(str_contains($p, 'New form from the <strong>Self-scheduling form</strong> preset.') && !str_contains($p, 'id="scheduleConfigSection" class="row mt-4 regforms-hidden"')
+            && preg_match('/id="enableScheduleConfig"[^>]*checked/', $p), 'schedule on: ' . (preg_match('/id="enableScheduleConfig"[^>]*>/', $p, $m) ? $m[0] : 'none'));
+        $selected = function (string $id) use ($p): ?string {
+            $sel = explode('</select>', explode('id="' . $id . '"', $p, 2)[1] ?? '', 2)[0];
+            return preg_match('/<option value="(\d+)"[^>]*selected/', $sel, $m) ? $m[1] : null;
+        };
+        check($selected('schedRefStudentName') === (string) $x['name'] && $selected('schedRefStudentEvents') === (string) $x['events']
+            && in_array($selected('schedRefTeamNumber'), [null, '0'], true), 'field refs: ' . json_encode([$selected('schedRefTeamNumber'), $selected('schedRefStudentName'), $selected('schedRefStudentEvents')]));
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => 0], $token => 1], [], $jar);
+
+        // P9: a sub-form saved without Max Entries is refused; with it, stored; a linked form without it stores 1
+        $page = editorApply($jar, $token, 'formdefinition', 0, ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'sub_form',
+            'title' => 'Coaches', 'code' => 'coaches', 'max_instances' => ''], '&tournament_id=' . $x['t']);
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Max Entries is required for a sub-form') && rowCount('form_definitions', "tournament_id = {$x['t']} AND code = 'coaches'") === 0, 'no max entries: refused');
+        editorApply($jar, $token, 'formdefinition', 0, ['tournament_id' => $x['t'], 'parent_form_id' => $x['team'], 'relationship_type' => 'linked',
+            'title' => 'Travel', 'code' => 'travel', 'max_instances' => ''], '&tournament_id=' . $x['t']);
+        check((int) (one("SELECT max_instances FROM jos_regforms_form_definitions WHERE tournament_id = {$x['t']} AND code = 'travel'")['max_instances'] ?? 0) === 1, 'linked: 1');
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }

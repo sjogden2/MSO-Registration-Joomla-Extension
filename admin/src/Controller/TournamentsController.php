@@ -5,10 +5,15 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\AdminController;
+use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
+use Joomla\Component\Regforms\Administrator\Service\SetupCheck;
+use Joomla\Component\Regforms\Site\Service\TournamentLock;
+use Joomla\Database\DatabaseInterface;
 
 class TournamentsController extends AdminController
 {
@@ -20,6 +25,41 @@ class TournamentsController extends AdminController
     public function saveImpact(): void
     {
         SaveImpact::respond('tournament');
+    }
+
+    /**
+     * AJAX (POST): ignore or stop ignoring one setup check warning of a tournament (N51). Saved at once, like the
+     * editor's deletes; the key is a warning key (SetupCheck::validKey), stored in setup_ignored.
+     */
+    public function setupIgnore(): void
+    {
+        $app = Factory::getApplication();
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        try {
+            if (!Session::checkToken('post')) {
+                throw new \RuntimeException(Text::_('JINVALID_TOKEN'));
+            }
+            if (!$app->getIdentity()->authorise('core.edit', 'com_regforms')) {
+                throw new \RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'));
+            }
+            $input = $app->getInput();
+            $id = $input->getInt('tournament_id', 0);
+            $key = trim($input->getString('key', ''));
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            TournamentLock::assertEditable($db, $id);
+            if (!SetupCheck::validKey($key)) {
+                throw new \RuntimeException('Not a setup check warning: "' . $key . '".');
+            }
+            [, $ignored] = SetupCheck::settings($db, $id);
+            $ignored = $input->getInt('ignore', 1) ? array_values(array_unique([...$ignored, $key])) : array_values(array_diff($ignored, [$key]));
+            $db->setQuery($db->getQuery(true)->update($db->quoteName('#__regforms_tournaments'))
+                ->set($db->quoteName('setup_ignored') . ' = ' . $db->quote(json_encode($ignored)))
+                ->where($db->quoteName('id') . ' = ' . $id))->execute();
+            echo new JsonResponse(['ignored' => $ignored]);
+        } catch (\Exception $e) {
+            echo new JsonResponse(null, $e->getMessage(), true);
+        }
+        $app->close();
     }
 
     public function getModel($name = 'Tournament', $prefix = 'Administrator', $config = ['ignore_request' => true])

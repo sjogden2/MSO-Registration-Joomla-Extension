@@ -66,7 +66,7 @@ timeslots, recipients) stay tables or dense rows.
 | Kind | `badge rf-chip rf-tag` | a word, never a stored value: field type label (Multiple Choice), Division / Sub-form / Linked, On Submit / On Edit |
 | Title | `strong.rf-item-title` | grows to fill the row: field label, form title, email subject |
 | State chips | `badge rf-chip …` | words of their own, since there is no column header: Required, Max N, **Enabled** / **Disabled** |
-| Row actions | buttons, right | Edit, then other actions (Duplicate, Add Sub-form …), Delete last |
+| Row actions | buttons, right | Edit, then other actions (Duplicate, Add ▾ …), Delete last |
 
 Script hooks are separate classes on the same element (`.field-row`, `.form-def-row`, `.email-template-row`).
 
@@ -141,7 +141,7 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
 - Settings: **Sender Name**, **Reply-To Address**, **From Address** (all optional; empty = the site's mail
   settings; a From address on a domain the site does not send for is refused — [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)),
   BCC emails, **Record Answer History** (Yes by default; No stops recording, earlier records stay — see the
-  Submissions view).
+  Submissions view), **Setup Check** (Yes by default; see [Setup check](#setup-check)).
 - **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language strings `COM_REGFORMS_STATUS_*_DESC`):
 
   | Status | Public site |
@@ -163,11 +163,55 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
   every test entry of the tournament with everything under it, after a confirmation. Saving the
   tournament with a status other than Draft while test entries exist shows a warning, because their
   links (sent in the test emails) then reach a live tournament.
-- Shows the form definition tree for this tournament.
-- Per form: Edit, **Add Sub-form**, **Add Linked Form**, **Delete form** (trash); below the tree, **Add Division**.
+- Shows the form tree for this tournament. Each row: the form's **role** chip (below), its name, *Up to n* on a
+  sub-form, "n questions · n emails", Edit, **Add ▾**, **Delete form** (trash); below the tree, **Add Division**. With
+  no forms yet, the section says *Next: add a division* with the button in it.
+
+#### Form roles and the Add menu
+
+The tree speaks tournament roles (plan Phase 10, N51; `FormRoles`). A role is worked out from what is stored, never
+stored itself, and the editors still offer every relationship: a shape that matches no role shows its plain type.
+
+| Role chip | Shape | Offered as a preset in Add ▾ on |
+|---|---|---|
+| **Division** | `division` | *Add Division* below the tree |
+| **Students** | a sub-form attached to a division | division rows |
+| **Family form** | a linked form attached to a Students form | Students rows |
+| **Self-scheduling** | a linked form with a schedule configuration | division rows |
+| **Sub-form** / **Linked form** | any other sub-form / linked form | every row, under *Other* |
+
+**Add ▾** lists the row's presets first, then *Other*: Sub-form and Linked form. A preset opens the normal new-form
+page with its starting values and the line *New form from the … preset* (`formdefinition.add&preset=`):
+Students = a sub-form named Student; Family form = a linked form named Family Form; Self-scheduling form = a linked form
+named Self-Scheduling with the schedule configuration on, its Team Number Field set to the division's team field and
+its Student Name / Student Events Field to the one Text / Checkboxes question of the division's Students forms (a
+reference no question or several fit stays empty, and the setup check names it). **Max Entries** has no default and
+is required for a sub-form (P9).
+
+#### Setup check
+
+Above the tree, the tournament lists what it still misses (`SetupCheck`), in tree order, each with a button to fix it:
+
+| Warning | Button |
+|---|---|
+| A form has no questions | Edit form |
+| A division has no team field (Submissions and Reminders then cannot list the teams that have not registered) | Edit form |
+| A division has no enabled **On Submit** email (no confirmation) | Add email |
+| A form with a schedule configuration misses its Team Number, Student Name or Student Events Field | Edit form |
+| A Schedule question has no timeslots | Edit question |
+
+- Warnings only: nothing is refused. With nothing to report the check is not shown.
+- **Ignore** (per warning, per tournament) moves it to *n ignored warnings* at once; **Stop ignoring** brings it back
+  (`tournaments.setupIgnore`, saved immediately, refused while the tournament is hidden). A warning is keyed by codes
+  (`team-field:<form code>`, `timeslots:<form code>:<question code>`), so it stays ignored through export, import and
+  duplicate, and shows again when the form or question code changes.
+- **Setup Check: No** in the tournament's settings turns it off for that tournament.
+- Saving with Status **Open** (from another status) while warnings are shown asks first, in the save dialog: *Opening
+  with n setup warnings* lists them (*Save anyway* / *Cancel*). Ignored warnings, and a save that also turns the check
+  off, do not ask.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 7; the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 12, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
@@ -463,7 +507,7 @@ The four editors (tournament, form definition, field, email template) share one 
 - **Start state.**
   - A form redisplayed after a rejected save starts dirty: what is shown is not what is stored.
   - A new record starts clean and becomes saveable as soon as anything is entered.
-- **Leaving with unsaved changes asks first:** links on the page (Add Field, Edit, Add Sub-form …), a
+- **Leaving with unsaved changes asks first:** links on the page (Add Field, Edit, Add ▾ …), a
   reload or the browser's back button, and toolbar actions that leave the page (Duplicate, Delete test
   entries). **Close does not ask**: it is the explicit way to discard changes. Save, Close and Export
   JSON never trigger the leave prompt.

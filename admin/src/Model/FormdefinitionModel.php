@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\Component\Regforms\Administrator\Service\FormRoles;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 
 class FormdefinitionModel extends AdminModel
@@ -46,12 +47,76 @@ class FormdefinitionModel extends AdminModel
         $table->setPostedOrder($this->postedOrder);
     }
 
+    /**
+     * A new form's starting values from the Add menu's preset (N51, FormRoles::PRESETS), or null: relationship_type,
+     * title, schedule_config (self-scheduling: on, with each field reference that exactly one question fits), label.
+     */
+    public function presetDefaults(): ?array
+    {
+        $input = Factory::getApplication()->getInput();
+        $preset = FormRoles::PRESETS[$input->getCmd('preset', '')] ?? null;
+        if ($preset === null || $input->getInt('id', 0)) {
+            return null;
+        }
+        $out = ['relationship_type' => $preset['relationship_type'], 'title' => $preset['title'], 'label' => $preset['label'], 'schedule_config' => null];
+        if ($input->getCmd('preset') === 'self_scheduling') {
+            $out['schedule_config'] = json_encode(['variant' => 'single_select',
+                'fieldRefs' => $this->presetFieldRefs($input->getInt('tournament_id', 0), $input->getInt('parent_form_id', 0)),
+                'blockEvents' => []]);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Field references for a new self-scheduling form attached to $parentId: the division's team field as Team Number,
+     * and the one Text / Checkboxes question of the division's Students forms as Student Name / Student Events. A
+     * reference no question or several fit stays 0 (the setup check names it).
+     */
+    private function presetFieldRefs(int $tournamentId, int $parentId): array
+    {
+        $db = $this->getDatabase();
+        $forms = $db->setQuery($db->getQuery(true)
+            ->select(['id', 'parent_form_id', 'relationship_type', 'schedule_config', 'team_field_id'])
+            ->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId))->loadObjectList('id') ?: [];
+        $division = $parentId;
+        for ($i = 0; $division && isset($forms[$division]) && $forms[$division]->relationship_type !== 'division' && $i < 50; $i++) {
+            $division = (int) $forms[$division]->parent_form_id;
+        }
+        $refs = ['teamNumberFieldId' => 0, 'studentNameFieldId' => 0, 'studentEventsFieldId' => 0];
+        if (!$division || !isset($forms[$division])) {
+            return $refs;
+        }
+        $refs['teamNumberFieldId'] = (int) $forms[$division]->team_field_id;
+        $roles = FormRoles::of(array_values($forms));
+        $students = array_keys(array_filter($roles, fn ($role, $id) => $role === 'students' && (int) $forms[$id]->parent_form_id === $division, ARRAY_FILTER_USE_BOTH));
+        if ($students) {
+            $byType = [];
+            foreach ($db->setQuery($db->getQuery(true)->select(['id', 'field_type'])->from($db->quoteName('#__regforms_form_fields'))
+                ->whereIn($db->quoteName('form_definition_id'), $students))->loadObjectList() ?: [] as $f) {
+                $byType[$f->field_type][] = (int) $f->id;
+            }
+            $one = fn (string $type) => count($byType[$type] ?? []) === 1 ? $byType[$type][0] : 0;
+            $refs['studentNameFieldId'] = $one('TEXT');
+            $refs['studentEventsFieldId'] = $one('CHECKBOX');
+        }
+
+        return $refs;
+    }
+
     protected function loadFormData(): mixed
     {
         $data = Factory::getApplication()->getUserState('com_regforms.edit.formdefinition.data', []);
 
         if (empty($data)) {
             $data = $this->getItem();
+            // A new form from an Add-menu preset (N51)
+            if (is_object($data) && empty($data->id) && ($preset = $this->presetDefaults())) {
+                $data->relationship_type = $preset['relationship_type'];
+                $data->title = $preset['title'];
+                $data->schedule_config = $preset['schedule_config'];
+            }
         }
 
         $input = Factory::getApplication()->getInput();

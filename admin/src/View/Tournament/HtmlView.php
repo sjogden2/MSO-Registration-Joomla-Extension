@@ -9,6 +9,9 @@ use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
+use Joomla\Component\Regforms\Administrator\Service\FormRoles;
+use Joomla\Component\Regforms\Administrator\Service\SetupCheck;
+use Joomla\Database\DatabaseInterface;
 
 class HtmlView extends BaseHtmlView
 {
@@ -18,6 +21,13 @@ class HtmlView extends BaseHtmlView
     public $formTree;
     /** Hidden tournament: read-only except Status (RegformsHelper::lockEditor). */
     public bool $locked = false;
+
+    /** N51: each form's role (FormRoles), its question and email counts, and the setup check (shown, ignored, on). */
+    public array $roles = [];
+    public array $counts = [];
+    public array $setupWarnings = [];
+    public array $setupIgnored = [];
+    public bool $setupCheckOn = true;
 
     public function display($tpl = null): void
     {
@@ -35,6 +45,13 @@ class HtmlView extends BaseHtmlView
             $model = $this->getModel();
             $this->formDefinitions = $model->getFormDefinitions($this->item->id);
             $this->formTree = $this->buildFormTree($this->formDefinitions);
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $this->roles = FormRoles::of($this->formDefinitions);
+            $this->counts = SetupCheck::counts($db, (int) $this->item->id);
+            [$this->setupCheckOn, $ignored] = SetupCheck::settings($db, (int) $this->item->id);
+            if ($this->setupCheckOn && !$this->locked) {
+                [$this->setupWarnings, $this->setupIgnored] = SetupCheck::split(SetupCheck::warnings($db, (int) $this->item->id), $ignored);
+            }
         } else {
             $this->formDefinitions = [];
             $this->formTree = [];
@@ -46,7 +63,7 @@ class HtmlView extends BaseHtmlView
             'baseUrl' => 'index.php?option=com_regforms',
         ]);
 
-        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin');
+        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin')->useScript('bootstrap.dropdown');
         RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export'],
             $this->locked ? RegformsHelper::LOCKED_SAVE_REASON : null);
         parent::display($tpl);

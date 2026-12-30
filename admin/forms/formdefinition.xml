@@ -62,7 +62,6 @@
             type="number"
             label="COM_REGFORMS_FIELD_MAX_INSTANCES"
             description="COM_REGFORMS_FIELD_MAX_INSTANCES_DESC"
-            default="1"
             min="1"
         />
         <field

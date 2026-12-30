@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\SetupCheck;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Component\Regforms\Site\Service\TournamentSender;
@@ -182,6 +183,8 @@ class TournamentModel extends AdminModel
                 $table->{$col} = (string) ($tournament->{$col} ?? '');
             }
             $table->track_history = (int) ($tournament->track_history ?? 1);
+            $table->setup_check = (int) ($tournament->setup_check ?? 1);
+            $table->setup_ignored = json_encode(SetupCheck::ignoredKeys($tournament->setup_ignored ?? null));
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {
@@ -427,7 +430,8 @@ class TournamentModel extends AdminModel
             //     pairingRequiredEvents; older files are converted on import (PairConfig::migrateDatabase)
             // v10: shared timeslots (field_config.sharedWith: the other questions' refs), remapped; older files have none
             // v11: a top-level form's relationship_type is 'division' (N50); older files say 'root', read as division
-            'version' => '11',
+            // v12: the setup check (setup_check, missing = 1; setup_ignored: the ignored warning keys, missing = none)
+            'version' => '12',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
@@ -439,6 +443,8 @@ class TournamentModel extends AdminModel
                 'email_from_name' => (string) ($tournament->email_from_name ?? ''),
                 'email_reply_to' => (string) ($tournament->email_reply_to ?? ''),
                 'track_history' => (int) ($tournament->track_history ?? 1),
+                'setup_check' => (int) ($tournament->setup_check ?? 1),
+                'setup_ignored' => SetupCheck::ignoredKeys($tournament->setup_ignored ?? null),
             ],
             'form_definitions' => [],
         ];
@@ -621,6 +627,9 @@ class TournamentModel extends AdminModel
             array_push($this->importWarnings, ...$sender['warnings']);
             // Answer history (#81): on unless the file says off
             $table->track_history = (isset($tournamentData['track_history']) && !(int) $tournamentData['track_history']) ? 0 : 1;
+            // Setup check (v12): on unless the file says off; ignored warnings as listed (invalid keys dropped)
+            $table->setup_check = (isset($tournamentData['setup_check']) && !(int) $tournamentData['setup_check']) ? 0 : 1;
+            $table->setup_ignored = json_encode(SetupCheck::ignoredKeys(json_encode($tournamentData['setup_ignored'] ?? [])));
             $table->created_by = Factory::getApplication()->getIdentity()->id;
 
             if (!$table->store()) {

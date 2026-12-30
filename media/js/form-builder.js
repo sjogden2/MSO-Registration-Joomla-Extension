@@ -176,6 +176,50 @@ document.addEventListener('DOMContentLoaded', () => {
         const token = formDefsList.dataset.token;
         initDragDrop(formDefsList, '.form-def-row');
         initDeleteForm(formDefsList, token);
+        initSetupCheck(token);
+    }
+
+    /**
+     * Setup check (N51): Ignore / Stop ignoring saves at once (tournaments.setupIgnore) and moves the warning between
+     * the shown list and the ignored list.
+     */
+    function initSetupCheck(token) {
+        const box = document.getElementById('setupCheck');
+        if (!box) return;
+        const shown = document.getElementById('setupCheckShown');
+        const ignored = document.querySelector('#setupCheckIgnored ul');
+        const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+        const refresh = () => {
+            const s = shown.children.length;
+            const i = ignored.children.length;
+            document.getElementById('setupCheckCount').textContent = plural(s, 'thing', 'things');
+            document.getElementById('setupCheckTitle').classList.toggle('regforms-hidden', !s);
+            document.getElementById('setupCheckIgnoredCount').textContent = plural(i, 'ignored warning', 'ignored warnings');
+            document.getElementById('setupCheckIgnored').classList.toggle('regforms-hidden', !i);
+            box.classList.toggle('regforms-hidden', !s && !i);
+        };
+        box.addEventListener('click', (e) => {
+            const btn = e.target.closest('.rf-setup-toggle');
+            if (!btn) return;
+            const li = btn.closest('li');
+            const ignore = li.parentElement === shown;
+            btn.disabled = true;
+            const body = new URLSearchParams();
+            body.append('tournament_id', box.dataset.tournamentId);
+            body.append('key', li.dataset.key);
+            body.append('ignore', ignore ? '1' : '0');
+            body.append(token, 1);
+            fetch(baseUrl + '&task=tournaments.setupIgnore&format=json', { method: 'POST', body })
+                .then((r) => RegForms.parseJsonResponse(r))
+                .then((json) => {
+                    if (!json.success) throw new Error(json.message);
+                    (ignore ? ignored : shown).append(li);
+                    btn.textContent = ignore ? 'Stop ignoring' : 'Ignore';
+                    refresh();
+                })
+                .catch((err) => alert('The setup check was not changed: ' + err.message))
+                .finally(() => { btn.disabled = false; });
+        });
     }
 
     /**
