@@ -17,6 +17,19 @@ use Joomla\Database\DatabaseInterface;
 
 class HtmlView extends BaseHtmlView
 {
+    /** The strings media/js/emailtemplate-editor.js builds (Joomla.Text) */
+    private const SCRIPT_KEYS = [
+        'COM_REGFORMS_EMAIL_RCPT_CHOOSE', 'COM_REGFORMS_EMAIL_RCPT_GONE_OPTION', 'COM_REGFORMS_EMAIL_RCPT_GONE_CHIP',
+        'COM_REGFORMS_EMAIL_RCPT_NUMBER', 'COM_REGFORMS_EMAIL_RCPT_REMOVE', 'COM_REGFORMS_EMAIL_RCPT_QUESTION',
+        'COM_REGFORMS_EMAIL_RCPT_SEND_AS', 'COM_REGFORMS_EMAIL_TO', 'COM_REGFORMS_EMAIL_BCC',
+        'COM_REGFORMS_EMAIL_NO_TO', 'COM_REGFORMS_EMAIL_FAILURE_NO_TO', 'COM_REGFORMS_EMAIL_FAILURE_INCOMPLETE',
+        'COM_REGFORMS_EMAIL_FAILURE_PREFIX', 'COM_REGFORMS_EMAIL_RCPT_GONE', 'COM_REGFORMS_EMAIL_PH_OUTSIDE_1',
+        'COM_REGFORMS_EMAIL_PH_OUTSIDE_MORE', 'COM_REGFORMS_EMAIL_UNKNOWN_PH', 'COM_REGFORMS_EMAIL_LOC_SUBJECT',
+        'COM_REGFORMS_EMAIL_LOC_BODY', 'COM_REGFORMS_EMAIL_LOC_NOTICE_SUBJECT', 'COM_REGFORMS_EMAIL_LOC_NOTICE_BODY',
+        'COM_REGFORMS_EMAIL_LOC_EACH', 'COM_REGFORMS_EMAIL_PH_COPY', 'COM_REGFORMS_PUBLIC_URL_COPIED',
+        'COM_REGFORMS_EMAIL_PH_COPY_FAILED',
+    ];
+
     /** Hidden tournament: read-only, Close only (RegformsHelper::lockEditor). */
     public bool $locked = false;
 
@@ -51,6 +64,9 @@ class HtmlView extends BaseHtmlView
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.emailtemplate-editor');
         RegformsHelper::useDirtyForm($this->getDocument(), 'emailtemplate');
+        foreach (self::SCRIPT_KEYS as $key) {
+            Text::script($key);
+        }
         $this->getDocument()->addScriptOptions('com_regforms.emailtemplate', $this->scriptOptions());
         parent::display($tpl);
     }
@@ -153,6 +169,6 @@ class HtmlView extends BaseHtmlView
         }
         ToolbarHelper::apply('emailtemplate.apply');
         ToolbarHelper::save('emailtemplate.save');
-        ToolbarHelper::cancel('emailtemplate.cancel');
+        ToolbarHelper::cancel('emailtemplate.cancel', 'JTOOLBAR_CLOSE');   // P5: Close everywhere
     }
 }

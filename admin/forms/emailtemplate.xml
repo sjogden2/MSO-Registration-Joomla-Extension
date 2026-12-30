@@ -14,10 +14,11 @@
             name="event"
             type="list"
             label="COM_REGFORMS_EMAIL_EVENT"
+            description="COM_REGFORMS_EMAIL_EVENT_DESC"
             required="true"
         >
-            <option value="on_submit">On Submit</option>
-            <option value="on_edit">On Edit</option>
+            <option value="on_submit">COM_REGFORMS_EMAIL_EVENT_ON_SUBMIT</option>
+            <option value="on_edit">COM_REGFORMS_EMAIL_EVENT_ON_EDIT</option>
         </field>
         <field
             name="subject"

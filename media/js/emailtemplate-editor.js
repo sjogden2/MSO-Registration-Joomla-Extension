@@ -4,6 +4,11 @@
  * Joomla.getOptions('com_regforms.emailtemplate').
  */
 document.addEventListener('DOMContentLoaded', function() {
+    /** A language string (Text::script in the view) with %s / %1$s filled in */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
     // Two recipient lists: the template's, and its Failures and bounces notice's
     const sections = [
         { rows: document.getElementById('recipientRows'), textarea: document.getElementById('jform_recipient_fields'), add: 'addRecipientBtn' },
@@ -31,11 +36,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const tdField = document.createElement('td');
         const selectField = document.createElement('select');
         selectField.className = 'form-select form-select-sm recipient-field';
+        selectField.setAttribute('aria-label', t('COM_REGFORMS_EMAIL_RCPT_QUESTION'));   // P30
 
         // Add blank option
         const blankOpt = document.createElement('option');
         blankOpt.value = '';
-        blankOpt.textContent = '— Select field —';
+        blankOpt.textContent = t('COM_REGFORMS_EMAIL_RCPT_CHOOSE');
         selectField.appendChild(blankOpt);
 
         // Group email fields by form title
@@ -66,13 +72,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (missing) {
             const lost = document.createElement('option');
             lost.value = MISSING;
-            lost.textContent = '⚠ ' + (fieldName || 'field #' + fieldId) + ' (field not found)';
-            lost.dataset.fieldName = fieldName || 'field #' + fieldId;
+            const lostName = fieldName || t('COM_REGFORMS_EMAIL_RCPT_NUMBER', fieldId);
+            lost.textContent = t('COM_REGFORMS_EMAIL_RCPT_GONE_OPTION', lostName);
+            lost.dataset.fieldName = lostName;
             lost.selected = true;
             selectField.insertBefore(lost, selectField.firstChild);
             const chip = document.createElement('span');
             chip.className = 'badge rf-chip rf-error recipient-missing';
-            chip.textContent = 'Field not found';
+            chip.textContent = t('COM_REGFORMS_EMAIL_RCPT_GONE_CHIP');
             // choosing a real field clears the flag
             selectField.addEventListener('change', function() {
                 if (selectField.value !== MISSING) chip.remove();
@@ -110,8 +117,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const tdHeader = document.createElement('td');
         const header = document.createElement('select');
         header.className = 'form-select form-select-sm recipient-header';
-        header.setAttribute('aria-label', 'Send as');
-        [['to', 'To'], ['bcc', 'BCC']].forEach(function(pair) {
+        header.setAttribute('aria-label', t('COM_REGFORMS_EMAIL_RCPT_SEND_AS'));
+        [['to', t('COM_REGFORMS_EMAIL_TO')], ['bcc', t('COM_REGFORMS_EMAIL_BCC')]].forEach(function(pair) {
             const opt = document.createElement('option');
             opt.value = pair[0];
             opt.textContent = pair[1];
@@ -124,8 +131,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-sm rf-btn-danger rf-icon-btn';
-        removeBtn.title = 'Remove recipient';
-        removeBtn.setAttribute('aria-label', 'Remove recipient');
+        removeBtn.title = t('COM_REGFORMS_EMAIL_RCPT_REMOVE');
+        removeBtn.setAttribute('aria-label', removeBtn.title);
         removeBtn.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
         removeBtn.onclick = function() { tr.remove(); warnRow.remove(); };
         tdActions.appendChild(removeBtn);
@@ -201,13 +208,14 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     /**
-     * Validate all [[placeholder]] tokens in a subject and body: the template's (prefix '') or its notice's ('Notice ').
-     * The Failures and bounces placeholders are valid only in the notice. Returns array of invalid placeholder strings.
+     * Validate all [[placeholder]] tokens in a subject and body: the template's or its notice's (inNotice).
+     * The Failures and bounces placeholders are valid only in the notice. Returns one problem per invalid placeholder.
      */
-    function validatePlaceholders(subjectId, bodyId, prefix) {
+    function validatePlaceholders(subjectId, bodyId, inNotice) {
         const subjectVal = document.getElementById(subjectId)?.value || '';
         const bodyVal = bodyOf(bodyId);
-        const inNotice = prefix !== '';
+        const where = (loc, ...args) => t(inNotice ? 'COM_REGFORMS_EMAIL_LOC_NOTICE_' + loc : 'COM_REGFORMS_EMAIL_LOC_' + loc, ...args);
+        const unknown = (loc, key) => t('COM_REGFORMS_EMAIL_UNKNOWN_PH', loc, key);
         const isValidSimple = (key) => validSimplePlaceholders.has(key) || (inNotice && failurePlaceholders.has(key));
 
         const invalid = [];
@@ -217,7 +225,7 @@ document.addEventListener('DOMContentLoaded', function() {
         for (const m of subjectMatches) {
             const key = m[1].trim();
             if (!isValidSimple(key)) {
-                invalid.push(prefix + 'Subject: [[' + key + ']]');
+                invalid.push(unknown(where('SUBJECT'), key));
             }
         }
 
@@ -232,7 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // Check the #each form code is valid
             if (!validBlockPlaceholders.has('#each:' + formCode)) {
-                invalid.push(prefix + 'Body: [[#each:' + formCode + ']]');
+                invalid.push(unknown(where('BODY'), '#each:' + formCode));
             }
 
             // Validate placeholders inside #each — these can use child field codes
@@ -241,7 +249,7 @@ document.addEventListener('DOMContentLoaded', function() {
             for (const im of innerMatches) {
                 const innerKey = im[1].trim();
                 if (!allowedInEach.has(innerKey) && !isValidSimple(innerKey)) {
-                    invalid.push(prefix + 'Body (inside #each:' + formCode + '): [[' + innerKey + ']]');
+                    invalid.push(unknown((inNotice ? t('COM_REGFORMS_EMAIL_LOC_NOTICE_BODY') + ', #each:' + formCode : t('COM_REGFORMS_EMAIL_LOC_EACH', formCode)), innerKey));
                 }
             }
 
@@ -258,64 +266,56 @@ document.addEventListener('DOMContentLoaded', function() {
             // Block placeholders
             if (key.startsWith('#')) {
                 if (!validBlockPlaceholders.has(key)) {
-                    invalid.push(prefix + 'Body: [[' + key + ']]');
+                    invalid.push(unknown(where('BODY'), key));
                 }
                 continue;
             }
             // Simple placeholders
             if (!isValidSimple(key)) {
-                invalid.push(prefix + 'Body: [[' + key + ']]');
+                invalid.push(unknown(where('BODY'), key));
             }
         }
 
         return invalid;
     }
 
-    // Hook Joomla toolbar
-    const origSubmitbutton = window.Joomla?.submitbutton;
-    window.Joomla = window.Joomla || {};
-    window.Joomla.submitbutton = function(task) {
-        // Skip validation for cancel
-        if (task === 'emailtemplate.cancel') {
-            if (origSubmitbutton) {
-                origSubmitbutton(task);
-            } else {
-                Joomla.submitform(task, document.getElementById('adminForm'));
-            }
-            return;
-        }
-
+    // At least one To recipient per list (a question sent as To or a fixed To address; the server checks the addresses).
+    // The line under the list says so while there is none (P29); Save is refused with the server's wording.
+    const hasTo = (textareaId, fixedId) => JSON.parse(document.getElementById(textareaId)?.value || '[]').some((r) => !r.bcc)
+        || (document.getElementById(fixedId)?.value || '').trim() !== '';
+    const noToLines = [['recipientNoTo', 'jform_recipient_fields', 'jform_fixed_to', () => true],
+        ['failureNoTo', 'jform_failure_recipient_fields', 'jform_failure_fixed_to', failureOn]];
+    function showNoTo() {
         serializeRecipients();
+        noToLines.forEach(function([lineId, textareaId, fixedId, on]) {
+            document.getElementById(lineId)?.classList.toggle('regforms-hidden', !on() || hasTo(textareaId, fixedId));
+        });
+    }
+    // Bubbling to the form: a row's own handlers (remove, add) have run by then
+    ['change', 'input', 'click'].forEach((type) => document.getElementById('adminForm').addEventListener(type, showNoTo));
+    showNoTo();
 
-        // At least one To recipient (a question sent as To or a fixed To address; the server checks the addresses), and
-        // no recipient whose field is gone; BCC is optional. Same wording as EmailtemplateTable::NO_TO_MESSAGE; the
-        // notice's list only while Send a Notice is on (FAILURE_PREFIX).
-        const NO_TO = 'Add at least one To recipient: a recipient question sent as To, or a fixed To address.';
+    // The checks before a save, through the dirty gate's refusal (the same wording as EmailtemplateTable)
+    RegForms.DirtyForm.addCheck(function() {
+        serializeRecipients();
+        const problems = [];
         const parsed = JSON.parse(document.getElementById('jform_recipient_fields').value || '[]');
         const noticeParsed = JSON.parse(document.getElementById('jform_failure_recipient_fields')?.value || '[]');
-        const hasTo = (rows, fixedId) => rows.some(function(r) { return !r.bcc; }) || (document.getElementById(fixedId)?.value || '').trim() !== '';
-        if (!hasTo(parsed, 'jform_fixed_to')) {
-            alert(NO_TO);
-            return;
+        parsed.filter((r) => !r.field_id).forEach((r) => problems.push(t('COM_REGFORMS_EMAIL_RCPT_GONE', r.field_name)));
+        if (!hasTo('jform_recipient_fields', 'jform_fixed_to')) {
+            problems.push(t('COM_REGFORMS_EMAIL_NO_TO'));
         }
         if (failureOn()) {
             if ((document.getElementById('jform_failure_subject')?.value || '').trim() === '' || bodyOf('jform_failure_body').replace(/<[^>]*>/g, '').trim() === '') {
-                alert('Failures and bounces: a notice needs a subject and a body.');
-                return;
+                problems.push(t('COM_REGFORMS_EMAIL_FAILURE_INCOMPLETE'));
             }
-            if (!hasTo(noticeParsed, 'jform_failure_fixed_to')) {
-                alert('Failures and bounces: ' + NO_TO.charAt(0).toLowerCase() + NO_TO.slice(1));
-                return;
+            if (!hasTo('jform_failure_recipient_fields', 'jform_failure_fixed_to')) {
+                problems.push(t('COM_REGFORMS_EMAIL_FAILURE_NO_TO'));
             }
         }
-        const gone = parsed.concat(noticeParsed).filter(function(r) { return !r.field_id; });
-        if (gone.length > 0) {
-            alert('These recipients are not email fields any more: ' + gone.map(function(r) { return r.field_name; }).join(', ')
-                + '\n\nChoose another field for each, or remove the row, before saving.');
-            return;
-        }
+        noticeParsed.filter((r) => !r.field_id).forEach((r) => problems.push(t('COM_REGFORMS_EMAIL_FAILURE_PREFIX', t('COM_REGFORMS_EMAIL_RCPT_GONE', r.field_name))));
 
-        // The Failures and bounces placeholders belong to the notice (same wording as FailureNotice::outsideMessage)
+        // The Failures and bounces placeholders belong to the notice
         const outside = [];
         [document.getElementById('jform_subject')?.value || '', bodyOf('jform_body')].forEach(function(text) {
             for (const m of text.matchAll(pattern('simple', 'g'))) {
@@ -324,24 +324,12 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         if (outside.length > 0) {
-            alert(outside.map((n) => '[[' + n + ']]').join(', ') + (outside.length === 1 ? ' is' : ' are')
-                + ' only for the Failures and bounces section. Use ' + (outside.length === 1 ? 'it' : 'them') + ' in that section\'s subject or body.');
-            return;
+            problems.push(t(outside.length === 1 ? 'COM_REGFORMS_EMAIL_PH_OUTSIDE_1' : 'COM_REGFORMS_EMAIL_PH_OUTSIDE_MORE', outside.map((n) => '[[' + n + ']]').join(', ')));
         }
 
-        // Validate placeholders in subject and body, and in the notice's
-        const invalidPlaceholders = validatePlaceholders('jform_subject', 'jform_body', '').concat(validatePlaceholders('jform_failure_subject', 'jform_failure_body', 'Notice '));
-        if (invalidPlaceholders.length > 0) {
-            alert('The following placeholders are not valid:\n\n' + invalidPlaceholders.join('\n') + '\n\nPlease fix or remove them before saving.');
-            return;
-        }
-
-        if (origSubmitbutton) {
-            origSubmitbutton(task);
-        } else {
-            Joomla.submitform(task, document.getElementById('adminForm'));
-        }
-    };
+        // Placeholders this email cannot use, in the subject and body and in the notice's
+        return problems.concat(validatePlaceholders('jform_subject', 'jform_body', false), validatePlaceholders('jform_failure_subject', 'jform_failure_body', true));
+    });
 
     // Track which field was last focused: a subject (text input) or a body (editor), the template's or its notice's
     let lastFocusedTarget = 'jform_body';
@@ -442,7 +430,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         var group = document.createElement('span');
-        group.className = 'btn-group placeholder-group mb-1 me-1';
+        group.className = 'btn-group placeholder-group me-1' + (btn.closest('.rf-ph-item') ? '' : ' mb-1');
         group.setAttribute('role', 'group');
         btn.classList.remove('mb-1');
         btn.parentNode.insertBefore(group, btn);
@@ -451,7 +439,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'btn btn-sm rf-btn rf-icon-btn placeholder-copy-btn';
-        copyBtn.title = 'Copy ' + btn.dataset.placeholder.trim();
+        copyBtn.title = t('COM_REGFORMS_EMAIL_PH_COPY', btn.dataset.placeholder.trim());
         copyBtn.setAttribute('aria-label', copyBtn.title);
         var icon = document.createElement('span');
         icon.className = 'icon-copy';
@@ -461,15 +449,15 @@ document.addEventListener('DOMContentLoaded', function() {
         copyBtn.addEventListener('click', function() {
             navigator.clipboard.writeText(btn.dataset.placeholder).then(function() {
                 icon.className = 'icon-check';
-                copyBtn.title = 'Copied';
+                copyBtn.title = t('COM_REGFORMS_PUBLIC_URL_COPIED');
             }, function() {
                 // no clipboard access (e.g. a non-HTTPS admin): say so rather than look like it worked
                 icon.className = 'icon-times';
-                copyBtn.title = 'Copy failed: the browser denied clipboard access';
+                copyBtn.title = t('COM_REGFORMS_EMAIL_PH_COPY_FAILED');
             }).then(function() {
                 setTimeout(function() {
                     icon.className = 'icon-copy';
-                    copyBtn.title = 'Copy ' + btn.dataset.placeholder.trim();
+                    copyBtn.title = t('COM_REGFORMS_EMAIL_PH_COPY', btn.dataset.placeholder.trim());
                 }, 1500);
             });
         });

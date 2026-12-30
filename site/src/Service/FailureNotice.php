@@ -10,12 +10,12 @@ defined('_JEXEC') or die;
  */
 final class FailureNotice
 {
-    /** Placeholders only the section may use (refused in the template's own subject and body) */
+    /** Placeholders only the section may use (refused in the template's own subject and body) => their language key */
     public const PLACEHOLDERS = [
-        'failedAddress' => 'The address that failed (a send that failed: its To addresses)',
-        'failureReason' => 'Why it failed: the mail server\'s reason, one line',
-        'failedSubject' => 'The subject of the email that failed',
-        'failedAt' => 'When it failed (site time zone)',
+        'failedAddress' => 'COM_REGFORMS_EMAIL_PH_FAILEDADDRESS',
+        'failureReason' => 'COM_REGFORMS_EMAIL_PH_FAILUREREASON',
+        'failedSubject' => 'COM_REGFORMS_EMAIL_PH_FAILEDSUBJECT',
+        'failedAt' => 'COM_REGFORMS_EMAIL_PH_FAILEDAT',
     ];
 
     /** A bounce is notified only when it was read within this many hours of arriving in the bounce mailbox (Q12.10–11) */
@@ -67,12 +67,5 @@ final class FailureNotice
         }
 
         return array_keys($found);
-    }
-
-    /** "[[failedAt]] can only be used in …" for the template's own subject or body */
-    public static function outsideMessage(array $names): string
-    {
-        return implode(', ', array_map(fn ($n) => '[[' . $n . ']]', $names)) . (count($names) === 1 ? ' is' : ' are')
-            . ' only for the Failures and bounces section. Use ' . (count($names) === 1 ? 'it' : 'them') . ' in that section\'s subject or body.';
     }
 }

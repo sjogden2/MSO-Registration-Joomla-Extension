@@ -20,8 +20,6 @@ class FailureNoticeTest extends TestCase
     {
         $this->assertSame(['failedAddress', 'failedAt'], FailureNotice::used('Hi [[ failedAddress ]] [[name]] [[#each:s]][[failedAt]][[/each]] [[failedAddress]]'));
         $this->assertSame([], FailureNotice::used('[[failed]] [[team:failedAddress]] [[editURL]]'));
-        $this->assertSame('[[failedAt]] is only for the Failures and bounces section. Use it in that section\'s subject or body.',
-            FailureNotice::outsideMessage(['failedAt']));
     }
 
     public function testTheDefaultTextUsesEveryExtraPlaceholder(): void

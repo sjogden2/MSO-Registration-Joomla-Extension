@@ -2338,11 +2338,11 @@ $T('[N19] a recipient that no longer exists sends nothing and fails loudly; the 
         $save = fn (int $tpl, int $form, string $json) => editorApply($jar, $token, 'emailtemplate', $tpl, ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => 'Saved ' . substr(md5($json), 0, 6),
             'body' => '<p>x</p>', 'enabled' => 1, 'recipient_fields' => $json], '&form_definition_id=' . $form);
         foreach ([
-            ['a text field', '[{"field_id":' . $x['f_team_number'] . '}]', 'is not an email field'],
-            ['a field of another tournament', '[{"field_id":' . $other['f_coach_email'] . '}]', 'is not an email field'],
-            ['a field of a child form', '[{"field_id":' . $x['f_guardian'] . '}]', 'is not an email field'],
-            ['a flagged row', '[{"field_id":0,"field_name":"gone"}]', 'is not a field any more'],
-            ['a code instead of an id', '[{"field_name":"head-coach-email"}]', 'is not a field any more'],
+            ['a text field', '[{"field_id":' . $x['f_team_number'] . '}]', 'is not an email question'],
+            ['a field of another tournament', '[{"field_id":' . $other['f_coach_email'] . '}]', 'is not an email question'],
+            ['a field of a child form', '[{"field_id":' . $x['f_guardian'] . '}]', 'is not an email question'],
+            ['a flagged row', '[{"field_id":0,"field_name":"gone"}]', 'is not a question any more'],
+            ['a code instead of an id', '[{"field_name":"head-coach-email"}]', 'is not a question any more'],
         ] as [$what, $json, $message]) {
             $page = $save($x['tpl_team'], $x['team'], $json);
             check(str_contains($page, $message), "$what: no refusal ('$message')");
@@ -2350,7 +2350,7 @@ $T('[N19] a recipient that no longer exists sends nothing and fails loudly; the 
         }
         // An ancestor's email field is allowed (Student's template sends to Team's coach)
         $page = $save($x['tpl_student'], $x['student'], '[{"field_id":' . $x['f_coach_email'] . ',"entity_type":"root","field_name":"ignored"}]');
-        check(!str_contains($page, 'is not an email field'), 'ancestor recipient refused');
+        check(!str_contains($page, 'is not an email question'), 'ancestor recipient refused');
         check(tplRow($x['tpl_student'])['recipient_fields'] === '[{"field_id":' . $x['f_coach_email'] . '}]', 'stored shape: ' . tplRow($x['tpl_student'])['recipient_fields']);
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
@@ -7535,7 +7535,7 @@ $T('[BN1] failure section: saved through the editor, refused when incomplete or 
             ['no subject', ['failure_subject' => '', 'failure_fixed_to' => 'org@example.org'], 'Failures and bounces: a notice needs a subject and a body.'],
             ['bad fixed address', ['failure_fixed_to' => 'not-an-address'], 'Failures and bounces: Fixed To address "not-an-address" is not a valid email address.'],
             ['notice placeholder in the email', ['failure_fixed_to' => 'org@example.org', 'body' => '<p>[[failureReason]]</p>'], '[[failureReason]] is only for the Failures and bounces section.'],
-            ['a child field outside #each in the notice', ['failure_fixed_to' => 'org@example.org', 'failure_body' => '<p>[[student-name]]</p>'], 'Failures and bounces: The field'],
+            ['a child field outside #each in the notice', ['failure_fixed_to' => 'org@example.org', 'failure_body' => '<p>[[student-name]]</p>'], 'Failures and bounces: The question'],
         ] as [$what, $jform, $message]) {
             $page = $save($jform);
             preg_match('/"joomla\.messages":(\[.*?\]\])/s', $page, $msg);
@@ -9681,6 +9681,58 @@ $T('[P23 P22 question types] a Rating question is refused by the editor and the 
             'Rating imported: ' . substr(strip_tags($out), 0, 300));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-p23-imp%'");
+    }
+});
+
+$T('[N24 email template editor] Trigger with its help (P28), Placeholders in parts with a line per block placeholder (P32), only sub-forms get a section (P33), recipient labels (P30), the no-To line (P29), Close; no untranslated key', function () {
+    [$jar, $token] = adminSession();
+    $x = n51Fixture('it-n24-email');
+    $A = '/administrator/index.php?option=com_regforms';
+    $now = date('Y-m-d H:i:s');
+    $page = function (int $id, int $form) use ($jar, $token, $A): string {
+        http('GET', $id ? "$A&task=emailtemplate.edit&id=$id&form_definition_id=$form" : "$A&task=emailtemplate.add&form_definition_id=$form", null, [], $jar);
+        $raw = http('GET', "$A&view=emailtemplate&layout=edit&id=$id&form_definition_id=$form", null, [], $jar)['body'];
+        http('POST', $A, ['task' => 'emailtemplate.cancel', 'jform' => ['id' => $id], 'form_definition_id' => $form, $token => 1], [], $jar);
+        $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $raw);
+        check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), "template $id: untranslated key " . ($m[0] ?? ''));
+
+        return html_entity_decode($raw, ENT_QUOTES);
+    };
+    try {
+        $tpl = ins('regforms_email_templates', ['form_definition_id' => $x['team'], 'event' => 'on_submit', 'subject' => 'Hi', 'body' => '<p>Hi</p>',
+            'recipient_fields' => null, 'fixed_to' => 'office@example.org', 'enabled' => 1, 'created' => $now, 'modified' => $now]);
+        $team = $page($tpl, $x['team']);
+        [$main, $side] = explode('class="col-lg-4"', $team, 2) + [1 => ''];
+        check(str_contains($main, '<legend>Email</legend>') && str_contains($main, 'Trigger') && !str_contains($team, 'Event Types')
+            && str_contains($main, 'On Submit: sent when an entry of this form is first submitted. On Edit: sent each time an entry is changed after that.'), 'Trigger and its help');
+        check(str_contains($main, 'use the code shown on the placeholder button, e.g. [[team-name]]'), 'body help (P31)');
+        check(str_contains($main, '<th scope="col">Question</th>') && str_contains($main, '<th scope="col">Send as</th>'), 'recipient headers');
+        check(str_contains($main, 'id="recipientNoTo" role="status">No one is in To yet') && str_contains($main, 'id="failureNoTo" role="status"'), 'no-To lines');
+        preg_match_all('#<h3 class="rf-advanced-heading">([^<]+)</h3>#', $side, $h);
+        check($h[1] === ['Lists', 'Links', 'Repeat for each entry', 'Answers, inside #each'], 'parts: ' . json_encode($h[1]));
+        foreach (['All answers of this entry, one per line (Question: answer).', 'What an edit changed, one line per answer', 'The link for the family to change this entry.',
+            'The link to the tournament\'s registration page.', 'The link to fill in N51 Sched for this entry, e.g. in an invitation.',
+            'Repeats the text up to [[/each]] once for each N51 Student entry', 'Example: <code class="rf-ph-example">[[#each:student]] [[name]]<br> [[/each]]</code>',
+            'A table of every N51 Student entry, a column per question.', 'When it failed (site time zone).'] as $line) {
+            check(str_contains($side, $line), "placeholder line: $line");
+        }
+        check(str_contains($side, 'Sub-form: N51 Student') && !str_contains($side, 'N51 Sched</legend>') && !str_contains($side, 'Sub-form: N51 Sched'), 'sections (P33)');
+        check(preg_match('#id="toolbar-cancel".*?Close\s*</button>#s', $team) === 1, 'Close');
+        // The student form: attached to the team, its linked form only as a link
+        $student = $page(0, $x['student']);
+        check(str_contains($student, 'Attached to:') && str_contains($student, 'The link to fill in N51 Family for this entry') && !str_contains($student, 'Sub-form:'), 'student sections');
+        // The server refuses with the editor's words (the page's messages, not its script strings)
+        $out = editorApply($jar, $token, 'emailtemplate', $tpl, ['form_definition_id' => $x['team'], 'event' => 'on_submit', 'subject' => 'Hi', 'body' => '<p>Hi</p>',
+            'recipient_fields' => '[]', 'fixed_to' => '', 'fixed_bcc' => '', 'failure_enabled' => 0], '&form_definition_id=' . $x['team']);
+        check(str_contains(html_entity_decode($out, ENT_QUOTES), 'Save failed with the following error: Add at least one To recipient: a recipient question sent as To, or a fixed To address.')
+            && one("SELECT fixed_to FROM jos_regforms_email_templates WHERE id = $tpl")['fixed_to'] === 'office@example.org', 'no-To refusal');
+        // The form editor's template list names the trigger from the same language strings
+        http('GET', "$A&task=formdefinition.edit&id={$x['team']}", null, [], $jar);
+        $fd = http('GET', "$A&view=formdefinition&layout=edit&id={$x['team']}", null, [], $jar)['body'];
+        http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['team']], $token => 1], [], $jar);
+        check(str_contains($fd, '>On Submit<') && !str_contains($fd, 'COM_REGFORMS_EMAIL_EVENT_ON'), 'trigger chip on the form editor');
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }
 });
 
