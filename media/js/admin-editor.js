@@ -1,21 +1,7 @@
 /**
- * Admin editors (plan Phase 10): the Advanced settings sidebar, dismissible notices and copy buttons.
- * tech_docs/ADMIN.md "Editor layout".
+ * Admin editors (plan Phase 10): dismissible notices and copy buttons. tech_docs/ADMIN.md "Editor layout".
  */
 document.addEventListener('DOMContentLoaded', () => {
-    // N24: the sidebar stays in view while the main column scrolls, but only while it fits below the toolbar;
-    // a taller sidebar scrolls with the page, so its last field is always reachable
-    const sidebars = document.querySelectorAll('.rf-sidebar-sticky');
-    if (sidebars.length) {
-        const fit = () => sidebars.forEach((el) => {
-            const top = parseFloat(getComputedStyle(el).top) || 0;
-            el.classList.toggle('rf-sticky-on', el.offsetHeight + top <= window.innerHeight);
-        });
-        new ResizeObserver(fit).observe(document.body);
-        window.addEventListener('resize', fit);
-        fit();
-    }
-
     // P2: a notice shown until this admin dismisses it in this browser (data-dismiss-key)
     document.querySelectorAll('[data-dismiss-key]').forEach((box) => {
         const key = box.dataset.dismissKey;

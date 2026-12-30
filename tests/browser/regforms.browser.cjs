@@ -2406,33 +2406,15 @@ function collectErrors(page, sink) {
         }
     });
 
-    await test('admin: N24 tournament editor: Advanced settings sticky only while it fits, the draft notice dismissed for good, Copy puts the public address on the clipboard', async () => {
+    await test('admin: N24 tournament editor: the draft notice dismissed for good, Copy puts the public address on the clipboard', async () => {
         const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n51-fixture', 'n24', ...args]).toString();
         const x = JSON.parse(cli());
         const edit = `${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${x.t}`;
-        const sidebar = admin.locator('.rf-sidebar-sticky');
         try {
             await admin.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
             await admin.goto(edit);
             await admin.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('regforms.managerHint.')).forEach((k) => localStorage.removeItem(k)));
             await admin.reload();
-            // Sticky while it fits: it stays below the toolbar when the page scrolls
-            const h = await sidebar.evaluate((el) => el.offsetHeight);
-            await admin.setViewportSize({ width: 1440, height: h + 200 });
-            await admin.waitForTimeout(300);
-            assert(await sidebar.evaluate((el) => el.classList.contains('rf-sticky-on') && getComputedStyle(el).position === 'sticky'), 'not sticky in a tall window');
-            await admin.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-            await admin.waitForTimeout(200);
-            const top = await sidebar.evaluate((el) => Math.round(el.getBoundingClientRect().top));
-            assert(top === 88, 'sticky sidebar top after scrolling: ' + top);
-            // Taller than the window: it scrolls with the page and its last field can be reached
-            await admin.setViewportSize({ width: 1440, height: h - 100 });
-            await admin.waitForTimeout(300);
-            assert(await sidebar.evaluate((el) => !el.classList.contains('rf-sticky-on') && getComputedStyle(el).position === 'static'), 'sticky in a short window');
-            await admin.locator('#jform_setup_check1').scrollIntoViewIfNeeded();
-            assert(await admin.locator('#jform_setup_check1').isVisible(), 'last field not reachable');
-            await admin.setViewportSize({ width: 1280, height: 720 });
-            await admin.evaluate(() => window.scrollTo(0, 0));
 
             // P2: one line; How shows the instructions; the dismiss keeps it away after a reload
             const hint = admin.locator('#managerViewHint');
@@ -2453,7 +2435,6 @@ function collectErrors(page, sink) {
             assert(copied === `${SITE}/registration/it-n51-n24`, 'clipboard: ' + copied);
             assert(/Copied/.test(await admin.locator('#publicUrl [data-copy]').innerText()), 'button does not say Copied');
         } finally {
-            await admin.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
             await admin.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('regforms.managerHint.')).forEach((k) => localStorage.removeItem(k))).catch(() => {});
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`).catch(() => {});
             cli('delete');

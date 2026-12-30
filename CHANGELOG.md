@@ -9,7 +9,7 @@ audit (P2, P3, P5, P6, P7, P10). `tech_docs/ADMIN.md` "Editor layout", "Tourname
 
 ### Changed
 - **Layout:** the main column holds the **Tournament** and **Forms** sections; **Advanced settings** (sender, BCC, Record
-  Answer History, Setup Check) sits beside them, sticky while it fits in the window, after them on a phone.
+  Answer History, Setup Check) sits beside them, after them on a phone.
 - **Notes** replaces the tournament's Description, which families never saw: for administrators only, no chip. The
   stored text is kept (the column is renamed).
 - **Public address** (P7) under the URL Slug, with **Copy** and **Open**.

@@ -96,7 +96,7 @@ $this->form->setFieldAttribute('status', 'description', RegformsHelper::getStatu
 
     <?php echo $this->managerAlert; ?>
 
-    <!-- N24: every section in the main column; Advanced settings beside it (sticky while it fits), last on a phone -->
+    <!-- N24: every section in the main column; Advanced settings beside it, last on a phone -->
     <div class="row">
         <div class="col-lg-8">
             <fieldset class="options-form">
@@ -165,17 +165,15 @@ $this->form->setFieldAttribute('status', 'description', RegformsHelper::getStatu
             <?php endif; ?>
         </div>
         <div class="col-lg-4">
-            <div class="rf-sidebar-sticky">
-                <fieldset class="options-form rf-advanced">
-                    <legend><?php echo Text::_('COM_REGFORMS_ADVANCED_SETTINGS'); ?></legend>
-                    <?php echo $this->form->renderField('email_from_name'); ?>
-                    <?php echo $this->form->renderField('email_reply_to'); ?>
-                    <?php echo $this->form->renderField('email_from'); ?>
-                    <?php echo $this->form->renderField('bcc_emails'); ?>
-                    <?php echo $this->form->renderField('track_history'); ?>
-                    <?php echo $this->form->renderField('setup_check'); ?>
-                </fieldset>
-            </div>
+            <fieldset class="options-form rf-advanced">
+                <legend><?php echo Text::_('COM_REGFORMS_ADVANCED_SETTINGS'); ?></legend>
+                <?php echo $this->form->renderField('email_from_name'); ?>
+                <?php echo $this->form->renderField('email_reply_to'); ?>
+                <?php echo $this->form->renderField('email_from'); ?>
+                <?php echo $this->form->renderField('bcc_emails'); ?>
+                <?php echo $this->form->renderField('track_history'); ?>
+                <?php echo $this->form->renderField('setup_check'); ?>
+            </fieldset>
         </div>
     </div>
 

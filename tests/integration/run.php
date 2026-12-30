@@ -9402,7 +9402,7 @@ $T('[N24 tournament editor] sections and Advanced settings, the public address (
         $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $raw);
         check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), 'untranslated key: ' . ($m[0] ?? ''));
         // sections: Tournament and Forms in the main column, Advanced settings beside them
-        $main = explode('rf-sidebar-sticky', $p, 2);
+        $main = explode('class="options-form rf-advanced"', $p, 2);
         check(count($main) === 2 && str_contains($main[0], '<legend>Tournament</legend>') && str_contains($main[0], '<legend>Forms</legend>')
             && str_contains($main[1], '<legend>Advanced settings</legend>'), 'sections');
         foreach (['email_from_name', 'email_reply_to', 'email_from', 'bcc_emails', 'track_history', 'setup_check'] as $f) {

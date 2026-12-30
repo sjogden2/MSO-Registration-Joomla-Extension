@@ -132,9 +132,8 @@ Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the to
 
 - The **main column** (8 of 12 columns from 992 px) holds the editor's sections; **Advanced settings** (4 of 12) holds
   the settings most admins leave alone, with labels above their fields. On a phone it comes after the main column.
-- Advanced settings is **sticky** beside the main column only while it fits in the window below the toolbar
-  (`media/js/admin-editor.js` sets `.rf-sticky-on`); a taller one scrolls with the page, so its last field is always
-  reachable.
+- Advanced settings scrolls with the page (not sticky: Stephen, 2026-12-30 — not worth handling sidebars taller than
+  the window).
 - Every string the editor shows comes from `com_regforms.ini` (strings its scripts build are passed with
   `Text::script`); a test fails on a `COM_REGFORMS_…` key left in the page.
 

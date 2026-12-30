@@ -353,15 +353,7 @@
     width: 1px;
     background: var(--rf-admin-border);
 }
-/* Advanced settings: labels above their fields; the sidebar is sticky only while it fits (admin-editor.js) */
-.rf-sidebar-sticky {
-    top: 5.5rem;
-}
-@media (min-width: 992px) {
-    .rf-sidebar-sticky.rf-sticky-on {
-        position: sticky;
-    }
-}
+/* Advanced settings: labels above their fields */
 .rf-advanced .control-group {
     display: block;
 }
