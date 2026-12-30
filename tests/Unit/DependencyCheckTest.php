@@ -57,7 +57,7 @@ class DependencyCheckTest extends TestCase
 
             return $p[0]['message'] ?? null;
         };
-        $pre = 'Fill from of "Filled" (Student Information): ';
+        $pre = 'Prefill of "Filled" (Student Information): ';
         $this->assertNull($problem(3, self::fill(20)));
         $this->assertNull($problem(3, self::fill(10)));
         $this->assertNull($problem(5, self::fill(20)), 'a sub-form of a linked form');
@@ -67,8 +67,8 @@ class DependencyCheckTest extends TestCase
         $this->assertSame($pre . '"Intro" has no answer to fill from.', $problem(3, self::fill(11)));
         $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
         $this->assertSame($pre . '"Guardian" ' . $msg, $problem(3, self::fill(30)), 'its own form');
-        $this->assertSame('Fill from of "Filled" (Student): "Team Name" ' . $msg, $problem(2, self::fill(10)), 'a sub-form');
-        $this->assertSame('Fill from of "Filled" (Self-Scheduling): "Student Name" ' . $msg, $problem(4, self::fill(20)), 'not above it');
+        $this->assertSame('Prefill of "Filled" (Student): "Team Name" ' . $msg, $problem(2, self::fill(10)), 'a sub-form');
+        $this->assertSame('Prefill of "Filled" (Self-Scheduling): "Student Name" ' . $msg, $problem(4, self::fill(20)), 'not above it');
         $this->assertSame($pre . '"Coach Email" is an Email question and this one is Text; Fill from needs the same type.', $problem(3, self::fill(12)));
         $this->assertSame($pre . 'a Section Header has no answer to fill.', $problem(3, self::fill(20), 'SECTION_HEADER'));
         $this->assertNull($problem(3, self::fill(20, 'display')));
@@ -91,7 +91,7 @@ class DependencyCheckTest extends TestCase
             $p = array_values(array_filter($d->problems(), fn ($p) => $p['field'] === 99));
             return $p[0]['message'] ?? null;
         };
-        $pre = 'Fill from of "Filled" (Student Information): ';
+        $pre = 'Prefill of "Filled" (Student Information): ';
         $this->assertSame([], $c->problems(), 'a Display only on a form below a linked form');
         // A Display only or Write back question shows the answer it comes from, not another copy
         $this->assertSame($pre . '"Name shown" is itself filled from another form; choose the question it comes from ("Team Name", Team).', $msg(self::fill(40, 'display')));
@@ -119,7 +119,7 @@ class DependencyCheckTest extends TestCase
         $c->fields[98] = DependencyCheck::fieldRow(3, 6, 'Only some', 'TEXT', null, ['showWhen' => ['fieldId' => 21, 'op' => 'is', 'value' => 'A']]);
         $c->fields[21] = DependencyCheck::fieldRow(2, 1, 'Kind', 'MULTIPLE_CHOICE', ['A', 'B'], null);
         $this->assertSame([], $c->formChangeRefusals(3, 2, 'linked'));
-        $this->assertSame(['Fill from of "Filled" (Student Information): "Student Name" is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.'],
+        $this->assertSame(['Prefill of "Filled" (Student Information): "Student Name" is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.'],
             $c->formChangeRefusals(3, 2, 'sub_form'));
         $this->assertSame(['The show rule of "Only some" (Student Information): "Kind" must be on the same form or a form above it.'],
             $c->formChangeRefusals(3, 1, 'linked'), 'moved under Team: Student is no longer above it');
