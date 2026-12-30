@@ -338,3 +338,73 @@
     align-self: center;
     white-space: nowrap;
 }
+
+/* Editor layout (plan Phase 10, N24; tech_docs/ADMIN.md "Editor layout") */
+/* Toolbar groups (P5): a thin divider before the first button of a group, 12 px each side (Atum's button gap) */
+#toolbar joomla-toolbar-button:has(> [data-rf-group-start]) {
+    position: relative;
+    margin-inline-start: 25px;
+}
+#toolbar joomla-toolbar-button:has(> [data-rf-group-start])::before {
+    content: "";
+    position: absolute;
+    inset-block: .25rem;
+    inset-inline-start: -13px;
+    width: 1px;
+    background: var(--rf-admin-border);
+}
+/* Advanced settings: labels above their fields */
+.rf-advanced .control-group {
+    display: block;
+}
+.rf-advanced .control-label {
+    width: auto;
+    padding: 0 0 .25rem;
+}
+.rf-advanced .controls {
+    margin-inline-start: 0;
+}
+/* The public address under the slug (P7) */
+.rf-public-url {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-items: center;
+    margin-top: .35rem;
+}
+.rf-public-url code {
+    word-break: break-all;
+}
+/* Atum's empty new-window marker (a[target=_blank]::before) makes the Open link 2 px taller than the buttons */
+.rf-public-url a.btn::before {
+    display: none;
+}
+/* A one-line notice with its details behind a link, dismissible (P2) */
+.rf-dismissible {
+    display: flex;
+    gap: .5rem;
+    align-items: flex-start;
+}
+.rf-dismissible.regforms-hidden {
+    display: none;
+}
+.rf-dismissible-text {
+    flex: 1;
+}
+.rf-inline-details,
+.rf-inline-details summary {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+}
+.rf-inline-details summary {
+    cursor: pointer;
+    color: inherit;
+    text-decoration: underline;
+    list-style: none;
+}
+.rf-inline-details summary::-webkit-details-marker {
+    display: none;
+}

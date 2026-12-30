@@ -7,6 +7,26 @@
     margin-left: calc(var(--rf-depth, 0) * 2rem);
 }
 
+/* the title wraps before the row's buttons do (the tree sits in the main column beside Advanced settings) */
+.form-def-row > .card-body {
+    gap: 0.5rem;
+}
+.form-def-row .rf-item-title {
+    flex: 1 1 8rem;
+}
+/* phone: the title takes its own line, counts and buttons the next; shallower indent */
+@media (max-width: 575.98px) {
+    .form-def-row {
+        margin-left: calc(var(--rf-depth, 0) * 0.75rem);
+    }
+    .form-def-row .rf-item-title {
+        flex-basis: calc(100% - 8rem);
+    }
+    .form-def-row .rf-tree-meta {
+        margin-right: auto;
+    }
+}
+
 /* N51: row meta (question and email counts) */
 .rf-tree-meta {
     color: var(--rf-admin-text-muted);

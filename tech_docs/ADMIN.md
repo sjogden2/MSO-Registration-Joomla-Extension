@@ -126,6 +126,17 @@ New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ---
 
+### Editor layout
+
+Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the tournament editor first):
+
+- The **main column** (8 of 12 columns from 992 px) holds the editor's sections; **Advanced settings** (4 of 12) holds
+  the settings most admins leave alone, with labels above their fields. On a phone it comes after the main column.
+- Advanced settings scrolls with the page (not sticky: Stephen, 2026-12-30 — not worth handling sidebars taller than
+  the window).
+- Every string the editor shows comes from `com_regforms.ini` (strings its scripts build are passed with
+  `Text::script`); a test fails on a `COM_REGFORMS_…` key left in the page.
+
 ### Tournaments List (`view=tournaments`)
 
 List of the tournaments with status badges (hover a badge for what the status means on the public site). Hidden
@@ -137,19 +148,31 @@ Solver's landing lists every tournament. The title opens the tournament editor; 
 
 ### Tournament Editor (`view=tournament&layout=edit`)
 
-- Title, slug (auto-generated; must be unique, invalid characters are converted), status, description.
-- Settings: **Sender Name**, **Reply-To Address**, **From Address** (all optional; empty = the site's mail
-  settings; a From address on a domain the site does not send for is refused — [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)),
-  BCC emails, **Record Answer History** (Yes by default; No stops recording, earlier records stay — see the
-  Submissions view), **Setup Check** (Yes by default; see [Setup check](#setup-check)).
-- **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language strings `COM_REGFORMS_STATUS_*_DESC`):
+Laid out as every editor is ([Editor layout](#editor-layout)): the main column holds **Tournament** and **Forms**,
+**Advanced settings** sits beside them.
+
+- **Tournament**: Title, URL Slug (auto-generated; must be unique, invalid characters are converted; its help shows the
+  public address with **Copy** and **Open** once saved), Status, **Notes** (for administrators only; never shown on the
+  site — the column was the tournament's admin-only *description* until 1.71.0, its text kept).
+- **Advanced settings**: **Sender Name**, **Reply-To Address**, **From Address** (all optional; empty = the site's mail
+  settings, which each field shows as its placeholder, e.g. *noreply@example.org (site)*; a From address on a domain the
+  site does not send for is refused — [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)), BCC emails, **Record Answer History**
+  (Yes by default; No stops recording, earlier records stay — see the Submissions view), **Setup Check** (Yes by
+  default; see [Setup check](#setup-check)).
+- Draft or closed with Shared Sessions off: a one-line notice says the admin login does not count on the public page,
+  with the full instructions behind **How**. Its close button hides it for good for that admin in that browser
+  (`localStorage`, per status); the Submissions page still shows the long notice.
+- Toolbar: Save, Save & Close, Close | Duplicate, Export Definition | Schedule Solver, Schedule Report (a thin divider
+  before each group; Delete test entries follows when there are any).
+- **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language
+  strings `COM_REGFORMS_STATUS_*_DESC`), and, while the setup check is on, that saving as Open asks first:
 
   | Status | Public site |
   |--------|-------------|
-  | Draft | Not public (404). Logged-in managers can test it on the site: their submissions are saved as test entries and emails are sent. |
-  | Open | Public. New registrations, edits, deletions and email resends are accepted. |
-  | Closed | Public and read-only. Forms show stored entries in disabled fields; nothing can be submitted or changed. Logged-in managers can still add, change and delete entries on the site (real entries; emails are sent). |
-  | Hidden | Removed from the public site for everyone, managers included (404). For finished tournaments; the admin views still show everything. |
+  | Draft | Families see "page not found". Logged-in managers can try the form on the site; what they submit is kept as test entries, and emails are sent. |
+  | Open | Families can register, edit and delete their entries, and have their emails sent again. |
+  | Closed | Families can look at their entries but not change them. Logged-in managers can still add, change and delete entries on the site (real entries; emails are sent). |
+  | Hidden | Gone from the site for everyone, managers too ("page not found"). For finished tournaments; the admin still shows everything. |
 
   Full rules: [SECURITY.md](SECURITY.md#tournament-status).
 - **Testing a draft** — the public site must see you as a manager: turn on **Shared Sessions** (System → Global
@@ -211,7 +234,7 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
   off, do not ask.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export JSON** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 12, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export Definition** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 13, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
@@ -539,7 +562,7 @@ server refuses every write ([SECURITY.md](SECURITY.md#tournament-status)); the e
 
 | Screen | While hidden |
 |---|---|
-| Tournament editor | Notice. Title, slug, description, sender and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export JSON; no Delete test entries |
+| Tournament editor | Notice. Title, slug, notes, sender and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export Definition; no Delete test entries |
 | Form definition, field and email template editors | Notice. Everything disabled (the rich-text body read-only); toolbar Close only. Lists: no Add, Delete, Duplicate or drag; row links are **View** |
 | Submissions (one tournament) | Notice. Entries can be expanded and exported; no Delete |
 

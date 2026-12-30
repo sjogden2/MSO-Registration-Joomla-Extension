@@ -179,6 +179,16 @@ document.addEventListener('DOMContentLoaded', () => {
         initSetupCheck(token);
     }
 
+    /** A language string (Text::script in the view) with its %s / %d / %1$s arguments filled in. */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
+    /** KEY_1 for one, KEY otherwise (the language file's plural forms), with the count filled in. */
+    function plural(key, n) {
+        return t(n === 1 ? key + '_1' : key, n);
+    }
+
     /**
      * Setup check (N51): Ignore / Stop ignoring saves at once (tournaments.setupIgnore) and moves the warning between
      * the shown list and the ignored list.
@@ -188,13 +198,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!box) return;
         const shown = document.getElementById('setupCheckShown');
         const ignored = document.querySelector('#setupCheckIgnored ul');
-        const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
         const refresh = () => {
             const s = shown.children.length;
             const i = ignored.children.length;
-            document.getElementById('setupCheckCount').textContent = plural(s, 'thing', 'things');
+            document.getElementById('setupCheckCount').textContent = plural('COM_REGFORMS_SETUP_THINGS', s);
             document.getElementById('setupCheckTitle').classList.toggle('regforms-hidden', !s);
-            document.getElementById('setupCheckIgnoredCount').textContent = plural(i, 'ignored warning', 'ignored warnings');
+            document.getElementById('setupCheckIgnoredCount').textContent = plural('COM_REGFORMS_SETUP_IGNORED', i);
             document.getElementById('setupCheckIgnored').classList.toggle('regforms-hidden', !i);
             box.classList.toggle('regforms-hidden', !s && !i);
         };
@@ -214,10 +223,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 .then((json) => {
                     if (!json.success) throw new Error(json.message);
                     (ignore ? ignored : shown).append(li);
-                    btn.textContent = ignore ? 'Stop ignoring' : 'Ignore';
+                    btn.textContent = t(ignore ? 'COM_REGFORMS_SETUP_STOP_IGNORING' : 'COM_REGFORMS_SETUP_IGNORE');
                     refresh();
                 })
-                .catch((err) => alert('The setup check was not changed: ' + err.message))
+                .catch((err) => alert(t('COM_REGFORMS_SETUP_NOT_CHANGED', err.message)))
                 .finally(() => { btn.disabled = false; });
         });
     }
@@ -242,7 +251,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (cls) e.className = cls;
             return e;
         };
-        const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
         const showError = (message) => {
             body.replaceChildren(el('div', message, 'alert alert-danger mb-0'));
             group.classList.add('regforms-hidden');
@@ -260,7 +268,7 @@ document.addEventListener('DOMContentLoaded', () => {
             input.value = '';
             confirmBtn.disabled = true;
             group.classList.add('regforms-hidden');
-            body.replaceChildren(el('p', 'Loading…', 'text-muted mb-0'));
+            body.replaceChildren(el('p', t('COM_REGFORMS_DELETE_FORM_LOADING'), 'text-muted mb-0'));
             dialog.showModal();
 
             fetch(baseUrl + '&task=formdefinitions.deleteFormPreview&format=json&form_id=' + encodeURIComponent(formId) + '&' + token + '=1')
@@ -270,24 +278,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     const d = json.data;
                     const c = d.counts;
                     const nodes = [];
+                    // The sentence from the language file, with the form's name in bold
                     const intro = el('p');
-                    intro.append('This permanently deletes ', el('strong', d.title));
-                    intro.append(c.forms > 1 ? ' and the ' + plural(c.forms - 1, 'form', 'forms') + ' beneath it:' : ':');
+                    const sentence = c.forms > 1 ? t('COM_REGFORMS_DELETE_FORM_INTRO_BENEATH', '\u0000', plural('COM_REGFORMS_DELETE_FORM_FORMS', c.forms - 1))
+                        : t('COM_REGFORMS_DELETE_FORM_INTRO', '\u0000');
+                    const [before, after] = sentence.split('\u0000');
+                    intro.append(before, el('strong', d.title), after);
                     nodes.push(intro);
                     const what = el('ul');
                     if (c.forms > 1) {
                         what.append(el('li', d.forms.map((f) => f.title).join(', ')));
                     }
-                    what.append(el('li', plural(c.fields, 'field', 'fields') + ', ' + plural(c.templates, 'email template', 'email templates')));
+                    what.append(el('li', plural('COM_REGFORMS_DELETE_FORM_QUESTIONS', c.fields) + ', ' + plural('COM_REGFORMS_DELETE_FORM_TEMPLATES', c.templates)));
                     const entries = el('li');
-                    const n = el('strong', plural(c.submissions, 'entry', 'entries'));
-                    entries.append(n, ' with all their answers' + (c.testSubmissions ? ' (and ' + plural(c.testSubmissions, 'test entry', 'test entries') + ')' : ''));
+                    const withAnswers = c.testSubmissions
+                        ? t('COM_REGFORMS_DELETE_FORM_WITH_ANSWERS_TEST', '\u0000', plural('COM_REGFORMS_DELETE_FORM_TEST_ENTRIES', c.testSubmissions))
+                        : t('COM_REGFORMS_DELETE_FORM_WITH_ANSWERS', '\u0000');
+                    const [pre, post] = withAnswers.split('\u0000');
+                    entries.append(pre, el('strong', plural('COM_REGFORMS_DELETE_FORM_ENTRIES', c.submissions)), post);
                     what.append(entries);
                     nodes.push(what);
                     // Show rules (#6) of questions that stay depend on its questions: refused, nothing to confirm
                     if (d.refusals && d.refusals.length) {
-                        nodes.push(el('p', 'It cannot be deleted: these questions in forms that stay are shown only for answers to its questions. '
-                            + 'Change or remove their show rules first.', 'mb-1'));
+                        nodes.push(el('p', t('COM_REGFORMS_DELETE_FORM_REFUSED'), 'mb-1'));
                         const ul = el('ul', undefined, 'delete-form-refusals mb-0');
                         d.refusals.forEach((r) => ul.append(el('li', r)));
                         nodes.push(ul);
@@ -295,7 +308,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
                     if (d.references.length) {
-                        nodes.push(el('p', 'These references in forms that stay will stop working; fix them after deleting:', 'mb-1'));
+                        nodes.push(el('p', t('COM_REGFORMS_DELETE_FORM_REFERENCES'), 'mb-1'));
                         const refs = el('ul', undefined, 'delete-form-references');
                         d.references.forEach((r) => {
                             const li = el('li');
@@ -305,9 +318,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         });
                         nodes.push(refs);
                     } else {
-                        nodes.push(el('p', 'No other form refers to it.', 'text-muted'));
+                        nodes.push(el('p', t('COM_REGFORMS_DELETE_FORM_NO_REFERENCES'), 'text-muted'));
                     }
-                    nodes.push(el('p', 'This cannot be undone.', 'mb-0'));
+                    nodes.push(el('p', t('COM_REGFORMS_DELETE_FORM_UNDO'), 'mb-0'));
                     body.replaceChildren(...nodes);
                     title = d.title;
                     document.getElementById('deleteFormConfirmTitle').textContent = d.title;

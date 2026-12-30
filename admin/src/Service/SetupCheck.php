@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Database\ParameterType;
 
@@ -15,15 +16,16 @@ use Joomla\Database\ParameterType;
 final class SetupCheck
 {
     private const REF_LABELS = [
-        'teamNumberFieldId' => 'Team Number Field',
-        'studentNameFieldId' => 'Student Name Field',
-        'studentEventsFieldId' => 'Student Events Field',
+        'teamNumberFieldId' => 'COM_REGFORMS_SETUP_REF_TEAM_NUMBER',
+        'studentNameFieldId' => 'COM_REGFORMS_SETUP_REF_STUDENT_NAME',
+        'studentEventsFieldId' => 'COM_REGFORMS_SETUP_REF_STUDENT_EVENTS',
     ];
 
     /**
-     * The tournament's warnings in form-tree order.
+     * The tournament's warnings in form-tree order. 'sentence' is a language key whose first argument is the form's
+     * name ('form') and the rest 'args'; html() and line() put them together.
      *
-     * @return list<array{key: string, form: string, text: string, action: array{label: string, task: string}}>
+     * @return list<array{key: string, form: string, sentence: string, args: list<string>, action: array{label: string, task: string}}>
      */
     public static function warnings(DatabaseInterface $db, int $tournamentId): array
     {
@@ -53,30 +55,28 @@ final class SetupCheck
         }
 
         $out = [];
-        $edit = fn (object $form) => ['label' => 'Edit form', 'task' => 'formdefinition.edit&id=' . (int) $form->id];
+        $edit = fn (object $form) => ['label' => Text::_('COM_REGFORMS_SETUP_EDIT_FORM'), 'task' => 'formdefinition.edit&id=' . (int) $form->id];
         foreach ($forms as $form) {
             $id = (int) $form->id;
             $own = $byForm[$id] ?? [];
             if (!$own) {
-                $out[] = self::warning('questions:' . $form->code, $form, 'has no questions yet.', $edit($form));
+                $out[] = self::warning('questions:' . $form->code, $form, 'COM_REGFORMS_SETUP_NO_QUESTIONS', [], $edit($form));
             }
             if ($form->relationship_type === 'division') {
                 if (!(int) $form->team_field_id) {
-                    $out[] = self::warning('team-field:' . $form->code, $form,
-                        'has no team field, so Submissions and Reminders cannot list the teams that have not registered.', $edit($form));
+                    $out[] = self::warning('team-field:' . $form->code, $form, 'COM_REGFORMS_SETUP_NO_TEAM_FIELD', [], $edit($form));
                 }
                 if (!in_array($id, $confirmed, true)) {
-                    $out[] = self::warning('confirmation:' . $form->code, $form, 'sends no confirmation email (no enabled On Submit email template).',
-                        ['label' => 'Add email', 'task' => 'emailtemplate.add&form_definition_id=' . $id]);
+                    $out[] = self::warning('confirmation:' . $form->code, $form, 'COM_REGFORMS_SETUP_NO_CONFIRMATION', [],
+                        ['label' => Text::_('COM_REGFORMS_SETUP_ADD_EMAIL'), 'task' => 'emailtemplate.add&form_definition_id=' . $id]);
                 }
             }
             if (FormRoles::hasSchedule($form->schedule_config)) {
                 $config = json_decode((string) $form->schedule_config, true);
                 $refs = is_array($config['fieldRefs'] ?? null) ? $config['fieldRefs'] : [];
-                $missing = array_values(array_filter(self::REF_LABELS, fn ($key) => !(int) ($refs[$key] ?? 0), ARRAY_FILTER_USE_KEY));
+                $missing = array_map([Text::class, '_'], array_values(array_filter(self::REF_LABELS, fn ($key) => !(int) ($refs[$key] ?? 0), ARRAY_FILTER_USE_KEY)));
                 if ($missing) {
-                    $out[] = self::warning('schedule-refs:' . $form->code, $form,
-                        'has no ' . self::listing($missing) . ' set in its schedule configuration.', $edit($form));
+                    $out[] = self::warning('schedule-refs:' . $form->code, $form, 'COM_REGFORMS_SETUP_SCHEDULE_REFS', [self::listing($missing)], $edit($form));
                 }
             }
             foreach ($own as $field) {
@@ -85,9 +85,8 @@ final class SetupCheck
                 }
                 $config = json_decode((string) $field->field_config, true);
                 if (!is_array($config['timeslots'] ?? null) || !$config['timeslots']) {
-                    $out[] = self::warning('timeslots:' . $form->code . ':' . $field->name, $form,
-                        'has a Schedule question with no timeslots: "' . $field->label . '".',
-                        ['label' => 'Edit question', 'task' => 'formfield.edit&id=' . (int) $field->id . '&form_definition_id=' . $id]);
+                    $out[] = self::warning('timeslots:' . $form->code . ':' . $field->name, $form, 'COM_REGFORMS_SETUP_NO_TIMESLOTS', [(string) $field->label],
+                        ['label' => Text::_('COM_REGFORMS_SETUP_EDIT_QUESTION'), 'task' => 'formfield.edit&id=' . (int) $field->id . '&form_definition_id=' . $id]);
                 }
             }
         }
@@ -135,7 +134,15 @@ final class SetupCheck
     /** One line of text for a warning (dialogs, messages). */
     public static function line(array $warning): string
     {
-        return $warning['form'] . ' ' . $warning['text'];
+        return vsprintf(Text::_($warning['sentence']), [$warning['form'], ...$warning['args']]);
+    }
+
+    /** The warning as HTML for the editor: the form's name in bold, everything escaped. */
+    public static function html(array $warning): string
+    {
+        $e = fn (string $s) => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+
+        return vsprintf($e(Text::_($warning['sentence'])), ['<strong>' . $e($warning['form']) . '</strong>', ...array_map($e, $warning['args'])]);
     }
 
     /** Questions and email templates per form of the tournament: id => ['questions' => n, 'emails' => n]. */
@@ -157,14 +164,14 @@ final class SetupCheck
         return $out;
     }
 
-    private static function warning(string $key, object $form, string $text, array $action): array
+    private static function warning(string $key, object $form, string $sentence, array $args, array $action): array
     {
-        return ['key' => $key, 'form' => (string) $form->title, 'text' => $text, 'action' => $action];
+        return ['key' => $key, 'form' => (string) $form->title, 'sentence' => $sentence, 'args' => $args, 'action' => $action];
     }
 
     private static function listing(array $items): string
     {
-        return count($items) > 1 ? implode(', ', array_slice($items, 0, -1)) . ' and ' . end($items) : $items[0];
+        return count($items) > 1 ? Text::sprintf('COM_REGFORMS_LIST_AND', implode(', ', array_slice($items, 0, -1)), end($items)) : $items[0];
     }
 
     /** Forms depth-first in the editor's tree order (each form followed by the forms attached to it). */

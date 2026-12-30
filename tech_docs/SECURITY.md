@@ -123,7 +123,7 @@ deleted until its status changes. The lock is enforced on the server (`site/src/
 | Where | What |
 |---|---|
 | Tables: Tournament, Formdefinition, Formfield, Emailtemplate | `store()` and `delete()` refuse when the row's tournament is hidden, or the tournament it would move to. Covers every editor save, the Tournaments list Delete, `saveField`, template duplicate |
-| Tournament save | While hidden, the only save allowed changes the status away from hidden; a changed title, slug, description, BCC or form order in the same request is refused |
+| Tournament save | While hidden, the only save allowed changes the status away from hidden; a changed title, slug, notes, BCC or form order in the same request is refused |
 | AJAX and raw-SQL tasks | `assertEditable()` / `assertEditableFor()` first: `deleteField`, `saveField`, `deleteTemplate`, `duplicateTemplate`, `deleteForm`, `deleteEntry` and the two delete previews, `deleteTestEntries` |
 
 Reads stay allowed: every screen, CSV and definition export, Duplicate and definition import (both

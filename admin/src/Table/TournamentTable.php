@@ -112,7 +112,7 @@ class TournamentTable extends Table
     }
 
     /** Columns a save may not change while the tournament is hidden, with the editor's labels. */
-    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'description' => 'Description', 'bcc_emails' => 'BCC emails',
+    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'notes' => 'Notes', 'bcc_emails' => 'BCC emails',
         'email_from_name' => 'Sender name', 'email_reply_to' => 'Reply-To', 'email_from' => 'From address', 'track_history' => 'Record answer history',
         'setup_check' => 'Setup check'];
 

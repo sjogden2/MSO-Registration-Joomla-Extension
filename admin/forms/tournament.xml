@@ -20,13 +20,6 @@
             size="60"
         />
         <field
-            name="description"
-            type="textarea"
-            label="COM_REGFORMS_FIELD_DESCRIPTION"
-            rows="4"
-            cols="60"
-        />
-        <field
             name="status"
             type="list"
             label="COM_REGFORMS_FIELD_STATUS"
@@ -37,6 +30,14 @@
             <option value="closed">COM_REGFORMS_STATUS_CLOSED</option>
             <option value="hidden">COM_REGFORMS_STATUS_HIDDEN</option>
         </field>
+        <field
+            name="notes"
+            type="textarea"
+            label="COM_REGFORMS_FIELD_NOTES"
+            description="COM_REGFORMS_FIELD_TOURNAMENT_NOTES_DESC"
+            rows="3"
+            cols="60"
+        />
         <field
             name="email_from_name"
             type="text"

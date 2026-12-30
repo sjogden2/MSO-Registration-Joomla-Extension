@@ -1015,7 +1015,7 @@ function collectErrors(page, sink) {
         assert(json(await titles()) === '["Del Root","Del Kid","Del Slip","Del Schedule"]', 'tree: ' + json(await titles()));
         await openFor(x.kid);
         const text = (await dialog.locator('#deleteFormDialogBody').innerText()).replace(/\s+/g, ' ');
-        for (const part of ['Del Kid and the 1 form beneath it', 'Del Kid, Del Slip', '3 fields, 2 email templates', '2 entries with all their answers (and 1 test entry)',
+        for (const part of ['Del Kid and the 1 form beneath it', 'Del Kid, Del Slip', '3 questions, 2 email templates', '2 entries with all their answers (and 1 test entry)',
             'Student name field', '[[#each:kid]]', '[[kid:kid-name]]', 'This cannot be undone']) {
             assert(text.includes(part), `dialog lacks "${part}": ${text}`);
         }
@@ -1061,7 +1061,7 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
         await admin.waitForTimeout(600);
         assert((await notice()).includes('only its status can change'), 'tournament notice: ' + await notice());
-        for (const id of ['#jform_title', '#jform_slug', '#jform_description', '#jform_email_from_name', '#jform_email_reply_to', '#jform_email_from', '#jform_bcc_emails']) {
+        for (const id of ['#jform_title', '#jform_slug', '#jform_notes', '#jform_email_from_name', '#jform_email_reply_to', '#jform_email_from', '#jform_bcc_emails']) {
             assert(await admin.locator(id).getAttribute('readonly') !== null, id + ' editable');
         }
         assert(await admin.locator('#jform_track_history0').isDisabled() && await admin.locator('#jform_track_history1').isDisabled(), 'Record answer history editable');
@@ -1360,7 +1360,9 @@ function collectErrors(page, sink) {
         const chip = (id) => admin.locator(`#${id}-lbl .rf-audience`);
         try {
             await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
-            assert(await chip('jform_description').innerText() === 'Admin only', 'tournament description');
+            // P10: the tournament has admin-only Notes (no chip) and no Description
+            assert(await admin.locator('#jform_description').count() === 0 && await admin.locator('#jform_notes').count() === 1
+                && await admin.locator('#jform_notes-lbl .rf-audience').count() === 0, 'tournament notes');
             await admin.goto(`${A}&task=formfield.edit&id=${x.f_number}&form_definition_id=${x.team}`);
             assert(await chip('jform_help_text').innerText() === 'Shown to families', 'help text');
             await admin.goto(`${A}&task=formdefinition.edit&id=${x.team}`);
@@ -2396,9 +2398,44 @@ function collectErrors(page, sink) {
             const text = await dialog.innerText();
             assert(/Opening with 6 setup warnings/.test(text) && /N51 Family has no questions yet\./.test(text), 'dialog: ' + text);
             await dialog.getByRole('button', { name: 'Cancel' }).click();
-            assert(await admin.locator('#saveImpactDialog').count() === 0, 'dialog still open');
+            await admin.locator('#saveImpactDialog[open]').waitFor({ state: 'detached', timeout: 5000 });
             await admin.selectOption('#jform_status', 'draft');   // nothing left unsaved
         } finally {
+            await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`).catch(() => {});
+            cli('delete');
+        }
+    });
+
+    await test('admin: N24 tournament editor: the draft notice dismissed for good, Copy puts the public address on the clipboard', async () => {
+        const cli = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n51-fixture', 'n24', ...args]).toString();
+        const x = JSON.parse(cli());
+        const edit = `${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${x.t}`;
+        try {
+            await admin.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE });
+            await admin.goto(edit);
+            await admin.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('regforms.managerHint.')).forEach((k) => localStorage.removeItem(k)));
+            await admin.reload();
+
+            // P2: one line; How shows the instructions; the dismiss keeps it away after a reload
+            const hint = admin.locator('#managerViewHint');
+            assert(await hint.isVisible() && /^Draft: you can open its public page only after logging in on the site/.test(await hint.innerText()), 'notice: ' + await hint.innerText());
+            const how = hint.locator('details');
+            assert(!await how.evaluate((d) => d.open) && /turn on Shared Sessions/.test(await how.textContent()), 'instructions open before How');
+            await hint.locator('summary').click();
+            assert(await how.evaluate((d) => d.open), 'How does not show the instructions');
+            await hint.locator('[data-dismiss]').click();
+            assert(await hint.count() === 0, 'not dismissed');
+            await admin.reload();
+            assert(await admin.locator('#managerViewHint').count() === 0, 'dismissed notice back after a reload');
+
+            // P7: Copy
+            await admin.locator('#publicUrl [data-copy]').click();
+            await admin.waitForTimeout(200);
+            const copied = await admin.evaluate(() => navigator.clipboard.readText());
+            assert(copied === `${SITE}/registration/it-n51-n24`, 'clipboard: ' + copied);
+            assert(/Copied/.test(await admin.locator('#publicUrl [data-copy]').innerText()), 'button does not say Copied');
+        } finally {
+            await admin.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('regforms.managerHint.')).forEach((k) => localStorage.removeItem(k))).catch(() => {});
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`).catch(() => {});
             cli('delete');
         }
@@ -2418,7 +2455,7 @@ function collectErrors(page, sink) {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_closed}`);
             const help = admin.locator('#statusHelp li');
             assert(await help.count() === 4, 'status help items: ' + await help.count());
-            assert(/Hidden.*Removed from the public site/.test(await help.nth(3).innerText()), 'Hidden help text wrong');
+            assert(/Hidden: Gone from the site for everyone/.test(await help.nth(3).innerText()), 'Hidden help text wrong');
             await admin.selectOption('#jform_status', 'hidden');
             // moving to Hidden shows the save-impact dialog first
             await admin.evaluate(() => { Joomla.submitbutton('tournament.save'); });   // returns a promise that waits for the dialog
@@ -2429,7 +2466,7 @@ function collectErrors(page, sink) {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=1`);
             const badge = row.locator('span.badge.rf-hidden');
             assert(await badge.innerText() === 'Hidden', 'list badge: ' + await row.locator('span.badge').first().innerText());
-            assert(/^Removed from the public site/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
+            assert(/^Gone from the site for everyone/.test(await badge.getAttribute('title') || ''), 'badge tooltip: ' + await badge.getAttribute('title'));
         } finally {
             setStatus('it-closed', 'closed');
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments&show_hidden=0`);
