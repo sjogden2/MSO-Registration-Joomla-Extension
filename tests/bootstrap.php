@@ -36,3 +36,8 @@ spl_autoload_register(function (string $class) use ($map) {
         }
     }
 });
+
+// The component's admin language file, so code that names things through Text::_() reads as on the site
+$language = new \Joomla\CMS\Language\Language('en-GB');
+$language->load('com_regforms', $repo . '/admin', 'en-GB', true, false);
+\Joomla\CMS\Factory::$language = $language;

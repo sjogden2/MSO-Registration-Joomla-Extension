@@ -69,7 +69,7 @@ class DependencyCheckTest extends TestCase
         $this->assertSame($pre . '"Guardian" ' . $msg, $problem(3, self::fill(30)), 'its own form');
         $this->assertSame('Prefill of "Filled" (Student): "Team Name" ' . $msg, $problem(2, self::fill(10)), 'a sub-form');
         $this->assertSame('Prefill of "Filled" (Self-Scheduling): "Student Name" ' . $msg, $problem(4, self::fill(20)), 'not above it');
-        $this->assertSame($pre . '"Coach Email" is an Email question and this one is Text; Fill from needs the same type.', $problem(3, self::fill(12)));
+        $this->assertSame($pre . '"Coach Email" is an Email question and this one is Text; Prefill needs the same type.', $problem(3, self::fill(12)));
         $this->assertSame($pre . 'a Section Header has no answer to fill.', $problem(3, self::fill(20), 'SECTION_HEADER'));
         $this->assertNull($problem(3, self::fill(20, 'display')));
         $this->assertNull($problem(3, self::fill(20, 'writeback')));
