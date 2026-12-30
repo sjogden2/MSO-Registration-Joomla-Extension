@@ -59,7 +59,7 @@ $item = $this->item;
         <?php if (!empty($item->children)) : ?>
         <div class="card">
             <div class="card-header">
-                <h5>Child Submissions (<?php echo count($item->children); ?>)</h5>
+                <h5>Attached Entries (<?php echo count($item->children); ?>)</h5>
             </div>
             <div class="list-group list-group-flush">
                 <?php foreach ($item->children as $child) : ?>

@@ -26,7 +26,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                         <tr>
                             <th scope="col">Tournament</th>
                             <th scope="col" class="w-10 text-center">Status</th>
-                            <th scope="col" class="w-10 text-center">Root Submissions</th>
+                            <th scope="col" class="w-10 text-center">Division Entries</th>
                             <th scope="col" class="w-10 text-center">Created</th>
                         </tr>
                     </thead>
@@ -42,7 +42,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                                     <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>" title="<?php echo $this->escape($statusDescriptions[$item->status] ?? ''); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
                                 </td>
                                 <td class="text-center">
-                                    <?php echo (int) $item->root_submission_count; ?>
+                                    <?php echo (int) $item->division_entry_count; ?>
                                 </td>
                                 <td class="text-center small">
                                     <?php echo HTMLHelper::_('date', $item->created, Text::_('DATE_FORMAT_LC4')); ?>

@@ -150,7 +150,7 @@ $recipientTable = function (string $prefix, string $button) {
             <?php foreach ($placeholders['parents'] ?? [] as $parentIdx => $parentForm) : ?>
                 <fieldset class="options-form mt-2">
                     <legend>
-                        <?php echo $parentIdx === 0 ? 'Parent' : 'Ancestor'; ?>
+                        <?php echo $parentIdx === 0 ? 'Attached to:' : 'Further up:'; ?>
                         <span class="badge rf-chip rf-tag"><?php echo $this->escape($parentForm['code']); ?></span>
                         <?php echo $this->escape($parentForm['title']); ?>
                     </legend>
@@ -174,11 +174,7 @@ $recipientTable = function (string $prefix, string $button) {
             $subformChildren = array_filter($placeholders['children'] ?? [], fn($c) => $c['relationshipType'] === 'sub_form');
             foreach ($subformChildren as $child) : ?>
                 <fieldset class="options-form mt-2">
-                    <legend>Child: <?php echo $this->escape($child['title']); ?>
-                        <span class="badge rf-chip rf-tag">
-                            <?php echo $child['relationshipType'] === 'sub_form' ? 'Sub-form' : 'Linked'; ?>
-                        </span>
-                    </legend>
+                    <legend>Sub-form: <?php echo $this->escape($child['title']); ?></legend>
                     <?php if (!empty($child['fields'])) : ?>
                         <h6>Block Placeholders</h6>
                         <div class="mb-2">

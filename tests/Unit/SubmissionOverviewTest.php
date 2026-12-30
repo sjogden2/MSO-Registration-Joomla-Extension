@@ -13,12 +13,12 @@ class SubmissionOverviewTest extends TestCase
     private static function forms(): array
     {
         return [
-            1 => ['parent' => 0, 'type' => 'root', 'title' => 'Team'],
+            1 => ['parent' => 0, 'type' => 'division', 'title' => 'Team'],
             2 => ['parent' => 1, 'type' => 'sub_form', 'title' => 'Student'],
             3 => ['parent' => 2, 'type' => 'linked', 'title' => 'Permission'],
             4 => ['parent' => 1, 'type' => 'linked', 'title' => 'Schedule'],
             5 => ['parent' => 4, 'type' => 'linked', 'title' => 'Confirm'],
-            6 => ['parent' => 0, 'type' => 'root', 'title' => 'Volunteer'],
+            6 => ['parent' => 0, 'type' => 'division', 'title' => 'Volunteer'],
         ];
     }
 
@@ -175,8 +175,8 @@ class SubmissionOverviewTest extends TestCase
         $this->assertSame([30 => 10], $o->missing(5, true), 'a linked form of a linked form');
         $this->assertSame([], $o->missing(2, true), 'not a linked form');
         $this->assertSame([], $o->missing(99, true), 'unknown form');
-        $this->assertSame([10, false], $o->rootOf(21));
-        $this->assertSame([40, true], $o->rootOf(41));
-        $this->assertSame([60, false], $o->rootOf(60));
+        $this->assertSame([10, false], $o->divisionEntryOf(21));
+        $this->assertSame([40, true], $o->divisionEntryOf(41));
+        $this->assertSame([60, false], $o->divisionEntryOf(60));
     }
 }

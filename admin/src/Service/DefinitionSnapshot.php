@@ -11,7 +11,7 @@ use Joomla\Database\DatabaseInterface;
 /**
  * A tournament's definition (forms, fields, email templates) loaded once, with the resolution rules
  * EmailService applies to placeholders and recipients:
- *  - a template of form T resolves keys against T's chain (T, its parent, … the root), nearest first;
+ *  - a template of form T resolves keys against T's chain (T, its parent, … the division), nearest first;
  *  - inside [[#each:c]] … [[/each]] keys resolve against T's direct child form with code c first, then
  *    fall through to T's chain;
  *  - [[form:field]] resolves only when that form is on the path.
@@ -85,7 +85,7 @@ class DefinitionSnapshot
         return $row ? [(int) $row->form_definition_id, (int) $row->tournament_id] : [0, 0];
     }
 
-    /** $formId, its parent, … the root. */
+    /** $formId, its parent, … the division. */
     public function chain(int $formId): array
     {
         $chain = [];

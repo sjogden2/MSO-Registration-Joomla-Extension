@@ -17,7 +17,7 @@ $tournament = $this->tournament;
 $data = $this->summaryData;
 $slug = $tournament->slug;
 $baseUrl = Uri::root(true) . '/index.php?option=com_regforms&slug=' . urlencode($slug);
-$rootUuid = $data['uuid'];
+$divisionUuid = $data['uuid'];
 // Entries always link to their form page; it is read-only unless the tournament accepts writes
 $canWrite = $this->canWrite;
 $editLabel = $canWrite ? 'View/Edit' : 'View';
@@ -25,7 +25,7 @@ $statusNotice = TournamentStatus::notice($this->displayMode);
 
 $jsConfig = [
     'ajaxUrl' => Uri::base() . 'index.php?option=com_regforms&format=json',
-    'rootUuid' => $rootUuid,
+    'divisionUuid' => $divisionUuid,
     'baseUrl' => $baseUrl,
     'csrfToken' => $this->csrfToken,
 ];
@@ -33,9 +33,9 @@ $jsConfig = [
 /**
  * Build the edit URL for a submission UUID.
  */
-function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
+function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): string
 {
-    return $baseUrl . '&edit_form=' . urlencode($uuid) . '&return_to=' . urlencode($rootUuid);
+    return $baseUrl . '&edit_form=' . urlencode($uuid) . '&return_to=' . urlencode($divisionUuid);
 }
 ?>
 
@@ -60,7 +60,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 </div>
 <?php endif; ?>
 
-<!-- Root submission values -->
+<!-- Division entry values -->
 <div class="summary-section">
     <h2><?= $this->escape($data['formTitle']) ?></h2>
     <?php if (!empty($data['fields'])) : ?>
@@ -73,7 +73,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
     <?php endif; ?>
 
     <div class="summary-actions">
-        <a href="<?= $this->escape(summaryEditUrl($baseUrl, $data['uuid'], $rootUuid)) ?>" class="btn btn-edit"><?= $editLabel ?></a>
+        <a href="<?= $this->escape(summaryEditUrl($baseUrl, $data['uuid'], $divisionUuid)) ?>" class="btn btn-edit"><?= $editLabel ?></a>
         <?php if ($canWrite) : ?>
             <button type="button" class="btn btn-resend" data-uuid="<?= $this->escape($data['uuid']) ?>">Resend Email</button>
         <?php endif; ?>
@@ -160,7 +160,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                             <?php endforeach; ?>
                             <td>
                                 <div class="actions-cell">
-                                    <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $rootUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
+                                    <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $divisionUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
                                     <?php if ($canWrite) : ?>
                                         <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
                                         <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
@@ -192,7 +192,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                 </tbody>
             </table>
 
-            <?php // List view (N30): each entry as its own list, the questions it shows, as on the root entry ?>
+            <?php // List view (N30): each entry as its own list, the questions it shows, as on the division entry ?>
             <div class="summary-view-list">
                 <?php foreach ($group['entries'] as $e => $entry) :
                     $name = array_values($table['rows'][$e])[0] ?? '';
@@ -218,7 +218,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
                             <?php endforeach; ?>
                         </dl>
                         <div class="summary-actions">
-                            <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $rootUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
+                            <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $divisionUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
                             <?php if ($canWrite) : ?>
                                 <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
                                 <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
@@ -233,7 +233,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $rootUuid): string
 
         <?php if ($canWrite) : ?>
             <div class="summary-actions">
-                <a href="<?= $this->escape($baseUrl . '&form=' . (int) $group['formDefinitionId'] . '&linked_to=' . urlencode($data['uuid']) . '&return_to=' . urlencode($rootUuid)) ?>" class="btn btn-add">Add <?= $this->escape($group['formTitle']) ?></a>
+                <a href="<?= $this->escape($baseUrl . '&form=' . (int) $group['formDefinitionId'] . '&linked_to=' . urlencode($data['uuid']) . '&return_to=' . urlencode($divisionUuid)) ?>" class="btn btn-add">Add <?= $this->escape($group['formTitle']) ?></a>
             </div>
         <?php endif; ?>
     </div>

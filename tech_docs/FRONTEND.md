@@ -21,13 +21,13 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 ## Form View
 
 **SEF URL patterns** (require menu item with alias `registration`):
-- `/registration/{slug}` — New submission for root form.
+- `/registration/{slug}` — New submission for division.
 - `/registration/{slug}?edit={uuid}` — Submission summary page (field values, sub-form tables, linked form status, View/Edit and resend actions).
-- `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (root or sub-form entry). Optional `&return_to={root-uuid}` redirects back to summary after saving. Without `return_to`, a successful save opens the saved entry's own summary (`?edit={its uuid}`; for a linked form that is the linked form's summary, not its parent's).
+- `/registration/{slug}?edit_form={uuid}` — Edit a specific submission (division or sub-form entry). Optional `&return_to={division-uuid}` redirects back to summary after saving. Without `return_to`, a successful save opens the saved entry's own summary (`?edit={its uuid}`; for a linked form that is the linked form's summary, not its parent's).
 - `/registration/{slug}?linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission. Questions set to *Fill from* an earlier form start with that answer. If the linked form has already been submitted, automatically redirects to the linked form's submission summary page.
 
 **Non-SEF URL patterns:**
-- `index.php?option=com_regforms&slug={tournament-slug}` — New submission for root form.
+- `index.php?option=com_regforms&slug={tournament-slug}` — New submission for division.
 - `...&edit={uuid}` — Submission summary page.
 - `...&edit_form={uuid}` — Edit a specific submission.
 - `...&linked_to={parent-uuid}&form={form_definition_id}` — New linked form submission.
@@ -39,7 +39,7 @@ The router is registered via `RouterServiceInterface` on `RegformsComponent` and
 | `form.submit` | POST | Creates new submissions. Payload: `{ tournament_id, captcha?, sections: [...] }`. Response `data`: `{ status, submissions[], warnings[] }` |
 | `form.update` | POST | Updates existing submission. Payload: `{ submission_uuid, fields: [...] }`. Response `data`: `{ status, uuid, warnings[] }` |
 | `form.resendEmail` | POST | Resends `on_submit` emails. Params: `submission_uuid`. Fails with the reason when nothing was sent |
-| `form.delete` | POST | Deletes a sub-form entry and all its descendants. Params: `submission_uuid`. Root registrations and linked forms cannot be deleted |
+| `form.delete` | POST | Deletes a sub-form entry and all its descendants. Params: `submission_uuid`. Division entries and linked forms cannot be deleted |
 | `form.getScheduleData` | GET | Returns schedule context for a SCHEDULE field. Params: `field_id` and either `parent_uuid` (new linked form) or `edit_uuid` (editing; parent resolved server-side) |
 
 All responses are Joomla `JsonResponse` objects. `warnings` lists emails that could not be sent although the data was saved; the form shows them in a dialog.
@@ -168,7 +168,7 @@ All frontend JS modules are wrapped in the `RegForms` namespace (IIFE pattern) t
 
 Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only in the `live` and `test` display modes.
 
-After a successful save it goes to a summary page: the parent's when the page was opened from there (`return_to`), otherwise the saved entry's own — the new root registration, or the linked form's own summary. If the server reports that an email could not be sent, a dialog explains it first and the redirect follows when it is closed; otherwise the page navigates at once (the loading overlay stays up until the new page loads, and is cleared if the browser restores this page from its back/forward cache).
+After a successful save it goes to a summary page: the parent's when the page was opened from there (`return_to`), otherwise the saved entry's own — the new division entry, or the linked form's own summary. If the server reports that an email could not be sent, a dialog explains it first and the redirect follows when it is closed; otherwise the page navigates at once (the loading overlay stays up until the new page loads, and is cleared if the browser restores this page from its back/forward cache).
 
 ### block-clash.js
 

@@ -93,7 +93,7 @@
     min-width: 100px;
 }
 
-/* Sortable root-table headers: the button looks like the header text */
+/* Sortable division-table headers: the button looks like the header text */
 .submissions-hierarchy th.sortable .sort-btn {
     background: none;
     border: 0;
@@ -166,7 +166,7 @@
     display: contents;
 }
 
-/* Filter bar above the root table (U4) */
+/* Filter bar above the division table (U4) */
 .rf-filter-bar .form-control,
 .rf-filter-bar .form-select {
     width: auto;

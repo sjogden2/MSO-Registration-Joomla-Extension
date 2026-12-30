@@ -37,7 +37,7 @@ class RemindersModel extends BaseDatabaseModel
     private const LABEL_TYPES = ['TEXT', 'NUMBER', 'LIST', 'MULTIPLE_CHOICE'];
 
     /**
-     * The tournament, the linked form, its parent form, the emails offered and the entries listed, as entry id => root
+     * The tournament, the linked form, its parent form, the emails offered and the entries listed, as entry id => division
      * entry id. $who MISSING: the parent form's entries without the linked form, offered the parent form's emails with
      * its link; CHANGED: the linked form's entries the solver's last Apply wrote, offered the linked form's own emails.
      * Refuses a hidden tournament and a form that is not a linked form of this tournament.
@@ -120,7 +120,7 @@ class RemindersModel extends BaseDatabaseModel
     }
 
     /**
-     * The reminders page: invitations, rows grouped by root entry (team order with a valid team field), each row
+     * The reminders page: invitations, rows grouped by division entry (team order with a valid team field), each row
      * with its recipients and subject per invitation, last reminder, last email status and whether it starts ticked.
      */
     public function page(int $tournamentId, int $linkedFormId, string $who = self::MISSING): array
@@ -129,20 +129,20 @@ class RemindersModel extends BaseDatabaseModel
         $c = $this->context($tournamentId, $linkedFormId, $who);
         $missing = $c['missing'];
         $entryIds = array_keys($missing);
-        $rootIds = array_values(array_unique($missing));
+        $divisionEntryIds = array_values(array_unique($missing));
 
-        // Labels: the root entry by its team field answer (or first answers), a row by its first answers
-        $rootForm = $rootIds ? (int) $db->setQuery($db->getQuery(true)->select('form_definition_id')
-            ->from($db->quoteName('#__regforms_submissions'))->where($db->quoteName('id') . ' = ' . $rootIds[0]))->loadResult() : 0;
-        $answers = (new Answers($db))->of(array_merge($entryIds, $rootIds));
+        // Labels: the division entry by its team field answer (or first answers), a row by its first answers
+        $divisionFormId = $divisionEntryIds ? (int) $db->setQuery($db->getQuery(true)->select('form_definition_id')
+            ->from($db->quoteName('#__regforms_submissions'))->where($db->quoteName('id') . ' = ' . $divisionEntryIds[0]))->loadResult() : 0;
+        $answers = (new Answers($db))->of(array_merge($entryIds, $divisionEntryIds));
         $teamField = null;
         $teamOrder = [];
         $keys = new TeamKeys($db);
-        if ($rootForm) {
+        if ($divisionFormId) {
             $teamFieldId = (int) $db->setQuery($db->getQuery(true)->select('team_field_id')
-                ->from($db->quoteName('#__regforms_form_definitions'))->where($db->quoteName('id') . ' = ' . $rootForm))->loadResult();
+                ->from($db->quoteName('#__regforms_form_definitions'))->where($db->quoteName('id') . ' = ' . $divisionFormId))->loadResult();
             $field = $teamFieldId ? TeamField::load($db, $teamFieldId) : null;
-            if ($field && TeamField::problem($field, $rootForm) === null) {
+            if ($field && TeamField::problem($field, $divisionFormId) === null) {
                 $teamField = $teamFieldId;
                 $teamOrder = array_flip(array_map('strval', TeamField::options($field)));
             }
@@ -158,17 +158,17 @@ class RemindersModel extends BaseDatabaseModel
 
         $groups = [];
         $parentFormId = (int) $c['linked']->parent_form_id;
-        foreach ($missing as $id => $rootId) {
-            if (!isset($groups[$rootId])) {
+        foreach ($missing as $id => $divisionEntryId) {
+            if (!isset($groups[$divisionEntryId])) {
                 // With a team field: its answer, then the entry's first answers (a team number alone says little)
-                $stored = $teamField !== null ? (string) ($answers[$rootId][$teamField] ?? '') : '';
+                $stored = $teamField !== null ? (string) ($answers[$divisionEntryId][$teamField] ?? '') : '';
                 $team = $teamField !== null ? $keys->text($teamField, $stored) : '';
-                $first = $labelOf($rootId, $rootForm, $team);
-                $groups[$rootId] = [
-                    'root' => $rootId,
+                $first = $labelOf($divisionEntryId, $divisionFormId, $team);
+                $groups[$divisionEntryId] = [
+                    'division' => $divisionEntryId,
                     'label' => $team !== '' ? $team : $first,
                     'detail' => $team !== '' ? $first : '',
-                    'order' => $teamField !== null ? ($teamOrder[$keys->of($teamField, $stored)] ?? PHP_INT_MAX) : -$rootId,
+                    'order' => $teamField !== null ? ($teamOrder[$keys->of($teamField, $stored)] ?? PHP_INT_MAX) : -$divisionEntryId,
                     'rows' => [],
                 ];
             }
@@ -176,7 +176,7 @@ class RemindersModel extends BaseDatabaseModel
             foreach ($c['invitations'] as $inv) {
                 $env[$inv['id']] = $email->envelope($c['templates'][$inv['id']], $id);
             }
-            $groups[$rootId]['rows'][] = [
+            $groups[$divisionEntryId]['rows'][] = [
                 'id' => $id,
                 // A changed self-schedule entry is named by its form (the team is the group)
                 'label' => $c['who'] === self::CHANGED ? (string) $c['linked']->title : $labelOf($id, $parentFormId),
@@ -186,7 +186,7 @@ class RemindersModel extends BaseDatabaseModel
                 'env' => $env,
             ];
         }
-        uasort($groups, fn ($a, $b) => [$a['order'], $a['root']] <=> [$b['order'], $b['root']]);
+        uasort($groups, fn ($a, $b) => [$a['order'], $a['division']] <=> [$b['order'], $b['division']]);
 
         $testsLeftOut = $c['countTests'] || $c['who'] === self::CHANGED ? 0 : count($c['overview']->missing($linkedFormId, true)) - count($missing);
 
@@ -194,7 +194,7 @@ class RemindersModel extends BaseDatabaseModel
             'tournament' => $c['tournament'],
             'linked' => $c['linked'],
             'parent' => $c['parent'],
-            'rootFormId' => $rootForm,
+            'divisionFormId' => $divisionFormId,
             'byTeam' => $teamField !== null,
             'invitations' => $c['invitations'],
             'groups' => array_values($groups),

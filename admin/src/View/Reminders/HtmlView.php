@@ -51,8 +51,8 @@ class HtmlView extends BaseHtmlView
             $app->redirect($back);
             return;
         }
-        if ($this->data['rootFormId']) {
-            $back .= '&root_form_id=' . (int) $this->data['rootFormId'];
+        if ($this->data['divisionFormId']) {
+            $back .= '&root_form_id=' . (int) $this->data['divisionFormId'];
         }
 
         // Per row and invitation: recipients and subject (the script shows those of the ticked emails)

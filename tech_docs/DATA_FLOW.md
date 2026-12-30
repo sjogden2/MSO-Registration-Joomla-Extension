@@ -12,7 +12,7 @@ Browser                          FormController              FormModel          
   │                                   ├─ throttle (per IP) ──────┤                           │
   │                                   ├─ submitForm($data) ──────┤                           │
   │                                   │                          ├─ verify tournament=open ──┤
-  │                                   │                          ├─ captcha (root forms) ────┤
+  │                                   │                          ├─ captcha (divisions) ────┤
   │                                   │                          ├─ GET_LOCK(tournament) ────┤
   │                                   │                          ├─ BEGIN TRANSACTION ───────┤
   │                                   │                          │  foreach section:          │

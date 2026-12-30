@@ -27,9 +27,9 @@ use Joomla\Component\Regforms\Site\Service\ValueWriter;
  * Builds the solver input from a tournament's entries, runs the solver, and writes the proposal into the
  * teams' self-schedule entries on Apply (tech_docs/ADMIN.md, "Schedule Solver").
  *
- * Teams are the root entries, identified by the Team Number Field (TeamList::key: "012" = "12"); test entries
+ * Teams are the division entries, identified by the Team Number Field (TeamList::key: "012" = "12"); test entries
  * count only while the tournament is a draft. The proposal covers one self-schedule form (single-select).
- * The public readers (schedule forms, root form, team entries, show rules) are also the Schedule report's
+ * The public readers (schedule forms, division, team entries, show rules) are also the Schedule report's
  * (SchedulereportModel), so both pages see the same teams.
  */
 class SchedulesolverModel extends BaseDatabaseModel
@@ -323,9 +323,9 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $part['events'] = $events;
 
-        $rootForm = $this->findRootFormForLinked($selfScheduleForm);
-        if (!$rootForm) {
-            $part['warnings'][] = 'Could not find the root (team) form above "' . $selfScheduleForm->title . '".';
+        $divisionForm = $this->findDivisionForLinked($selfScheduleForm);
+        if (!$divisionForm) {
+            $part['warnings'][] = 'Could not find the division above "' . $selfScheduleForm->title . '".';
             return $part;
         }
 
@@ -342,13 +342,13 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         // Teams and their students are read from the team entry and its sub-form entries (loadTeamStudents)
         $formOf = fn (int $fieldId) => $fieldId ? $this->formOfField($fieldId) : null;
-        if ($teamNumberFieldId && (!($f = $formOf($teamNumberFieldId)) || (int) $f->id !== (int) $rootForm->id)) {
-            $part['problems'][] = 'The Team Number field must be a field of the team form "' . $rootForm->title . '".';
+        if ($teamNumberFieldId && (!($f = $formOf($teamNumberFieldId)) || (int) $f->id !== (int) $divisionForm->id)) {
+            $part['problems'][] = 'The Team Number field must be a field of the team form "' . $divisionForm->title . '".';
         }
-        if ($studentEventsFieldId && (!($f = $formOf($studentEventsFieldId)) || $f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $rootForm->id)) {
-            $part['problems'][] = 'The Student Events field must be a field of a sub-form of the team form "' . $rootForm->title . '" (the student entries).';
+        if ($studentEventsFieldId && (!($f = $formOf($studentEventsFieldId)) || $f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $divisionForm->id)) {
+            $part['problems'][] = 'The Student Events field must be a field of a sub-form of the team form "' . $divisionForm->title . '" (the student entries).';
         }
-        if ((int) $selfScheduleForm->parent_form_id !== (int) $rootForm->id) {
+        if ((int) $selfScheduleForm->parent_form_id !== (int) $divisionForm->id) {
             $part['problems'][] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
         }
 
@@ -358,7 +358,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         $withoutNumber = 0;
         $keys = new TeamKeys($db);
         $draft = $tournament->status === 'draft';
-        foreach ($this->loadRootSubmissions($tournamentId, (int) $rootForm->id, $draft) as $teamSub) {
+        foreach ($this->loadDivisionEntries($tournamentId, (int) $divisionForm->id, $draft) as $teamSub) {
             $number = $teamNumberFieldId ? $keys->of($teamNumberFieldId, $this->loadValue((int) $teamSub->id, $teamNumberFieldId)) : '';
             if ($number === '') {
                 $withoutNumber++;
@@ -371,13 +371,13 @@ class SchedulesolverModel extends BaseDatabaseModel
             }
             $teams[$key] = [
                 'teamNumber' => $number,
-                'rootSubmissionId' => (int) $teamSub->id,
+                'divisionSubmissionId' => (int) $teamSub->id,
                 'isTest' => (int) $teamSub->is_test,
                 'selfScheduleSubmissionId' => $this->findSelfScheduleSubmissionId((int) $teamSub->id, (int) $selfScheduleForm->id),
                 'students' => $this->loadTeamStudents((int) $teamSub->id, $studentNameFieldId, $studentEventsFieldId),
             ];
         }
-        $this->markNotShown($teams, $tournamentId, $rootForm, $selfScheduleForm, $part['eventFieldIds']);
+        $this->markNotShown($teams, $tournamentId, $divisionForm, $selfScheduleForm, $part['eventFieldIds']);
         if ($withoutNumber) {
             $part['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
         }
@@ -710,7 +710,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $team = $report['parts'][$form]['teams'][$key];
                     if (!isset($entryOf[$form][$key])) {
                         $entryOf[$form][$key] = $team['selfScheduleSubmissionId']
-                            ?: $this->createSelfScheduleSubmission($team['rootSubmissionId'], $form, $tournamentId, $team['isTest'], $now);
+                            ?: $this->createSelfScheduleSubmission($team['divisionSubmissionId'], $form, $tournamentId, $team['isTest'], $now);
                     }
                     if (!empty($w['rule'])) {
                         $ruleValuesOf[$form][$key][(int) $w['fieldId']] = (string) $w['value'];
@@ -810,7 +810,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $teamOf = [];
         foreach ($teams as $key => $team) {
-            $teamOf[(int) $team['rootSubmissionId']] = (string) $key;
+            $teamOf[(int) $team['divisionSubmissionId']] = (string) $key;
         }
         $eventOf = [];
         foreach ($events as $evKey => $ev) {
@@ -952,7 +952,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $key = null;
         foreach ($report['teams'] as $k => $team) {
-            if ((int) $team['rootSubmissionId'] === $teamEntryId) {
+            if ((int) $team['divisionSubmissionId'] === $teamEntryId) {
                 $key = (string) $k;
             }
         }
@@ -980,7 +980,7 @@ class SchedulesolverModel extends BaseDatabaseModel
      *                                 a team without a self-schedule entry has answered nothing on that form).
      * Part of the solver input, so an answer that changes either changes the input hash.
      */
-    public function markNotShown(array &$teams, int $tournamentId, object $rootForm, object $selfScheduleForm, array $eventFieldIds): void
+    public function markNotShown(array &$teams, int $tournamentId, object $divisionForm, object $selfScheduleForm, array $eventFieldIds): void
     {
         $validator = new SubmissionValidator($this->getDatabase());
         $rules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $selfScheduleForm->id));
@@ -989,15 +989,15 @@ class SchedulesolverModel extends BaseDatabaseModel
         if (!array_intersect_key($eventOf, $ruleOf)) {
             return;   // no schedule question has a rule
         }
-        $teamRules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $rootForm->id));
+        $teamRules = $validator->formRules($validator->getFormDefinition($tournamentId, (int) $divisionForm->id));
         $labels = [];
-        foreach ([(int) $rootForm->id, (int) $selfScheduleForm->id] as $formId) {
+        foreach ([(int) $divisionForm->id, (int) $selfScheduleForm->id] as $formId) {
             foreach ($validator->getFields($formId) as $id => $field) {
                 $labels[(int) $id] = (string) $field->label;
             }
         }
         foreach ($teams as &$team) {
-            $teamAnswers = $this->storedAnswers($team['rootSubmissionId']);
+            $teamAnswers = $this->storedAnswers($team['divisionSubmissionId']);
             $answers = ($team['selfScheduleSubmissionId'] ? $this->storedAnswers($team['selfScheduleSubmissionId']) : []) + $teamAnswers;
             $unknown = [];
             $above = ShowRules::plannedVisibility($teamRules, $teamAnswers, [], $unknown);
@@ -1078,14 +1078,14 @@ class SchedulesolverModel extends BaseDatabaseModel
         return $db->setQuery($query)->loadObjectList() ?: [];
     }
 
-    public function findRootFormForLinked(object $linkedForm): ?object
+    public function findDivisionForLinked(object $linkedForm): ?object
     {
         $db = $this->getDatabase();
         $current = $linkedForm;
         $safety = 10;
         while ($safety-- > 0) {
             if (!$current->parent_form_id) {
-                return $current->relationship_type === 'root' ? $current : null;
+                return $current->relationship_type === 'division' ? $current : null;
             }
             $query = $db->getQuery(true)
                 ->select('*')
@@ -1098,15 +1098,15 @@ class SchedulesolverModel extends BaseDatabaseModel
         return null;
     }
 
-    /** Root entries in creation order; test entries only in a draft tournament. */
-    public function loadRootSubmissions(int $tournamentId, int $rootFormDefId, bool $withTestEntries): array
+    /** Division entries in creation order; test entries only in a draft tournament. */
+    public function loadDivisionEntries(int $tournamentId, int $divisionFormId, bool $withTestEntries): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
             ->select('id, uuid, is_test, created')
             ->from($db->quoteName('#__regforms_submissions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
-            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $rootFormDefId)
+            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $divisionFormId)
             ->where($db->quoteName('parent_submission_id') . ' IS NULL')
             ->order([$db->quoteName('created'), $db->quoteName('id')]);
         if (!$withTestEntries) {
@@ -1195,13 +1195,13 @@ class SchedulesolverModel extends BaseDatabaseModel
         return $students;
     }
 
-    private function findSelfScheduleSubmissionId(int $rootSubmissionId, int $selfScheduleFormDefId): ?int
+    private function findSelfScheduleSubmissionId(int $divisionSubmissionId, int $selfScheduleFormDefId): ?int
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
             ->select('id')
             ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('parent_submission_id') . ' = ' . (int) $rootSubmissionId)
+            ->where($db->quoteName('parent_submission_id') . ' = ' . (int) $divisionSubmissionId)
             ->where($db->quoteName('form_definition_id') . ' = ' . (int) $selfScheduleFormDefId)
             ->order([$db->quoteName('created') . ' DESC', $db->quoteName('id') . ' DESC']);
         $id = $db->setQuery($query, 0, 1)->loadResult();
@@ -1222,14 +1222,14 @@ class SchedulesolverModel extends BaseDatabaseModel
     }
 
     /** A new self-schedule entry under a team; a test entry when the team's entry is one. */
-    private function createSelfScheduleSubmission(int $rootSubmissionId, int $formId, int $tournamentId, int $isTest, string $now): int
+    private function createSelfScheduleSubmission(int $divisionSubmissionId, int $formId, int $tournamentId, int $isTest, string $now): int
     {
         $db = $this->getDatabase();
         $sub = (object) [
             'uuid' => $this->generateUuid(),
             'tournament_id' => $tournamentId,
             'form_definition_id' => $formId,
-            'parent_submission_id' => $rootSubmissionId,
+            'parent_submission_id' => $divisionSubmissionId,
             'status' => 'submitted',
             'submitted_by_email' => null,
             'is_test' => $isTest ? 1 : 0,

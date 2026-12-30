@@ -248,7 +248,7 @@ class SaveImpact
         // Shared timeslots of its questions: the same refusal as FormdefinitionTable::check()
         $form = $def->forms[$id];
         foreach (SharedSlots::formChangeProblems($this->db, $tournamentId, $id, (string) ($jform['title'] ?? $form->title),
-            (int) (($jform['relationship_type'] ?? $form->relationship_type) === 'root' ? 0 : ($jform['parent_form_id'] ?? $form->parent_form_id)),
+            (int) (($jform['relationship_type'] ?? $form->relationship_type) === 'division' ? 0 : ($jform['parent_form_id'] ?? $form->parent_form_id)),
             (string) ($jform['relationship_type'] ?? $form->relationship_type),
             array_key_exists('schedule_config', $jform) ? $jform['schedule_config'] : $form->schedule_config) as $problem) {
             $out['refusals'][] = $problem;

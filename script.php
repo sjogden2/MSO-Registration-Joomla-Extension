@@ -8,6 +8,10 @@
  * - the code-matching autofill of linked forms (before 1.26.0) to Fill from (Starting value): FillFrom::migrateDatabase().
  *   A pair of different types gets a flagged Fill from.
  * What did not convert is listed in the installer messages and the Joomla log.
+ *
+ * Before an update it widens relationship_type to take 'division' (N50, 1.69.0), so 1.69.0.sql can convert 'root'
+ * rows and narrow the column; the widening is here because Joomla's database checker flags any MODIFY that is not
+ * the column's final type.
  */
 
 defined('_JEXEC') or die;
@@ -18,6 +22,28 @@ use Joomla\Database\DatabaseInterface;
 
 class Com_regformsInstallerScript
 {
+    public function preflight(string $type, $parent): bool
+    {
+        if ($type !== 'update') {
+            return true;
+        }
+        try {
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $table = $db->quoteName('#__regforms_form_definitions');
+            $column = $db->setQuery('SHOW COLUMNS FROM ' . $table . ' LIKE ' . $db->quote('relationship_type'))->loadAssoc();
+            $columnType = (string) ($column['Type'] ?? '');
+            if (str_contains($columnType, "'root'") && !str_contains($columnType, "'division'")) {
+                $db->setQuery('ALTER TABLE ' . $table . " MODIFY `relationship_type` ENUM('root','division','sub_form','linked') NOT NULL DEFAULT 'root'")->execute();
+            }
+        } catch (\Throwable $e) {
+            Factory::getApplication()->enqueueMessage('com_regforms: preparing the division rename (relationship_type) failed: ' . $e->getMessage(), 'error');
+
+            return false;
+        }
+
+        return true;
+    }
+
     public function postflight(string $type, $parent): bool
     {
         if (!in_array($type, ['install', 'update', 'discover_install'], true)) {

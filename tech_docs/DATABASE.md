@@ -40,20 +40,20 @@ Defines the structure of a form. Forms are organized in a tree via `parent_form_
 |--------|------|-------|
 | `id` | INT UNSIGNED, PK | |
 | `tournament_id` | INT UNSIGNED, FK | References `tournaments.id`, CASCADE delete |
-| `parent_form_id` | INT UNSIGNED, FK, NULL | Self-referencing. NULL = root form. CASCADE delete |
-| `relationship_type` | ENUM(`root`, `sub_form`, `linked`) | See below |
+| `parent_form_id` | INT UNSIGNED, FK, NULL | Self-referencing. NULL = division. CASCADE delete |
+| `relationship_type` | ENUM(`division`, `sub_form`, `linked`) | See below |
 | `title` | VARCHAR(255) | The form's **Name** (required; admin use). Families see it when `display_title` is empty |
 | `display_title` | VARCHAR(255) | **Display Name** (1.48.0, N35): what families see, `''` = the Name (`FormName::shown()`) |
 | `code` | VARCHAR(100) | URL-safe identifier for email block placeholders. Auto-generated from the Name. Unique within a tournament |
-| `description` | TEXT | Instructions shown above form fields (root and linked forms; a sub-form's is not shown) |
+| `description` | TEXT | Instructions shown above form fields (divisions and linked forms; a sub-form's is not shown) |
 | `sort_order` | INT | Display order among siblings |
 | `max_instances` | INT UNSIGNED | Max entries per parent submission (`sub_form`; enforced server-side). A `linked` form can be submitted once per parent |
 | `schedule_config` | JSON, NULL | Schedule configuration for self-schedule linked forms. See [Schedule Config](#schedule_config-json-structure) |
-| `team_field_id` | INT UNSIGNED, NULL | Root forms only (1.30.0): the question whose options are the expected teams, a Dropdown or Multiple Choice question of the form itself (`TeamField`). Read by the Submissions page. NULL = none; cleared when the question is deleted. Not a foreign key (a cascade from the form's own fields would block deleting the form) |
+| `team_field_id` | INT UNSIGNED, NULL | Divisions only (1.30.0): the question whose options are the expected teams, a Dropdown or Multiple Choice question of the form itself (`TeamField`). Read by the Submissions page. NULL = none; cleared when the question is deleted. Not a foreign key (a cascade from the form's own fields would block deleting the form) |
 | `created` / `modified` | DATETIME | |
 
 **Relationship types:**
-- **`root`** — Top-level form. Entry point for submissions. No parent.
+- **`division`** — Top-level form (*Division* in the admin; stored as `root` before 1.69.0, N50). Entry point for submissions. No parent.
 - **`sub_form`** — Inline repeatable section within parent form. Submitted together with parent. Example: adding multiple students to a team registration. `max_instances` controls how many can be added.
 - **`linked`** — Separate form submitted independently, linked to a parent submission. Reached via invitation email URL. Example: a parent permission slip linked to a student's registration.
 
@@ -216,7 +216,7 @@ Written by `SolverPins` (pin dialog, Remove pin, Clear pins); cleared by Apply. 
 |--------|------|-------|
 | `id` | INT UNSIGNED, PK | |
 | `form_id` | INT UNSIGNED, FK | The self-schedule form. CASCADE delete |
-| `submission_id` | INT UNSIGNED, FK | The team (root) entry. CASCADE delete |
+| `submission_id` | INT UNSIGNED, FK | The team (division) entry. CASCADE delete |
 | `field_id` | INT UNSIGNED, FK | The SCHEDULE question. CASCADE delete |
 | `start_time` | VARCHAR(32) | A timeslot of the question, e.g. `Sat 09:00` (checked when pinned; left out with a warning if it is not one any more) |
 | `user_id` | INT UNSIGNED, NULL | The admin who pinned it (no FK) |
@@ -308,8 +308,8 @@ Fixed-window request counters for the public endpoints (rate limiting; see [SECU
 - Server-side validation prevents submissions (and edits) that exceed option limits. The check and the insert run under a per-tournament lock, so concurrent submissions cannot overfill a limit.
 
 **System-generated fields (not user-created):**
-- `UUID-FK` — Hidden field injected automatically on non-root forms. Contains the parent submission UUID.
-- `TIMESTAMP` — Hidden field injected automatically on root and linked forms. Contains submission time.
+- `UUID-FK` — Hidden field injected automatically on non-division forms. Contains the parent submission UUID.
+- `TIMESTAMP` — Hidden field injected automatically on divisions and linked forms. Contains submission time.
 
 ---
 
@@ -342,7 +342,7 @@ A Dropdown whose choices are rows of several columns, "School Name — Team Numb
   editor), `resolve()` / `text()` (an answer as shown, "School — 30 — Alternate", non-empty cells in column order),
   `answerToStored()`, `keepStored()`, `keys()`, `choices()`.
 - Checked on every save path: the field editor (`FormfieldTable::check()`) and the definition import.
-- **As a team** (1.58.0): the question can be a root form's **team field** and the schedule's **team number field**
+- **As a team** (1.58.0): the question can be a division's **team field** and the schedule's **team number field**
   (not its student name or events field: the form editor and the field editor refuse). The team is the **key**:
   every reader of a stored team value goes through `TeamKeys::of($fieldId, $stored)` (`site/src/Service/TeamKeys.php`:
   the key of a multi-column answer, a plain answer as it is, so an answer left from before a type change still
@@ -511,7 +511,7 @@ Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
 
 ### Shared timeslots (`field_config.sharedWith`)
 
-Plan Phase 13c (N42), 1.66.0. The same event run for several root forms (e.g. two divisions) in one set of timeslots:
+Plan Phase 13c (N42), 1.66.0. The same event run for several divisions (e.g. two divisions) in one set of timeslots:
 the schedule questions of a **group** use one list of timeslots and one length, and a timeslot's capacity counts the
 picks of all of them together.
 
@@ -527,9 +527,9 @@ picks of all of them together.
   being saved wins. A question taken out of the list keeps its copy and counts its places alone again. An empty list
   leaves each question of the group alone.
 - **Rules** (`SharedSlots::problems()`, the same words in the field editor, its save dialog and the save): questions
-  of self-schedule forms with Single Timeslot Selection, of one tournament, **one per root form**, and a question in
+  of self-schedule forms with Single Timeslot Selection, of one tournament, **one per division**, and a question in
   another group joins only after leaving it. A question in a group stays a Schedule question; its form keeps Single
-  Timeslot Selection and its root form (`SharedSlots::formChangeProblems()`, form save and its dialog).
+  Timeslot Selection and its division (`SharedSlots::formChangeProblems()`, form save and its dialog).
 - **Places:** `ScheduleValidator::getScheduleSlotUsageCounts()` counts the picks of the whole group (the page's
   `usedCount`, the server's capacity check on submit, edit and CSV import). Both forms are in one tournament, so the
   per-tournament lock serialises the checks.

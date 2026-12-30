@@ -136,7 +136,7 @@ class HtmlView extends BaseHtmlView
     /**
      * The "Shared timeslots" list: the questions this one shares with (a stored one that no longer qualifies is kept,
      * flagged), and the schedule questions of other self-schedule forms with Single Timeslot Selection it may add, each
-     * with its root form (the editor offers one per root form) and whether it already shares with others (not offered:
+     * with its division (the editor offers one per division) and whether it already shares with others (not offered:
      * it leaves that list first). Blocked when this form cannot share timeslots.
      */
     private static function sharedSlotsData(DatabaseInterface $db, int $formId, int $fieldId, array $config): array
@@ -150,7 +150,7 @@ class HtmlView extends BaseHtmlView
             // The save's own words for it (the editor blocks Save with them), as if this form could share
             $asSingle = $forms;
             $asSingle[$formId] = ['single' => true] + ($forms[$formId] ?? ['title' => '', 'parent' => 0, 'relationship' => '']);
-            $members[] = ['id' => $id, 'text' => SharedSlots::name($id, $fields, $forms), 'root' => $f ? SharedSlots::root($f['form'], $forms) : 0,
+            $members[] = ['id' => $id, 'text' => SharedSlots::name($id, $fields, $forms), 'division' => $f ? SharedSlots::division($f['form'], $forms) : 0,
                 'problem' => $missing ? (SharedSlots::problems($fieldId, $formId, [$id], $fields, $asSingle)[0] ?? null) : null];
         }
         $candidates = [];
@@ -160,14 +160,14 @@ class HtmlView extends BaseHtmlView
             }
             $others = array_diff(SharedSlots::group($id, $f['config']), $mine, [$id]);
             $candidates[] = ['id' => $id, 'form' => $forms[$f['form']]['title'], 'text' => SharedSlots::name($id, $fields, $forms),
-                'root' => SharedSlots::root($f['form'], $forms), 'busy' => (bool) $others];
+                'division' => SharedSlots::division($f['form'], $forms), 'busy' => (bool) $others];
         }
 
         // In the order of the forms (the tournament's form list), then of the questions
         $formOrder = array_flip(array_keys($forms));
         usort($candidates, fn ($a, $b) => $formOrder[$fields[$a['id']]['form']] <=> $formOrder[$fields[$b['id']]['form']]);
 
-        return ['members' => $members, 'candidates' => $candidates, 'root' => SharedSlots::root($formId, $forms),
+        return ['members' => $members, 'candidates' => $candidates, 'division' => SharedSlots::division($formId, $forms),
             'blocked' => empty($forms[$formId]['single']) ? SharedSlots::formProblem((string) ($forms[$formId]['title'] ?? '')) : null];
     }
 

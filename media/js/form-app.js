@@ -374,7 +374,7 @@
                 }
 
                 // Go to the summary of the entry just saved: the parent's when we came from
-                // there (above), otherwise the entry's own — the new root registration, or a
+                // there (above), otherwise the entry's own — the new division registration, or a
                 // linked form's own summary.
                 const ownUuid = isEdit ? config.submissionUuid : responses[0].uuid;
                 const summaryUrl = new URL(window.location.href);

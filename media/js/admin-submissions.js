@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return d.toLocaleString();
     }
 
-    // A linked form's cell (same as the root table's, default_tournament.php): Submitted / Missing when an
+    // A linked form's cell (same as the division table's, default_tournament.php): Submitted / Missing when an
     // entry has at most one, else submitted/expected; a dash when there is nothing to submit
     function linkedCell(form, counts) {
         const c = counts || { done: 0, expected: 0 };
@@ -163,7 +163,7 @@ document.addEventListener('DOMContentLoaded', function () {
         (isOpen ? Promise.resolve() : handleToggle(btn)).then(() => {
             const item = row.nextElementSibling?.querySelector(`:scope > td > .rf-answers-section .rf-answer-item[data-answer-col="${col}"]`);
             if (!item) return;
-            // The Answers start at the row's left edge: scroll the tables (a nested one and the root's) back to it, and the
+            // The Answers start at the row's left edge: scroll the tables (a nested one and the division's) back to it, and the
             // page to the answer. The item is display: contents (no box), so measure its label.
             for (let box = item.closest('.table-responsive'); box; box = box.parentElement.closest('.table-responsive')) {
                 box.scrollTo({ left: 0, behavior: 'smooth' });
@@ -329,7 +329,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 opened(false);
-                alert('Failed to load children: ' + err.message);
+                alert('Failed to load the attached entries: ' + err.message);
             });
     }
 
@@ -369,13 +369,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Bind root-level toggle buttons
-    document.querySelectorAll('#rootSubmissionsTable .toggle-expand').forEach(btn => {
+    // Bind division-level toggle buttons
+    document.querySelectorAll('#divisionSubmissionsTable .toggle-expand').forEach(btn => {
         btn.addEventListener('click', () => handleToggle(btn));
     });
 
     // ── URL hash: sort and filters (#sort=<column>.<asc|desc>&q=…&status=…) ──────────
-    // A reload or a copied link keeps both. The root form tab is a query parameter (root_form_id).
+    // A reload or a copied link keeps both. The division tab is a query parameter (root_form_id).
 
     const hashState = new URLSearchParams(location.hash.replace(/^#/, ''));
 
@@ -384,8 +384,8 @@ document.addEventListener('DOMContentLoaded', function () {
         history.replaceState(null, '', location.pathname + location.search + (hash ? '#' + hash : ''));
     }
 
-    // ── Sorting (root table, client-side) ───────────────────────
-    // All root rows are on the page, so sorting is a reorder in the browser. An expanded
+    // ── Sorting (division table, client-side) ───────────────────────
+    // All division rows are on the page, so sorting is a reorder in the browser. An expanded
     // row stays directly under its parent.
 
     function initSorting(table) {
@@ -456,7 +456,7 @@ document.addEventListener('DOMContentLoaded', function () {
         apply();
     }
 
-    // ── Filters (root table, client-side; plan Phase 7, U4/U6) ──
+    // ── Filters (division table, client-side; plan Phase 7, U4/U6) ──
     // Every row is on the page, so a filter hides rows. Keys (also in the hash): q (text anywhere in the row),
     // status (team status), linked-<form id> (done | missing: rows without anything to submit match neither),
     // field + answer (a choice question's answer; Checkboxes hold several), test (hide | only), email (failed | bounced |
@@ -573,11 +573,11 @@ document.addEventListener('DOMContentLoaded', function () {
         set(hashState);
     }
 
-    const rootTable = document.getElementById('rootSubmissionsTable');
-    if (rootTable) {
-        initSorting(rootTable);
-        initFilters(rootTable);
-        markCut(rootTable);
+    const divisionTable = document.getElementById('divisionSubmissionsTable');
+    if (divisionTable) {
+        initSorting(divisionTable);
+        initFilters(divisionTable);
+        markCut(divisionTable);
     }
 
     // ── Delete (entry + everything under it) ─────────────────────
@@ -590,15 +590,15 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('deleteDialogClose')?.addEventListener('click', () => deleteDialog.close());
     document.getElementById('deleteDialogCancel')?.addEventListener('click', () => deleteDialog.close());
 
-    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .history-btn').forEach(btn => {
+    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .history-btn').forEach(btn => {
         btn.addEventListener('click', () => showHistoryDialog(parseInt(btn.dataset.submissionId)));
     });
 
-    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .emails-btn').forEach(btn => {
+    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .emails-btn').forEach(btn => {
         btn.addEventListener('click', () => showEmailsDialog(parseInt(btn.dataset.submissionId)));
     });
 
-    document.querySelectorAll('#rootSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
+    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
         btn.addEventListener('click', () => confirmDelete(parseInt(btn.dataset.submissionId)));
     });
 
@@ -782,7 +782,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function renderFormTree(nodes, depth) {
         let html = `<ul${depth > 0 ? '' : ''}>`;
         for (const node of nodes) {
-            const typeLabel = node.relationshipType !== 'root'
+            const typeLabel = node.relationshipType !== 'division'
                 ? ` <span class="badge rf-chip rf-tag">${escapeHtml(node.relationshipType)}</span>`
                 : '';
             html += `<li class="mb-1">

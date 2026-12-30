@@ -21,7 +21,7 @@ class CsvImportTest extends TestCase
     private static function catalog(): array
     {
         return [
-            ['id' => 1, 'code' => 'team', 'title' => 'Team', 'parent' => 0, 'relationship' => 'root', 'fields' => [
+            ['id' => 1, 'code' => 'team', 'title' => 'Team', 'parent' => 0, 'relationship' => 'division', 'fields' => [
                 ['id' => 10, 'code' => 'name', 'label' => 'Team Name', 'type' => 'TEXT', 'copy' => null, 'required' => true],
                 ['id' => 11, 'code' => 'coach', 'label' => 'Coach', 'type' => 'EMAIL', 'copy' => null, 'required' => false],
             ]],
@@ -175,7 +175,7 @@ class CsvImportTest extends TestCase
     /** A multi-column question (Phase 13b): mapped by its columns, answered by the key column's cell. */
     public function testAMultiColumnQuestionIsMappedByItsColumnsAndAnsweredByItsKey(): void
     {
-        $catalog = [['id' => 1, 'code' => 'team', 'title' => 'Team', 'parent' => 0, 'relationship' => 'root', 'fields' => [
+        $catalog = [['id' => 1, 'code' => 'team', 'title' => 'Team', 'parent' => 0, 'relationship' => 'division', 'fields' => [
             ['id' => 10, 'code' => 'team', 'label' => 'Team', 'type' => 'MULTI_COLUMN', 'copy' => null, 'required' => true, 'columns' => [
                 ['id' => 1, 'code' => 'school', 'label' => 'School', 'key' => false], ['id' => 2, 'code' => 'number', 'label' => 'Team Number', 'key' => true]]],
         ]]];

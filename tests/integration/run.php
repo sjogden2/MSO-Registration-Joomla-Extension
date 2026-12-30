@@ -216,7 +216,7 @@ function seed(): array
         => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '',
             'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
 
-    $f['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team Registration', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team Registration', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_team_number'] = $ff($f['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
     $f['f_coach_email'] = $ff($f['team'], 'EMAIL', 'Coach Email', 'coach-email', 1, true);
     $f['f_shirt'] = $ff($f['team'], 'MULTIPLE_CHOICE', 'Shirt', 'shirt', 2, false, ['S', 'M', 'L'], ['optionLimits' => ['S' => 1]]);
@@ -290,7 +290,7 @@ function seed(): array
     // Draft tournament
     $f['t_draft'] = ins('regforms_tournaments', ['title' => 'IT Draft', 'slug' => 'it-draft', 'status' => 'draft', 'description' => '', 'bcc_emails' => 'draft-bcc@example.org', 'created' => $now, 'modified' => $now]);
     $dfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_draft'], 'description' => '', 'created' => $now, 'modified' => $now]);
-    $f['draft_team'] = $dfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Draft Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['draft_team'] = $dfd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Draft Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_draft_name'] = $ff($f['draft_team'], 'TEXT', 'Name', 'name', 0, true);
     $f['f_draft_email'] = $ff($f['draft_team'], 'EMAIL', 'Coach Email', 'coach-email', 1, false);
     $f['draft_student'] = $dfd(['parent_form_id' => $f['draft_team'], 'relationship_type' => 'sub_form', 'title' => 'Draft Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 18]);
@@ -311,7 +311,7 @@ function seed(): array
 
     // Closed tournament with one existing submission
     $f['t_closed'] = ins('regforms_tournaments', ['title' => 'IT Closed', 'slug' => 'it-closed', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
-    $f['closed_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Closed Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    $f['closed_team'] = ins('regforms_form_definitions', ['tournament_id' => $f['t_closed'], 'parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Closed Team', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     $f['f_closed_name'] = $ff($f['closed_team'], 'TEXT', 'Name', 'name', 0, true);
     $f['closed_uuid'] = uuid();
     $sid = ins('regforms_submissions', ['uuid' => $f['closed_uuid'], 'tournament_id' => $f['t_closed'], 'form_definition_id' => $f['closed_team'], 'status' => 'submitted', 'created' => $now, 'modified' => $now]);
@@ -331,7 +331,7 @@ function seed(): array
     // permission slip, so its Linked ratio is 1/2, team 100's 1/1, the others' 0/1 (count-sort and ratio-sort differ)
     $f['t_sort'] = ins('regforms_tournaments', ['title' => 'IT Sort', 'slug' => 'it-sort', 'status' => 'closed', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $sfd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $f['t_sort'], 'description' => '', 'created' => $now, 'modified' => $now]);
-    $f['sort_team'] = $sfd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Sort Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $f['sort_team'] = $sfd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Sort Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $f['f_sort_number'] = $ff($f['sort_team'], 'TEXT', 'Team Number', 'team-number', 0, false);
     $f['sort_student'] = $sfd(['parent_form_id' => $f['sort_team'], 'relationship_type' => 'sub_form', 'title' => 'Sort Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $f['f_sort_student'] = $ff($f['sort_student'], 'TEXT', 'Student Name', 'student-name', 0, false);
@@ -480,7 +480,7 @@ if ($filter === '--import-fixture') {
     $fd = fn (array $row) => ins('regforms_form_definitions', $row + ['tournament_id' => $t, 'description' => '', 'created' => $now, 'modified' => $now]);
     $ff = fn (int $form, string $label, string $name) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => 'TEXT', 'label' => $label, 'name' => $name,
         'help_text' => '', 'required' => 1, 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
-    $team = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Import Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $team = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Import Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $number = $ff($team, 'Team Number', 'team-number');
     $student = $fd(['parent_form_id' => $team, 'relationship_type' => 'sub_form', 'title' => 'Import Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $name = $ff($student, 'Student Name', 'student-name');
@@ -1086,7 +1086,7 @@ $T('[B5] tournament export / import / duplicate remap schedule field refs and re
     [$jar, $token] = adminSession();
     $export = http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar);
     $data = json_decode($export['body'], true);
-    check(($data['version'] ?? '') === '10', 'export not v10');
+    check(($data['version'] ?? '') === '11', 'export not v11');
     $tmp = tempnam(sys_get_temp_dir(), 'itexp') . '.json';
     file_put_contents($tmp, $export['body']);
     $ch = curl_init($GLOBALS['cfg']['site'] . '/administrator/index.php?option=com_regforms&task=tournaments.import');
@@ -1795,7 +1795,7 @@ $T('[R5] a numeric-looking slug is a slug, not an ID', function () use ($f) {
     $now = date('Y-m-d H:i:s');
     q("DELETE FROM jos_regforms_tournaments WHERE slug = '2.0'");
     $t = ins('regforms_tournaments', ['title' => 'Numeric Slug', 'slug' => '2.0', 'status' => 'open', 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
-    ins('regforms_form_definitions', ['tournament_id' => $t, 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Numeric Slug Form', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
+    ins('regforms_form_definitions', ['tournament_id' => $t, 'parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Numeric Slug Form', 'code' => 'team', 'description' => '', 'sort_order' => 0, 'max_instances' => 1, 'created' => $now, 'modified' => $now]);
     try {
         $r = http('GET', '/registration/2.0');
     } finally {
@@ -1855,7 +1855,7 @@ function delFixture(string $tag, string $status = 'open'): array
     $tpl = fn (int $form, string $subject, string $body, string $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
         'recipient_fields' => json_encode(recipients($form, [$to])), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
-    $x['root'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Del Root', 'code' => 'del-root', 'sort_order' => 0]);
+    $x['root'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Del Root', 'code' => 'del-root', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['root'], 'TEXT', 'r-number', 0);
     $x['f_email'] = $ff($x['root'], 'EMAIL', 'r-email', 1);
     $x['kid'] = $fd(['parent_form_id' => $x['root'], 'relationship_type' => 'sub_form', 'title' => 'Del Kid', 'code' => 'kid', 'sort_order' => 1, 'max_instances' => 3]);
@@ -2053,7 +2053,7 @@ function renameFixture(string $tag): array
     $tpl = fn (int $form, string $subject, string $body, array $to) => ins('regforms_email_templates', ['form_definition_id' => $form, 'event' => 'on_submit', 'subject' => $subject, 'body' => $body,
         'recipient_fields' => json_encode(recipients($form, $to)), 'enabled' => 1, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_team_number'] = $ff($x['team'], 'TEXT', 'team-number', 0, true);
     $x['f_coach_email'] = $ff($x['team'], 'EMAIL', 'head-coach-email', 1, true);
     $x['f_team_name'] = $ff($x['team'], 'TEXT', 'team-name', 2);
@@ -2218,6 +2218,56 @@ function importDefinition(string $jar, string $token, string $json): string
     return http('GET', '/administrator/index.php?option=com_regforms&view=tournaments', null, [], $jar)['body'];
 }
 
+$T('[N50] definition files: the export says "division" (v11); a v1–v10 file\'s "root" imports as a division; a v11 file with "root" or an unknown type is refused', function () use ($f) {
+    [$jar, $token] = adminSession();
+    q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n50%'");
+    try {
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $f['t'], [$token => 1], [], $jar)['body'], true);
+        $types = array_count_values(array_column($data['form_definitions'], 'relationship_type'));
+        check(($data['version'] ?? '') === '11' && ($types['division'] ?? 0) === 1 && !isset($types['root']), 'export: ' . json_encode([$data['version'] ?? null, $types]));
+        check(one("SELECT COUNT(*) c FROM jos_regforms_form_definitions WHERE relationship_type NOT IN ('division', 'sub_form', 'linked')")['c'] === '0', 'a stored type other than division, sub_form, linked');
+
+        // The same file as v10 with 'root': imported, the top form stored as a division with its tree intact
+        $old = $data;
+        $old['version'] = '10';
+        foreach ($old['form_definitions'] as &$fd) {
+            if ($fd['relationship_type'] === 'division') {
+                $fd['relationship_type'] = 'root';
+            }
+        }
+        unset($fd);
+        $old['tournament']['slug'] = 'it-n50-old';
+        importDefinition($jar, $token, json_encode($old));
+        $tid = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug LIKE 'it-n50-old%' ORDER BY id DESC LIMIT 1")['id'] ?? 0);
+        check($tid > 0, 'the v10 file was not imported');
+        $rows = q("SELECT code, relationship_type, parent_form_id FROM jos_regforms_form_definitions WHERE tournament_id = $tid")->fetch_all(MYSQLI_ASSOC);
+        $byType = array_count_values(array_column($rows, 'relationship_type'));
+        check($byType === array_count_values(array_column($data['form_definitions'], 'relationship_type')), 'v10 import types: ' . json_encode($byType));
+        foreach ($rows as $r) {
+            check(($r['relationship_type'] === 'division') === ($r['parent_form_id'] === null), 'v10 import: ' . json_encode($r));
+        }
+
+        // v11 with 'root', and any version with an unknown type: refused with the form named, nothing stored
+        foreach (['11' => 'root', '10' => 'team'] as $version => $type) {
+            $bad = $old;
+            $bad['version'] = $version;
+            $bad['tournament']['slug'] = 'it-n50-bad';
+            foreach ($bad['form_definitions'] as &$fd) {
+                if ($fd['relationship_type'] === 'root') {
+                    $fd['relationship_type'] = $type;
+                    $title = $fd['title'];
+                }
+            }
+            unset($fd);
+            $page = importDefinition($jar, $token, json_encode($bad));
+            check(str_contains(html_entity_decode($page, ENT_QUOTES), 'form "' . $title . '" has the relationship type "' . $type . '"'), "v$version '$type': no refusal on the page");
+            check(rowCount('tournaments', "slug LIKE 'it-n50-bad%'") === 0, "v$version '$type': a tournament was stored");
+        }
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE slug LIKE 'it-n50%'");
+    }
+});
+
 /** Field codes a tournament's templates of form $formCode send to (one list per template, by subject), resolved through the stored ids. */
 function recipientCodes(int $tid, string $formCode): array
 {
@@ -2347,7 +2397,7 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         // Export v7 carries both boxes and the BCC flag; import checks them like the editor
         $save($coachBcc, 'office@example.org', 'audit@example.org');
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '10', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '11', 'export version ' . ($data['version'] ?? ''));
         $tpl = array_values(array_filter($data['form_definitions'], fn ($fd) => $fd['code'] === 'team'))[0]['email_templates'][0];
         check($tpl['fixed_to'] === 'office@example.org' && $tpl['fixed_bcc'] === 'audit@example.org' && ($tpl['recipient_fields'][0]['bcc'] ?? null) === true, 'export: ' . json_encode($tpl));
         foreach ($data['form_definitions'] as &$fd) {
@@ -2544,7 +2594,7 @@ $T('[N19] a v2 export (recipients by code) imports with the codes resolved to id
     $x = renameFixture('v2');
     try {
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '10', 'export not v10');   // v3 and later store recipients alike
+        check(($data['version'] ?? '') === '11', 'export not v11');   // v3 and later store recipients alike
         // Rewrite the file the way 1.15.0 wrote it
         $names = [];
         foreach ($data['form_definitions'] as $fd) {
@@ -2773,7 +2823,7 @@ $T('[N20] a hidden tournament refuses every admin write; the status-only save un
         ['duplicateTemplate', fn () => $json('emailtemplate.duplicateTemplate', ['template_id' => $x['tpl_root']]),
             fn () => rowCount('email_templates', "form_definition_id = {$x['root']}") === 2],
         // N25: the order is saved with the editor's Save (the lists as they stand when the entry runs, the one moved first)
-        ['form editor: question order', fn () => editorApply($jar, $token, 'formdefinition', $x['root'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root',
+        ['form editor: question order', fn () => editorApply($jar, $token, 'formdefinition', $x['root'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'division',
             'title' => $row('form_definitions', $x['root'])['title'], 'code' => 'del-root', 'max_instances' => 1, 'field_order' => $first($x['f_email'], idsOf("SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = {$x['root']} ORDER BY sort_order, id"))]),
             fn () => (int) $row('form_fields', $x['f_email'])['sort_order'] === 0],
         ['tournament editor: form order', fn () => editorApply($jar, $token, 'tournament', $x['t'], ['title' => $row('tournaments', $x['t'])['title'], 'slug' => $T0['slug'],
@@ -2856,7 +2906,7 @@ function teamFixture(string $tag, array $teams = [], string $status = 'open'): a
     $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
         'label' => ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'team-number', 0);
     $x['f_email'] = $ff($x['team'], 'EMAIL', 'coach-email', 1);
     $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
@@ -3189,7 +3239,7 @@ function solverFixture(string $tag, string $status = 'open'): array
     $ff = fn (int $form, string $type, string $name, int $sort, ?array $options = null, ?array $config = null, string $label = '') => ins('regforms_form_fields', ['form_definition_id' => $form, 'field_type' => $type,
         'label' => $label ?: ucwords(str_replace('-', ' ', $name)), 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'team-number', 0);
     $x['f_email'] = $ff($x['team'], 'EMAIL', 'coach-email', 1);
     $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
@@ -3698,7 +3748,7 @@ $T('[13a] pair settings of older definition files are converted on import; a fil
         $config = ['pairing' => ['pairs' => [['main' => '3', 'alternate' => '4']], 'fieldIds' => [$x['f_oral'], 999999], 'allow' => ['apartAfter' => true], 'closerElsewhere' => false]];
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($x['config'] + $config) . "' WHERE id = {$x['sched']}");
         $file = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($file['version'] ?? '') === '10', 'export version: ' . ($file['version'] ?? '?'));
+        check(($file['version'] ?? '') === '11', 'export version: ' . ($file['version'] ?? '?'));
         $newConfig = function (string $slug) {
             $row = one("SELECT fd.id, fd.schedule_config FROM jos_regforms_form_definitions fd JOIN jos_regforms_tournaments t ON t.id = fd.tournament_id WHERE t.slug = '$slug' AND fd.code = 'schedule'");
             return [json_decode($row['schedule_config'], true), (int) $row['id']];
@@ -3927,7 +3977,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         // Export v4 carries the sender; import and duplicate copy it; an import From this site cannot send is dropped with a warning
         $save(['email_from' => "tournament@$domain", 'email_reply_to' => 'director@gmail.com']);
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$f['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '10' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
+        check(($data['version'] ?? '') === '11' && ($data['tournament']['email_from'] ?? '') === "tournament@$domain"
             && ($data['tournament']['email_reply_to'] ?? '') === 'director@gmail.com' && ($data['tournament']['email_from_name'] ?? '') === 'Macomb Tournament',
             'export: ' . json_encode($data['tournament'] ?? null));
         $data['tournament']['slug'] = 'it-sender-imp';
@@ -4248,7 +4298,7 @@ function rulesFixture(string $tag): array
             'required' => $req ? 1 : 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $when = fn (int $source, string $op, string $value) => ['showWhen' => ['fieldId' => $source, 'op' => $op, 'value' => $value]];
     $x = ['t' => $t, 'slug' => 'it-rules-' . $tag];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Rules Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Rules Team', 'code' => 'team', 'sort_order' => 0, 'max_instances' => 1]);
     $x['f_name'] = $ff($x['team'], 'TEXT', 'Team Name', 'team-name', 0, true);
     $x['f_bus'] = $ff($x['team'], 'MULTIPLE_CHOICE', 'Coming by bus?', 'bus', 1, true, ['Yes, by bus', 'No bus']);
     $x['f_company'] = $ff($x['team'], 'TEXT', 'Bus company', 'bus-company', 2, true, null, $when($x['f_bus'], 'is', 'Yes, by bus'));
@@ -5140,7 +5190,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
             'duplicate: ' . json_encode($fillOf($dup, 'Student (from the coach)')));
 
         $data = json_decode(http('POST', "$A&task=tournament.export&id={$x['t']}", [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '10', 'export format: ' . json_encode($data['version'] ?? null));
+        check(($data['version'] ?? '') === '11', 'export format: ' . json_encode($data['version'] ?? null));
         [$imp] = $import($data, 'it-fill-imp');
         check($fillOf($imp, 'Team (from the coach)') === ['fieldId' => $idOf($imp, 'Team Name'), 'mode' => 'start'], 'import: ' . json_encode($fillOf($imp, 'Team (from the coach)')));
         check($fillOf($imp, 'Team name (same code, no Fill from)') === null, 'a v5 file got Fill from by code');
@@ -5469,7 +5519,7 @@ function exportFormOrder(int $t, int $parent = 0): array
 {
     $out = [];
     $where = $parent ? "parent_form_id = $parent" : 'parent_form_id IS NULL';
-    foreach (['root', 'linked', 'sub_form'] as $rel) {
+    foreach (['division', 'linked', 'sub_form'] as $rel) {
         $r = q("SELECT id, code FROM jos_regforms_form_definitions WHERE tournament_id = $t AND $where AND relationship_type = '$rel' ORDER BY sort_order");
         while ($fd = $r->fetch_assoc()) {
             $out[] = $fd + ['root' => $parent === 0];
@@ -5997,7 +6047,7 @@ function overviewFixture(string $tag, string $status = 'open'): array
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
         'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Overview Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Overview Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_name'] = $ff($x['team'], 'LIST', 'Team Name', 'team-name', 0, ['Alpha', 'Beta', 'Gamma', 'Delta']);
     $x['f_size'] = $ff($x['team'], 'MULTIPLE_CHOICE', 'Size', 'size', 1, ['Small', 'Big']);
     $x['f_tags'] = $ff($x['team'], 'CHECKBOX', 'Tags', 'tags', 2, ['Red', 'Blue']);
@@ -6009,7 +6059,7 @@ function overviewFixture(string $tag, string $status = 'open'): array
     $x['f_guardian'] = $ff($x['perm'], 'TEXT', 'Guardian', 'guardian', 0);
     $x['sched'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'linked', 'title' => 'Overview Schedule', 'code' => 'schedule', 'sort_order' => 3]);
     $x['f_slot'] = $ff($x['sched'], 'TEXT', 'Slot', 'slot', 0);
-    $x['vol'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Overview Volunteer', 'code' => 'volunteer', 'sort_order' => 4]);
+    $x['vol'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Overview Volunteer', 'code' => 'volunteer', 'sort_order' => 4]);
     $x['f_vol'] = $ff($x['vol'], 'TEXT', 'Volunteer Name', 'volunteer-name', 0);
 
     $i = 0;
@@ -6044,7 +6094,7 @@ function overviewTable(string $page): array
     $doc = new DOMDocument();
     @$doc->loadHTML('<?xml encoding="utf-8"?>' . $page);
     $xp = new DOMXPath($doc);
-    $table = $xp->query('//table[@id="rootSubmissionsTable"]')->item(0);
+    $table = $xp->query('//table[@id="divisionSubmissionsTable"]')->item(0);
     if (!$table) {
         return ['head' => [], 'rows' => []];
     }
@@ -6085,7 +6135,7 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
     $x = overviewFixture('teamfield');
     try {
         [$jar, $token] = adminSession();
-        $jform = fn (int $teamField) => ['tournament_id' => $x['t'], 'relationship_type' => 'root', 'title' => 'Overview Team', 'code' => 'team', 'team_field_id' => $teamField];
+        $jform = fn (int $teamField) => ['tournament_id' => $x['t'], 'relationship_type' => 'division', 'title' => 'Overview Team', 'code' => 'team', 'team_field_id' => $teamField];
         $teamFieldOf = fn (int $form) => one("SELECT team_field_id v FROM jos_regforms_form_definitions WHERE id = $form")['v'];
 
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_notes']));
@@ -6298,7 +6348,7 @@ $T('[P7 dashboard] Submissions page: expected teams in option order, statuses, a
             'volunteer tab: ' . json_encode($table));
         check(str_contains($page, 'Set a team field in the') && str_starts_with(overviewStats($page)[0], 'Entries 1'), 'volunteer stats: ' . json_encode(overviewStats($page)));
         // A form id of another tournament falls back to the first tab
-        $other = one("SELECT id FROM jos_regforms_form_definitions WHERE tournament_id != {$x['t']} AND relationship_type = 'root' LIMIT 1")['id'];
+        $other = one("SELECT id FROM jos_regforms_form_definitions WHERE tournament_id != {$x['t']} AND relationship_type = 'division' LIMIT 1")['id'];
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}&root_form_id=$other", null, [], $jar)['body'];
         check(count(overviewTable($page)['rows']) === 6, 'another tournament\'s form id did not fall back to the first tab');   // draft: Beta has no placeholder
     } finally {
@@ -6315,7 +6365,7 @@ $T('[P7 dashboard] one root form, no team field: today\'s table plus a column pe
         $url = "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}";
         $page = http('GET', $url, null, [], $jar)['body'];
         $table = overviewTable($page);
-        check(!str_contains($page, 'id="rootFormTabs"') && !in_array('Status', $table['head'], true) && count($table['rows']) === 5
+        check(!str_contains($page, 'id="divisionTabs"') && !in_array('Status', $table['head'], true) && count($table['rows']) === 5
             && array_column($table['rows'], 'status') === array_fill(0, 5, ''), 'plain table: ' . json_encode($table['head']) . ' ' . count($table['rows']));
         // Newest first, as before
         check(array_column(array_column($table['rows'], 'cells'), 'Team Name') === ['Gamma', 'Zeta', 'Beta', 'Alpha', 'Alpha'], 'order');
@@ -6673,7 +6723,7 @@ function blockClashFixture(string $tag): array
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, bool $req = false, ?array $options = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
         'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'options' => $options, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t, 'slug' => 'it-blockclash-' . $tag];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0, true);
     $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $x['f_name'] = $ff($x['student'], 'TEXT', 'Student Name', 'student-name', 0, true);
@@ -6720,7 +6770,7 @@ function conflictFixture(string $tag, bool $allowOral = false, ?array $oralTimes
     $ff = fn (int $form, string $type, string $label, string $name, int $sort, ?array $options = null, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $form,
         'field_type' => $type, 'label' => $label, 'name' => $name, 'help_text' => '', 'required' => 0, 'options' => $options, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t, 'slug' => 'it-conflicts-' . $tag];
-    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
+    $x['team'] = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'Team', 'code' => 'team', 'sort_order' => 0]);
     $x['f_number'] = $ff($x['team'], 'TEXT', 'Team Number', 'team-number', 0);
     $x['student'] = $fd(['parent_form_id' => $x['team'], 'relationship_type' => 'sub_form', 'title' => 'Student', 'code' => 'student', 'sort_order' => 1, 'max_instances' => 3]);
     $x['f_name'] = $ff($x['student'], 'TEXT', 'Student Name', 'student-name', 0);
@@ -7954,7 +8004,7 @@ function mcFixture(string $tag, string $status = 'open', bool $teams = false): a
     $now = date('Y-m-d H:i:s');
     $t = ins('regforms_tournaments', ['title' => 'IT MC ' . $tag, 'slug' => 'it-mc-' . $tag, 'status' => $status, 'description' => '', 'bcc_emails' => '', 'created' => $now, 'modified' => $now]);
     $x = ['t' => $t, 'slug' => 'it-mc-' . $tag];
-    $x['team'] = ins('regforms_form_definitions', ['tournament_id' => $t, 'parent_form_id' => null, 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'description' => '', 'max_instances' => 1, 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
+    $x['team'] = ins('regforms_form_definitions', ['tournament_id' => $t, 'parent_form_id' => null, 'relationship_type' => 'division', 'title' => 'MC Team', 'code' => 'team', 'description' => '', 'max_instances' => 1, 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
     $ff = fn (string $type, string $label, string $name, int $sort, bool $req, ?array $config = null) => ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => $type,
         'label' => $label, 'name' => $name, 'help_text' => '', 'required' => $req ? 1 : 0, 'options' => null, 'field_config' => $config, 'sort_order' => $sort, 'created' => $now, 'modified' => $now]);
     $x['f_team'] = $ff('MULTI_COLUMN', 'Team', 'team', 0, true, ['table' => mcTable()]);
@@ -8188,7 +8238,7 @@ $T('[13b-2] the schedule\'s team number can be a multi-column question, its stud
     [$jar, $token] = adminSession();
     $x = mcFixture('refs');
     try {
-        $form = ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1];
+        $form = ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'division', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1];
         $config = fn (array $refs) => ['schedule_config' => json_encode(['variant' => 'single_select', 'fieldRefs' => $refs])];
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $form + $config(['teamNumberFieldId' => $x['f_team']]));
         check(!str_contains($page, 'cannot be a Dropdown (Several Columns)'), 'team number refused: ' . substr(strip_tags($page), 0, 300));
@@ -8222,7 +8272,7 @@ $T('[13b-2] a multi-column question as the root form\'s team field: the form edi
     $x = mcFixture('team');
     $A = '/administrator/index.php?option=com_regforms';
     try {
-        $page = editorApply($jar, $token, 'formdefinition', $x['team'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'root', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1,
+        $page = editorApply($jar, $token, 'formdefinition', $x['team'], ['tournament_id' => $x['t'], 'parent_form_id' => '', 'relationship_type' => 'division', 'title' => 'MC Team', 'code' => 'team', 'max_instances' => 1,
             'team_field_id' => $x['f_team']]);
         check((int) one("SELECT team_field_id FROM jos_regforms_form_definitions WHERE id = {$x['team']}")['team_field_id'] === $x['f_team'], 'team field not stored: ' . substr(strip_tags($page), 0, 300));
         check(str_contains($page, '<option value="' . $x['f_team'] . '" selected>'), 'the team field is not offered in the editor');
@@ -8232,7 +8282,7 @@ $T('[13b-2] a multi-column question as the root form\'s team field: the form edi
         $url = "$A&view=submissions&tournament_id={$x['t']}";
         $html = http('GET', $url, null, [], $jar)['body'];
         check($html !== '' && !str_contains($html, 'The team field of this form cannot be used'), 'team field problem: ' . substr(strip_tags($html), 0, 300));
-        preg_match('#<table[^>]*id="rootSubmissionsTable".*?</thead>#s', $html, $m);
+        preg_match('#<table[^>]*id="divisionSubmissionsTable".*?</thead>#s', $html, $m);
         $heads = array_map(fn ($h) => trim(html_entity_decode(strip_tags($h))), preg_split('#</th>#', $m[0] ?? ''));
         $at = fn (string $h) => array_search($h, $heads, true);
         check($at('School Name') !== false && $at('Team Number') === $at('School Name') + 1 && $at('Main/Alternate') === $at('Team Number') + 1, 'team columns: ' . json_encode($heads));
@@ -8618,7 +8668,7 @@ function sharedFixture(string $tag): array
     $x = ['t' => $t, 'slug' => 'it-shared-' . $tag, 'boomConfig' => $boom];
     foreach (['b', 'c', 'd', 'e'] as $i => $k) {
         $K = strtoupper($k);
-        $root = $fd(['parent_form_id' => null, 'relationship_type' => 'root', 'title' => "Division $K", 'code' => "div-$k", 'sort_order' => $i * 3]);
+        $root = $fd(['parent_form_id' => null, 'relationship_type' => 'division', 'title' => "Division $K", 'code' => "div-$k", 'sort_order' => $i * 3]);
         $number = $ff($root, 'TEXT', 'team-number', 0);
         $student = $fd(['parent_form_id' => $root, 'relationship_type' => 'sub_form', 'title' => "Student $K", 'code' => "student-$k", 'sort_order' => $i * 3 + 1, 'max_instances' => 3]);
         $name = $ff($student, 'TEXT', 'student-name', 0);
@@ -8719,7 +8769,7 @@ $T('[13c-1] shared timeslots in the field editor: linking writes the list both w
         $e = sharedConfig($x['e']['boom']);
         foreach ([
             'same root form' => ['b', array_merge($b, ['sharedWith' => [$x['c']['boom'], $x['c']['extra_boom']]]), [],
-                'Shared timeslots: "C Extra — Boomilever" and "C Schedule — Boomilever" are under the same root form "Division C". Each root form can share one question.'],
+                'Shared timeslots: "C Extra — Boomilever" and "C Schedule — Boomilever" are in the same division "Division C". Each division can share one question.'],
             'availability form' => ['e', $e + ['sharedWith' => [$x['d']['boom']]], [],
                 'Shared timeslots: "D Schedule — Boomilever" is on a form without a schedule configuration with Single Timeslot Selection.'],
             'in another group' => ['e', $e + ['sharedWith' => [$x['b']['boom']]], [],
@@ -8754,7 +8804,7 @@ $T('[13c-1] shared timeslots in the field editor: linking writes the list both w
         // ... moved under another root form, two of the group would share one
         $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['c']['sched'], ['tournament_id' => $x['t'], 'parent_form_id' => $x['b']['root'],
             'relationship_type' => 'linked', 'title' => 'C Schedule', 'code' => 'sched-c', 'max_instances' => 1, 'schedule_config' => json_encode($x['c']['config'])]), ENT_QUOTES);
-        check(str_contains($page, 'Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" are under the same root form "Division B".'), 'form move: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" are in the same division "Division B".'), 'form move: ' . substr(strip_tags($page), 0, 400));
         check((int) one("SELECT parent_form_id FROM jos_regforms_form_definitions WHERE id = {$x['c']['sched']}")['parent_form_id'] === $x['c']['root'], 'form moved anyway');
 
         // A third root form joins through B's list: every member lists the other two
@@ -8831,7 +8881,7 @@ $T('[13c-1] shared timeslots in the definition export (format 10), import and du
     try {
         sharedLink([$x['b']['boom'], $x['c']['boom']]);
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
-        check(($data['version'] ?? '') === '10', 'export version ' . ($data['version'] ?? ''));
+        check(($data['version'] ?? '') === '11', 'export version ' . ($data['version'] ?? ''));
         $edit = function (array $data, string $slug, callable $fn): array {
             $data['tournament']['slug'] = $slug;
             foreach ($data['form_definitions'] as &$fd) {

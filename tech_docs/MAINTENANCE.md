@@ -17,7 +17,7 @@ text (`ShownAnswers::text()`, and the admin's `SubmissionsModel::shown()` for th
 values dialog and History), its save check on every write path of its configuration (`FormfieldTable::check()`, the
 definition import), `SaveImpact` lines for edits that strand saved answers, and a decision for each dependent
 feature (show rules, Fill from, option limits, team fields): supported, or refused with a message in
-`DependencyCheck`. **Reading a stored team number or team name** (a root form's team field, the schedule's team
+`DependencyCheck`. **Reading a stored team number or team name** (a division's team field, the schedule's team
 number): never from the raw `submission_values.value`, always through `TeamKeys::of()` (the key of a multi-column
 answer; a plain answer as it is), so the question can be either kind.
 
@@ -51,7 +51,7 @@ It remaps `parent_form_id` references to the newly created form definition IDs, 
 
 ## Tournament export/import
 
-**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `10`; v4 added the tournament's sender and `track_history`, v10 shared timeslots) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
+**Export** (`TournamentModel::exportToJson()`): Downloads the full tournament definition as JSON (format version `11`; v4 added the tournament's sender and `track_history`, v10 shared timeslots, v11 a top-level form's `relationship_type` `division` — an older file's `root` is read as a division, a v11 file with `root` or any unknown type is refused) — tournament settings, all form definitions, fields, and email templates. Preserves form tree hierarchy via index references; each field carries `ref` (its source ID) so `schedule_config.fieldRefs` and each template's recipients (`{field_id: <ref>}`) can be remapped. Submissions are not included.
 
 **Import** (`TournamentModel::importFromJson()`): Uploads a previously exported JSON file and creates a new tournament in `draft` status, in one transaction. Reconstructs all form definitions (remapping parent-child relationships and schedule field references), fields, and email templates. Version 1 files have no field refs: their schedule references are cleared and the admin gets a warning. Version 1/2 files name recipients by field code; they are resolved to the new tournament's fields (`RecipientFields::migrateDatabase`), unresolvable ones kept flagged with a warning. Sender values are checked like the tournament editor checks them; one that fails is left empty with a warning (older files have none). Auto-appends "(Import)" to the title and ensures a unique slug. A file whose block-event team lists the form editor would refuse (a team in two timeslots of one block event, a bad range) is not imported; the message names the form, event and team. Nor is a file whose shared timeslots disagree (lists that do not match both ways, different timeslots or length, a rule of the field editor broken); a shared question the file lacks leaves the list, with a warning.
 
@@ -76,7 +76,7 @@ stays editable and is stored as the entry's own answer. Rules and the migration 
 
 ## CSV export
 
-`SubmissionsModel::getExportData()` exports selected forms from the submission hierarchy. The admin export dialog shows a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (root → linked → sub-form, recursive). Parent data is repeated on every row for self-contained rows.
+`SubmissionsModel::getExportData()` exports selected forms from the submission hierarchy. The admin export dialog shows a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (division → linked → sub-form, recursive). Parent data is repeated on every row for self-contained rows.
 
 ## CSRF protection and access control
 
@@ -86,7 +86,7 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 
 ## Setting up a self-schedule form
 
-1. **Create the linked form**: In the tournament's form definitions, create a new form with `relationship_type = linked`, parented to the root form (team registration). Title it something like "Self-Schedule".
+1. **Create the linked form**: In the tournament's form definitions, create a new form with `relationship_type = linked`, parented to the division (team registration). Title it something like "Self-Schedule".
 
 2. **Enable schedule config**: On the form definition edit page, check "Enable schedule configuration".
 
@@ -99,7 +99,7 @@ Public frontend endpoints do **not** use CSRF tokens; the access model (capabili
 
 5. **Timeslot entry**: Timeslots are entered as individual rows with Time, Teams/Capacity, and Day fields (Day at end). Paste from Spreadsheet expects columns in order: Time, Teams/Capacity, Day. Paste supports 1 or 2 columns, leaving missing columns blank. Both field-level and block event timeslots support paste-from-spreadsheet with Replace/Append modes.
 
-6. **Send invitations**: Add an email template on the root form with an `on_submit` event that includes `[[#linkedFormURL:self-schedule]]` (using the linked form's code) to generate the scheduling URL for coaches.
+6. **Send invitations**: Add an email template on the division with an `on_submit` event that includes `[[#linkedFormURL:self-schedule]]` (using the linked form's code) to generate the scheduling URL for coaches.
 
 7. **Testing**: Submit a team registration with students assigned to events, then open the self-schedule linked form to verify timelines and conflicts render correctly.
 

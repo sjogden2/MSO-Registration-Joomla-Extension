@@ -64,7 +64,7 @@ class FormdefinitionModel extends AdminModel
             if (empty($data->parent_form_id)) {
                 $data->parent_form_id = $input->getInt('parent_form_id', 0) ?: null;
             }
-            if (empty($data->relationship_type) || $data->relationship_type === 'root') {
+            if (empty($data->relationship_type) || $data->relationship_type === 'division') {
                 $rt = $input->getString('relationship_type', '');
                 if ($rt) {
                     $data->relationship_type = $rt;
@@ -77,7 +77,7 @@ class FormdefinitionModel extends AdminModel
             if (empty($data['parent_form_id'])) {
                 $data['parent_form_id'] = $input->getInt('parent_form_id', 0) ?: null;
             }
-            if (empty($data['relationship_type']) || $data['relationship_type'] === 'root') {
+            if (empty($data['relationship_type']) || $data['relationship_type'] === 'division') {
                 $rt = $input->getString('relationship_type', '');
                 if ($rt) {
                     $data['relationship_type'] = $rt;
@@ -264,8 +264,8 @@ class FormdefinitionModel extends AdminModel
             ];
         }
 
-        // Add timestamp for root and linked forms
-        if (in_array($formDef->relationship_type, ['root', 'linked'])) {
+        // Add timestamp for divisions and linked forms
+        if (in_array($formDef->relationship_type, ['division', 'linked'])) {
             $questions[] = [
                 'type' => 'TIMESTAMP',
                 'title' => 'Timestamp',

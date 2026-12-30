@@ -20,9 +20,9 @@
             label="COM_REGFORMS_FIELD_RELATIONSHIP_TYPE"
             description="COM_REGFORMS_FIELD_RELATIONSHIP_TYPE_DESC"
             required="true"
-            default="root"
+            default="division"
         >
-            <option value="root">Root Form</option>
+            <option value="division">Division</option>
             <option value="sub_form">Sub-form (inline, repeatable)</option>
             <option value="linked">Linked Form (separate submission)</option>
         </field>

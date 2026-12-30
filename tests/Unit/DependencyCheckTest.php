@@ -15,7 +15,7 @@ class DependencyCheckTest extends TestCase
     {
         $c = new DependencyCheck();
         $c->forms = [
-            1 => ['parent' => 0, 'title' => 'Team', 'relationship' => 'root'],
+            1 => ['parent' => 0, 'title' => 'Team', 'relationship' => 'division'],
             2 => ['parent' => 1, 'title' => 'Student', 'relationship' => 'sub_form'],
             3 => ['parent' => 2, 'title' => 'Student Information', 'relationship' => 'linked'],
             4 => ['parent' => 1, 'title' => 'Self-Scheduling', 'relationship' => 'linked'],

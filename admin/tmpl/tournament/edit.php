@@ -23,7 +23,7 @@ $renderFormTree = null;
 $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTree) {
     foreach ($nodes as $fd) :
         $label = match($fd->relationship_type) {
-            'root' => 'Root',
+            'division' => 'Division',
             'sub_form' => 'Sub-form',
             'linked' => 'Linked',
             default => $fd->relationship_type,
@@ -106,10 +106,10 @@ $renderFormTree = function (array $nodes, int $depth) use ($view, &$renderFormTr
 
                 <?php if (!$this->locked) : ?>
                 <div class="mt-3">
-                    <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $this->item->id . '&relationship_type=root'); ?>"
+                    <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.add&tournament_id=' . $this->item->id . '&relationship_type=division'); ?>"
                        class="btn btn-sm btn-primary">
                         <span class="icon-plus" aria-hidden="true"></span>
-                        Add Root Form
+                        Add Division
                     </a>
                 </div>
                 <?php endif; ?>

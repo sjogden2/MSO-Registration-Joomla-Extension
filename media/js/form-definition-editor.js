@@ -14,9 +14,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const teamFieldGroup = document.getElementById('teamFieldGroup');
     if (relType) {
         relType.addEventListener('change', function() {
-            if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'root');
+            if (parentGroup) parentGroup.classList.toggle('regforms-hidden', relType.value === 'division');
             if (maxInstancesGroup) maxInstancesGroup.classList.toggle('regforms-hidden', relType.value !== 'sub_form');
-            if (teamFieldGroup) teamFieldGroup.classList.toggle('regforms-hidden', relType.value !== 'root');
+            if (teamFieldGroup) teamFieldGroup.classList.toggle('regforms-hidden', relType.value !== 'division');
             // N41: a sub-form's description is not shown to families
             const chip = document.querySelector('#jform_description-lbl .rf-audience');
             if (chip) {
