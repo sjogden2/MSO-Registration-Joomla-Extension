@@ -2,6 +2,31 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.71.0] - Unreleased
+
+The tournament editor gets the editor layout of plan Phase 10 (N24) and the tournament editor's items of the clarity
+audit (P2, P3, P5, P6, P7, P10). `tech_docs/ADMIN.md` "Editor layout", "Tournament Editor".
+
+### Changed
+- **Layout:** the main column holds the **Tournament** and **Forms** sections; **Advanced settings** (sender, BCC, Record
+  Answer History, Setup Check) sits beside them, sticky while it fits in the window, after them on a phone.
+- **Notes** replaces the tournament's Description, which families never saw: for administrators only, no chip. The
+  stored text is kept (the column is renamed).
+- **Public address** (P7) under the URL Slug, with **Copy** and **Open**.
+- **Status help** (P3) in families' words (families see "page not found" instead of "404"); it also says that saving as
+  Open asks first while the setup check is on. The list badge tooltips use the same text.
+- **Sender fields** (P6) show what an empty field uses, e.g. *noreply@example.org (site)*; their help is shorter.
+- **Draft / closed notice** (P2): one line with the instructions behind **How**, closed for good by its close button
+  (per admin and browser), instead of three lines on every visit. The Submissions page keeps the long notice.
+- **Toolbar** (P5): Save / Tournament (Duplicate, **Export Definition**, was Export JSON) / Schedule groups with a thin
+  divider; **Close** also on a new tournament (was Cancel).
+- Every string of the tournament editor, its form tree, setup check and Delete form dialog comes from the language
+  file; the Delete form dialog says "questions" for fields.
+
+### Database
+- `#__regforms_tournaments.description` is renamed `notes` (text kept).
+- Tournament definition export format **v13**: the tournament's `notes`; a file before v13 has it as `description`.
+
 ## [1.70.0] - Unreleased
 
 The tournament editor speaks tournament roles and says what is still missing before a tournament opens (plan Phase 10,

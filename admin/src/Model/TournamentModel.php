@@ -176,7 +176,7 @@ class TournamentModel extends AdminModel
             $table->id = null;
             $table->title = $tournament->title . ' (Copy)';
             $table->slug = $tournament->slug . '-copy-' . time();
-            $table->description = $tournament->description;
+            $table->notes = $tournament->notes;
             $table->status = 'draft';
             $table->bcc_emails = $tournament->bcc_emails;
             foreach (self::SENDER_COLUMNS as $col) {
@@ -431,12 +431,13 @@ class TournamentModel extends AdminModel
             // v10: shared timeslots (field_config.sharedWith: the other questions' refs), remapped; older files have none
             // v11: a top-level form's relationship_type is 'division' (N50); older files say 'root', read as division
             // v12: the setup check (setup_check, missing = 1; setup_ignored: the ignored warning keys, missing = none)
-            'version' => '12',
+            // v13: the tournament's admin-only text is "notes"; older files call it "description"
+            'version' => '13',
             'exported' => (new \DateTime())->format('Y-m-d\TH:i:s'),
             'tournament' => [
                 'title' => $tournament->title,
                 'slug' => $tournament->slug,
-                'description' => $tournament->description,
+                'notes' => (string) ($tournament->notes ?? ''),
                 'status' => $tournament->status,
                 'bcc_emails' => $tournament->bcc_emails,
                 'email_from' => (string) ($tournament->email_from ?? ''),
@@ -616,7 +617,7 @@ class TournamentModel extends AdminModel
             $table->id = null;
             $table->title = ($tournamentData['title'] ?? 'Imported Tournament') . ' (Import)';
             $table->slug = $slug;
-            $table->description = $tournamentData['description'] ?? '';
+            $table->notes = (string) ($tournamentData['notes'] ?? ((int) ($data['version'] ?? 1) < 13 ? ($tournamentData['description'] ?? '') : ''));
             $table->status = 'draft'; // Always import as draft
             $table->bcc_emails = $tournamentData['bcc_emails'] ?? '';
             // Sender (v4; older files have none). A value this site cannot use is left out, with a warning

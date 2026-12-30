@@ -108,6 +108,27 @@ class RegformsHelper
                 . 'there on this site. To use it, ' . $fix . ' Until then the page is “not found” for you too.';
     }
 
+    /**
+     * The manager-view hint (managerViewHint) as a one-line notice for an editor (P2): a short line, the full
+     * instructions behind "How", and a dismiss button. Hidden until media/js/admin-editor.js has checked that this
+     * admin has not dismissed it for this status in this browser; empty when there is nothing to say.
+     */
+    public static function managerViewAlert(string $status): string
+    {
+        $hint = self::managerViewHint($status);
+        if ($hint === null) {
+            return '';
+        }
+        $e = fn (string $s) => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
+        $key = 'regforms.managerHint.' . $status . '.' . (int) Factory::getApplication()->getIdentity()->id;
+
+        return '<div class="alert alert-warning rf-dismissible regforms-hidden" role="alert" id="managerViewHint" data-dismiss-key="' . $e($key) . '">'
+            . '<span class="icon-warning" aria-hidden="true"></span>'
+            . '<div class="rf-dismissible-text">' . $e(Text::_('COM_REGFORMS_MANAGER_HINT_' . strtoupper($status)))
+            . ' <details class="rf-inline-details"><summary>' . $e(Text::_('COM_REGFORMS_MANAGER_HINT_HOW')) . '</summary> ' . $e($hint) . '</details></div>'
+            . '<button type="button" class="btn-close" data-dismiss aria-label="' . $e(Text::_('COM_REGFORMS_MANAGER_HINT_DISMISS')) . '"></button></div>';
+    }
+
     /** Who reads a text field (N41): a chip after its label. */
     public const AUDIENCE_FAMILIES = 'families';
     public const AUDIENCE_ADMIN = 'admin';
@@ -236,7 +257,7 @@ class RegformsHelper
         $labels = self::getStatusLabels();
         $items = '';
         foreach (self::getStatusDescriptions() as $status => $description) {
-            $items .= '<li><strong>' . htmlspecialchars($labels[$status], ENT_QUOTES, 'UTF-8') . '</strong> — '
+            $items .= '<li><strong>' . htmlspecialchars($labels[$status], ENT_QUOTES, 'UTF-8') . '</strong>: '
                 . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '</li>';
         }
 

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS `#__regforms_tournaments` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `title` VARCHAR(255) NOT NULL DEFAULT '',
     `slug` VARCHAR(255) NOT NULL DEFAULT '',
-    `description` TEXT,
+    `notes` TEXT COMMENT 'Notes for administrators; never shown on the site',
     `status` ENUM('draft', 'open', 'closed', 'hidden') NOT NULL DEFAULT 'draft',
     `bcc_emails` TEXT COMMENT 'Comma-separated BCC addresses',
     `email_from` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'From address of this tournament''s emails; empty = the site''s',

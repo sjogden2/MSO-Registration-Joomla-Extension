@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Administrator\Service\FormRoles;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 
@@ -58,7 +59,7 @@ class FormdefinitionModel extends AdminModel
         if ($preset === null || $input->getInt('id', 0)) {
             return null;
         }
-        $out = ['relationship_type' => $preset['relationship_type'], 'title' => $preset['title'], 'label' => $preset['label'], 'schedule_config' => null];
+        $out = ['relationship_type' => $preset['relationship_type'], 'title' => Text::_($preset['title']), 'label' => Text::_($preset['label']), 'schedule_config' => null];
         if ($input->getCmd('preset') === 'self_scheduling') {
             $out['schedule_config'] = json_encode(['variant' => 'single_select',
                 'fieldRefs' => $this->presetFieldRefs($input->getInt('tournament_id', 0), $input->getInt('parent_form_id', 0)),

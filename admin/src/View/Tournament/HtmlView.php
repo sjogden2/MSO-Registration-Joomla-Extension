@@ -8,6 +8,7 @@ use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Uri\Uri;
 use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\Component\Regforms\Administrator\Service\FormRoles;
 use Joomla\Component\Regforms\Administrator\Service\SetupCheck;
@@ -29,16 +30,23 @@ class HtmlView extends BaseHtmlView
     public array $setupIgnored = [];
     public bool $setupCheckOn = true;
 
+    /** Public page address of a saved tournament (P7), and the draft/closed notice for managers (P2). */
+    public string $publicUrl = '';
+    public string $managerAlert = '';
+
     public function display($tpl = null): void
     {
         $this->item = $this->get('Item');
         $this->form = $this->get('Form');
-        RegformsHelper::audienceLabel($this->form, 'description', RegformsHelper::AUDIENCE_ADMIN);   // N41: never shown on the site
         $this->locked = !empty($this->item->id) && RegformsHelper::lockEditor($this->form, (int) $this->item->id, ['status']);
-        // N27: a draft's public page needs a manager login on the site
-        if (!empty($this->item->id) && ($hint = RegformsHelper::managerViewHint((string) $this->item->status))) {
-            Factory::getApplication()->enqueueMessage($hint, 'warning');
+        if (!empty($this->item->id)) {
+            // N27 / P2: a draft's public page needs a manager login on the site (one line, dismissible)
+            $this->managerAlert = RegformsHelper::managerViewAlert((string) $this->item->status);
+            if ((string) $this->item->slug !== '') {
+                $this->publicUrl = rtrim(Uri::root(), '/') . '/registration/' . $this->item->slug;
+            }
         }
+        $this->senderPlaceholders();
 
         // Load form definitions for existing tournaments
         if (!empty($this->item->id)) {
@@ -63,7 +71,17 @@ class HtmlView extends BaseHtmlView
             'baseUrl' => 'index.php?option=com_regforms',
         ]);
 
-        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin')->useScript('bootstrap.dropdown');
+        $this->getDocument()->getWebAssetManager()->useStyle('com_regforms.admin')->useScript('bootstrap.dropdown')->useScript('com_regforms.admin-editor');
+        foreach (['COM_REGFORMS_SETUP_THINGS', 'COM_REGFORMS_SETUP_THINGS_1', 'COM_REGFORMS_SETUP_IGNORED', 'COM_REGFORMS_SETUP_IGNORED_1',
+            'COM_REGFORMS_SETUP_IGNORE', 'COM_REGFORMS_SETUP_STOP_IGNORING', 'COM_REGFORMS_SETUP_NOT_CHANGED', 'COM_REGFORMS_PUBLIC_URL_COPIED',
+            'COM_REGFORMS_DELETE_FORM_LOADING', 'COM_REGFORMS_DELETE_FORM_INTRO', 'COM_REGFORMS_DELETE_FORM_INTRO_BENEATH',
+            'COM_REGFORMS_DELETE_FORM_FORMS', 'COM_REGFORMS_DELETE_FORM_FORMS_1', 'COM_REGFORMS_DELETE_FORM_QUESTIONS', 'COM_REGFORMS_DELETE_FORM_QUESTIONS_1',
+            'COM_REGFORMS_DELETE_FORM_TEMPLATES', 'COM_REGFORMS_DELETE_FORM_TEMPLATES_1', 'COM_REGFORMS_DELETE_FORM_ENTRIES', 'COM_REGFORMS_DELETE_FORM_ENTRIES_1',
+            'COM_REGFORMS_DELETE_FORM_WITH_ANSWERS', 'COM_REGFORMS_DELETE_FORM_WITH_ANSWERS_TEST', 'COM_REGFORMS_DELETE_FORM_TEST_ENTRIES',
+            'COM_REGFORMS_DELETE_FORM_TEST_ENTRIES_1', 'COM_REGFORMS_DELETE_FORM_REFUSED', 'COM_REGFORMS_DELETE_FORM_REFERENCES',
+            'COM_REGFORMS_DELETE_FORM_NO_REFERENCES', 'COM_REGFORMS_DELETE_FORM_UNDO'] as $key) {
+            Text::script($key);
+        }
         RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export'],
             $this->locked ? RegformsHelper::LOCKED_SAVE_REASON : null);
         parent::display($tpl);
@@ -79,12 +97,15 @@ class HtmlView extends BaseHtmlView
         ToolbarHelper::title($title, 'calendar');
         ToolbarHelper::apply('tournament.apply');
         ToolbarHelper::save('tournament.save');
-        ToolbarHelper::cancel('tournament.cancel', $isNew ? 'JTOOLBAR_CANCEL' : 'JTOOLBAR_CLOSE');
+        ToolbarHelper::cancel('tournament.cancel', 'JTOOLBAR_CLOSE');   // P5: Close everywhere
 
         if (!$isNew) {
-            ToolbarHelper::custom('tournament.duplicate', 'copy', '', 'COM_REGFORMS_DUPLICATE', false);
-            ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_JSON', false);
-            ToolbarHelper::link('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->item->id, 'COM_REGFORMS_SCHEDULESOLVER', 'calendar');
+            // P5: groups Tournament (Duplicate, Export Definition) and Schedule (Solver, Report), each after a divider
+            $bar = $this->getDocument()->getToolbar();
+            $bar->standardButton('copy', 'COM_REGFORMS_DUPLICATE', 'tournament.duplicate')->listCheck(false)->attributes(['data-rf-group-start' => 'tournament']);
+            ToolbarHelper::custom('tournament.export', 'download', '', 'COM_REGFORMS_EXPORT_DEFINITION', false);
+            $bar->linkButton('calendar', 'COM_REGFORMS_SCHEDULESOLVER')->url('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->item->id)
+                ->attributes(['data-rf-group-start' => 'schedule']);
             ToolbarHelper::link('index.php?option=com_regforms&view=schedulereport&id=' . (int) $this->item->id, 'COM_REGFORMS_SCHEDULEREPORT', 'list');
 
             $testEntries = $this->getModel()->countTestEntries((int) $this->item->id);
@@ -97,6 +118,19 @@ class HtmlView extends BaseHtmlView
                     ->listCheck(false);
             }
         }
+    }
+
+    /**
+     * P6: the sender fields show, as their placeholder, what is used when they are empty (the site's mail settings).
+     */
+    private function senderPlaceholders(): void
+    {
+        $app = Factory::getApplication();
+        $site = fn (string $value) => $value !== '' ? Text::sprintf('COM_REGFORMS_SITE_VALUE', $value) : '';
+        $this->form->setFieldAttribute('email_from_name', 'hint', $site(trim((string) $app->get('fromname', ''))));
+        $this->form->setFieldAttribute('email_from', 'hint', $site(trim((string) $app->get('mailfrom', ''))));
+        $replyTo = trim((string) $app->get('replyto', ''));
+        $this->form->setFieldAttribute('email_reply_to', 'hint', $replyTo !== '' ? $site($replyTo) : Text::_('COM_REGFORMS_REPLY_TO_NONE'));
     }
 
     /**

@@ -15,7 +15,7 @@ Top-level entity. Each tournament contains a tree of form definitions.
 | `id` | INT UNSIGNED, PK | Auto-increment |
 | `title` | VARCHAR(255) | Tournament name |
 | `slug` | VARCHAR(255), UNIQUE | URL-safe identifier |
-| `description` | TEXT | |
+| `notes` | TEXT | Notes for administrators; never shown on the site. Was `description` until 1.71.0 (renamed, text kept) |
 | `status` | ENUM(`draft`, `open`, `closed`, `hidden`) | Public visibility and whether submissions are accepted |
 | `bcc_emails` | TEXT | Comma-separated BCC addresses for all outgoing emails |
 | `email_from` | VARCHAR(255) | From address of the tournament's emails; empty = the site's. Must be on an allowed sender domain ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender)). Added in 1.21.0 |
