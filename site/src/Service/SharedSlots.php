@@ -23,7 +23,7 @@ use Joomla\Database\DatabaseInterface;
 final class SharedSlots
 {
     /** The parts of field_config the questions of a group share. */
-    public const SHARED_KEYS = ['timeslots', 'length'];
+    public const SHARED_KEYS = ['timeslots', 'length', 'timePreference'];
 
     /** Why the questions of a form cannot share timeslots (it has no schedule configuration with single selection). */
     public static function formProblem(string $formTitle): string
@@ -51,7 +51,7 @@ final class SharedSlots
         return array_values(array_unique(array_merge([$fieldId], self::of($config))));
     }
 
-    /** The shared parts of a config, normalised for comparing (timeslots as day / start / capacity, in order; length). */
+    /** The shared parts of a config, normalised for comparing (timeslots as day / start / capacity, in order; length; Timeslot Use). */
     public static function shared(array $config): array
     {
         $slots = [];
@@ -61,7 +61,7 @@ final class SharedSlots
             }
         }
 
-        return ['timeslots' => $slots, 'length' => (int) ($config['length'] ?? 0)];
+        return ['timeslots' => $slots, 'length' => (int) ($config['length'] ?? 0), 'timePreference' => ($config['timePreference'] ?? '') === 'cluster' ? 'cluster' : 'spread'];
     }
 
     /** A config's timeslots as stored picks name them ("Mon 09:00", or "09:00" without a day: ScheduleValidator::fullStartTime). */
@@ -290,7 +290,7 @@ final class SharedSlots
                         . '", whose own list does not match.';
                 } elseif (!self::same($f['config'], $fields[$o]['config'])) {
                     $problems[] = 'Shared timeslots: "' . self::name($id, $fields, $forms) . '" and "' . self::name($o, $fields, $forms)
-                        . '" share timeslots but their timeslots or length differ.';
+                        . '" share timeslots but their timeslots, length or Timeslot Use differ.';
                 }
             }
             array_push($problems, ...self::problems($id, $f['form'], $others, $fields, $forms));

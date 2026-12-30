@@ -195,7 +195,7 @@ class SaveImpact
         foreach (array_diff($after, $before) as $m) {
             if (!SharedSlots::same($config, $fields[$m]['config'])) {
                 $impacts[] = ['title' => 'Sharing timeslots with ' . $name($m) . ':', 'lines' => [
-                    'Its timeslots and length are replaced by this question\'s.']];
+                    'Its timeslots, length and Timeslot Use are replaced by this question\'s.']];
             }
         }
         foreach (array_diff($before, $after) as $m) {

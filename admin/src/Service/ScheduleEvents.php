@@ -48,6 +48,16 @@ final class ScheduleEvents
         return null;
     }
 
+    /** Why a schedule question's Timeslot Use cannot be saved, or null: absent, spread or cluster (Phase 13c step 3). */
+    public static function timePreferenceError($value, string $what): ?string
+    {
+        if ($value !== null && !in_array($value, ['spread', 'cluster'], true)) {
+            return $what . ': Timeslot Use must be "spread" or "cluster", not ' . json_encode($value) . '.';
+        }
+
+        return null;
+    }
+
     /** "Block event 2 (RH)": how block events are named in messages (numbered as saved). */
     private static function blockEventLabel(int $i, array $be): string
     {

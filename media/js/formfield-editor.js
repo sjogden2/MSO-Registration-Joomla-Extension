@@ -454,7 +454,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const note = document.getElementById('sharedSlotsNote');
         const written = sharedMembers.filter((m) => !m.problem);
         note.textContent = written.length
-            ? 'Shared with ' + written.map((m) => '"' + m.text + '"').join(', ') + ': saving changes their timeslots and length too.'
+            ? 'Shared with ' + written.map((m) => '"' + m.text + '"').join(', ') + ': saving changes their timeslots, length and Timeslot Use too.'
             : '';
         note.classList.toggle('regforms-hidden', !written.length);
     }
@@ -885,6 +885,7 @@ document.addEventListener('DOMContentLoaded', function() {
             config.length = parseInt(document.getElementById('schedEventLength').value) || 30;
             config.passingTime = parseInt(document.getElementById('schedEventPassing').value) || 0;
             if (document.getElementById('schedAllowConflicts').checked) config.allowConflicts = true;
+            if (document.getElementById('schedTimePreference').value === 'cluster') config.timePreference = 'cluster';
 
             const timeslots = [];
             document.querySelectorAll('#schedTimeslotList .timeslot-row').forEach(function(row) {

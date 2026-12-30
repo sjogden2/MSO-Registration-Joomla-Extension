@@ -76,7 +76,8 @@ class FormfieldTable extends Table
             $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
             $events = ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->form_definition_id));
             $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', 'Full Event Name')
-                ?? ScheduleEvents::passingTimeError(($config ?: [])['passingTime'] ?? 0, 'Passing Time');
+                ?? ScheduleEvents::passingTimeError(($config ?: [])['passingTime'] ?? 0, 'Passing Time')
+                ?? ScheduleEvents::timePreferenceError(($config ?: [])['timePreference'] ?? null, 'Field "' . $this->label . '"');
             if ($error !== null) {
                 $this->setError($error);
                 return false;
@@ -234,7 +235,7 @@ class FormfieldTable extends Table
             if (!empty($this->renamePlan['templates'])) {
                 CodeRename::apply($db, $this->renamePlan);
             }
-            // Shared timeslots: the other questions of the group get this question's timeslots and length (SharedSlots::plan)
+            // Shared timeslots: the other questions of the group get this question's timeslots, length and Timeslot Use (SharedSlots::plan)
             if ($this->sharedFields !== null) {
                 SharedSlots::write($db, SharedSlots::plan((int) $this->id, json_decode((string) $this->field_config, true) ?: [], $this->sharedFields));
             }

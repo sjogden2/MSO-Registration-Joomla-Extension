@@ -3468,14 +3468,14 @@ function collectErrors(page, sink) {
             await admin.selectOption('#sharedSlotsAdd', String(x.c.boom));
             assert(json(await rows()) === json(['C Schedule — Boomilever']), 'rows: ' + json(await rows()));
             assert(json(await offered()) === json(['E Schedule — Boomilever']), 'one question per root form: ' + json(await offered()));
-            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots and length too.', 'note: ' + await admin.locator('#sharedSlotsNote').innerText());
+            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots, length and Timeslot Use too.', 'note: ' + await admin.locator('#sharedSlotsNote').innerText());
 
             // Another length: C's is replaced, said in the save dialog
             await admin.fill('#schedEventLength', '25');
             await admin.locator('#toolbar-apply button').click();
             await dialog.waitFor({ timeout: 10000 });
             const text = (await dialog.innerText()).replace(/\s+/g, ' ');
-            assert(text.includes('Sharing timeslots with "C Schedule — Boomilever":') && text.includes('Its timeslots and length are replaced by this question\'s.'), 'dialog: ' + text);
+            assert(text.includes('Sharing timeslots with "C Schedule — Boomilever":') && text.includes('Its timeslots, length and Timeslot Use are replaced by this question\'s.'), 'dialog: ' + text);
             await Promise.all([admin.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
             const c = config(x.c.boom);
             assert(json(c.sharedWith) === json([x.b.boom]) && c.length === 25 && json(c.timeslots) === json(config(x.b.boom).timeslots), 'C after the save: ' + json(c));
@@ -3490,7 +3490,7 @@ function collectErrors(page, sink) {
             await edit('b');
             const stale = admin.locator('#sharedSlotsList .shared-slot-row', { hasText: 'question 999999' });
             assert(await stale.locator('.badge.rf-error', { hasText: 'Not available' }).isVisible(), 'not flagged');
-            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots and length too.',
+            assert(await admin.locator('#sharedSlotsNote').innerText() === 'Shared with "C Schedule — Boomilever": saving changes their timeslots, length and Timeslot Use too.',
                 'the note names only what a save writes to: ' + await admin.locator('#sharedSlotsNote').innerText());
             await admin.fill('#jform_help_text', 'changed');
             const alerts = await admin.evaluate(() => new Promise((resolve) => {
@@ -3551,6 +3551,36 @@ function collectErrors(page, sink) {
             assert(/Proposal applied to \d teams of 2 forms solved together/.test(msg), 'message: ' + msg);
         } finally {
             run('--shared-fixture', 'joint', 'delete');
+        }
+    });
+
+    await test('admin: Timeslot Use in the field editor - Cluster is saved, shown again and written to the question sharing the timeslots; the solver\'s column says Cluster', async () => {
+        const run = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(run('--shared-fixture', 'use'));
+        const config = (id) => JSON.parse(run('--field-config', String(id)));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        try {
+            run('--field-config', String(x.b.boom), JSON.stringify({ ...config(x.b.boom), sharedWith: [x.c.boom] }));
+            run('--field-config', String(x.c.boom), JSON.stringify({ ...config(x.c.boom), sharedWith: [x.b.boom] }));
+            await admin.goto(`${A}&task=formfield.edit&id=${x.b.boom}&form_definition_id=${x.b.sched}`);
+            const select = admin.locator('#schedTimePreference');
+            assert(await select.inputValue() === '', 'default: Spread');
+            await select.selectOption('cluster');
+            // C's Timeslot Use changes too: already sharing, the line above the timeslots says so (the save dialog speaks
+            // only when a question joins, as for a timeslot edit)
+            const note = await admin.locator('#sharedSlotsNote').innerText();
+            assert(note === 'Shared with "C Schedule — Boomilever": saving changes their timeslots, length and Timeslot Use too.', 'note: ' + note);
+            await Promise.all([admin.waitForNavigation(), admin.locator('#toolbar-apply button').click()]);
+            assert(await admin.locator('#saveImpactDialog[open]').count() === 0, 'no dialog for a question already sharing');
+            assert(config(x.b.boom).timePreference === 'cluster', 'B: ' + JSON.stringify(config(x.b.boom)));
+            assert(config(x.c.boom).timePreference === 'cluster', 'C follows: ' + JSON.stringify(config(x.c.boom)));
+            assert(await admin.locator('#schedTimePreference').inputValue() === 'cluster', 'shown again after the save');
+            await admin.goto(`${A}&view=schedulesolver&id=${x.t}&form_id=${x.b.sched}`);
+            const chip = admin.locator('thead .ss-cluster');
+            assert(await chip.count() === 1 && await chip.isVisible(), 'cluster chip');
+            assert(/^Timeslot Use: Cluster \(as few timeslots as possible, without gaps\)\. This proposal uses \d+ of 3 timeslots/.test(await chip.getAttribute('title')), 'chip title: ' + await chip.getAttribute('title'));
+        } finally {
+            run('--shared-fixture', 'use', 'delete');
         }
     });
 

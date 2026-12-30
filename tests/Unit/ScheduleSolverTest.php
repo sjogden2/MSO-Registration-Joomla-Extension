@@ -782,6 +782,212 @@ class ScheduleSolverTest extends TestCase
      * fires on some (seen: 4 of 200), its schedules keep the rules, it only adds placements, and the full search
      * never places fewer.
      */
+    // ── Timeslot Use: Cluster (Phase 13c step 3) ──────────────────────────
+
+    /** Cluster: as few timeslots as possible, side by side, the earlier at an equal span; Spread (default) uses them all. */
+    public function testClusterUsesTheFewestTimeslotsSideBySide(): void
+    {
+        $teams = [];
+        foreach (range(1, 4) as $t) {
+            $teams[(string) $t] = self::team(["S$t" => ['Boomilever']]);
+        }
+        $input = ['events' => ['b' => self::event('Boomilever', 20, ['09:00' => 2, '09:30' => 2, '10:00' => 2, '10:30' => 2])], 'teams' => $teams];
+        $spread = self::solve($input);
+        $this->assertCount(4, array_unique(array_column($spread['proposals'], 'b')), 'spread: one team per timeslot');
+        $this->assertSame([], $spread['spans']);
+
+        $input['events']['b']['timePreference'] = 'cluster';
+        $r = self::solve($input);
+        $this->assertSame(0, $r['stats']['cellsInfeasible']);
+        $this->assertSame(['09:00' => 2, '09:30' => 2], array_count_values(array_column($r['proposals'], 'b')));
+        $this->assertSame(['b' => ['used' => 2, 'of' => 4, 'first' => '09:00', 'last' => '09:30']], $r['spans']);
+    }
+
+    /** Total minutes from the first used start to the last used end, per event (its pool), with what pins and other entries take. */
+    private static function spanMinutes(array $input, array $proposals): int
+    {
+        $lo = $hi = [];
+        $add = function (string $ek, string $start) use ($input, &$lo, &$hi): void {
+            $g = $input['pools'][$ek] ?? $ek;
+            foreach ($input['events'][$ek]['timeslots'] as $ts) {
+                if ($ts['startTime'] === $start) {
+                    $lo[$g] = min($lo[$g] ?? PHP_INT_MAX, $ts['startMin']);
+                    $hi[$g] = max($hi[$g] ?? PHP_INT_MIN, $ts['endMin']);
+                }
+            }
+        };
+        foreach ($proposals as $byEvent) {
+            foreach ($byEvent as $ek => $start) {
+                if ($start !== null) $add((string) $ek, $start);
+            }
+        }
+        foreach ($input['events'] as $ek => $ev) {
+            foreach ($ev['timeslots'] as $ts) {
+                if (!empty($ts['taken'])) $add((string) $ek, $ts['startTime']);
+            }
+        }
+        return array_sum(array_map(fn ($g) => $hi[$g] - $lo[$g], array_keys($lo)));
+    }
+
+    /**
+     * Cluster is a preference: it never places fewer events than Spread and every proposal keeps the rules. Its spans
+     * are much shorter in all, though not always (a team's events in two Cluster events can lock each other: about 1
+     * instance in 100 is longer than Spread's; measured, not optimised, plan Phase 13c C12).
+     */
+    public function testClusterNeverPlacesFewerAndKeepsTheRules(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(20261229));
+        $shorter = $longer = $spreadTotal = $clusterTotal = 0;
+        for ($i = 0; $i < 200; $i++) {
+            $input = $this->randomInstance($rng);
+            $spread = self::solve($input);
+            foreach ($input['events'] as &$ev) {
+                $ev['timePreference'] = 'cluster';
+            }
+            unset($ev);
+            $r = self::solve($input);
+            $this->assertValid($input, $r, "instance $i");
+            $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']), "instance $i");
+            $this->assertSame(self::unplaced($input, $spread['proposals']), self::unplaced($input, $r['proposals']), "instance $i: as many placed");
+            [$a, $b] = [self::spanMinutes($input, $spread['proposals']), self::spanMinutes($input, $r['proposals'])];
+            $spreadTotal += $a;
+            $clusterTotal += $b;
+            $shorter += $b < $a ? 1 : 0;
+            $longer += $b > $a ? 1 : 0;
+        }
+        $this->assertGreaterThan(120, $shorter, 'Cluster shortens most spans');
+        $this->assertLessThanOrEqual(3, $longer, 'rarely longer');
+        $this->assertLessThan(0.8 * $spreadTotal, $clusterTotal, 'much shorter in all');
+    }
+
+    /** One event whose teams all fit: Cluster's span is the shortest any schedule placing them all has (exhaustive search). */
+    public function testClusterFindsTheShortestSpanForOneEvent(): void
+    {
+        $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(1229));
+        $checked = 0;
+        for ($i = 0; $i < 300 && $checked < 60; $i++) {
+            $slots = [];
+            foreach (range(0, $rng->getInt(2, 6)) as $_) {
+                $m = 540 + 10 * $rng->getInt(0, 15);
+                $slots[sprintf('%02d:%02d', intdiv($m, 60), $m % 60)] = $rng->getInt(1, 2);
+            }
+            ksort($slots);
+            $teams = $blocked = [];
+            foreach (range(1, $rng->getInt(2, 5)) as $t) {
+                $teams[(string) $t] = self::team(["S$t" => ['Boomilever', 'Block']]);
+                $b = 540 + 10 * $rng->getInt(0, 15);
+                $blocked[(string) $t] = [['start' => $b, 'end' => $b + 20, 'passingTime' => 0, 'eventFullName' => 'Block']];
+            }
+            $input = ['events' => ['b' => self::event('Boomilever', 20, $slots) + ['timePreference' => 'cluster']], 'teams' => $teams, 'blockedIntervalsByTeam' => $blocked];
+            $r = self::solve($input);
+            if ($r['stats']['cellsInfeasible'] > 0) continue;
+            // Every schedule placing all teams: the shortest span
+            $ts = $input['events']['b']['timeslots'];
+            $best = PHP_INT_MAX;
+            $rec = function (array $left, array $at) use (&$rec, &$best, $ts, $input): void {
+                if (!$left) {
+                    $lo = min(array_map(fn ($k) => $ts[$k]['startMin'], $at));
+                    $hi = max(array_map(fn ($k) => $ts[$k]['endMin'], $at));
+                    $best = min($best, $hi - $lo);
+                    return;
+                }
+                $t = array_shift($left);
+                $b = $input['blockedIntervalsByTeam'][$t][0];
+                foreach ($ts as $k => $slot) {
+                    if (count(array_keys($at, $k, true)) >= $slot['capacity'] || ($slot['startMin'] < $b['end'] && $b['start'] < $slot['endMin'])) continue;
+                    $rec($left, $at + [$t => $k]);
+                }
+            };
+            $rec(array_map('strval', array_keys($teams)), []);
+            $this->assertSame($best, self::spanMinutes($input, $r['proposals']), "instance $i");
+            $checked++;
+        }
+        $this->assertGreaterThanOrEqual(60, $checked);
+    }
+
+    /** The span counts what pins and other entries take; a pool's divisions are clustered together. */
+    public function testAClusterSpanCountsPinsOtherEntriesAndThePool(): void
+    {
+        $slots = ['09:00' => 1, '09:30' => 1, '10:00' => 1, '10:30' => 1, '11:00' => 1];
+        $teams = ['1' => self::team(['Ann' => ['Boomilever']]), '2' => self::team(['Ben' => ['Boomilever']])];
+        $ev = self::event('Boomilever', 20, $slots) + ['timePreference' => 'cluster'];
+        // A pin at 11:00: the others go next to it
+        $r = self::solve(['events' => ['b' => $ev], 'teams' => $teams + ['3' => self::team(['Cat' => ['Boomilever']])], 'pins' => ['3' => ['b' => '11:00']]]);
+        $this->assertEqualsCanonicalizing(['10:00', '10:30'], [$r['proposals']['1']['b'], $r['proposals']['2']['b']]);
+        $this->assertSame(['used' => 3, 'of' => 5, 'first' => '10:00', 'last' => '11:00'], $r['spans']['b']);
+        // Another entry's pick at 10:00 (full there): the teams go on either side of it
+        $taken = $ev;
+        $taken['timeslots'][2] += ['full' => true, 'taken' => 1];
+        $r = self::solve(['events' => ['b' => $taken], 'teams' => $teams]);
+        $this->assertEqualsCanonicalizing(['09:00', '09:30'], [$r['proposals']['1']['b'], $r['proposals']['2']['b']], 'the span 09:00–10:20 with it, as short as 09:30–10:50 and earlier');
+        // A pool: the two divisions' teams take the first timeslots together
+        $boom = fn (string $scope) => self::event('Boomilever', 20, ['09:00' => 2, '09:30' => 2, '10:00' => 2]) + ['scope' => $scope, 'timePreference' => 'cluster'];
+        $input = [
+            'events' => ['b' => $boom('B'), 'c' => $boom('C')],
+            'teams' => ['B:1' => self::team(['Ann' => ['Boomilever']]) + ['scope' => 'B'], 'C:1' => self::team(['Cat' => ['Boomilever']]) + ['scope' => 'C'],
+                'C:2' => self::team(['Dan' => ['Boomilever']]) + ['scope' => 'C']],
+            'pools' => ['b' => 'boom', 'c' => 'boom'],
+        ];
+        $r = self::solve($input);
+        $this->assertSame(0, $r['stats']['cellsInfeasible']);
+        $this->assertSame(['09:00' => 2, '09:30' => 1], array_count_values(array_filter([$r['proposals']['B:1']['b'], $r['proposals']['C:1']['c'], $r['proposals']['C:2']['c']])));
+        $this->assertSame($r['spans']['b'], $r['spans']['c']);
+        $this->assertSame(['used' => 2, 'of' => 3, 'first' => '09:00', 'last' => '09:30'], $r['spans']['b']);
+    }
+
+    /**
+     * A free timeslot inside the span that would leave the supervisor idle takes a team from a timeslot that keeps a team,
+     * pin or other entry: an end one (here the pins hold both ends), else one inside.
+     */
+    public function testClusterFillsAGapFromATimeslotThatKeepsOthers(): void
+    {
+        $slots = ['09:00' => 2, '09:20' => 2, '09:40' => 2, '10:00' => 2];
+        $block = fn (int $start) => [['start' => $start, 'end' => $start + 20, 'passingTime' => 0, 'eventFullName' => 'Block']];
+        $team = fn (string $name) => self::team([$name => ['Boomilever', 'Block']]);
+        // Pins at 09:00 and 09:40; Cat prefers 09:40 (spare time after her block), Dan 09:00: 09:20 stays free in between
+        $input = ['events' => ['b' => self::event('Boomilever', 20, array_slice($slots, 0, 3, true)) + ['timePreference' => 'cluster']],
+            'teams' => ['P1' => self::team(['Pia' => ['Boomilever']]), 'P2' => self::team(['Pat' => ['Boomilever']]), 'C' => $team('Cat'), 'D' => $team('Dan')],
+            'blockedIntervalsByTeam' => ['C' => $block(520), 'D' => $block(600)],
+            'pins' => ['P1' => ['b' => '09:00'], 'P2' => ['b' => '09:40']]];
+        $r = self::solve($input);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertContains('09:20', [$r['proposals']['C']['b'], $r['proposals']['D']['b']], 'the gap is filled: ' . json_encode($r['proposals']));
+        $this->assertSame(3, $r['spans']['b']['used']);
+        // Pins at both ends (09:00, 10:00); Cat and Dan both prefer 09:40: one of them moves to 09:20
+        $input['events']['b'] = self::event('Boomilever', 20, $slots) + ['timePreference' => 'cluster'];
+        $input['blockedIntervalsByTeam'] = ['C' => $block(520), 'D' => $block(520)];
+        $input['pins'] = ['P1' => ['b' => '09:00'], 'P2' => ['b' => '10:00']];
+        $r = self::solve($input);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertEqualsCanonicalizing(['09:20', '09:40'], [$r['proposals']['C']['b'], $r['proposals']['D']['b']], 'from a timeslot inside: ' . json_encode($r['proposals']));
+    }
+
+    /** Timeslots that share a start time (unlimited places): Cluster ends, within the safety stop, keeping the rules. */
+    public function testClusterEndsOnTimeslotsThatShareATimeAndKeepsTheSafetyStop(): void
+    {
+        $input = self::wideWindowTournament();
+        foreach ($input['events'] as &$ev) {
+            $ev['timePreference'] = 'cluster';
+        }
+        unset($ev);
+        $start = microtime(true);
+        $r = (new ScheduleSolver(2.0))->solve($input);
+        $this->assertLessThan(8.0, microtime(true) - $start, 'the solve overran its safety stop and the few seconds after it');
+        $this->assertSame(80, $r['stats']['cellsAssigned']);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        // An 84-team tournament shaped like the real one: the same placements as Spread, well within the stop
+        $input = self::realisticTournament(7);
+        $spread = (new ScheduleSolver())->solve($input);
+        foreach ($input['events'] as &$ev) {
+            $ev['timePreference'] = 'cluster';
+        }
+        unset($ev);
+        $r = (new ScheduleSolver())->solve($input);
+        $this->assertSame([], ScheduleSolver::violations($input, $r['proposals']));
+        $this->assertSame($spread['stats']['cellsAssigned'], $r['stats']['cellsAssigned']);
+        $this->assertLessThan(self::spanMinutes($input, $spread['proposals']), self::spanMinutes($input, $r['proposals']));
+    }
+
     public function testTheRepairPassOnlyAddsPlacements(): void
     {
         $rng = new \Random\Randomizer(new \Random\Engine\Mt19937(5));

@@ -315,6 +315,8 @@ class SchedulesolverModel extends BaseDatabaseModel
                 'required' => !empty($sf->required),
                 // U10: a clash with a block event or another event is a counted conflict, used only when needed
                 'allowConflicts' => !empty($config['allowConflicts']),
+                // Phase 13c step 3: Cluster = as few timeslots as possible, without gaps (a preference; spread = as before)
+                'timePreference' => ($config['timePreference'] ?? '') === 'cluster' ? 'cluster' : 'spread',
             ];
             $part['eventFieldIds'][$eventKey] = (int) $sf->id;
             $part['sharedGroups'][$eventKey] = SharedSlots::group((int) $sf->id, $config);
@@ -470,6 +472,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $part['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
                         . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries'
                         . (count($group) > 1 ? ', the entries of forms it shares its timeslots with that are not solved with it' : '') . ').';
+                    $ts['taken'] = $taken;   // part of the supervisor's day for Cluster
                     if ($taken >= $ts['capacity']) {
                         $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
                     } else {

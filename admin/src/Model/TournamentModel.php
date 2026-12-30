@@ -565,6 +565,9 @@ class TournamentModel extends AdminModel
                 if ($error = ScheduleEvents::passingTimeError(is_array($config) ? ($config['passingTime'] ?? 0) : 0, 'Field "' . ($field['label'] ?? '') . '"')) {
                     $passing[] = $error;
                 }
+                if ($error = ScheduleEvents::timePreferenceError(is_array($config) ? ($config['timePreference'] ?? null) : null, 'Field "' . ($field['label'] ?? '') . '"')) {
+                    $passing[] = $error;
+                }
             }
             if ($passing) {
                 $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '": ' . implode(' ', $passing) . ' Fix the file and import it again.');

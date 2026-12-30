@@ -498,6 +498,10 @@ Stored on each SCHEDULE field's `field_config` column. Per-event configuration.
 - **`fullName`**: One of the choices of the form's Student Events Field (`schedule_config.fieldRefs.studentEventsFieldId`), as text: the schedule matches it to students' answers exactly. Chosen from a dropdown; saves refuse any other value (`admin/src/Service/ScheduleEvents.php`). The same holds for a block event's `fullName`.
 - **`capacity`**: Max teams per timeslot (default 1). `0` = unlimited. Ignored for the `availability` variant. Enforced server-side under the same lock as option limits. With shared timeslots (below) it counts the picks of every question of the group.
 - **`sharedWith`** (optional, 1.66.0): the other questions this one shares its timeslots with; see "Shared timeslots".
+- **`timePreference`** (optional, 1.68.0, plan Phase 13c step 3): how the Schedule Solver fills the timeslots: absent or
+  `"spread"` = teams over all the timeslots (as before); `"cluster"` = as few timeslots as possible, without gaps. The
+  editor stores only `"cluster"`; saves and imports refuse any other value (`ScheduleEvents::timePreferenceError()`).
+  Shared with the questions of a shared-timeslot group, like the timeslots.
 - **`day`**: Optional abbreviated weekday (Mon, Tue, Wed, Thu, Fri, Sat, Sun). Omit or set to empty string if not applicable.
 - **`startTime`** format: `HH:MM` (24-hour time).
 
@@ -516,9 +520,9 @@ picks of all of them together.
 ```
 
 - Stored on **every** question of the group: the ids of the others. Each question keeps its own copy of the shared
-  parts, `timeslots` and `length`, so every reader of a question's timeslots works as before. Name, code, label, event
+  parts, `timeslots`, `length` and `timePreference` (1.68.0), so every reader of a question's timeslots works as before. Name, code, label, event
   name, passing time, Required, show rule and *Allow conflicts* stay each question's own.
-- **Saving one question** writes its timeslots, length and the list to the others, in the same transaction
+- **Saving one question** writes its timeslots, length, Timeslot Use and the list to the others, in the same transaction
   (`SharedSlots::plan()`, called from `FormfieldTable::store()`). Linking two questions whose timeslots differ: the one
   being saved wins. A question taken out of the list keeps its copy and counts its places alone again. An empty list
   leaves each question of the group alone.

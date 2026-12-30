@@ -2,6 +2,28 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.68.0] - Unreleased
+
+Timeslot Use per schedule question: the Schedule Solver can cluster an event into as few timeslots as possible (plan
+Phase 13c step 3, N52). No database change.
+
+### Added
+- **Timeslot Use** in the field editor's schedule section: *Spread: teams over all the timeslots* (default, as before)
+  or *Cluster: as few timeslots as possible, without gaps*, for an event whose supervisor should have a short day.
+  Stored as `field_config.timePreference`; questions that share timeslots share it (the save writes it to them, and
+  the save dialogs and import check include it). Saves and imports refuse any other value.
+- **Cluster in the Schedule Solver:** the search prefers the time that keeps the event's span shortest, then each such
+  event is tightened (the shortest window its teams fit in, the ends moved inwards, gaps filled), never placing fewer
+  events. Pins and picks the solver does not schedule count in the span. A **Cluster** chip on the column header says
+  how many timeslots the proposal uses and from when to when. On the real 2026 data with every event set to Cluster:
+  the same 536 placements, 143 instead of 178 timeslots, 1522 instead of 1903 supervisor-minutes (the shortest
+  possible, checked with CP-SAT), no avoidable idle time, in 0.6 s instead of 0.9 s.
+
+### Changed
+- The Schedule Solver's Apply cache key changes (solver version 9): proposals cached in the session are solved again.
+- The shared-timeslot messages name Timeslot Use with the timeslots and length (*saving changes their timeslots,
+  length and Timeslot Use too*).
+
 ## [1.67.0] - Unreleased
 
 The Schedule Solver solves divisions that share timeslots together (plan Phase 13c step 2, N42). No database change.

@@ -250,9 +250,15 @@ $userName = function (?int $id): string {
                             . ($optional ? ' – ' . Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL_TITLE') : '');
                         // Phase 13c: the other forms' questions sharing this one's timeslots (and places)
                         $sharedWith = isset($report['sharedWith'][$evKey]) ? Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_SHARED_WITH', implode(', ', $report['sharedWith'][$evKey])) : '';
+                        // Phase 13c step 3: Timeslot Use Cluster, with the timeslots this proposal uses
+                        $span = $solver['spans'][$evKey] ?? null;
+                        $cluster = $span === null ? '' : (!$span['used'] ? Text::_('COM_REGFORMS_SCHEDULESOLVER_CLUSTER_NONE')
+                            : ($span['used'] === 1 ? Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_CLUSTER_ONE', $span['of'], $span['first'])
+                            : Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_CLUSTER_TITLE', $span['used'], $span['of'], $span['first'], $span['last'])));
                         ?>
                         <th scope="col" title="<?php echo $this->escape($title); ?>"><?php echo $this->escape($display); ?><?php if ($optional) : ?><br><span class="ss-optional"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_OPTIONAL'); ?></span><?php endif; ?><?php
-                            if ($sharedWith !== '') : ?><span class="d-block"><span class="badge rf-chip rf-tag ss-shared" title="<?php echo $this->escape($sharedWith); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_SHARED'); ?></span><span class="visually-hidden"><?php echo $this->escape($sharedWith); ?></span></span><?php endif; ?></th>
+                            if ($sharedWith !== '') : ?><span class="d-block"><span class="badge rf-chip rf-tag ss-shared" title="<?php echo $this->escape($sharedWith); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_SHARED'); ?></span><span class="visually-hidden"><?php echo $this->escape($sharedWith); ?></span></span><?php endif;
+                            if ($cluster !== '') : ?><span class="d-block"><span class="badge rf-chip rf-tag ss-cluster" title="<?php echo $this->escape($cluster); ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULESOLVER_CLUSTER'); ?></span><span class="visually-hidden"><?php echo $this->escape($cluster); ?></span></span><?php endif; ?></th>
                     <?php endforeach; ?>
                 </tr>
             </thead>

@@ -297,13 +297,24 @@ if (!empty($this->item->field_config)) {
                         when the event cannot be placed otherwise.</small></div>
                 </div>
 
+                <div class="mb-3">
+                    <label for="schedTimePreference" class="form-label">Timeslot Use</label>
+                    <select id="schedTimePreference" class="form-select">
+                        <option value="">Spread: teams over all the timeslots</option>
+                        <option value="cluster"<?php if (($existingScheduleConfig['timePreference'] ?? '') === 'cluster') echo ' selected'; ?>>Cluster: as few timeslots as possible, without gaps</option>
+                    </select>
+                    <small class="text-muted">How the Schedule Solver fills this event's timeslots. Spread leaves free places all day,
+                        so teams can move and the supervisor has fewer teams at a time; Cluster keeps the supervisor's day short.
+                        Neither places fewer events, and families can still pick any timeslot.</small>
+                </div>
+
                 <!-- Shared timeslots (Phase 13c): media/js/formfield-editor.js fills it from the page options -->
                 <div class="mb-3" id="sharedSlotsBlock">
                     <label for="sharedSlotsAdd" class="form-label">Shared Timeslots</label>
                     <p class="small text-muted mb-1">
                         The same event on the self-schedule forms of other root forms, run in the same timeslots: the
-                        questions listed here use this question's timeslots and length, and a timeslot's capacity
-                        counts the teams of all of them together. Saving this question writes its timeslots and length to them;
+                        questions listed here use this question's timeslots, length and Timeslot Use, and a timeslot's capacity
+                        counts the teams of all of them together. Saving this question writes its timeslots, length and Timeslot Use to them;
                         each keeps its own name, code and other settings.
                     </p>
                     <div id="sharedSlotsList"></div>
