@@ -2770,7 +2770,7 @@ $T('[N16-C] save preview: form code rename, slug change and status to closed/hid
         check(str_contains(json_encode($d), 'it-ren-timpact-2026') && str_contains(json_encode($d), '1 registration.'), 'slug preview: ' . json_encode($d));
         $d = $tp(['slug' => 'it ren timpact!', 'status' => 'open']);   // sanitised like the save: "it-ren-timpact"
         check($d['impacts'] === [], 'slug that sanitises to the same value warned: ' . json_encode($d));
-        foreach (['closed' => 'read-only', 'hidden' => 'cannot be deleted'] as $status => $part) {
+        foreach (['closed' => 'not change them', 'hidden' => 'cannot be deleted'] as $status => $part) {
             $d = $tp(['slug' => 'it-ren-timpact', 'status' => $status]);
             check(count($d['impacts']) === 1 && str_contains(json_encode($d), $part), "status $status preview: " . json_encode($d));
         }

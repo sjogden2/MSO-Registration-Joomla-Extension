@@ -383,6 +383,10 @@
 .rf-public-url code {
     word-break: break-all;
 }
+/* Atum's empty new-window marker (a[target=_blank]::before) makes the Open link 2 px taller than the buttons */
+.rf-public-url a.btn::before {
+    display: none;
+}
 /* A one-line notice with its details behind a link, dismissible (P2) */
 .rf-dismissible {
     display: flex;
