@@ -5174,7 +5174,8 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
             'parent_form_id' => $perm['parent_form_id'], 'relationship_type' => $perm['relationship_type'], 'title' => $perm['title'], 'code' => $perm['code'],
             'description' => '', 'max_instances' => $perm['max_instances'], 'schedule_config' => '']), ENT_QUOTES);
         $out = $formSave(['relationship_type' => 'sub_form']);
-        check(str_contains($out, 'The form was not saved. Fill from of "Student (from the coach)" (Rules Permission): "Student Name" ' . $msg), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
+        // P11: the Form Type is fixed (the form has questions), refused before the Fill from check
+        check(str_contains($out, 'The form was not saved. The Form Type stays Linked form: the form has '), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $formSave(['parent_form_id' => $x['team']]);
         check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be on the same form or a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
         $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");

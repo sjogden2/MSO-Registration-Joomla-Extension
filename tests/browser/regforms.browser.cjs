@@ -3118,10 +3118,8 @@ function collectErrors(page, sink) {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${x.team}`);
             assert(await admin.inputValue('#jform_team_field_id') === String(x.f_name), 'picker value');
             assert((await admin.locator('#jform_team_field_id option').allInnerTexts()).map((t) => t.trim()).join() === '— None —,Team Name,Size', 'picker offers one-choice questions only');
-            await admin.selectOption('#jform_relationship_type', 'linked');
-            assert(!(await admin.locator('#teamFieldGroup').isVisible()), 'picker shown for a linked form');
-            await admin.selectOption('#jform_relationship_type', 'division');
-            assert(await admin.locator('#teamFieldGroup').isVisible(), 'picker hidden for a root form');
+            // P11: the division has questions, so its type is fixed (the picker following a type change: the P10 test, on a new form)
+            assert(await admin.locator('#formTypeFixed').isVisible() && await admin.locator('#teamFieldGroup').isVisible(), 'fixed division without its picker');
             await toolbar('formdefinition.cancel');
         } finally {
             cli('delete');
