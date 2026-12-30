@@ -24,7 +24,7 @@ function renderQuestion(array $question, string $prefix, bool $isTemplate = fals
         'MULTI_COLUMN' => 'multi_column',
         'RANK' => 'rank',
         'GRID' => 'grid', 'CHECKBOX_GRID' => 'grid',
-        'SCALE' => 'scale', 'RATING' => 'scale',
+        'SCALE' => 'scale',
         'IMAGE' => 'image', 'VIDEO' => 'video',
         'UUID' => 'uuid', 'UUID-FK' => 'uuid',
         'TIMESTAMP' => 'timestamp', 'SECTION_HEADER' => 'section_header',

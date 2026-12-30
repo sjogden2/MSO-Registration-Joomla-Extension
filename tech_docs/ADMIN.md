@@ -128,7 +128,7 @@ New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Editor layout
 
-Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the tournament editor, then the form editor):
+Plan Phase 10 (N24), one pattern for the editors, built screen by screen (the tournament, form and question editors):
 
 - The **main column** (8 of 12 columns from 992 px) holds the editor's sections; **Advanced settings** (4 of 12) holds
   the settings most admins leave alone, with labels above their fields. On a phone it comes after the main column.
@@ -412,7 +412,7 @@ them), from the entries as they are now. Opening it writes nothing.
   closer start times with the paired team (1.59.0; in other events only with *Also prefer closer start times*), then
   more spare time between a student's events (beyond the passing time, up to 30 minutes), then spreading teams over
   the slots.
-- **Timeslot Use: Cluster** (1.68.0, [field editor](#form-field-editor-viewformfieldlayoutedit)): for such an event
+- **Timeslot Use: Cluster** (1.68.0, [question editor](#question-editor-viewformfieldlayoutedit)): for such an event
   (with shared timeslots: the questions of the group together) the search prefers, after the paired team's closeness,
   the time that keeps the event's span shortest (first used start to last used end; at an equal span, the earlier).
   After the search each such event is tightened without placing anything fewer: its placed teams move to the
@@ -623,10 +623,26 @@ something else is refused, naming the other change.
   - `[[field]]` inside `[[#each:form]]` blocks of the parent's templates.
 - Code: `admin/src/Service/DefinitionReferences.php`.
 
-### Form Field Editor (`view=formfield&layout=edit`)
+### Question Editor (`view=formfield&layout=edit`)
 
-- Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
-- SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
+Laid out as every editor is ([Editor layout](#editor-layout)): the main column holds **Question** and the type's own
+editors (Options, Columns and Rows, Number, Grid, Scale, Image or Video, Schedule Event); **Advanced settings** holds
+**Question Code**, **Prefill** and **Conditional** (each a part under a thin rule, always open).
+
+- **Question**: **Question Type** (grouped, P27: *Short answer* — Text, Paragraph Text, Email, Phone, Number ·
+  *Choose* — Radio (single select), Checkboxes, Dropdown, Dropdown (Several Columns) · *Tournament* — Schedule · *Date
+  and time* — Date, Date & Time, Time, Duration · *Scales and grids* — Scale, Rank, Grid (Radio), Grid (Checkbox) ·
+  *Page layout* — Section Header, Page Break, Image, Video; names from `COM_REGFORMS_TYPE_<TYPE>`, the same everywhere),
+  **Label**, **Help Text** (*Shown under the question on the form*; no audience chip), **Required** (not shown for
+  Section Header, Page Break, Image and Video, which are saved not required, P22; for a Display only Prefill a line
+  says it does not apply).
+- **Question Code** (was *Field Code*; URL-safe, made from the Label until edited, unique within the form): its help
+  shows the placeholder, e.g. `[[student-name]]`.
+- **Rating** is gone (P23): the editor does not offer it, the server refuses saving a question of a type it does not
+  offer, and the definition import refuses a file with one (*a Rating question is now a Scale*).
+- No raw JSON box (P25): `field_config` is a hidden input the editors write.
+- SCHEDULE timeslot rows: **Start time** and **Capacity** (labelled; default 1, `0` = unlimited, single-select variant
+  only). No **Day** input (P15): a stored day stays as it was; paste reads Time and Capacity.
 - SCHEDULE **Allow conflicts** (1.32.0): see [Schedule conflicts](#schedule-conflicts).
 - SCHEDULE **Timeslot Use** (1.68.0, plan Phase 13c step 3, N52): how the Schedule Solver fills this event's
   timeslots. *Spread: teams over all the timeslots* (default, as before) leaves free places all day, so teams can move
@@ -645,8 +661,7 @@ something else is refused, naming the other change.
   so instead of offering questions. The Schedule Solver solves the forms of linked questions together (1.67.0,
   [below](#schedule-solver-viewschedulesolver)).
 - Dynamic sections for options (choice fields) and field_config (grids, scales, media, number min/max, schedule event config; the Full Event Name is a dropdown — see "Schedule event names" above).
-- **Advanced** (collapsed): the raw `field_config` JSON, filled from the editors on save.
-- **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes.
+- **Paste Options from Spreadsheet** button — supports newline/comma/tab/semicolon/pipe-separated lists, configurable row and column separators with auto-detect, two-column paste (second column sets capacity limit), and Replace or Append import modes. **Replace** with options already listed asks first on the button itself (P24): the first click says how many go (*Replace 4 options*), the second replaces them; editing the pasted text or Append resets it.
 - **Per-option capacity limits** for choice fields — each option can have a max selection count across all submissions.
 - **Dropdown (Several Columns)** (1.57.0, plan Phase 13b; [data model](DATABASE.md#multi-column-question-field_configtable)):
   two sections, **Columns** and **Rows**, in place of the options list.
@@ -660,7 +675,7 @@ something else is refused, naming the other change.
     number in messages.
   - Problems (a repeated or blank key, a bad code, no key chosen…) show under the table in the server's words and
     block Save. The save dialog lists the rows that saved answers use and the new table lacks.
-  - **Fill from** (1.65.0): from another multi-column question on an earlier form with the same column codes and the
+  - **Prefill** (1.65.0, was Fill from): from another multi-column question on an earlier form with the same column codes and the
     same key column (by code; order, ids and labels may differ). The editor blocks Save otherwise, with the server's
     message. The Required toggle works as for a Dropdown.
   - **Limit** (1.64.0): each row has an optional capacity limit (how many entries may choose it; empty is unlimited),
@@ -668,13 +683,13 @@ something else is refused, naming the other change.
     row shows *(Full)* and cannot be chosen, except by the entry that already holds it.
   - Changing a column's **code** rewrites the `[[question.column]]` placeholders that use it (1.61.0); the save dialog
     lists them first.
-- **Show Only When** (#6, collapsed when the question has no rule): *Question* (the choice questions of this
+- **Conditional** (#6, was *Show Only When*): *Question* (the choice questions of this
   form, before or after it, and of the forms above it, grouped by form; not one whose own rule depends on this
   question, which would make a cycle), *Condition* (`is` / `is not` for one-choice questions;
   `includes` / `does not include` / `matches exactly` / `does not match exactly` for checkboxes) and *Choice* (from
   the question's choices; for the two *exactly* conditions a list where several can be chosen — the question shows
-  when the ticked boxes are exactly those, in any order). *Always shown*
-  removes the rule. A stored rule whose question or choice is gone stays selected with a red **Not available** /
+  when the ticked boxes are exactly those, in any order). *Always shown (no condition)*
+  removes the rule; until a question is chosen, Condition and Choice say *Choose a question first* (P20). A stored rule whose question or choice is gone stays selected with a red **Not available** /
   **Not a choice** chip and blocks Save. The questions the schedule configuration points at (Team Number, Student
   Name, Student Events) cannot have a rule. A schedule question can (1.24.0): the Schedule Solver follows it.
   **A multi-column question as the Question** (1.63.0): a *Column* select appears beside it; the Condition is `is` /
@@ -684,11 +699,12 @@ something else is refused, naming the other change.
   with the rule named. The Conditional chip and the delete dialog name the column (*"Team — Role" is "Alternate"*).
 - In the form's question list a question with a rule carries a **Conditional** chip (tooltip: "Shown when
   "Student Grade" is "5th grade""); a rule that no longer fits shows a red **Rule broken** chip with the reason.
-- **Fill From an Earlier Form** (#79, collapsed when the question has none): *Question* — a question **of the same
+- **Prefill** (#79, was *Fill From an Earlier Form*): *Question* — a question **of the same
   type** on an *earlier form*: a form above this one whose entry is always saved before this form opens, i.e. with a
   linked form on the way down (Student Information under Student under Team Registration takes Student and Team
   Registration; a sub-form such as Student has none). Grouped by form, as "Label (code / type)"; stored by field id,
-  so renaming a code changes nothing. *How*: **Starting value** — a new entry starts with that answer, and so does an
+  so renaming a code changes nothing. When no earlier form has a question of this type, the select says so (*No earlier
+  form has a Text question*) and Question and Mode are off (P20). *Mode*: **Starting value** — a new entry starts with that answer, and so does an
   edit where the question has none (blank, added later, or an entry the Schedule Solver created); the family can
   change it, and it is stored as the entry's own answer. An answer a show rule hides above is not filled in, nor a
   choice the question lacks (the editor names those choices). **Display only** (1.27.0): the family sees the
@@ -703,8 +719,9 @@ something else is refused, naming the other change.
   schedule's Team number field, the editor shows what families could do (redirect those emails; move their team),
   and so does the message after saving. The save goes through ([SECURITY.md](SECURITY.md#write-back)). The email
   template editor shows the same warning under such a recipient.
-- In the form's question list such a question carries a **Fill from \<form\>** chip (tooltip: the mode and the
-  question); one that no longer fits shows a red **Fill broken** chip with the reason.
+- In the form's question list such a question carries a **Prefill from \<form\>** chip (tooltip: the mode and the
+  question); one that no longer fits shows a red **Prefill broken** chip with the reason. The server's messages say
+  *Prefill* too (*Prefill of "…" (…): …*).
 - **Guards** (all refused with the questions named; the save dialog shows the refusal before saving), for show
   rules and Fill from alike (`DependencyCheck`): saving a rule or Fill from that does not fit; a show rule that depends on a Display only question (it depends on
   the question shown instead); changing the type of a question another fills from;

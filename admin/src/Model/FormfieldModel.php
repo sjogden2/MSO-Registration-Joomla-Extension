@@ -7,6 +7,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 
@@ -65,34 +66,54 @@ class FormfieldModel extends AdminModel
     }
 
     /**
-     * Get supported field types and their metadata.
+     * The question types in the Question Type list's groups and order (plan Phase 10, P27): group language key =>
+     * types. Rating is gone (P23); a stored or imported RATING question is refused.
+     */
+    public const GROUPS = [
+        'COM_REGFORMS_TYPE_GROUP_SHORT' => ['TEXT', 'PARAGRAPH_TEXT', 'EMAIL', 'PHONE', 'NUMBER'],
+        'COM_REGFORMS_TYPE_GROUP_CHOOSE' => ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'MULTI_COLUMN'],
+        'COM_REGFORMS_TYPE_GROUP_TOURNAMENT' => ['SCHEDULE'],
+        'COM_REGFORMS_TYPE_GROUP_DATETIME' => ['DATE', 'DATETIME', 'TIME', 'DURATION'],
+        'COM_REGFORMS_TYPE_GROUP_SCALES' => ['SCALE', 'RANK', 'GRID', 'CHECKBOX_GRID'],
+        'COM_REGFORMS_TYPE_GROUP_LAYOUT' => ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'],
+    ];
+
+    /** Types with nothing to answer: Required does not apply (P22; SubmissionValidator::DISPLAY_ONLY_TYPES). */
+    public const NO_ANSWER_TYPES = ['SECTION_HEADER', 'PAGE_BREAK', 'IMAGE', 'VIDEO'];
+
+    /**
+     * Supported question types and their metadata; the label is the type's name everywhere (COM_REGFORMS_TYPE_<TYPE>).
      */
     public static function getFieldTypes(): array
     {
-        return [
-            'TEXT' => ['label' => 'Text', 'hasOptions' => false],
-            'NUMBER' => ['label' => 'Number', 'hasOptions' => false],
-            'EMAIL' => ['label' => 'Email', 'hasOptions' => false],
-            'PHONE' => ['label' => 'Phone', 'hasOptions' => false],
-            'PARAGRAPH_TEXT' => ['label' => 'Paragraph Text', 'hasOptions' => false],
-            'MULTIPLE_CHOICE' => ['label' => 'Multiple Choice', 'hasOptions' => true],
-            'CHECKBOX' => ['label' => 'Checkboxes', 'hasOptions' => true],
-            'LIST' => ['label' => 'Dropdown', 'hasOptions' => true],
-            'MULTI_COLUMN' => ['label' => 'Dropdown (Several Columns)', 'hasOptions' => false, 'hasTable' => true],
-            'RANK' => ['label' => 'Rank (Sortable)', 'hasOptions' => true],
-            'GRID' => ['label' => 'Grid (Radio)', 'hasOptions' => false, 'hasGrid' => true],
-            'CHECKBOX_GRID' => ['label' => 'Grid (Checkbox)', 'hasOptions' => false, 'hasGrid' => true],
-            'SCALE' => ['label' => 'Scale', 'hasOptions' => false, 'hasScale' => true],
-            'RATING' => ['label' => 'Rating', 'hasOptions' => false, 'hasScale' => true],
-            'DATE' => ['label' => 'Date', 'hasOptions' => false],
-            'DATETIME' => ['label' => 'Date & Time', 'hasOptions' => false],
-            'TIME' => ['label' => 'Time', 'hasOptions' => false],
-            'DURATION' => ['label' => 'Duration', 'hasOptions' => false],
-            'SECTION_HEADER' => ['label' => 'Section Header', 'hasOptions' => false, 'isDisplay' => true],
-            'PAGE_BREAK' => ['label' => 'Page Break', 'hasOptions' => false, 'isDisplay' => true],
-            'IMAGE' => ['label' => 'Image', 'hasOptions' => false, 'isMedia' => true],
-            'VIDEO' => ['label' => 'Video', 'hasOptions' => false, 'isMedia' => true],
-            'SCHEDULE' => ['label' => 'Schedule', 'hasOptions' => false, 'hasSchedule' => true],
+        $types = [
+            'TEXT' => ['hasOptions' => false],
+            'NUMBER' => ['hasOptions' => false],
+            'EMAIL' => ['hasOptions' => false],
+            'PHONE' => ['hasOptions' => false],
+            'PARAGRAPH_TEXT' => ['hasOptions' => false],
+            'MULTIPLE_CHOICE' => ['hasOptions' => true],
+            'CHECKBOX' => ['hasOptions' => true],
+            'LIST' => ['hasOptions' => true],
+            'MULTI_COLUMN' => ['hasOptions' => false, 'hasTable' => true],
+            'RANK' => ['hasOptions' => true],
+            'GRID' => ['hasOptions' => false, 'hasGrid' => true],
+            'CHECKBOX_GRID' => ['hasOptions' => false, 'hasGrid' => true],
+            'SCALE' => ['hasOptions' => false, 'hasScale' => true],
+            'DATE' => ['hasOptions' => false],
+            'DATETIME' => ['hasOptions' => false],
+            'TIME' => ['hasOptions' => false],
+            'DURATION' => ['hasOptions' => false],
+            'SECTION_HEADER' => ['hasOptions' => false, 'isDisplay' => true],
+            'PAGE_BREAK' => ['hasOptions' => false, 'isDisplay' => true],
+            'IMAGE' => ['hasOptions' => false, 'isMedia' => true],
+            'VIDEO' => ['hasOptions' => false, 'isMedia' => true],
+            'SCHEDULE' => ['hasOptions' => false, 'hasSchedule' => true],
         ];
+        foreach ($types as $type => &$meta) {
+            $meta = ['label' => Text::_('COM_REGFORMS_TYPE_' . $type)] + $meta;
+        }
+
+        return $types;
     }
 }

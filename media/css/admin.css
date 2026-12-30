@@ -423,3 +423,14 @@
 .rf-type-name {
     margin-inline-start: 0.25rem;
 }
+/* Question editor: Prefill and Conditional as parts of Advanced settings, each after a thin rule */
+.rf-advanced-part {
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rf-admin-border);
+}
+.rf-advanced-heading {
+    margin: 0 0 .25rem;
+    font-size: 1rem;
+    font-weight: 600;
+}

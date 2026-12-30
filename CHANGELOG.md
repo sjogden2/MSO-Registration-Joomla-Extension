@@ -2,6 +2,33 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.73.0] - Unreleased
+
+The question editor gets the editor layout of plan Phase 10 (N24) and its items of the clarity audit (P15, P19–P25,
+P27). `tech_docs/ADMIN.md` "Question Editor".
+
+### Changed
+- **Layout:** the **Question** section (Question Type, Label, Help Text, Required) and the type's own editors in the
+  main column; **Advanced settings** beside them with **Question Code** (was Field Code), **Prefill** and
+  **Conditional**, each always open under a thin rule (was two collapsed boxes with a title twice and a raw JSON box).
+  The toolbar says **Close**.
+- **Prefill** (was *Fill From an Earlier Form*; its *How* is now **Mode**) and **Conditional** (was *Show Only
+  When*), also in the form editor's chips (*Prefill from …*, *Prefill broken*) and in the messages that refuse a save.
+  When nothing on an earlier form fits, Prefill says so (*No earlier form has a Text question*) and is off; Condition and
+  Choice say *Choose a question first* until a question is chosen (P20).
+- **Question Type** in groups (P27): Short answer, Choose, Tournament, Date and time, Scales and grids (with Rank), Page
+  layout. *Multiple Choice* is now **Radio (single select)**, everywhere the type is named.
+- **Rating** is removed (P23): not offered, refused on save and in a definition import.
+- **Required** is not shown for Section Header, Page Break, Image and Video, which are saved not required (P22).
+- **Raw JSON** box removed (P25).
+- **Schedule timeslots** lose the **Day** input (P15; a stored day is kept); Time and Capacity are labelled; paste reads
+  Time and Capacity.
+- **Paste Options → Replace** with options listed asks first on the button (*Replace 4 options*) (P24); grid row and
+  column lists have labels.
+- **Help Text** says *Shown under the question on the form.*; the audience chips are gone from every editor (P10), and
+  `RegformsHelper::audienceLabel()` with them.
+- Every string of the question editor, its script and the multi-column editor comes from the language file.
+
 ## [1.72.0] - Unreleased
 
 The form editor gets the editor layout of plan Phase 10 (N24) and its items of the clarity audit (P10–P16).

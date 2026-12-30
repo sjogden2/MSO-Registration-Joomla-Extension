@@ -100,7 +100,7 @@ final class DependencyCheck
                 $problem = $this->fillProblem($field, $sourceId, $field['fill']['mode']);
                 if ($problem !== null) {
                     $out[] = ['field' => $id, 'kind' => 'fill', 'source' => $sourceId,
-                        'message' => 'Fill from of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem];
+                        'message' => 'Prefill of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem];
                 }
             }
         }
@@ -242,10 +242,10 @@ final class DependencyCheck
         }
         if ($source['type'] !== $field['type']) {
             return '"' . $source['label'] . '" is ' . self::article(self::typeLabel($source['type'])) . ' question and this one is '
-                . self::typeLabel($field['type']) . '; Fill from needs the same type.';
+                . self::typeLabel($field['type']) . '; Prefill needs the same type.';
         }
         if ($field['type'] === MultiColumn::TYPE && !FillFrom::sameColumns($field['table'] ?? [], $source['table'] ?? [])) {
-            return '"' . $source['label'] . '" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.';
+            return '"' . $source['label'] . '" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.';
         }
         if (!isset(FillFrom::MODES[$mode])) {
             return 'choose how it fills (' . implode(', ', array_map(fn ($m) => '"' . $m . '"', FillFrom::MODES)) . ').';

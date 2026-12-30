@@ -564,7 +564,7 @@ function collectErrors(page, sink) {
                     [(p) => p.locator('.option-row').nth(2).locator('button').click(),                                // remove L
                         async (p) => { await p.locator('#addOptionBtn').click(); await p.locator('.option-row .option-input').last().fill('L'); }],
                     [(p) => p.locator('#sortOptionsBtn').click(),                                                        // L, M, S
-                        async (p) => { await p.locator('#togglePasteBtn').click(); await p.fill('#pasteInput', 'S\t1\nM\nL'); await p.locator('#pasteReplaceBtn').click(); }],
+                        async (p) => { await p.locator('#togglePasteBtn').click(); await p.fill('#pasteInput', 'S\t1\nM\nL'); await p.locator('#pasteReplaceBtn').click(); await p.locator('#pasteReplaceBtn').click(); }],
                     [(p) => p.locator('.option-row .option-limit').nth(1).fill('4'), (p) => p.locator('.option-row .option-limit').nth(1).fill('0')],
                 ] },
                 { name: 'email template (TinyMCE body, recipients)', ctrl: 'emailtemplate', url: `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`, edits: [
@@ -814,9 +814,12 @@ function collectErrors(page, sink) {
         await apply();
         await admin.waitForSelector('.option-row');
         assert(json(await rows()) === json(sorted), 'after save: ' + json(await rows()));
-        // Replace restores the fixture's options
+        // Replace restores the fixture's options; with options listed it asks first, on the button (P24)
         await admin.locator('#togglePasteBtn').click();
         await admin.fill('#pasteInput', 'Ticket\t1\nNone');
+        await admin.locator('#pasteReplaceBtn').click();
+        assert(/^Replace 4 options$/.test((await admin.locator('#pasteReplaceBtn').innerText()).trim()) && await admin.locator('#pasteReplaceWarning').isVisible()
+            && await admin.locator('.option-row').count() === 4, 'Replace did not ask first: ' + await admin.locator('#pasteReplaceBtn').innerText());
         await admin.locator('#pasteReplaceBtn').click();
         await apply();
         await admin.waitForSelector('.option-row');
@@ -826,9 +829,10 @@ function collectErrors(page, sink) {
         // Schedule field: timeslot inputs keep their widths (stored rows and an added one)
         await admin.goto(`${A}&task=formfield.edit&id=${f.f_oral}&form_definition_id=${f.sched}`);
         await admin.locator('#addSchedTimeslotBtn').click();
-        const widths = await admin.$$eval('#schedTimeslotList .timeslot-row', (rs) => rs.map((r) => ['.ts-time', '.ts-capacity', '.ts-day']
+        const widths = await admin.$$eval('#schedTimeslotList .timeslot-row', (rs) => rs.map((r) => ['.ts-time', '.ts-capacity']
             .map((s) => Math.round(r.querySelector(s).getBoundingClientRect().width)).join()));
-        assert(widths.length >= 2 && widths.every((w) => w === '140,100,120'), 'timeslot input widths: ' + json(widths));
+        assert(widths.length >= 2 && widths.every((w) => w === '140,100'), 'timeslot input widths: ' + json(widths));
+        assert(await admin.locator('#schedTimeslotList .ts-day').count() === 0, 'a Day input (P15)');
         await toolbar('formfield.cancel');
 
         // Email template: recipients load and Add Recipient adds a row; an unknown placeholder blocks Save
@@ -967,7 +971,7 @@ function collectErrors(page, sink) {
             assert(r.title, 'row without a title: ' + json(r));
             assert(!r.chips.some((c) => constant.test(c)), 'chip shows a stored value, not a word: ' + json(r));
         }
-        assert(fields.some((r) => r.chips[0] === 'Multiple Choice'), 'field type label missing: ' + json(fields.map((r) => r.chips)));
+        assert(fields.some((r) => r.chips[0] === 'Radio (single select)'), 'field type label missing: ' + json(fields.map((r) => r.chips)));
         const team = templates.find((r) => r.title === 'Updated [[team-number]]');
         assert(team && json(team.chips) === '["On Edit","Enabled"]', 'template row chips: ' + json(team));
         const heights = new Set([...fields, ...templates].map((r) => r.h));
@@ -1151,6 +1155,7 @@ function collectErrors(page, sink) {
         await admin.locator('#togglePasteBtn').click();
         await admin.fill('#pasteInput', `${tricky}\t3`);
         await admin.locator('#pasteReplaceBtn').click();
+        await admin.locator('#pasteReplaceBtn').click();   // P24: the second click replaces the options listed
         await check('option paste', await values('.option-row', ['.option-input', '.option-limit']), [[tricky, '3']]);
         await toolbar('formfield.cancel');
 
@@ -1159,7 +1164,8 @@ function collectErrors(page, sink) {
         await admin.locator('#toggleSchedPasteBtn').click();
         await admin.fill('#schedPasteInput', `09:30\t2\t${tricky}`);
         await admin.locator('#schedPasteReplaceBtn').click();
-        await check('schedule timeslot paste', await values('#schedTimeslotList .timeslot-row', ['.ts-time', '.ts-capacity', '.ts-day']), [['09:30', '2', tricky]]);
+        // P15: Time and Capacity; a third column is not read (no Day)
+        await check('schedule timeslot paste', await values('#schedTimeslotList .timeslot-row', ['.ts-time', '.ts-capacity']), [['09:30', '2']]);
         await toolbar('formfield.cancel');
     });
 
@@ -1362,9 +1368,9 @@ function collectErrors(page, sink) {
         try {
             await admin.goto(`${A}&task=tournament.edit&id=${x.t}`);
             assert(await admin.locator('#jform_description').count() === 0 && await shown('#jform_notes'), 'tournament notes');
-            // The question editor keeps its help-text chip until its own redesign
+            // The question editor: no chip; the Help Text's help says where it shows
             await admin.goto(`${A}&task=formfield.edit&id=${x.f_number}&form_definition_id=${x.team}`);
-            assert(await admin.locator('#jform_help_text-lbl .rf-audience').innerText() === 'Shown to families', 'help text');
+            assert(await admin.locator('#adminForm .rf-audience').count() === 0 && /Shown under the question on the form/.test(await admin.locator('#jform_help_text-desc, #jform_help_text + .form-text, .control-group:has(#jform_help_text) .form-text').first().innerText()), 'help text');
             await admin.goto(`${A}&task=formdefinition.edit&id=${x.team}`);
             assert(await shown('#jform_description') && await shown('#jform_notes') && await admin.locator('#adminForm .rf-audience').count() === 0, 'division');
             await admin.goto(`${A}&task=formdefinition.edit&id=${x.student}`);
@@ -1508,7 +1514,6 @@ function collectErrors(page, sink) {
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--rules-fixture', 'editor']).toString());
         const stored = () => JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--field-config', String(x.f_photo_name)]).toString());
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
-        assert(await admin.locator('#showRuleDetails').evaluate((d) => d.open), 'section closed for a question with a rule');
         assert(await admin.inputValue('#showRuleSource') === String(x.f_photo), 'stored question not selected');
         const groups = await admin.locator('#showRuleSource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
         assert(JSON.stringify(groups) === JSON.stringify(['Rules Permission', 'Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
@@ -1568,7 +1573,6 @@ function collectErrors(page, sink) {
         const fill = (id) => JSON.parse(run(['--field-config', String(id)])).fillFrom;
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
         await admin.goto(`${A}&task=formfield.edit&id=${x.p_student}&form_definition_id=${x.perm}`);
-        assert(await admin.locator('#fillFromDetails').evaluate((d) => d.open), 'section closed for a question with Fill from');
         assert(await admin.inputValue('#fillFromSource') === String(x.f_student), 'stored question not selected');
         const groups = await admin.locator('#fillFromSource optgroup').evaluateAll((gs) => gs.map((g) => g.label));
         assert(JSON.stringify(groups) === JSON.stringify(['Rules Student', 'Rules Team']), 'groups: ' + groups.join(' | '));
@@ -1587,7 +1591,7 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
         const alerts = await admin.evaluate(() => window.__alerts);
-        assert(alerts.some((a) => a.includes('Fill from: that question is not available')), 'Save not blocked: ' + JSON.stringify(alerts));
+        assert(alerts.some((a) => a.includes('Prefill: that question is not available')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
         await admin.goto(`${A}&task=formfield.edit&id=${x.p_student}&form_definition_id=${x.perm}`);
         await admin.selectOption('#fillFromSource', '');
@@ -2066,11 +2070,11 @@ function collectErrors(page, sink) {
         const optionTexts = (sel) => admin.locator(sel).evaluate((s) => Array.from(s.options).map((o) => o.textContent));
         const saveAndWait = (task) => Promise.all([admin.waitForNavigation(), admin.evaluate((t) => { Joomla.submitbutton(t); }, task)]);
 
-        // SCHEDULE field: stored "Oral argument" (not a choice) shown flagged; the raw JSON is under a closed Advanced
+        // SCHEDULE field: stored "Oral argument" (not a choice) shown flagged; no raw JSON box (P25)
         await admin.goto(`${A}&task=formfield.edit&id=${x.f_oral}&form_definition_id=${x.sched}`);
         assert(json(await optionTexts('#schedEventFullName')) === json(['— Select event —', '⚠ Oral argument (not a choice)', 'Oral Argument', 'Written Advocacy', 'Rocks']), 'field options: ' + json(await optionTexts('#schedEventFullName')));
         assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 1, 'no chip on the stale name');
-        assert(!(await admin.locator('details#rawConfigDetails').evaluate((d) => d.open)) && !(await admin.locator('#jform_field_config').isVisible()), 'raw JSON not collapsed');
+        assert(await admin.locator('#rawConfigDetails').count() === 0 && await admin.locator('#jform_field_config').getAttribute('type') === 'hidden', 'raw JSON box shown');
         await admin.fill('#jform_label', 'Oral (edited)');
         let alerts = await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); return window.__alerts; });
         assert(alerts.length === 1 && alerts[0].includes('Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events".'), 'field save not blocked: ' + json(alerts));
@@ -2461,6 +2465,42 @@ function collectErrors(page, sink) {
             await admin.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
             await admin.goto(`${A}&view=tournaments`).catch(() => {});
             cli('delete');
+        }
+    });
+
+    await test('admin: N24 question editor: Prefill off when nothing fits, Conditional asks for a question first (P20); Required leaves for a section header and Display only (P22); a Schedule timeslot keeps its stored day without a Day input (P15)', async () => {
+        const php = (...args) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), ...args]).toString();
+        const x = JSON.parse(php('--n51-fixture', 'n24q'));
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        const shown = (sel) => admin.locator(sel).isVisible();
+        try {
+            php('--field-config', String(x.relay), JSON.stringify({ fullName: 'Relay', abbreviation: 'R', length: 30, passingTime: 0, timeslots: [{ day: 'Sat', startTime: '09:00', capacity: 2 }] }));
+            // A new question on the division: no form above it, so nothing to prefill from
+            await admin.goto(`${A}&task=formfield.add&form_definition_id=${x.team}`);
+            assert(await admin.locator('#fillFromSource').isDisabled() && /^No earlier form has a Text question$/.test(await admin.locator('#fillFromSource option:checked').innerText())
+                && await admin.locator('#fillFromMode').isDisabled(), 'Prefill not off: ' + await admin.locator('#fillFromSource option:checked').innerText());
+            assert(await admin.locator('#showRuleOp').isDisabled() && await admin.locator('#showRuleOp option:checked').innerText() === 'Choose a question first'
+                && await admin.locator('#showRuleValue option:checked').innerText() === 'Choose a question first', 'Conditional does not ask for a question first');
+            assert(await shown('#requiredGroup'), 'Required hidden for Text');
+            await admin.selectOption('#jform_field_type', 'SECTION_HEADER');
+            assert(!await shown('#requiredGroup'), 'Required shown for a section header');
+            await admin.selectOption('#jform_field_type', 'TEXT');
+            assert(await shown('#requiredGroup'), 'Required not back');
+            await toolbar('formfield.cancel');
+
+            // The schedule question: Time and Capacity labelled, no Day; a save after another change keeps the stored day
+            await admin.goto(`${A}&task=formfield.edit&id=${x.relay}&form_definition_id=${x.sched}`);
+            const row = admin.locator('#schedTimeslotList .timeslot-row').first();
+            assert(await row.locator('.ts-day').count() === 0 && await row.getAttribute('data-day') === 'Sat' && await row.locator('.ts-capacity').getAttribute('aria-label') === 'Capacity', 'timeslot row');
+            await admin.locator('#addSchedTimeslotBtn').click();
+            await admin.locator('#schedTimeslotList .timeslot-row').last().locator('.ts-time').fill('09:30');
+            await toolbar('formfield.apply');
+            const slots = JSON.parse(php('--field-config', String(x.relay))).timeslots;
+            assert(JSON.stringify(slots) === JSON.stringify([{ day: 'Sat', startTime: '09:00', capacity: 2 }, { day: '', startTime: '09:30', capacity: 1 }]), 'saved slots: ' + JSON.stringify(slots));
+            await toolbar('formfield.cancel');
+        } finally {
+            await admin.goto(`${A}&view=tournaments`).catch(() => {});
+            php('--n51-fixture', 'n24q', 'delete');
         }
     });
 
@@ -3375,13 +3415,13 @@ function collectErrors(page, sink) {
         };
         await admin.goto(`${A}&task=formfield.edit&id=${x.f_note}&form_definition_id=${x.team}`);
         assert(await admin.locator('#showRuleColumnWrap').isVisible() && await admin.inputValue('#showRuleColumn') === '3' && await admin.inputValue('#showRuleValue') === 'Alternate', 'stored rule not shown');
-        assert(json(await admin.locator('#showRuleColumn option').allInnerTexts()) === json(['— Select column —', 'School Name', 'Team Number', 'Main/Alternate']), 'columns');
+        assert(json(await admin.locator('#showRuleColumn option').allInnerTexts()) === json(['— Choose a column —', 'School Name', 'Team Number', 'Main/Alternate']), 'columns');
         assert(json(await admin.locator('#showRuleOp option').allInnerTexts()) === json(['is', 'is not']), 'conditions');
         assert(json(await values()) === json(['', 'Main', 'Alternate']), 'values: ' + json(await values()));
         await admin.selectOption('#showRuleColumn', '1');
         assert(json(await values()) === json(['', 'Oakbrook', 'Oakbrook Second', 'Lakeview']), 'school values: ' + json(await values()));
         await admin.selectOption('#showRuleColumn', '');
-        assert((await tryApply()).some((a) => a.includes('Show only when: choose the column it depends on.')), 'Save not blocked without a column');
+        assert((await tryApply()).some((a) => a.includes('Conditional: choose the column it depends on.')), 'Save not blocked without a column');
         await admin.selectOption('#showRuleColumn', '1');
         await admin.selectOption('#showRuleOp', 'is_not');
         await admin.selectOption('#showRuleValue', 'Lakeview');
@@ -3394,7 +3434,7 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#showRuleColumnWrap .rf-rule-missing').count() === 1, 'no Not available chip on the column');
         await admin.fill('#jform_help_text', 'changed');   // the save checks run on a changed form
         const goneAlerts = await tryApply();
-        assert(goneAlerts.some((a) => a.includes('Show only when: the column it depends on is no longer in that question. Choose another.')), 'Save not blocked with a column that is gone: ' + json(goneAlerts));
+        assert(goneAlerts.some((a) => a.includes('Conditional: the column it depends on is no longer in that question. Choose another.')), 'Save not blocked with a column that is gone: ' + json(goneAlerts));
         await admin.selectOption('#showRuleSource', '');
         assert(!(await admin.locator('#showRuleColumnWrap').isVisible()), 'Column shown without a multi-column question');
         await toolbar('formfield.cancel');
@@ -3425,7 +3465,6 @@ function collectErrors(page, sink) {
         const x = JSON.parse(run(['--mc-fill-fixture', 'browser-fill']));
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
         await admin.goto(`${A}&task=formfield.edit&id=${x.f_again}&form_definition_id=${x.linked}`);
-        await admin.locator('#fillFromDetails summary').click();
         const offered = await admin.locator('#fillFromSource option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
         assert(JSON.stringify(offered) === JSON.stringify([String(x.f_team)]), 'offered: ' + JSON.stringify(offered));
         await admin.selectOption('#fillFromSource', String(x.f_team));
@@ -3438,7 +3477,7 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
         const alerts = await admin.evaluate(() => window.__alerts);
-        assert(alerts.some((a) => a.includes('Fill from: "Team" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
+        assert(alerts.some((a) => a.includes('Prefill: "Team" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
     });
 

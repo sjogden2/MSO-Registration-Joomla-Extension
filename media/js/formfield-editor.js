@@ -1,9 +1,20 @@
 /**
- * Field editor (admin formfield edit page): type-specific sections, the options list with capacity
- * limits, paste from spreadsheet, schedule timeslots, and serialising them into jform[options] and
- * jform[field_config] before submit. Data from PHP: Joomla.getOptions('com_regforms.formfield').
+ * Question editor (admin formfield edit page): type-specific sections, the options list with capacity
+ * limits, paste from spreadsheet, schedule timeslots, Prefill and Conditional, and serialising them into jform[options]
+ * and jform[field_config] before submit. Data from PHP: Joomla.getOptions('com_regforms.formfield'); every string from
+ * the language file (Text::script in the view).
  */
 document.addEventListener('DOMContentLoaded', function() {
+    /** A language string with %s / %d / %1$s filled in. */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
+    /** KEY_1 for one, KEY otherwise; the count filled in. */
+    function plural(key, n) {
+        return t(n === 1 ? key + '_1' : key, n);
+    }
+
     const fieldTypeSelect = document.getElementById('jform_field_type');
     const optionsSection = document.getElementById('optionsSection');
     const numberSection = document.getElementById('numberSection');
@@ -14,6 +25,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const optionsList = document.getElementById('optionsList');
     const optionsTextarea = document.getElementById('jform_options');
     const configTextarea = document.getElementById('jform_field_config');
+
+    // P22: Required does not apply to a type with nothing to answer
+    const NO_ANSWER = (Joomla.getOptions('com_regforms.formfield') || {}).noAnswerTypes || [];
+    const noAnswer = () => NO_ANSWER.includes(fieldTypeSelect.value);
 
     // Existing option limits (Formfield HtmlView)
     const existingOptionLimits = (Joomla.getOptions('com_regforms.formfield') || {}).optionLimits || {};
@@ -26,13 +41,13 @@ document.addEventListener('DOMContentLoaded', function() {
         schedEventSelect.addEventListener('change', function() { RegForms.EventNames.flag(schedEventSelect); });
         RegForms.DirtyForm.addCheck(function() {
             if (fieldTypeSelect.value !== 'SCHEDULE') return [];
-            const p = RegForms.EventNames.problem(schedEventSelect.value, scheduleEvents, 'Full Event Name')
-                || RegForms.EventNames.passingProblem(document.getElementById('schedEventPassing').value, 'Passing Time');
+            const p = RegForms.EventNames.problem(schedEventSelect.value, scheduleEvents, t('COM_REGFORMS_Q_SCHED_FULL_NAME'))
+                || RegForms.EventNames.passingProblem(document.getElementById('schedEventPassing').value, t('COM_REGFORMS_Q_SCHED_PASSING'));
             return p ? [p] : [];
         });
     }
 
-    // --- Show only when (#6): source question, condition, choice; stored in field_config.showWhen ---
+    // --- Conditional (#6; was Show only when): source question, condition, choice; stored in field_config.showWhen ---
     // A stored rule that no longer fits (its question or choice is gone) stays selected, flagged, and blocks Save.
     const showRule = (Joomla.getOptions('com_regforms.formfield') || {}).showRule || { rule: null, sources: [], ops: {} };
     const ruleSource = document.getElementById('showRuleSource');
@@ -74,8 +89,15 @@ document.addEventListener('DOMContentLoaded', function() {
             opt.textContent = showRule.ops[op] || op;
             ruleOp.appendChild(opt);
         });
+        if (!source) {
+            // P20: nothing to choose until a question is chosen, and the select says so
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = t('COM_REGFORMS_Q_COND_CHOOSE_FIRST');
+            ruleOp.appendChild(opt);
+        }
         if (current && source && !source.ops.includes(current)) {
-            const opt = flagged((showRule.ops[current] || current) + ' (does not fit this question)');
+            const opt = flagged(t('COM_REGFORMS_Q_COND_OP_MISFIT', showRule.ops[current] || current));
             opt.value = current;
             ruleOp.insertBefore(opt, ruleOp.firstChild);
         }
@@ -94,7 +116,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!multi) return;
         const blank = document.createElement('option');
         blank.value = '';
-        blank.textContent = '— Select column —';
+        blank.textContent = t('COM_REGFORMS_Q_COND_SELECT_COLUMN');
         ruleColumn.appendChild(blank);
         source.columns.forEach((c) => {
             const opt = document.createElement('option');
@@ -103,12 +125,12 @@ document.addEventListener('DOMContentLoaded', function() {
             ruleColumn.appendChild(opt);
         });
         if (current && !source.columns.some((c) => String(c.id) === String(current))) {
-            const opt = flagged('A column that is no longer in this question');
+            const opt = flagged(t('COM_REGFORMS_Q_COND_COLUMN_GONE'));
             opt.value = current;
             ruleColumn.insertBefore(opt, blank.nextSibling);
         }
         ruleColumn.value = current ? String(current) : '';
-        flagSelect(ruleColumn, 'Not available', 'The column was removed from the question. Choose another.');
+        flagSelect(ruleColumn, t('COM_REGFORMS_Q_NOT_AVAILABLE'), t('COM_REGFORMS_Q_COND_COLUMN_GONE_TITLE'));
     }
 
     function fillRuleValues(source, current) {
@@ -120,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!multi) {
             const blank = document.createElement('option');
             blank.value = '';
-            blank.textContent = source ? '— Select choice —' : '';
+            blank.textContent = t(source ? 'COM_REGFORMS_Q_COND_SELECT_CHOICE' : 'COM_REGFORMS_Q_COND_CHOOSE_FIRST');
             ruleValue.appendChild(blank);
         }
         valuesOf(source).forEach((o) => {
@@ -131,7 +153,7 @@ document.addEventListener('DOMContentLoaded', function() {
             ruleValue.appendChild(opt);
         });
         chosen.filter((c) => !valuesOf(source).includes(c)).forEach((c) => {
-            const opt = flagged(c + (source && source.columns ? ' (not in this column)' : ' (not a choice)'));
+            const opt = flagged(t(source && source.columns ? 'COM_REGFORMS_Q_COND_NOT_IN_COLUMN' : 'COM_REGFORMS_Q_COND_NOT_A_CHOICE', c));
             opt.value = c;
             opt.selected = true;
             ruleValue.insertBefore(opt, ruleValue.firstChild && !multi ? ruleValue.firstChild.nextSibling : ruleValue.firstChild);
@@ -151,8 +173,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (missing && !chip) {
             chip = document.createElement('span');
             chip.className = 'badge rf-chip rf-error mt-1 rf-rule-missing';
-            chip.textContent = 'Not a choice';
-            chip.title = 'The question it depends on has no such choice any more. Pick one of its choices.';
+            chip.textContent = t('COM_REGFORMS_Q_NOT_A_CHOICE');
+            chip.title = t('COM_REGFORMS_Q_NOT_A_CHOICE_TITLE');
             wrap.appendChild(chip);
         } else if (!missing && chip) {
             chip.remove();
@@ -167,7 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ruleSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = showRule.sources.length ? '— Always shown (no rule) —' : '— Always shown (no choice question to depend on) —';
+        none.textContent = t(showRule.sources.length ? 'COM_REGFORMS_Q_COND_NONE' : 'COM_REGFORMS_Q_COND_NONE_EMPTY');
         ruleSource.appendChild(none);
         const groups = {};
         showRule.sources.forEach((s) => {
@@ -182,12 +204,12 @@ document.addEventListener('DOMContentLoaded', function() {
             groups[s.form].appendChild(opt);
         });
         if (stored && !sourceById(stored)) {
-            const opt = flagged('A question that is not available (deleted, moved to a form below, or it depends on this one)');
+            const opt = flagged(t('COM_REGFORMS_Q_COND_SOURCE_GONE'));
             opt.value = stored;
             ruleSource.insertBefore(opt, none.nextSibling);
         }
         ruleSource.value = stored;
-        flagSelect(ruleSource, 'Not available', 'Rules can depend on choice questions of this form or of a form above it, except one whose own rule depends on this question.');
+        flagSelect(ruleSource, t('COM_REGFORMS_Q_NOT_AVAILABLE'), t('COM_REGFORMS_Q_COND_SOURCE_GONE_TITLE'));
         fillRuleOps(sourceById(stored), rule.op || '');
         fillRuleColumns(sourceById(stored), rule.column || '');
         fillRuleValues(sourceById(stored), rule.value || '');
@@ -201,13 +223,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         ruleSource.addEventListener('change', () => {
             const source = sourceById(ruleSource.value);
-            flagSelect(ruleSource, 'Not available', '');
+            flagSelect(ruleSource, t('COM_REGFORMS_Q_NOT_AVAILABLE'), '');
             fillRuleOps(source, source ? source.ops[0] : '');
             fillRuleColumns(source, '');
             fillRuleValues(source, '');
         });
         ruleColumn.addEventListener('change', () => {
-            flagSelect(ruleColumn, 'Not available', '');
+            flagSelect(ruleColumn, t('COM_REGFORMS_Q_NOT_AVAILABLE'), '');
             fillRuleValues(sourceById(ruleSource.value), '');
         });
         ruleValue.addEventListener('change', flagRuleValues);
@@ -216,18 +238,17 @@ document.addEventListener('DOMContentLoaded', function() {
         RegForms.DirtyForm.addCheck(function() {
             if (!ruleSource.value) return [];
             const missing = (s) => !!(s.options[s.selectedIndex] && s.options[s.selectedIndex].dataset.missing);
-            if (missing(ruleSource)) return ['Show only when: the question it depends on is not available. Choose another or "Always shown".'];
-            if (missing(ruleOp)) return ['Show only when: choose a condition that fits the question.'];
+            if (missing(ruleSource)) return [t('COM_REGFORMS_Q_COND_ERR_SOURCE')];
+            if (missing(ruleOp)) return [t('COM_REGFORMS_Q_COND_ERR_OP')];
             const source = sourceById(ruleSource.value);
             if (source && source.columns) {
-                if (!ruleColumn.value) return ['Show only when: choose the column it depends on.'];
-                if (missing(ruleColumn)) return ['Show only when: the column it depends on is no longer in that question. Choose another.'];
+                if (!ruleColumn.value) return [t('COM_REGFORMS_Q_COND_ERR_COLUMN')];
+                if (missing(ruleColumn)) return [t('COM_REGFORMS_Q_COND_ERR_COLUMN_GONE')];
             }
             const values = ruleValues();
-            if (!values.length) return ['Show only when: choose the choice it depends on, or "Always shown".'];
+            if (!values.length) return [t('COM_REGFORMS_Q_COND_ERR_VALUE')];
             const gone = Array.from(ruleValue.selectedOptions).find((o) => o.dataset.missing);
-            if (gone) return [source && source.columns ? 'Show only when: "' + gone.value + '" is not in that column. Choose one of its values.'
-                : 'Show only when: "' + gone.value + '" is not a choice of that question. Choose one of its choices.'];
+            if (gone) return [t(source && source.columns ? 'COM_REGFORMS_Q_COND_ERR_NOT_IN_COLUMN' : 'COM_REGFORMS_Q_COND_ERR_NOT_A_CHOICE', gone.value)];
             return [];
         });
     }
@@ -239,7 +260,7 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const existing = configTextarea.value.trim();
             if (existing) config = JSON.parse(existing);
-        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        } catch (e) { return; }   // not JSON: the server refuses it as before
         if (ruleSource.value) {
             config.showWhen = { fieldId: parseInt(ruleSource.value, 10), op: ruleOp.value, value: isSetOp() ? ruleValues() : (ruleValues()[0] || '') };
             if (sourceById(ruleSource.value)?.columns && ruleColumn.value) config.showWhen.column = parseInt(ruleColumn.value, 10);
@@ -251,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function() {
         configTextarea.value = JSON.stringify(config, null, 2);
     }
 
-    // --- Fill from (#79): field_config.fillFrom = {fieldId, mode} ---
+    // --- Prefill (#79; was Fill from): field_config.fillFrom = {fieldId, mode} ---
     // The questions of the earlier forms of this question's type; a stored one that is not among them (deleted, moved,
     // another type) stays selected, flagged, and blocks Save.
     const fillData = (Joomla.getOptions('com_regforms.formfield') || {}).fillFrom || { fill: null, sources: [], modes: {} };
@@ -270,7 +291,9 @@ document.addEventListener('DOMContentLoaded', function() {
         fillSource.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = offered.length ? '— No Fill from —' : '— No Fill from (no question of this type on an earlier form) —';
+        // P20: nothing on an earlier form fits: the select says so and is off (a stored one that no longer fits stays, flagged)
+        const typeName = fieldTypeSelect.options[fieldTypeSelect.selectedIndex]?.textContent.trim() || type;
+        none.textContent = offered.length ? t('COM_REGFORMS_Q_PREFILL_NONE') : t('COM_REGFORMS_Q_PREFILL_NONE_EMPTY', typeName);
         fillSource.appendChild(none);
         const groups = {};
         offered.forEach((s) => {
@@ -285,32 +308,33 @@ document.addEventListener('DOMContentLoaded', function() {
             groups[s.form].appendChild(opt);
         });
         if (current && !offered.some((s) => String(s.id) === current)) {
-            const opt = flagged('A question that is not available (deleted, not on an earlier form, another type, or itself filled from another form)');
+            const opt = flagged(t('COM_REGFORMS_Q_PREFILL_SOURCE_GONE'));
             opt.value = current;
             fillSource.insertBefore(opt, none.nextSibling);
         }
         fillSource.value = current;
-        flagSelect(fillSource, 'Not available', 'Fill from takes a question of the same type on a form above this one with a linked form on the way down.');
+        const nothing = !offered.length && !current;
+        fillSource.disabled = nothing;
+        fillMode.disabled = nothing;
+        flagSelect(fillSource, t('COM_REGFORMS_Q_NOT_AVAILABLE'), t('COM_REGFORMS_Q_PREFILL_SOURCE_GONE_TITLE'));
         fillModeChanged();
     }
 
-    const MODE_HELP = {
-        start: 'Starting value: a new entry starts with that answer, and so does an edit where this question has none. The family can change it; it is stored as this entry\'s own answer.',
-        display: 'Display only: the family sees the earlier form\'s current answer and cannot change it. Nothing is stored for this question; Required does not apply.',
-        writeback: 'Write back: the family sees the earlier form\'s current answer and can change it; saving changes the answer on the earlier form (one copy). It is checked as that question: its choices, settings and option limits apply, not this question\'s.',
-    };
+    const MODE_HELP = { start: 'COM_REGFORMS_Q_MODE_START_DESC', display: 'COM_REGFORMS_Q_MODE_DISPLAY_DESC', writeback: 'COM_REGFORMS_Q_MODE_WRITEBACK_DESC' };
     const requiredInputs = () => Array.from(document.querySelectorAll('input[name="jform[required]"]'));
 
     /** Help, the choices hint, Required (not for Display only) and the Write back warning follow the mode and question. */
     function fillModeChanged() {
         const active = !!fillSource.value;
-        document.getElementById('fillFromModeHelp').textContent = MODE_HELP[fillMode.value] || '';
+        document.getElementById('fillFromModeHelp').textContent = MODE_HELP[fillMode.value] ? t(MODE_HELP[fillMode.value]) : '';
         const display = active && fillMode.value === 'display';
         requiredInputs().forEach((i) => {
             if (display && !i.dataset.fillDisabled) { i.dataset.fillDisabled = '1'; i.disabled = true; }
             if (!display && i.dataset.fillDisabled) { delete i.dataset.fillDisabled; i.disabled = false; }
         });
-        document.getElementById('fillFromRequiredNote')?.classList.toggle('regforms-hidden', !display);
+        // Display only: the Required switch makes way for the line saying it does not apply
+        document.getElementById('fillFromRequiredNote')?.classList.toggle('regforms-hidden', !display || noAnswer());
+        document.getElementById('requiredGroup')?.classList.toggle('regforms-hidden', display || noAnswer());
         const warning = active && fillMode.value === 'writeback' ? (fillData.warnings || {})[fillSource.value] || '' : '';
         const warn = document.getElementById('fillFromWarning');
         warn.textContent = warning;
@@ -326,8 +350,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // Display only and Write back use the earlier question's choices: nothing goes missing
         const missing = source && choice && !oneCopy() ? source.options.filter((o) => !own.includes(o)) : [];
         fillHint.textContent = missing.length
-            ? '"' + source.text.replace(/ \(.*\)$/, '') + '" has choices this question lacks (' + missing.map((m) => '"' + m + '"').join(', ')
-                + '): an answer with one of them is not filled in.'
+            ? t('COM_REGFORMS_Q_PREFILL_MISSING_CHOICES', source.label, missing.map((m) => '"' + m + '"').join(', '))
             : '';
         fillHint.classList.toggle('regforms-hidden', !missing.length);
     }
@@ -343,7 +366,7 @@ document.addEventListener('DOMContentLoaded', function() {
         fillSources();
         // The options list is built further down: check the choices once it is, and whenever it changes
         setTimeout(fillChoiceHint, 0);
-        fillSource.addEventListener('change', () => { flagSelect(fillSource, 'Not available', ''); fillModeChanged(); });
+        fillSource.addEventListener('change', () => { flagSelect(fillSource, t('COM_REGFORMS_Q_NOT_AVAILABLE'), ''); fillModeChanged(); });
         fillMode.addEventListener('change', fillSources);
         fieldTypeSelect.addEventListener('change', fillSources);
         const optionsListEl = document.getElementById('optionsList');
@@ -352,16 +375,16 @@ document.addEventListener('DOMContentLoaded', function() {
         RegForms.DirtyForm.addCheck(function() {
             const opt = fillSource.options[fillSource.selectedIndex];
             if (fillSource.value && opt && opt.dataset.missing) {
-                return ['Fill from: that question is not available. Choose a question of the same type on an earlier form, or "No Fill from".'];
+                return [t('COM_REGFORMS_Q_PREFILL_ERR_SOURCE')];
             }
             // Multi-column questions (13b step 5c): the same column codes and the same key column, as the server checks
             const source = fillSourceById(fillSource.value);
             if (source && source.columns && mcEditor && fieldTypeSelect.value === 'MULTI_COLUMN') {
-                const t = mcEditor.table();
-                const codes = t.columns.map((c) => c.code).sort();
-                const key = (t.columns.find((c) => c.id === t.key) || {}).code || null;
+                const table = mcEditor.table();
+                const codes = table.columns.map((c) => c.code).sort();
+                const key = (table.columns.find((c) => c.id === table.key) || {}).code || null;
                 if (JSON.stringify(codes) !== JSON.stringify([...source.columns.codes].sort()) || key !== source.columns.key) {
-                    return ['Fill from: "' + source.label + '" has other columns; Fill from between multi-column questions needs the same column codes and the same key column.'];
+                    return [t('COM_REGFORMS_Q_PREFILL_ERR_COLUMNS', source.label)];
                 }
             }
             return [];
@@ -375,7 +398,7 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const existing = configTextarea.value.trim();
             if (existing) config = JSON.parse(existing);
-        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        } catch (e) { return; }   // not JSON: the server refuses it as before
         const id = parseInt(fillSource.value, 10);
         if (id) {
             config.fillFrom = { fieldId: id, mode: fillMode.value || 'start' };
@@ -408,15 +431,15 @@ document.addEventListener('DOMContentLoaded', function() {
             if (m.problem) {
                 const chip = document.createElement('span');
                 chip.className = 'badge rf-chip rf-error';
-                chip.textContent = 'Not available';
+                chip.textContent = t('COM_REGFORMS_Q_NOT_AVAILABLE');
                 chip.title = m.problem;
                 row.appendChild(chip);
             }
             const remove = document.createElement('button');
             remove.type = 'button';
             remove.className = 'btn btn-sm rf-btn-danger rf-icon-btn remove-shared-slot-btn';
-            remove.title = 'Stop sharing timeslots with this question';
-            remove.setAttribute('aria-label', 'Stop sharing timeslots with ' + m.text);
+            remove.title = t('COM_REGFORMS_Q_SHARED_REMOVE');
+            remove.setAttribute('aria-label', t('COM_REGFORMS_Q_SHARED_REMOVE_LABEL', m.text));
             remove.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
             remove.addEventListener('click', () => {
                 sharedMembers = sharedMembers.filter((x) => x !== m);
@@ -432,8 +455,7 @@ document.addEventListener('DOMContentLoaded', function() {
         sharedAdd.textContent = '';
         const none = document.createElement('option');
         none.value = '';
-        none.textContent = offered.length ? '— Share with a question of another form —'
-            : '— No question to share with (a schedule question of another division\'s self-schedule form, sharing with no other) —';
+        none.textContent = t(offered.length ? 'COM_REGFORMS_Q_SHARED_ADD' : 'COM_REGFORMS_Q_SHARED_NONE');
         sharedAdd.appendChild(none);
         const groups = {};
         offered.forEach((c) => {
@@ -453,9 +475,7 @@ document.addEventListener('DOMContentLoaded', function() {
         // The questions a save writes to (not one that is not available)
         const note = document.getElementById('sharedSlotsNote');
         const written = sharedMembers.filter((m) => !m.problem);
-        note.textContent = written.length
-            ? 'Shared with ' + written.map((m) => '"' + m.text + '"').join(', ') + ': saving changes their timeslots, length and Timeslot Use too.'
-            : '';
+        note.textContent = written.length ? t('COM_REGFORMS_Q_SHARED_NOTE', written.map((m) => '"' + m.text + '"').join(', ')) : '';
         note.classList.toggle('regforms-hidden', !written.length);
     }
 
@@ -488,7 +508,7 @@ document.addEventListener('DOMContentLoaded', function() {
         try {
             const existing = configTextarea.value.trim();
             if (existing) config = JSON.parse(existing);
-        } catch (e) { return; }   // invalid raw JSON: the server refuses it as before
+        } catch (e) { return; }   // not JSON: the server refuses it as before
         if (fieldTypeSelect.value === 'SCHEDULE' && sharedMembers.length) {
             config.sharedWith = sharedMembers.map((m) => m.id);
         } else if ('sharedWith' in config) {
@@ -538,7 +558,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const choiceTypes = ['MULTIPLE_CHOICE', 'CHECKBOX', 'LIST', 'RANK'];
     const numberTypes = ['NUMBER'];
     const gridTypes = ['GRID', 'CHECKBOX_GRID'];
-    const scaleTypes = ['SCALE', 'RATING'];
+    const scaleTypes = ['SCALE'];
     const mediaTypes = ['IMAGE', 'VIDEO'];
     const scheduleTypes = ['SCHEDULE'];
     const tableTypes = ['MULTI_COLUMN'];
@@ -553,6 +573,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // Required follows the type in fillModeChanged() (Prefill's sources follow the type too)
     function showTypeEditors(type) {
         document.getElementById('tableColumnsSection')?.classList.toggle('regforms-hidden', !tableTypes.includes(type));
         document.getElementById('tableRowsSection')?.classList.toggle('regforms-hidden', !tableTypes.includes(type));
@@ -584,14 +605,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const handle = document.createElement('span');
         handle.className = 'drag-handle' + (locked ? ' regforms-hidden' : '');
-        handle.title = 'Drag to reorder';
+        handle.title = t('COM_REGFORMS_TREE_DRAG');
         handle.innerHTML = '&#x2630;';
 
         const input = document.createElement('input');
         input.type = 'text';
         input.className = 'form-control form-control-sm option-input';
         input.value = value || '';
-        input.placeholder = 'Option text';
+        input.placeholder = t('COM_REGFORMS_Q_OPTION_TEXT');
+        input.setAttribute('aria-label', t('COM_REGFORMS_Q_OPTION_TEXT'));
 
         const limitInput = document.createElement('input');
         limitInput.type = 'number';
@@ -599,13 +621,14 @@ document.addEventListener('DOMContentLoaded', function() {
         limitInput.value = (limit !== undefined && limit !== null) ? limit : 0;
         limitInput.min = 0;
         limitInput.placeholder = '0';
-        limitInput.title = 'Capacity limit (0 = unlimited)';
+        limitInput.title = t('COM_REGFORMS_Q_OPTION_LIMIT');
+        limitInput.setAttribute('aria-label', t('COM_REGFORMS_Q_OPTION_LIMIT'));
 
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'btn btn-sm rf-btn-danger rf-icon-btn';
-        removeBtn.title = 'Remove option';
-        removeBtn.setAttribute('aria-label', 'Remove option');
+        removeBtn.title = t('COM_REGFORMS_Q_REMOVE_OPTION');
+        removeBtn.setAttribute('aria-label', t('COM_REGFORMS_Q_REMOVE_OPTION'));
         removeBtn.innerHTML = '<span class="icon-trash" aria-hidden="true"></span>';
         removeBtn.onclick = function() { row.remove(); };
 
@@ -660,6 +683,31 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Paste from spreadsheet ---
     function togglePastePanel() {
         document.getElementById('pastePanel').classList.toggle('regforms-hidden');
+        resetReplace();
+    }
+
+    // P24: Replace with options already listed asks first, on the button itself: the first click says how many go,
+    // the second replaces them
+    const replaceBtn = document.getElementById('pasteReplaceBtn');
+    const replaceWarning = document.getElementById('pasteReplaceWarning');
+    function resetReplace() {
+        delete replaceBtn.dataset.armed;
+        replaceBtn.querySelector('.rf-btn-text').textContent = t('COM_REGFORMS_FD_PASTE_REPLACE');
+        replaceBtn.classList.replace('btn-danger', 'btn-primary');
+        replaceWarning.classList.add('regforms-hidden');
+    }
+    function replaceClicked() {
+        const listed = Array.from(optionsList.querySelectorAll('.option-input')).filter((i) => i.value.trim() !== '').length;
+        if (listed && !replaceBtn.dataset.armed && document.getElementById('pasteInput').value.trim()) {
+            replaceBtn.dataset.armed = '1';
+            replaceBtn.querySelector('.rf-btn-text').textContent = plural('COM_REGFORMS_Q_REPLACE_N', listed);
+            replaceBtn.classList.replace('btn-primary', 'btn-danger');
+            replaceWarning.textContent = plural('COM_REGFORMS_Q_REPLACE_WARNING', listed);
+            replaceWarning.classList.remove('regforms-hidden');
+            return;
+        }
+        importPastedOptions(false);
+        resetReplace();
     }
 
     function importPastedOptions(append) {
@@ -732,7 +780,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('sortOptionsBtn').addEventListener('click', sortOptionsAlphabetically);
     document.getElementById('togglePasteBtn').addEventListener('click', togglePastePanel);
     document.getElementById('pasteCancelBtn').addEventListener('click', togglePastePanel);
-    document.getElementById('pasteReplaceBtn').addEventListener('click', function() { importPastedOptions(false); });
+    replaceBtn.addEventListener('click', replaceClicked);
+    document.getElementById('pasteInput').addEventListener('input', resetReplace);
     document.getElementById('pasteAppendBtn').addEventListener('click', function() { importPastedOptions(true); });
 
     // --- Load existing options with limits ---
@@ -889,7 +938,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const timeslots = [];
             document.querySelectorAll('#schedTimeslotList .timeslot-row').forEach(function(row) {
-                const day = row.querySelector('.ts-day')?.value?.trim() || '';
+                const day = (row.dataset.day || '').trim();   // P15: no Day input; a stored day is kept
                 const time = row.querySelector('.ts-time')?.value?.trim() || '';
                 const capRaw = parseInt(row.querySelector('.ts-capacity')?.value, 10);
                 const capacity = Number.isNaN(capRaw) || capRaw < 0 ? 1 : capRaw;
@@ -910,19 +959,14 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Schedule timeslot row management ---
+    /** A timeslot row from the page's template (P15: no Day input; a stored day stays in data-day). */
     function createSchedTimeslotRow(day, time, capacity) {
-        const row = document.createElement('div');
-        row.className = 'timeslot-row rf-dense-row';
-        row.innerHTML = `
-            <input type="time" class="form-control form-control-sm ts-time ts-time-input">
-            <input type="number" class="form-control form-control-sm ts-capacity ts-capacity-input" placeholder="Capacity" min="0">
-            <input type="text" class="form-control form-control-sm ts-day ts-day-input" placeholder="Day (optional)">
-            <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn remove-sched-ts-btn" title="Remove timeslot" aria-label="Remove timeslot"><span class="icon-trash" aria-hidden="true"></span></button>`;
+        const row = document.getElementById('tplSchedTimeslotRow').content.firstElementChild.cloneNode(true);
         // Values set as properties (not interpolated into HTML) so pasted text cannot inject markup
         row.querySelector('.ts-time').value = time || '';
         const cap = parseInt(capacity, 10);
         row.querySelector('.ts-capacity').value = Number.isNaN(cap) || cap < 0 ? 1 : cap;
-        row.querySelector('.ts-day').value = day || '';
+        row.dataset.day = day || '';
         return row;
     }
 
@@ -944,8 +988,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const time = (cols[0] || '').trim();
             const capRaw = parseInt((cols[1] || '').trim(), 10);
             const capacity = Number.isNaN(capRaw) ? 1 : capRaw;
-            const day = (cols[2] || '').trim();
-            list.appendChild(createSchedTimeslotRow(day, time, capacity));
+            list.appendChild(createSchedTimeslotRow('', time, capacity));   // P15: a third column is not read
         });
 
         document.getElementById('schedPastePanel').classList.add('regforms-hidden');
