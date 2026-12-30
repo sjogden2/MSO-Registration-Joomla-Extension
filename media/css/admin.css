@@ -434,3 +434,22 @@
     font-size: 1rem;
     font-weight: 600;
 }
+
+/* Email template Placeholders (P32): parts like Advanced settings'; a block placeholder with its line under it */
+.rf-placeholders .rf-advanced-part {
+    margin-top: .75rem;
+    padding-top: .75rem;
+}
+.rf-placeholders .rf-advanced-heading {
+    margin-bottom: .5rem;
+}
+.rf-ph-item .placeholder-group {
+    margin-bottom: .125rem;
+}
+.rf-ph-desc {
+    margin: 0 0 .625rem;
+}
+.rf-ph-example {
+    color: inherit;
+    overflow-wrap: anywhere;
+}

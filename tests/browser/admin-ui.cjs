@@ -73,6 +73,7 @@ const SCREENS = (site, f) => {
         ['email template', `${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`],
         ['email template (a recipient whose field is gone)', `${A}&task=emailtemplate.edit&id=${f.tpl_flagged}&form_definition_id=${f.draft_team}`],
         ['email template (Failures and bounces section on)', `${A}&task=emailtemplate.edit&id=${f.tpl_notice}&form_definition_id=${f.draft_team}`],
+        ['email template (new: no To recipient yet)', `${A}&task=emailtemplate.add&form_definition_id=${f.team}`],
         // Multi-column question (plan Phase 13b): columns, rows, the paste panel, and a repeated key (the problem text)
         ['field editor (multi-column question: columns and rows)', `${A}&task=formfield.edit&id=${f.mc.f_team}&form_definition_id=${f.mc.team}`, async (p) => {
             await p.locator('#mcRowsTable tbody tr').first().waitFor({ timeout: 10000 });

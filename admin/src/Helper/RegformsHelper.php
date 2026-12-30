@@ -179,7 +179,7 @@ class RegformsHelper
             $labels = [];
             $xml = simplexml_load_file(__DIR__ . '/../../forms/emailtemplate.xml');
             foreach ($xml->xpath('//field[@name="event"]/option') as $option) {
-                $labels[(string) $option['value']] = trim((string) $option);
+                $labels[(string) $option['value']] = Text::_(trim((string) $option));
             }
         }
 

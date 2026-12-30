@@ -2,6 +2,28 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.74.0] - Unreleased
+
+The email template editor's items of the plan Phase 10 clarity audit (P28–P33; P34 rejected). `tech_docs/ADMIN.md`
+"Email Template Editor".
+
+### Changed
+- **Trigger** (was *Trigger Event*): its help says when On Submit and On Edit are sent; the *Event Types* box in the
+  sidebar is gone (P28). The Body's help says to use the code shown on the placeholder button, e.g. `[[team-name]]` (P31).
+- **Recipients:** while no one is in To, a line under the recipients says so (also under the notice's recipients while
+  Send a Notice is on), instead of a surprise on Save; Save's refusals come as one message listing every problem, through
+  the same check every editor uses (P29). The question and *Send as* selects are labelled for screen readers (P30);
+  *Field* is now *Question* (column, *Choose a question*, *Question not found*).
+- **Placeholders** (was *Available Placeholders*, P32): each form's section is split into *Answers*, *Lists* (`#list`,
+  `#changes`), *Links* (`editURL`, `baseURL`, `#linkedFormURL`) and, for a sub-form, *Repeat for each entry* (`#each`,
+  `#table`) and *Answers, inside #each*; every block placeholder and link has a line saying what it gives (`#each` and
+  `editURL` with an example), as do the Failures and bounces placeholders. The *Block Placeholders* heading under every
+  form is gone. A form with no questions of its own still offers its lists and links.
+- The never-reached *linked form* branch of the sub-form section is removed (P33): linked forms are not filled in when
+  the email goes, so only their link is offered.
+- Toolbar says **Close**. Every string of the editor, its script and the Save refusals (`EmailtemplateTable`) comes from
+  the language file; `FailureNotice::outsideMessage()` moved into the table.
+
 ## [1.73.0] - Unreleased
 
 The question editor gets the editor layout of plan Phase 10 (N24) and its items of the clarity audit (P15, P19–P25,

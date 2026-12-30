@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\AddressList;
 use Joomla\Component\Regforms\Site\Service\FailureNotice;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
@@ -22,17 +23,17 @@ class EmailtemplateTable extends Table
     public function check(): bool
     {
         if (empty($this->form_definition_id)) {
-            $this->setError('Form definition ID is required.');
+            $this->setError(Text::_('COM_REGFORMS_EMAIL_FORM_REQUIRED'));
             return false;
         }
 
         if (empty($this->subject)) {
-            $this->setError('Email subject is required.');
+            $this->setError(Text::_('COM_REGFORMS_EMAIL_SUBJECT_REQUIRED'));
             return false;
         }
 
         if (empty($this->body)) {
-            $this->setError('Email body is required.');
+            $this->setError(Text::_('COM_REGFORMS_EMAIL_BODY_REQUIRED'));
             return false;
         }
 
@@ -45,13 +46,13 @@ class EmailtemplateTable extends Table
 
         // Someone must be in To; BCC is optional
         if (!$this->hasTo('')) {
-            $this->setError(self::NO_TO_MESSAGE);
+            $this->setError(Text::_('COM_REGFORMS_EMAIL_NO_TO'));
             return false;
         }
 
         // Validate placeholder usage; the section's own placeholders only in the section
         if ($used = FailureNotice::used($this->subject . "\n" . $this->body)) {
-            $this->setError(FailureNotice::outsideMessage($used));
+            $this->setError(self::outsideMessage($used));
             return false;
         }
         if (!$this->validatePlaceholders((string) $this->subject, (string) $this->body)) {
@@ -64,26 +65,33 @@ class EmailtemplateTable extends Table
         $this->failure_body = (string) ($this->failure_body ?? '');
         if ($this->failure_enabled) {
             if ($this->failure_subject === '' || trim(strip_tags($this->failure_body)) === '') {
-                $this->setError(self::FAILURE_PREFIX . 'a notice needs a subject and a body.');
+                $this->setError(Text::_('COM_REGFORMS_EMAIL_FAILURE_INCOMPLETE'));
                 return false;
             }
             if (!$this->hasTo('failure_')) {
-                $this->setError(self::FAILURE_PREFIX . lcfirst(self::NO_TO_MESSAGE));
+                $this->setError(Text::_('COM_REGFORMS_EMAIL_FAILURE_NO_TO'));
                 return false;
             }
         }
-        if (!$this->validatePlaceholders($this->failure_subject, $this->failure_body, self::FAILURE_PREFIX)) {
+        if (!$this->validatePlaceholders($this->failure_subject, $this->failure_body, true)) {
             return false;
         }
 
         return true;
     }
 
-    /** The refusal for a template without a To recipient (the editor's own check says the same) */
-    public const NO_TO_MESSAGE = 'Add at least one To recipient: a recipient question sent as To, or a fixed To address.';
+    /** "[[failedAt]] is only for the Failures and bounces section …" for the template's own subject or body */
+    public static function outsideMessage(array $names): string
+    {
+        return Text::sprintf(count($names) === 1 ? 'COM_REGFORMS_EMAIL_PH_OUTSIDE_1' : 'COM_REGFORMS_EMAIL_PH_OUTSIDE_MORE',
+            implode(', ', array_map(fn ($n) => '[[' . $n . ']]', $names)));
+    }
 
-    /** Refusals about the Failures and bounces section start with this */
-    public const FAILURE_PREFIX = 'Failures and bounces: ';
+    /** A refusal about the Failures and bounces section when $notice */
+    private static function inSection(string $message, bool $notice): string
+    {
+        return $notice ? Text::sprintf('COM_REGFORMS_EMAIL_FAILURE_PREFIX', $message) : $message;
+    }
 
     /** Normalise and check one section's recipient questions and fixed addresses ($section '' or 'failure_') */
     private function checkRecipients(string $section): bool
@@ -98,7 +106,7 @@ class EmailtemplateTable extends Table
         } else {
             $this->$column = null;
         }
-        if (!$this->validateRecipients($column, $section !== '' ? self::FAILURE_PREFIX : '')) {
+        if (!$this->validateRecipients($column, $section !== '')) {
             return false;
         }
 
@@ -107,7 +115,7 @@ class EmailtemplateTable extends Table
             $fixed = $section . $fixed;
             $invalid = AddressList::invalid((string) ($this->$fixed ?? ''));
             if ($invalid) {
-                $this->setError(($section !== '' ? self::FAILURE_PREFIX : '') . self::invalidAddressesMessage($header, $invalid));
+                $this->setError(self::inSection(self::invalidAddressesMessage($header, $invalid), $section !== ''));
                 return false;
             }
             $this->$fixed = AddressList::normalise((string) ($this->$fixed ?? ''));
@@ -126,8 +134,7 @@ class EmailtemplateTable extends Table
     /** The refusal for fixed addresses that are not addresses; $header 'To' or 'BCC' */
     public static function invalidAddressesMessage(string $header, array $invalid): string
     {
-        return (count($invalid) === 1 ? 'Fixed ' . $header . ' address "' . $invalid[0] . '" is' : 'Fixed ' . $header . ' addresses "' . implode('", "', $invalid) . '" are')
-            . ' not a valid email address. Separate addresses with commas.';
+        return Text::sprintf(count($invalid) === 1 ? 'COM_REGFORMS_EMAIL_FIXED_INVALID_1' : 'COM_REGFORMS_EMAIL_FIXED_INVALID_MORE', $header, implode('", "', $invalid));
     }
 
     /**
@@ -135,7 +142,7 @@ class EmailtemplateTable extends Table
      * A flagged row (its field is gone) or a code instead of an id is refused, so a bad recipient is
      * fixed in the editor rather than skipped silently when the email is sent.
      */
-    private function validateRecipients(string $column = 'recipient_fields', string $prefix = ''): bool
+    private function validateRecipients(string $column = 'recipient_fields', bool $notice = false): bool
     {
         $rows = RecipientFields::decode($this->$column);
         if (!$rows) {
@@ -161,12 +168,12 @@ class EmailtemplateTable extends Table
 
         foreach ($rows as $row) {
             if ($row['field_id'] === 0) {
-                $this->setError($prefix . 'The recipient "' . $row['field_name'] . '" is not a field any more. Choose a field from the list, or remove the row.');
+                $this->setError(self::inSection(Text::sprintf('COM_REGFORMS_EMAIL_RCPT_GONE', $row['field_name']), $notice));
 
                 return false;
             }
             if (!in_array($row['field_id'], $allowed, true)) {
-                $this->setError($prefix . 'Recipient field #' . $row['field_id'] . ' is not an email field of this form or a form it is attached to.');
+                $this->setError(self::inSection(Text::sprintf('COM_REGFORMS_EMAIL_RCPT_NOT_EMAIL', $row['field_id']), $notice));
 
                 return false;
             }
@@ -177,13 +184,13 @@ class EmailtemplateTable extends Table
     }
 
     /**
-     * Validate placeholder syntax in a subject and body (the template's, or its failure notice's with $prefix).
+     * Validate placeholder syntax in a subject and body (the template's, or its failure notice's when $notice).
      */
-    private function validatePlaceholders(string $subject, string $body, string $prefix = ''): bool
+    private function validatePlaceholders(string $subject, string $body, bool $notice = false): bool
     {
         $db = $this->getDbo();
         if (!$this->checkPlaceholders($db, $subject, $body)) {
-            $this->setError($prefix . $this->getError());
+            $this->setError(self::inSection($this->getError(), $notice));
             return false;
         }
 
@@ -196,7 +203,7 @@ class EmailtemplateTable extends Table
         $blockPatterns = ['#each', '#table', '#list', '#linkedFormURL', '#baseURL', '#editURL', '#changes'];
         foreach ($blockPatterns as $pattern) {
             if (stripos($subject, '[[' . $pattern) !== false) {
-                $this->setError("The subject line cannot contain [[{$pattern}]] blocks. These are only allowed in the email body.");
+                $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_SUBJECT_BLOCK', $pattern));
                 return false;
             }
         }
@@ -272,7 +279,8 @@ class EmailtemplateTable extends Table
             $type = $m[1];
             $formCode = trim($m[2]);
             if (!in_array($formCode, $subformCodes)) {
-                $this->setError("[[#{$type}:{$formCode}]] can only reference sub-forms. '{$formCode}' is not a child of this form." . ($formCode === $ownCode || $formCode === $parentCode ? " Did you mean [[#list:{$formCode}]]?" : ''));
+                $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_SUBFORM_ONLY', $type, $formCode)
+                    . ($formCode === $ownCode || $formCode === $parentCode ? ' ' . Text::sprintf('COM_REGFORMS_EMAIL_DID_YOU_MEAN_LIST', $formCode) : ''));
                 return false;
             }
         }
@@ -283,9 +291,9 @@ class EmailtemplateTable extends Table
             $formCode = trim($m[1]);
             if ($formCode !== $ownCode && $formCode !== $parentCode) {
                 if (in_array($formCode, $childCodes)) {
-                    $this->setError("[[#list:{$formCode}]] can only reference this form or the form it is attached to. '{$formCode}' is a sub-form of this form — use [[#each:{$formCode}]] or [[#table:{$formCode}]] instead.");
+                    $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_LIST_IS_SUBFORM', $formCode));
                 } else {
-                    $this->setError("[[#list:{$formCode}]] references '{$formCode}', which is not this form or the form it is attached to.");
+                    $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_LIST_OTHER', $formCode));
                 }
                 return false;
             }
@@ -297,9 +305,9 @@ class EmailtemplateTable extends Table
             $formCode = trim($m[1]);
             if (!in_array($formCode, $linkedCodes)) {
                 if (in_array($formCode, $childCodes)) {
-                    $this->setError("[[#linkedFormURL:{$formCode}]] can only reference forms that are linked to this form. '{$formCode}' is a sub-form, not a linked form.");
+                    $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_LINKED_IS_SUBFORM', $formCode));
                 } else {
-                    $this->setError("[[#linkedFormURL:{$formCode}]] can only reference forms that are linked to this form. '{$formCode}' is not a linked form of this form.");
+                    $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_LINKED_OTHER', $formCode));
                 }
                 return false;
             }
@@ -328,7 +336,7 @@ class EmailtemplateTable extends Table
 
                 if (isset($allChildFieldCodes[$fieldCode])) {
                     $childFormCode = $allChildFieldCodes[$fieldCode][0];
-                    $this->setError("The field '[[{$fieldCode}]]' belongs to the sub-form '{$childFormCode}' and can only be used inside an [[#each:{$childFormCode}]]...[[/each]] block in the email body.");
+                    $this->setError(Text::sprintf('COM_REGFORMS_EMAIL_CHILD_QUESTION', $fieldCode, $childFormCode));
                     return false;
                 }
             }

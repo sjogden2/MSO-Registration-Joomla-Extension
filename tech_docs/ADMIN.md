@@ -733,14 +733,33 @@ editors (Options, Columns and Rows, Number, Grid, Scale, Image or Video, Schedul
 
 ### Email Template Editor (`view=emailtemplate&layout=edit`)
 
-- Event selector, subject, HTML body editor.
-- Recipient field selector — shows only email fields from the current form and its parent chain (fields resolvable at send time); the choice is stored by field id. A recipient whose field no longer exists shows as **Field not found** and blocks Save until replaced or removed.
-- Available placeholder sidebar — walks the full parent chain with one section per ancestor form, using `[[form-code:field-code]]` syntax. Buttons are labelled without the form code — the section's legend names the form: a parent field shows `coach-email`, block placeholders show `#list`, `#table`, `#each`. `#linkedFormURL:<code>` keeps its code (several linked forms share one section). The button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body) without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the button shows a check mark, or a cross if the browser refuses clipboard access).
-- **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real field; invalid placeholders must be fixed before saving.
+The main column holds **Email**, **Recipients** and **Failures and bounces**; beside it, **Placeholders** (a reference
+list, not settings, so not called Advanced settings — N51 mockup decision). Toolbar: Save, Save & Close, **Close**.
+Every string comes from `com_regforms.ini`, the Save refusals too (the editor and `EmailtemplateTable` use the same keys).
+
+- **Email**: **Trigger** (*On Submit* / *On Edit*; its help says when each is sent — P28, was a separate *Event Types*
+  box), Subject, Body (its help: *use the code shown on the placeholder button, e.g. [[team-name]]* — P31), Enabled.
+- Recipient question selector (*Question*, labelled for screen readers like *Send as* — P30) — shows only email
+  questions from the current form and its parent chain (questions resolvable at send time); the choice is stored by
+  question id. A recipient whose question no longer exists shows as **Question not found** and blocks Save until replaced
+  or removed.
+- **Placeholders** sidebar (P32, P33) — one section per form: **This form** (its *Answers*; *Lists*: `#list`, `#changes`;
+  *Links*: `editURL`, `baseURL`, `#linkedFormURL:<code>` per linked form), **Attached to** / **Further up** (the parent
+  chain: *Answers* with `[[form-code:field-code]]`, *Lists*: `#list`), **Sub-form** (*Repeat for each entry*: `#each`,
+  `#table`; *Answers, inside #each*), and the notice's **Failures and bounces**. Linked forms get no section of their own:
+  they are not filled in yet when the email is sent (P33; only their link). Every block placeholder and link has a line
+  under it saying what it gives, `#each` and `editURL` with an example. Buttons are labelled without the form code — the
+  section's legend names the form; `#linkedFormURL:<code>` keeps its code (several linked forms share one part). The
+  button's tooltip starts with the exact placeholder (`[[team:coach-email]] — Coach Email, from Team Registration`), and
+  that full placeholder is what is inserted and copied. Clicking a placeholder inserts it at the cursor (subject or body)
+  without moving the focus; the copy button beside each one puts it on the clipboard instead (for pasting elsewhere; the
+  button shows a check mark, or a cross if the browser refuses clipboard access).
+- **Placeholder validation** on save — scans for `[[...]]` tokens that don't map to any real question; each one is
+  listed (*Subject: [[x]] is not a placeholder this email can use.*) and must be fixed before saving.
 - **Send as To or BCC** (1.37.0) — per recipient question (*Send as*), and two boxes for fixed addresses that receive
   every email of the template: **Fixed To** and **Fixed BCC** ([EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#recipients)). Separate
   addresses with commas; Save refuses an entry that is not an address.
-- **Recipient validation** — cannot save without at least one To recipient (a question sent as To, or a fixed To address), or with a recipient whose field is not found.
+- **Recipient validation** — cannot save without at least one To recipient (a question sent as To, or a fixed To address), or with a recipient whose question is not found. While there is no To recipient, a line under the recipients says so (*No one is in To yet…*; P29, also under the notice's recipients while Send a Notice is on), so the refusal comes as no surprise. Save's checks go through the editor's common refusal (`RegForms.DirtyForm.addCheck`), one message listing every problem (P29 → P48).
 - Enable/disable toggle.
 - **Failures and bounces** (1.39.0) — a section under the recipients: **Send a Notice** (off by default; the fields show
   while it is on), notice subject and body (a second editor, starting from a default text), notice recipients (questions

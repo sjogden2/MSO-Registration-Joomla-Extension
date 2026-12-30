@@ -892,14 +892,14 @@ function collectErrors(page, sink) {
         const noticeAlerts = async () => { const a = await admin.evaluate(() => window.__alerts); await admin.evaluate(() => { window.__alerts = []; }); return a; };
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
         let a = await noticeAlerts();
-        assert(a.length === 1 && a[0].startsWith('Failures and bounces: add at least one To recipient'), 'notice without To: ' + json(a));
+        assert(a.length === 1 && a[0].includes('\nFailures and bounces: add at least one To recipient'), 'notice without To: ' + json(a));
         await admin.locator('#addFailureRecipientBtn').click();
         await admin.locator('#failureRecipientRows .recipient-field').first().selectOption({ label: 'Coach Email (coach-email)' });
         assert(await admin.locator('#failureRecipientRows .recipient-header').first().inputValue() === 'to', 'a new notice recipient row does not default to To');
         await admin.fill('#jform_subject', 'Updated [[failedAt]]');
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
         a = await noticeAlerts();
-        assert(a.length === 1 && a[0] === '[[failedAt]] is only for the Failures and bounces section. Use it in that section\'s subject or body.', 'notice placeholder in the email: ' + json(a));
+        assert(a.length === 1 && a[0].includes('\n[[failedAt]] is only for the Failures and bounces section. Use it in that section\'s subject or body.\n'), 'notice placeholder in the email: ' + json(a));
         await admin.fill('#jform_subject', 'Updated [[team-number]]');
         await admin.fill('#jform_failure_subject', 'Bounced ');
         await admin.locator('#jform_failure_subject').focus();
@@ -926,7 +926,7 @@ function collectErrors(page, sink) {
         const setRecipients = (json) => execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--recipients', String(rc.tpl_team), json]);
         setRecipients(JSON.stringify([{ field_id: rc.f_coach_email }, { field_id: 0, field_name: 'gone' }, { field_id: 999999 }]));
         await admin.goto(`${A}&task=emailtemplate.edit&id=${rc.tpl_team}&form_definition_id=${rc.team}`);
-        assert(json(await recipients()) === json(['Head Coach Email (head-coach-email)', '⚠ gone (field not found)', '⚠ field #999999 (field not found)']), 'flagged recipients: ' + json(await recipients()));
+        assert(json(await recipients()) === json(['Head Coach Email (head-coach-email)', '⚠ gone (question not found)', '⚠ question #999999 (question not found)']), 'flagged recipients: ' + json(await recipients()));
         assert(await admin.locator('#recipientRows .recipient-missing').count() === 2, 'flagged chips');
         await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
         await admin.fill('#jform_subject', 'Updated [[team-number]] again');   // Save is only enabled for a changed form
@@ -2466,6 +2466,37 @@ function collectErrors(page, sink) {
             await admin.goto(`${A}&view=tournaments`).catch(() => {});
             cli('delete');
         }
+    });
+
+    await test('admin: N24 email template editor: the no-To line follows the recipients (P29), recipient selects are labelled (P30), a refused save lists every problem', async () => {
+        const A = `${SITE}/administrator/index.php?option=com_regforms`;
+        await admin.goto(`${A}&task=emailtemplate.add&form_definition_id=${f.team}`);
+        const line = () => admin.locator('#recipientNoTo').isVisible();
+        assert(await line(), 'no line on a new template');
+        await admin.locator('#addRecipientBtn').click();
+        const row = admin.locator('#recipientRows tr').first();
+        assert(await row.locator('.recipient-field').getAttribute('aria-label') === 'Question' && await row.locator('.recipient-header').getAttribute('aria-label') === 'Send as', 'labels');
+        assert(await line(), 'an empty row hid the line');
+        await row.locator('.recipient-field').selectOption({ label: 'Coach Email (coach-email)' });
+        assert(!await line(), 'a To question did not hide the line');
+        await row.locator('.recipient-header').selectOption('bcc');
+        assert(await line(), 'BCC only hid the line');
+        await admin.fill('#jform_fixed_to', 'office@example.org');
+        assert(!await line(), 'a fixed To address did not hide the line');
+        await admin.fill('#jform_fixed_to', '');
+        assert(await line(), 'line not back');
+        // Save: one refusal listing the missing To and the unknown placeholder, in the server's words
+        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.fill('#jform_subject', 'Hi [[no-such-code]]');
+        await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
+        const a = await admin.evaluate(() => window.__alerts);
+        assert(a.length === 1 && a[0].includes('\nAdd at least one To recipient: a recipient question sent as To, or a fixed To address.\n')
+            && a[0].includes('\nSubject: [[no-such-code]] is not a placeholder this email can use.\n'), 'refusal: ' + JSON.stringify(a));
+        // The notice's line only while Send a Notice is on
+        assert(!await admin.locator('#failureNoTo').isVisible(), 'notice line shown while off');
+        await admin.locator('label[for="jform_failure_enabled1"]').click();
+        assert(await admin.locator('#failureNoTo').isVisible(), 'notice line hidden while on and empty');
+        await toolbar('emailtemplate.cancel');
     });
 
     await test('admin: N24 question editor: Prefill off when nothing fits, Conditional asks for a question first (P20); Required leaves for a section header and Display only (P22); a Schedule timeslot keeps its stored day without a Day input (P15)', async () => {
