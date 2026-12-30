@@ -136,7 +136,12 @@ inputs. Decide which kind the rule is:
    per event. Without `pools`/`scope` the input and the result are as before (checked against the previous solver).
 
 Preferences (e.g. U9's dropped "not next to passing time") are neither: they only order the choices
-(`orderedValues()`), never which schedules are allowed.
+(`orderedValues()`), never which schedules are allowed. Timeslot Use *Cluster* (1.68.0) also moves placed cells after
+the search (`compact()`: `window()`, `tighten()`), only to places where `fits()` and capacity hold, never unplacing one;
+the rule check after it (`clashCheck()`) still guards every proposal. Its tools: `devenv/tools/span_measure.php`
+(span, timeslots used and idle minutes per event, Spread against Cluster), `cpsat_oracle.py --span` (the shortest
+total span at the best placement count), `compare_solver.php` (Spread unchanged against a git ref),
+`mutate_cluster.py`.
 
 ## Hidden tournaments (admin lock)
 

@@ -311,6 +311,17 @@ them), from the entries as they are now. Opening it writes nothing.
   closer start times with the paired team (1.59.0; in other events only with *Also prefer closer start times*), then
   more spare time between a student's events (beyond the passing time, up to 30 minutes), then spreading teams over
   the slots.
+- **Timeslot Use: Cluster** (1.68.0, [field editor](#form-field-editor-viewformfieldlayoutedit)): for such an event
+  (with shared timeslots: the questions of the group together) the search prefers, after the paired team's closeness,
+  the time that keeps the event's span shortest (first used start to last used end; at an equal span, the earlier).
+  After the search each such event is tightened without placing anything fewer: its placed teams move to the
+  shortest window of timeslots they all fit in with the rest of the proposal as it is, then the teams at either end
+  move inwards, and a free timeslot that would leave the supervisor idle takes a team from a timeslot that keeps
+  others. Picks of entries the solver does not schedule and pins are part of the span. Its column header carries a
+  **Cluster** chip (hover: *This proposal uses 16 of 20 timeslots, from 10:00 to 14:00*). Measured on the 2026 data
+  with every event set to Cluster: the same placements, 143 instead of 178 timeslots, the supervisors' spans 1522
+  instead of 1903 minutes (the shortest possible, checked with CP-SAT), no avoidable idle time. A heuristic: in
+  about 1 random instance in 100 a span comes out longer than Spread's.
 - **Schedule questions with a show rule** (#6, 1.24.0): a team needs an event when one of its students has it
   and the team's answers show the question — read from the team entry and its self-schedule entry. The solver
   proposes nothing for a hidden question, and its places go to other teams. Where the question it depends on has
@@ -516,6 +527,11 @@ something else is refused, naming the other change.
 - Field type selector, label, field code (URL-safe, auto-generated from label, prevents spaces/uppercase; unique within the form), help text, required toggle.
 - SCHEDULE timeslot capacity: default 1, `0` = unlimited (single-select variant only).
 - SCHEDULE **Allow conflicts** (1.32.0): see [Schedule conflicts](#schedule-conflicts).
+- SCHEDULE **Timeslot Use** (1.68.0, plan Phase 13c step 3, N52): how the Schedule Solver fills this event's
+  timeslots. *Spread: teams over all the timeslots* (default, as before) leaves free places all day, so teams can move
+  and the supervisor has fewer teams at a time; *Cluster: as few timeslots as possible, without gaps* keeps the
+  supervisor's day short. A preference only: the solver never places fewer events for it, and families can still pick
+  any timeslot. Questions that share timeslots share it. [Solver](#schedule-solver-viewschedulesolver).
 - SCHEDULE **Shared Timeslots** (1.66.0, plan Phase 13c; [data model](DATABASE.md#shared-timeslots-field_configsharedwith)):
   the same event on the self-schedule forms of other root forms (e.g. two divisions run by one supervisor), sharing one
   list of timeslots and one length, and each timeslot's places. A dropdown offers the schedule questions it may share
@@ -523,7 +539,7 @@ something else is refused, naming the other change.
   Single Timeslot Selection, not already sharing with others. Each listed question is a row with a remove button
   (*Stop sharing timeslots with this question*); one that no longer qualifies stays listed with a red **Not available**
   chip and blocks Save with the save's words. A line above the timeslots names the questions a save also changes.
-  Saving writes this question's timeslots and length to all of them; name, code, event name, passing time, Required,
+  Saving writes this question's timeslots, length and Timeslot Use to all of them; name, code, event name, passing time, Required,
   show rule and Allow conflicts stay each question's own. On a form without Single Timeslot Selection the section says
   so instead of offering questions. The Schedule Solver solves the forms of linked questions together (1.67.0,
   [below](#schedule-solver-viewschedulesolver)).

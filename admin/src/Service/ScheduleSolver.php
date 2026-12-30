@@ -64,7 +64,7 @@ class ScheduleSolver
     private const GROUP_NODE_CAP = 20000;
 
     /** Part of the Apply cache key: a proposal solved by another version of this class is solved again. */
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     /** need(): the team needs the event / none of its students has it / its entry's show rule hides the question */
     public const NEEDED = 'needed';
@@ -105,6 +105,10 @@ class ScheduleSolver
     /** @var int[] */ private array $evPass = [];
     /** @var int[] e => weight */ private array $evW = [];
     /** @var array[] sid => [[start, end, passing time], …] block events */ private array $sBlock = [];
+    /** @var bool[] g => the group prefers the shortest span (timePreference cluster, Phase 13c step 3) */ private array $grpCluster = [];
+    /** @var int[][] g => places of the group */ private array $grpPlaces = [];
+    /** @var int[][] p => [start, end] */ private array $pTime = [];
+    /** @var int[] p => places pins and other entries already take (part of the span, not of the search) */ private array $pTaken = [];
 
     // ── search state ──
     private array $assign = [];   // i => -2 unassigned, -1 unplaced, k placed
@@ -284,6 +288,7 @@ class ScheduleSolver
         if (!$proven && !$this->timedOut && $this->bestAssign) {
             $repaired = $this->repair($assign);
         }
+        $compacted = $assign && array_filter($this->grpCluster) ? $this->compact($assign) : 0;
 
         // ── 4. Output (team => eventKey => start time | null), checked by an independent rule check.
         $proposals = [];
@@ -365,6 +370,7 @@ class ScheduleSolver
             'pinProblems' => $pinProblems,     // U11: team => eventKey => [the rules the pin breaks]
             'inConflict' => $placedInConflict, // U10: team => eventKey => true, the cells placedInConflict counts
             'pairingWarnings' => $pairingWarnings,
+            'spans' => self::spans($input, $proposals),   // Phase 13c step 3: the Cluster events' timeslots used
             'stats' => [
                 'teamsTotal' => count($teams),
                 'cellsAssigned' => $cellsAssigned,
@@ -380,6 +386,7 @@ class ScheduleSolver
                 'bestFoundAtNode' => $this->bestAtNode,
                 'searchStopped' => $this->budgetHit || $this->clockStop || $this->timedOut,
                 'repaired' => $repaired,
+                'compacted' => $compacted,   // cells Cluster moved inwards after the search (Phase 13c step 3)
                 'elapsedMs' => (int) round((microtime(true) - $start) * 1000),
                 'timedOut' => $this->timedOut,
             ],
@@ -659,6 +666,7 @@ class ScheduleSolver
             $this->evGrp[$e] = $g;
             $this->grpEvents[$g][] = $e;
             $this->grpW[$g] = min($this->grpW[$g] ?? PHP_INT_MAX, $this->evW[$e]);
+            $this->grpCluster[$g] = ($this->grpCluster[$g] ?? false) || ($ev['timePreference'] ?? 'spread') === 'cluster';
             $this->slots[$e] = [];
             // A pool's events share each start time's places; an event alone has a place per slot
             $shared = isset($input['pools'][(string) $evKey]);
@@ -670,6 +678,9 @@ class ScheduleSolver
                 $this->ps[$e][$k] = $p;
                 $this->slotOfPlace[$e][$p] = $k;
                 $this->pCap[$p] = min($this->pCap[$p] ?? PHP_INT_MAX, $cap);
+                $this->pTime[$p] = [(int) $ts['startMin'], (int) $ts['endMin']];
+                $this->pTaken[$p] = max($this->pTaken[$p] ?? 0, (int) ($ts['taken'] ?? 0));
+                if (!in_array($p, $this->grpPlaces[$g] ?? [], true)) $this->grpPlaces[$g][] = $p;
                 $this->pUsed[$p] = 0;
                 $this->pVars[$p] ??= [];
             }
@@ -1005,10 +1016,14 @@ class ScheduleSolver
     {
         $e = $this->vEv[$i];
         $pass = $this->evPass[$e];
+        $cluster = $this->grpCluster[$this->evGrp[$e]];
+        [$lo, $hi] = $cluster ? $this->span($this->evGrp[$e], $this->pUsed) : [null, null];
         $scored = [];
         foreach ($this->vDom[$i] as $k) {
             if ($this->blk[$i][$k] > 0) continue;
             [$s, $t] = $this->slots[$e][$k];
+            // Cluster: the span this cell gives its event (or pool); at an equal span, the earlier time (C15)
+            $grow = !$cluster ? 0 : ($lo === null ? 0 : max($hi, $t) - min($lo, $s) - ($hi - $lo));
             $spare = self::GAP_PREFERENCE_CAP;
             foreach ($this->vStud[$i] as $sid) {
                 foreach ($this->sBlock[$sid] as [$bs, $be, $bp]) {
@@ -1029,11 +1044,11 @@ class ScheduleSolver
                 $l = $this->assign[$j];
                 $dist += $l >= 0 ? abs($s - $this->slots[$e][$l][0]) : $this->nearestStart($e, $s, $this->vDom[$j]);
             }
-            $scored[] = [$dist, -$spare, $this->pUsed[$this->ps[$e][$k]], $k];   // least used: in a pool, by every division
+            $scored[] = [$dist, $grow, -$spare, $cluster ? 0 : $this->pUsed[$this->ps[$e][$k]], $k];   // least used: in a pool, by every division
         }
         usort($scored, fn ($a, $b) => $a <=> $b);
 
-        return array_column($scored, 3);
+        return array_column($scored, 4);
     }
 
     /** The smallest distance between start $s and the start of one of the slots $dom of event $e (0 when there is none). */
@@ -1198,6 +1213,312 @@ class ScheduleSolver
         }
 
         return $placed;
+    }
+
+    /**
+     * Per event that prefers Cluster: the timeslots its group (its pool, else the event) uses in a proposal, with what
+     * other entries and pins take there: ['used' => distinct start times, 'of' => the group's start times, 'first' =>
+     * the earliest used start, 'last' => the latest used start].
+     *
+     * @return array<string, array>
+     */
+    public static function spans(array $input, array $proposals): array
+    {
+        $byGroup = [];   // pool => start => [startMin, used]
+        foreach ($input['events'] ?? [] as $evKey => $ev) {
+            if (($ev['timePreference'] ?? 'spread') !== 'cluster') continue;
+            $pool = self::poolOf($input, (string) $evKey);
+            foreach ($ev['timeslots'] as $ts) {
+                $byGroup[$pool][$ts['startTime']] ??= [(int) $ts['startMin'], 0];
+                $byGroup[$pool][$ts['startTime']][1] += (int) ($ts['taken'] ?? 0);
+            }
+        }
+        foreach ($proposals as $byEvent) {
+            foreach ($byEvent as $evKey => $start) {
+                $pool = self::poolOf($input, (string) $evKey);
+                if ($start !== null && isset($byGroup[$pool][$start])) $byGroup[$pool][$start][1]++;
+            }
+        }
+        foreach ($input['pins'] ?? [] as $byEvent) {
+            foreach ($byEvent as $evKey => $start) {
+                $pool = self::poolOf($input, (string) $evKey);
+                if (isset($byGroup[$pool][$start])) $byGroup[$pool][$start][1]++;
+            }
+        }
+        $out = [];
+        foreach ($input['events'] ?? [] as $evKey => $ev) {
+            $pool = self::poolOf($input, (string) $evKey);
+            if (!isset($byGroup[$pool])) continue;
+            $used = array_filter($byGroup[$pool], fn ($x) => $x[1] > 0);
+            uasort($used, fn ($a, $b) => $a[0] <=> $b[0]);
+            $out[(string) $evKey] = ['used' => count($used), 'of' => count($byGroup[$pool]),
+                'first' => $used ? (string) array_key_first($used) : null, 'last' => $used ? (string) array_key_last($used) : null];
+        }
+        return $out;
+    }
+
+    /**
+     * The span [first start, last end] of a capacity group's used places ($used: p => placed, plus what pins and other
+     * entries take); [null, null] when none is used.
+     *
+     * @return array{0: ?int, 1: ?int}
+     */
+    private function span(int $g, array $used): array
+    {
+        $lo = $hi = null;
+        foreach ($this->grpPlaces[$g] as $p) {
+            if (($used[$p] ?? 0) + $this->pTaken[$p] > 0) {
+                [$s, $t] = $this->pTime[$p];
+                $lo = $lo === null || $s < $lo ? $s : $lo;
+                $hi = $hi === null || $t > $hi ? $t : $hi;
+            }
+        }
+        return [$lo, $hi];
+    }
+
+    /**
+     * Cluster (Phase 13c step 3): per group that prefers it, move the cells at either end of its span to free places
+     * inside it while every rule holds, until neither end can be emptied. Nothing is unplaced, so the number placed
+     * stays; at most one place per round.
+     *
+     * @return int cells moved
+     */
+    private function compact(array &$assign): int
+    {
+        $moved = 0;
+        for ($round = 0; $round < 3; $round++) {   // moving one event's teams can free another's: a few rounds
+            $before = $moved;
+            foreach ($this->grpCluster as $g => $cluster) {
+                if ($cluster && microtime(true) < $this->deadline + 5.0) $moved += $this->window($g, $assign) + $this->tighten($g, $assign);
+            }
+            if ($moved === $before || microtime(true) >= $this->deadline + 5.0) break;
+        }
+        return $moved;
+    }
+
+    /**
+     * The shortest window of group $g's places its placed cells all fit in, the rest of the schedule as it is (a
+     * b-matching per window; two pointers over the windows, places in start order); the cells move there when it is
+     * shorter than their span. Paired cells keep their slot (their partner's depends on it).
+     *
+     * @return int cells moved
+     */
+    private function window(int $g, array &$assign): int
+    {
+        $places = $this->grpPlaces[$g];
+        usort($places, fn ($a, $b) => $this->pTime[$a] <=> $this->pTime[$b]);
+        $pos = array_flip($places);
+        $cells = $targets = [];
+        $tLo = $tHi = null;   // what pins and other entries take: part of every window's span
+        foreach ($places as $p) {
+            if ($this->pTaken[$p] > 0) {
+                $tLo = $tLo === null ? $this->pTime[$p][0] : min($tLo, $this->pTime[$p][0]);
+                $tHi = $tHi === null ? $this->pTime[$p][1] : max($tHi, $this->pTime[$p][1]);
+            }
+        }
+        $used = array_fill_keys($places, 0);
+        foreach ($assign as $i => $k) {
+            if ($k < 0 || $this->evGrp[$this->vEv[$i]] !== $g) continue;
+            $e = $this->vEv[$i];
+            $cells[] = $i;
+            $used[$this->ps[$e][$k]]++;
+            $targets[$i] = [];
+            foreach ($this->partners[$i] ? [$k] : $this->vDom[$i] as $l) {
+                if ($l === $k || $this->fits($i, $l, $assign)) $targets[$i][$pos[$this->ps[$e][$l]]] = $l;
+            }
+            ksort($targets[$i]);
+        }
+        if (!$cells) return 0;
+        [$lo, $hi] = $this->span($g, $used);
+        $current = $hi - $lo;
+        $best = null;   // [span, start, matching]
+        $n = count($places);
+        // Two pointers, one matching kept throughout: a longer window keeps it; a later start re-matches the cells it drops
+        $at = [];   // place position => [cell => slot]
+        $open = $cells;
+        $y = 0;
+        for ($x = 0; $x < $n; $x++) {
+            foreach ($at[$x - 1] ?? [] as $i => $_) $open[] = $i;
+            unset($at[$x - 1]);
+            $y = max($y, $x);
+            while (true) {
+                $left = [];
+                foreach ($open as $i) {
+                    $seen = [];
+                    if (!$this->matchInto($i, $targets, $places, $x, $y, $at, $seen)) $left[] = $i;
+                }
+                $open = $left;
+                if (!$open || ++$y >= $n) break;
+            }
+            if ($open) break;   // no window from here on fits them all
+            $span = max($this->pTime[$places[$y]][1], $tHi ?? PHP_INT_MIN) - min($this->pTime[$places[$x]][0], $tLo ?? PHP_INT_MAX);
+            if ($best === null || $span < $best[0]) {
+                $match = [];
+                foreach ($at as $byCell) $match += $byCell;
+                $best = [$span, $x, $match];
+            }
+        }
+        if ($best === null || $best[0] >= $current) return 0;
+        $moved = 0;
+        foreach ($best[2] as $i => $l) {
+            if ($assign[$i] !== $l) {
+                $assign[$i] = $l;
+                $moved++;
+            }
+        }
+        return $moved;
+    }
+
+    /** Cell $i to a place of the window [$x, $y] (place positions) with room, moving matched cells along (Kuhn). */
+    private function matchInto(int $i, array $targets, array $places, int $x, int $y, array &$at, array &$seen): bool
+    {
+        foreach ($targets[$i] as $q => $l) {
+            if ($q < $x || $q > $y || isset($seen[$q])) continue;
+            $seen[$q] = true;
+            if (count($at[$q] ?? []) < $this->pCap[$places[$q]]) {
+                $at[$q][$i] = $l;
+                return true;
+            }
+            foreach ($at[$q] as $j => $lj) {
+                unset($at[$q][$j]);
+                if ($this->matchInto($j, $targets, $places, $x, $y, $at, $seen)) {
+                    $at[$q][$i] = $l;
+                    return true;
+                }
+                $at[$q][$j] = $lj;
+            }
+        }
+        return false;
+    }
+
+    /** Group $g: empty an end place into the span, else fill a gap from an end place, while either works. @return int cells moved */
+    private function tighten(int $g, array &$assign): int
+    {
+        $used = array_fill_keys(array_keys($this->pCap), 0);
+        $at = [];   // p => vars placed there
+        foreach ($assign as $i => $k) {
+            if ($k >= 0) {
+                $p = $this->ps[$this->vEv[$i]][$k];
+                $used[$p]++;
+                $at[$p][] = $i;
+            }
+        }
+        $moved = 0;
+        {
+            do {
+                [$lo, $hi] = $this->span($g, $used);
+                if ($lo === null) break;
+                // The places at either end (the first start, the last end): try the end with fewer cells first
+                $ends = [];
+                foreach ($this->grpPlaces[$g] as $p) {
+                    if ($used[$p] + $this->pTaken[$p] > 0 && ($this->pTime[$p][0] === $lo || $this->pTime[$p][1] === $hi)) {
+                        $ends[$this->pTime[$p][0] === $lo ? 0 : 1][] = $p;
+                    }
+                }
+                $tries = $ends;   // side (0: the first start, 1: the last end) => its places
+                uasort($tries, fn ($a, $b) => array_sum(array_map(fn ($p) => $used[$p], $a)) <=> array_sum(array_map(fn ($p) => $used[$p], $b)));
+                $shrunk = false;
+                foreach ($tries as $side => $endPlaces) {
+                    if (array_filter($endPlaces, fn ($p) => $this->pTaken[$p] > 0)) continue;   // a pin or another entry keeps it
+                    $trial = $assign;
+                    $trialUsed = $used;
+                    $ok = true;
+                    // Strictly inside that end (another place at the same time would not shorten the span)
+                    [$from, $to_] = $side === 0 ? [$lo + 1, $hi] : [$lo, $hi - 1];
+                    foreach ($endPlaces as $p) {
+                        foreach ($at[$p] ?? [] as $i) {
+                            $to = $this->inside($i, $trial, $trialUsed, $endPlaces, $from, $to_);
+                            if ($to === null) {
+                                $ok = false;
+                                break 2;
+                            }
+                            $trialUsed[$p]--;
+                            $trialUsed[$this->ps[$this->vEv[$i]][$to]]++;
+                            $trial[$i] = $to;
+                        }
+                    }
+                    if (!$ok) continue;
+                    foreach ($trial as $i => $k) {
+                        if ($k !== $assign[$i]) $moved++;
+                    }
+                    $assign = $trial;
+                    $used = $trialUsed;
+                    $at = [];
+                    foreach ($assign as $i => $k) {
+                        if ($k >= 0) $at[$this->ps[$this->vEv[$i]][$k]][] = $i;
+                    }
+                    $shrunk = true;
+                    break;
+                }
+                // Then a gap: a free place inside the span that runs while no used place does takes a cell from a place
+                // that keeps others (an end first: the span stays, and the end may empty in the next round)
+                if (!$shrunk) {
+                    $donors = array_unique(array_merge(array_merge(...array_values($ends)), $this->grpPlaces[$g]));
+                    foreach ($this->gaps($g, $used, $lo, $hi) as $q) {
+                        foreach ($donors as $p) {
+                            if ($used[$p] < 1 || $used[$p] + $this->pTaken[$p] < 2) continue;   // it keeps a team, pin or other entry
+                            foreach ($at[$p] as $n => $i) {
+                                $k = $this->slotOfPlace[$this->vEv[$i]][$q] ?? null;
+                                if ($k === null || !in_array($k, $this->vDom[$i], true) || !$this->fits($i, $k, $assign)) continue;
+                                $assign[$i] = $k;
+                                $used[$p]--;
+                                $used[$q]++;
+                                unset($at[$p][$n]);
+                                $at[$q][] = $i;
+                                $moved++;
+                                $shrunk = true;
+                                break 3;
+                            }
+                        }
+                    }
+                }
+            } while ($shrunk && microtime(true) < $this->deadline + 5.0);   // as the repair: a few seconds after a clock stop
+        }
+        return $moved;
+    }
+
+    /**
+     * The free places inside [$lo, $hi] of group $g that would end idle time: they run at a minute no used place of the
+     * group runs (with room; earliest first).
+     *
+     * @return int[]
+     */
+    private function gaps(int $g, array $used, int $lo, int $hi): array
+    {
+        $runs = [];
+        foreach ($this->grpPlaces[$g] as $p) {
+            if ($used[$p] + $this->pTaken[$p] > 0) $runs[] = $this->pTime[$p];
+        }
+        $free = [];
+        foreach ($this->grpPlaces[$g] as $p) {
+            [$s, $t] = $this->pTime[$p];
+            if ($used[$p] + $this->pTaken[$p] > 0 || $used[$p] >= $this->pCap[$p] || $s < $lo || $t > $hi) continue;
+            // Some minute of [s, t) no run covers: walk the runs that overlap it
+            $cover = array_filter($runs, fn ($r) => $r[0] < $t && $r[1] > $s);
+            usort($cover, fn ($a, $b) => $a[0] <=> $b[0]);
+            $reach = $s;
+            foreach ($cover as [$a, $b]) {
+                if ($a > $reach) break;
+                $reach = max($reach, $b);
+            }
+            if ($reach < $t) $free[$p] = $s;
+        }
+        asort($free);
+        return array_keys($free);
+    }
+
+    /** A slot of cell $i's event at a place inside [$lo, $hi] other than $leaving, with room, that fits; the earliest. */
+    private function inside(int $i, array $assign, array $used, array $leaving, int $lo, int $hi): ?int
+    {
+        $e = $this->vEv[$i];
+        $best = null;
+        foreach ($this->vDom[$i] as $k) {
+            $p = $this->ps[$e][$k];
+            [$s, $t] = $this->pTime[$p];
+            if (in_array($p, $leaving, true) || $s < $lo || $t > $hi || $used[$p] >= $this->pCap[$p] || !$this->fits($i, $k, $assign)) continue;
+            if ($best === null || $s < $this->slots[$e][$best][0]) $best = $k;
+        }
+        return $best;
     }
 
     // ── repair ────────────────────────────────────────────────────────────
@@ -1503,6 +1824,9 @@ class ScheduleSolver
             if (!$byStart) continue;
             foreach ($ev['timeslots'] as &$ts) {
                 $n = $byStart[$ts['startTime']] ?? 0;
+                if ($n) {
+                    $ts['taken'] = (int) ($ts['taken'] ?? 0) + $n;   // a pin is part of the supervisor's day (Cluster)
+                }
                 if ($n && (int) $ts['capacity'] > 0) {
                     $ts['capacity'] = (int) $ts['capacity'] - $n;
                     if ($ts['capacity'] <= 0) {

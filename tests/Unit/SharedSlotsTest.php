@@ -124,6 +124,10 @@ final class SharedSlotsTest extends TestCase
         $this->assertSame([10], $writes[20]['sharedWith']);
         $this->assertSame(5, $writes[20]['passingTime'], 'not shared');
         $this->assertSame('Boomilever C', $writes[20]['fullName'], 'not shared');
+        // Timeslot Use goes with the timeslots: set, and taken away again (Spread leaves the key out)
+        $this->assertSame('cluster', SharedSlots::plan(10, $own + ['timePreference' => 'cluster'], $fields)[20]['timePreference']);
+        $clustered = $this->fields([20 => ['timePreference' => 'cluster']]);
+        $this->assertArrayNotHasKey('timePreference', SharedSlots::plan(10, $own, $clustered)[20]);
 
         // A third question joins: both members get the whole list
         $fields = $this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10]]]);
@@ -161,6 +165,9 @@ final class SharedSlotsTest extends TestCase
         $this->assertFalse(SharedSlots::same($a, $this->slots(['09:00', '09:30'], 3)), 'capacity');
         $this->assertFalse(SharedSlots::same($a, $this->slots(['09:00', '09:30'], 2, 20)), 'length');
         $this->assertFalse(SharedSlots::same($a, $this->slots(['09:00'])), 'a slot');
+        // Timeslot Use (1.68.0) is shared too: absent and "spread" are the same
+        $this->assertTrue(SharedSlots::same($a, $a + ['timePreference' => 'spread']));
+        $this->assertFalse(SharedSlots::same($a, $a + ['timePreference' => 'cluster']), 'Timeslot Use');
 
         $this->assertSame(['sharedWith' => [30]], SharedSlots::withoutFields(['sharedWith' => [20, 30]], [20]));
         $this->assertSame(['x' => 1], SharedSlots::withoutFields(['x' => 1, 'sharedWith' => [20]], [20]));
@@ -177,8 +184,8 @@ final class SharedSlotsTest extends TestCase
         $this->assertSame([], SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10]]]), $forms));
         $this->assertSame(['Shared timeslots: "B Schedule — Boomilever" lists "C Schedule — Boomilever", whose own list does not match.'],
             SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]]]), $forms));
-        $this->assertSame(['Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" share timeslots but their timeslots or length differ.',
-            'Shared timeslots: "C Schedule — Boomilever" and "B Schedule — Boomilever" share timeslots but their timeslots or length differ.'],
+        $this->assertSame(['Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" share timeslots but their timeslots, length or Timeslot Use differ.',
+            'Shared timeslots: "C Schedule — Boomilever" and "B Schedule — Boomilever" share timeslots but their timeslots, length or Timeslot Use differ.'],
             SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10], 'length' => 20]]), $forms));
         $this->assertSame(['Shared timeslots: "D Schedule — Boomilever" is on a form without a schedule configuration with Single Timeslot Selection.',
             'Shared timeslots: "D Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],

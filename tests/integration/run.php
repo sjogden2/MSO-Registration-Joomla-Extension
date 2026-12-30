@@ -828,6 +828,9 @@ if ($filter === '--seed') {
     // Shared timeslots (Phase 13c): B's Boomilever shares with C's; E's lists a question that is gone (flagged in the editor)
     $f['shared'] = sharedFixture('gate');
     sharedLink([$f['shared']['b']['boom'], $f['shared']['c']['boom']]);
+    foreach (['b', 'c'] as $k) {   // Phase 13c step 3: Timeslot Use Cluster (the editor's select, the solver's chip)
+        q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.timePreference', 'cluster') WHERE id = {$f['shared'][$k]['boom']}");
+    }
     q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['sharedWith' => [999999]] + $f['shared']['boomConfig']) . "' WHERE id = {$f['shared']['e']['boom']}");
     $pairEntry = ins('regforms_submissions', ['uuid' => uuid(), 'tournament_id' => $f['pair']['t'], 'form_definition_id' => $f['pair']['sched'],
         'parent_submission_id' => $f['pair']['sub']['3'], 'status' => 'submitted', 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')]);
@@ -8846,7 +8849,7 @@ $T('[13c-1] shared timeslots in the definition export (format 10), import and du
         check($ib && sharedConfig($ib)['sharedWith'] === [$ic] && sharedConfig($ic)['sharedWith'] === [$ib], 'import: ' . json_encode([sharedConfig($ib), sharedConfig($ic)]));
 
         foreach ([
-            'timeslots differ' => [fn ($code, $c) => $code === 'sched-c' ? ['length' => 20] + $c : $c, 'share timeslots but their timeslots or length differ'],
+            'timeslots differ' => [fn ($code, $c) => $code === 'sched-c' ? ['length' => 20] + $c : $c, 'share timeslots but their timeslots, length or Timeslot Use differ'],
             'one-sided list' => [function ($code, $c) { if ($code === 'sched-c') unset($c['sharedWith']); return $c; }, 'whose own list does not match'],
         ] as $what => [$fn, $message]) {
             $page = importDefinition($jar, $token, json_encode($edit($data, 'it-shared-port-bad', $fn)));
@@ -8882,7 +8885,7 @@ $T('[13c-1] the save dialog says what a shared-timeslots save does: another ques
         $linked = array_merge($b, ['timeslots' => sharedSlots(['09:00', '09:30'], 1), 'sharedWith' => [$x['c']['boom']]]);
         $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($linked)])['data'] ?? [];
         $byTitle = array_column($d['impacts'] ?? [], 'lines', 'title');
-        check(($byTitle['Sharing timeslots with "C Schedule — Boomilever":'] ?? null) === ['Its timeslots and length are replaced by this question\'s.'], 'replace: ' . json_encode($d));
+        check(($byTitle['Sharing timeslots with "C Schedule — Boomilever":'] ?? null) === ['Its timeslots, length and Timeslot Use are replaced by this question\'s.'], 'replace: ' . json_encode($d));
         check(($byTitle['Removing timeslots that saved picks use:'] ?? null) === ['"B Schedule — Boomilever" at 10:00: 1 saved pick', '"C Schedule — Boomilever" at 10:00: 1 saved pick',
             'Those picks stay as they were. Editing such an entry needs another time: the removed one is refused.'], 'picks: ' . json_encode($d));
         // Same timeslots: nothing to say about joining
@@ -9024,6 +9027,87 @@ $T('[13c-2] the Schedule report marks a shared question\'s column with the quest
         $page = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=schedulereport&id={$x['t']}&form_id={$x['b']['sched']}", null, [], $jar)['body'], ENT_QUOTES);
         check(substr_count($page, 'ss-shared') === 1 && str_contains($page, 'title="Shares its timeslots with C Schedule — Boomilever, E Schedule — Boomilever"'), 'report chip: '
             . (preg_match('#<thead>.*?</thead>#s', $page, $m) ? strip_tags($m[0]) : substr(strip_tags($page), 0, 500)));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[13c-3] Timeslot Use: Cluster is stored on save, written to the questions sharing the timeslots, and any other value is refused on save and import', function () {
+    [$jar, $token] = adminSession();
+    $x = sharedFixture('use');
+    try {
+        $b = sharedConfig($x['b']['boom']);
+        sharedSave($jar, $token, $x, 'b', array_merge($b, ['timePreference' => 'cluster', 'sharedWith' => [$x['c']['boom']]]));
+        check((sharedConfig($x['b']['boom'])['timePreference'] ?? null) === 'cluster', 'B: ' . json_encode(sharedConfig($x['b']['boom'])));
+        check((sharedConfig($x['c']['boom'])['timePreference'] ?? null) === 'cluster', 'C shares it: ' . json_encode(sharedConfig($x['c']['boom'])));
+        // Back to Spread (the editor leaves the key out): C follows
+        $c = sharedConfig($x['c']['boom']);
+        unset($c['timePreference']);
+        sharedSave($jar, $token, $x, 'c', $c);
+        check(!isset(sharedConfig($x['b']['boom'])['timePreference']), 'B back to spread: ' . json_encode(sharedConfig($x['b']['boom'])));
+
+        $before = sharedConfig($x['e']['boom']);
+        $page = sharedSave($jar, $token, $x, 'e', ['timePreference' => 'clustered'] + $before);
+        check(str_contains($page, 'Field "Boomilever": Timeslot Use must be "spread" or "cluster", not "clustered".'), 'save refused: ' . substr(strip_tags($page), 0, 400));
+        check(sharedConfig($x['e']['boom']) === $before, 'stored anyway');
+
+        // Import: the same refusal; a shared pair that disagrees is refused like different timeslots
+        $edit = function (array $data, string $slug, callable $fn): array {
+            $data['tournament']['slug'] = $slug;
+            foreach ($data['form_definitions'] as &$fd) {
+                foreach ($fd['fields'] as &$f) {
+                    if ($f['name'] === 'boomilever') $f['field_config'] = $fn($fd['code'], is_array($f['field_config']) ? $f['field_config'] : json_decode($f['field_config'], true));
+                }
+            }
+            return $data;
+        };
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
+        foreach ([
+            'a value' => [fn ($code, $c) => $code === 'sched-e' ? ['timePreference' => 'tight'] + $c : $c, 'Field "Boomilever": Timeslot Use must be "spread" or "cluster", not "tight".'],
+            'shared pair differs' => [fn ($code, $c) => $code === 'sched-b' ? ['timePreference' => 'cluster'] + $c : $c, 'share timeslots but their timeslots, length or Timeslot Use differ'],
+        ] as $what => [$fn, $message]) {
+            $page = html_entity_decode(importDefinition($jar, $token, json_encode($edit($data, 'it-shared-use-bad', $fn))), ENT_QUOTES);
+            check(str_contains($page, 'Import failed') && str_contains($page, $message), "$what: " . substr(strip_tags($page), 0, 400));
+            check(rowCount('tournaments', "slug LIKE 'it-shared-use-bad%'") === 0, "$what: a refused import left a tournament");
+        }
+        // Export/import keep it
+        importDefinition($jar, $token, json_encode($edit($data, 'it-shared-use-imp', fn ($code, $c) => in_array($code, ['sched-b', 'sched-c'], true) ? ['timePreference' => 'cluster'] + $c : $c)));
+        $id = one("SELECT f.id FROM jos_regforms_form_fields f JOIN jos_regforms_form_definitions d ON d.id = f.form_definition_id JOIN jos_regforms_tournaments t ON t.id = d.tournament_id
+            WHERE t.slug = 'it-shared-use-imp' AND d.code = 'sched-c' AND f.name = 'boomilever'")['id'] ?? 0;
+        check($id && (sharedConfig((int) $id)['timePreference'] ?? null) === 'cluster', 'imported: ' . json_encode($id ? sharedConfig((int) $id) : null));
+    } finally {
+        q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-shared-use-%'");
+    }
+});
+
+$T('[13c-3] the Schedule Solver clusters a Cluster event into the fewest timeslots, with its own and a shared group\'s chip; Spread spreads as before', function () {
+    [$jar] = adminSession();
+    $x = sharedFixture('cluster');
+    try {
+        $two = fn (int $id, array $extra) => q("UPDATE jos_regforms_form_fields SET field_config = '" . $GLOBALS['db']->real_escape_string(json_encode($extra + sharedConfig($id))) . "' WHERE id = $id");
+        $two($x['e']['boom'], ['timeslots' => sharedSlots(['09:00', '09:30', '10:00'], 2)]);
+        $slotsOf = fn (string $page) => array_map(fn ($c) => $c[$x['e']['boom']]['slot'], solverCells($page));
+        // Spread: one team per timeslot
+        $page = sharedSolverPage($jar, $x, 'e');
+        check(array_values($slotsOf($page)) === ['09:00', '09:30'] && !str_contains($page, 'ss-cluster'), 'spread: ' . json_encode($slotsOf($page)));
+        // Cluster: both at 09:00, said in the chip
+        $two($x['e']['boom'], ['timePreference' => 'cluster']);
+        $page = sharedSolverPage($jar, $x, 'e');
+        check(array_values($slotsOf($page)) === ['09:00', '09:00'], 'cluster: ' . json_encode($slotsOf($page)));
+        check(substr_count($page, 'ss-cluster') === 1 && str_contains($page, 'title="Timeslot Use: Cluster (as few timeslots as possible, without gaps). This proposal uses 1 of 3 timeslots, at 09:00."'), 'chip');
+
+        // Shared B + C, Cluster (one place per timeslot): the four teams take 09:00–10:00 together... three places, so three teams
+        foreach (['b', 'c'] as $k) $two($x[$k]['boom'], ['timePreference' => 'cluster', 'timeslots' => sharedSlots(['09:00', '09:30', '10:00', '10:30', '11:00'], 1)]);
+        sharedLink([$x['b']['boom'], $x['c']['boom']]);
+        $times = [];
+        foreach (['b', 'c'] as $k) {
+            $page = sharedSolverPage($jar, $x, $k);
+            foreach (solverCells($page) as $team => $c) $times[$k . $team] = $c[$x[$k]['boom']]['slot'];
+            check(str_contains($page, 'This proposal uses 4 of 5 timeslots, from 09:00 to 10:30.'), "$k: the group's chip: " . (preg_match('#ss-cluster" title="([^"]*)#', $page, $m) ? $m[1] : 'none'));
+        }
+        sort($times);
+        check($times === ['09:00', '09:30', '10:00', '10:30'], 'the two divisions together: ' . json_encode($times));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }
