@@ -75,7 +75,7 @@ The earlier form's edit emails are not sent; this form's emails are. Any refusal
 
 ## CSV Import
 
-Admin only (Submissions view → **Import CSV**; `tech_docs/ADMIN.md` "CSV import"). The file lives in the admin's
+Admin only (Submissions view → **Import entries**; `tech_docs/ADMIN.md` "CSV import"). The file lives in the admin's
 session from upload until Import or Cancel.
 
 ```

@@ -189,6 +189,13 @@ class RemindersModel extends BaseDatabaseModel
         uasort($groups, fn ($a, $b) => [$a['order'], $a['division']] <=> [$b['order'], $b['division']]);
 
         $testsLeftOut = $c['countTests'] || $c['who'] === self::CHANGED ? 0 : count($c['overview']->missing($linkedFormId, true)) - count($missing);
+        // P46: with nobody listed, "no entry yet" and "everyone has submitted" are told apart
+        $query = $db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__regforms_submissions'))
+            ->where($db->quoteName('form_definition_id') . ' = ' . (int) $c['parent']->id);
+        if (!$c['countTests']) {
+            $query->where($db->quoteName('is_test') . ' = 0');
+        }
+        $parentEntries = (int) $db->setQuery($query)->loadResult();
 
         return [
             'tournament' => $c['tournament'],
@@ -199,6 +206,7 @@ class RemindersModel extends BaseDatabaseModel
             'invitations' => $c['invitations'],
             'groups' => array_values($groups),
             'testsLeftOut' => $testsLeftOut,
+            'parentEntries' => $parentEntries,
             'limit' => $this->limit(),
             'prefix' => self::PREFIX,
             'who' => $c['who'],

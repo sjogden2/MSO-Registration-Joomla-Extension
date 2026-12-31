@@ -2015,7 +2015,7 @@ function collectErrors(page, sink) {
             assert(JSON.stringify(await visible('#scheduleReportTable tbody tr')) === '["1","3"]' && (await visible('#reportFlags tbody tr')).length === 5, 'any flag');
             assert(await admin.locator(`#scheduleReportTable td[data-col="f${x.f_mock}"] [data-flag="passing"]`).getAttribute('title')
                 === '"Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min', 'chip title');
-            for (const [label, type, lines] of [['Export Teams', 'teams', 4], ['Export Students', 'students', 5]]) {
+            for (const [label, type, lines] of [['Export Schedule by Team', 'teams', 4], ['Export Schedule by Student', 'students', 5]]) {
                 const [dl] = await Promise.all([admin.waitForEvent('download'), admin.locator('#toolbar a', { hasText: label }).click()]);
                 const text = require('fs').readFileSync(await dl.path(), 'utf8');
                 assert(dl.suggestedFilename() === `schedule-it-conflicts-browser-report-schedule-${type}.csv` && text.trim().split('\n').length === lines, type + ': ' + dl.suggestedFilename() + ' ' + text);

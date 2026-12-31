@@ -3,6 +3,7 @@
 defined('_JEXEC') or die;
 
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Administrator\Service\CsvImportMapping;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissionimport\HtmlView $this */
@@ -10,9 +11,9 @@ use Joomla\Component\Regforms\Administrator\Service\CsvImportMapping;
 $d = $this->data;
 $columns = $d['file']['columns'];
 $chip = [
-    CsvImportMapping::BY_CODE => ['rf-done', 'By code'],
-    CsvImportMapping::CHOSEN => ['rf-done', 'Chosen'],
-    CsvImportMapping::BY_LABEL => ['rf-pending', 'By label: check'],
+    CsvImportMapping::BY_CODE => ['rf-done', Text::_('COM_REGFORMS_IMPORT_MATCH_BY_CODE')],
+    CsvImportMapping::CHOSEN => ['rf-done', Text::_('COM_REGFORMS_IMPORT_MATCH_CHOSEN')],
+    CsvImportMapping::BY_LABEL => ['rf-pending', Text::_('COM_REGFORMS_IMPORT_MATCH_BY_LABEL')],
 ];
 $groups = [];
 foreach ($d['targets'] as $t) {
@@ -21,12 +22,12 @@ foreach ($d['targets'] as $t) {
 ?>
 <form action="index.php?option=com_regforms" method="post" name="adminForm" id="adminForm">
     <div class="alert alert-info">
-        <strong><?php echo $this->escape($this->staged['name']); ?></strong>:
-        <?php echo count($d['file']['rows']); ?> rows, <?php echo count($columns); ?> columns.
-        <?php echo $this->staged['copies'] ? 'Insert as new copies: every entry in the file is added as a new entry.' : 'Entries whose UUID is already in this tournament are updated; the others are added.'; ?>
-        No emails are sent.
+        <?php echo Text::sprintf('COM_REGFORMS_IMPORT_FILE_SIZE', '<strong>' . $this->escape($this->staged['name']) . '</strong>',
+            Text::plural('COM_REGFORMS_IMPORT_N_ROWS', count($d['file']['rows'])), Text::plural('COM_REGFORMS_IMPORT_N_COLUMNS', count($columns))); ?>
+        <?php echo Text::_($this->staged['copies'] ? 'COM_REGFORMS_IMPORT_MODE_COPIES' : 'COM_REGFORMS_IMPORT_MODE_UPDATE'); ?>
+        <?php echo Text::_('COM_REGFORMS_IMPORT_NO_EMAILS'); ?>
         <?php if (!$d['file']['hasCodes']) : ?>
-            <br>The file has no codes row (exported without “Include import metadata”): columns are matched by label.
+            <br><?php echo Text::_('COM_REGFORMS_IMPORT_NO_CODES'); ?>
         <?php endif; ?>
     </div>
 
@@ -41,17 +42,17 @@ foreach ($d['targets'] as $t) {
     <?php endif; ?>
 
     <fieldset class="options-form">
-        <legend>Columns</legend>
-        <p class="text-muted">Each column of the file and where it goes in this tournament. A column set to <em>Not imported</em> leaves those answers as they are.</p>
+        <legend><?php echo Text::_('COM_REGFORMS_IMPORT_COLUMNS_LEGEND'); ?></legend>
+        <p class="text-muted"><?php echo Text::_('COM_REGFORMS_IMPORT_COLUMNS_HELP'); ?></p>
         <div class="table-responsive">
             <table class="table table-striped rf-rows-middle" id="importMapTable">
                 <thead>
                     <tr>
-                        <th scope="col" class="w-1">Column</th>
-                        <th scope="col">In the file</th>
-                        <th scope="col">Code</th>
-                        <th scope="col">Goes to</th>
-                        <th scope="col">Match</th>
+                        <th scope="col" class="w-1"><?php echo Text::_('COM_REGFORMS_IMPORT_COL_COLUMN'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_IMPORT_COL_IN_FILE'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_IMPORT_COL_CODE'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_IMPORT_COL_GOES_TO'); ?></th>
+                        <th scope="col"><?php echo Text::_('COM_REGFORMS_IMPORT_COL_MATCH'); ?></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -61,8 +62,8 @@ foreach ($d['targets'] as $t) {
                             <td><?php echo $this->escape($col['formTitle']); ?>: <strong><?php echo $this->escape($col['label']); ?></strong></td>
                             <td><?php if ($col['code'] !== null) : ?><code><?php echo $this->escape($col['code']); ?></code><?php endif; ?></td>
                             <td>
-                                <select name="target[<?php echo (int) $col['index']; ?>]" class="form-select form-select-sm" aria-label="Where column <?php echo CsvImportMapping::letter($col['index']); ?> goes">
-                                    <option value="">Not imported</option>
+                                <select name="target[<?php echo (int) $col['index']; ?>]" class="form-select form-select-sm" aria-label="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_IMPORT_GOES_TO_ARIA', CsvImportMapping::letter($col['index']))); ?>">
+                                    <option value=""><?php echo Text::_('COM_REGFORMS_IMPORT_NOT_IMPORTED'); ?></option>
                                     <?php foreach ($groups as $group => $targets) : ?>
                                         <optgroup label="<?php echo $this->escape($group); ?>">
                                             <?php foreach ($targets as $t) : ?>
@@ -77,7 +78,7 @@ foreach ($d['targets'] as $t) {
                                     <?php if ($m['target'] !== '' && isset($chip[$m['how']])) : ?>
                                         <span class="badge rf-chip <?php echo $chip[$m['how']][0]; ?>"><?php echo $chip[$m['how']][1]; ?></span>
                                     <?php else : ?>
-                                        <span class="badge rf-chip rf-neutral">Not imported</span>
+                                        <span class="badge rf-chip rf-neutral"><?php echo Text::_('COM_REGFORMS_IMPORT_NOT_IMPORTED'); ?></span>
                                     <?php endif; ?>
                                     <?php if ($m['note']) : ?>
                                         <span class="small text-muted"><?php echo $this->escape($m['note']); ?></span>
@@ -91,7 +92,7 @@ foreach ($d['targets'] as $t) {
         </div>
         <?php if ($d['notInFile']) : ?>
             <details class="mb-3" id="importNotInFile">
-                <summary>Questions not in the file (left as they are on updated entries, empty on new ones)</summary>
+                <summary><?php echo Text::_('COM_REGFORMS_IMPORT_NOT_IN_FILE'); ?></summary>
                 <ul>
                     <?php foreach ($d['notInFile'] as $form => $labels) : ?>
                         <li><?php echo $this->escape($form); ?>: <?php echo $this->escape(implode(', ', $labels)); ?></li>
@@ -100,7 +101,7 @@ foreach ($d['targets'] as $t) {
             </details>
         <?php endif; ?>
         <button type="submit" class="btn btn-sm btn-primary" id="importPreviewBtn" data-task="submissions.importMap">
-            <span class="icon-search" aria-hidden="true"></span> Preview
+            <span class="icon-search" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_PREVIEW'); ?>
         </button>
     </fieldset>
 

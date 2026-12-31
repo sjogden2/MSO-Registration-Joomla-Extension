@@ -25,6 +25,25 @@ class HtmlView extends BaseHtmlView
     /** RemindersModel::page() */
     public array $data = [];
 
+    /** The strings media/js/admin-reminders.js builds */
+    private const SCRIPT_KEYS = [
+        'COM_REGFORMS_REMINDERS_NO_ADDRESS', 'COM_REGFORMS_REMINDERS_NO_ADDRESS_TITLE',
+        'COM_REGFORMS_REMINDERS_N_ENTRIES_TICKED', 'COM_REGFORMS_REMINDERS_N_ENTRIES_TICKED_1',
+        'COM_REGFORMS_REMINDERS_N_EMAILS', 'COM_REGFORMS_REMINDERS_N_EMAILS_1', 'COM_REGFORMS_REMINDERS_N_ENTRIES',
+        'COM_REGFORMS_REMINDERS_N_ENTRIES_1', 'COM_REGFORMS_REMINDERS_SEND_N', 'COM_REGFORMS_REMINDERS_SEND_N_1',
+        'COM_REGFORMS_REMINDERS_PREVIEW_OF', 'COM_REGFORMS_REMINDERS_PREVIEW_FAILED',
+        'COM_REGFORMS_REMINDERS_CONFIRM', 'COM_REGFORMS_REMINDERS_CONFIRM_NOTE',
+        'COM_REGFORMS_REMINDERS_RESULT_SENT', 'COM_REGFORMS_REMINDERS_RESULT_FAILED',
+        'COM_REGFORMS_REMINDERS_RESULT_SUBMITTED', 'COM_REGFORMS_REMINDERS_RESULT_SKIPPED',
+        'COM_REGFORMS_REMINDERS_RESULT_LIMIT', 'COM_REGFORMS_REMINDERS_JUST_NOW', 'COM_REGFORMS_REMINDERS_SUM_SENT',
+        'COM_REGFORMS_REMINDERS_SUM_FAILED', 'COM_REGFORMS_REMINDERS_SUM_NO_ADDRESS',
+        'COM_REGFORMS_REMINDERS_SUM_SUBMITTED', 'COM_REGFORMS_REMINDERS_SUM_LIMIT',
+        'COM_REGFORMS_REMINDERS_NOTHING_SENT', 'COM_REGFORMS_REMINDERS_STOPPED', 'COM_REGFORMS_REMINDERS_STOPPED_1',
+        'COM_REGFORMS_REMINDERS_SENDING', 'COM_REGFORMS_REMINDERS_SEND_FAILED',
+        'COM_REGFORMS_REMINDERS_SEND_STOPPED', 'COM_REGFORMS_REMINDERS_LIMIT_REACHED',
+        'COM_REGFORMS_REMINDERS_LIMIT_REACHED_AT',
+    ];
+
     public function display($tpl = null): void
     {
         $app = Factory::getApplication();
@@ -47,7 +66,7 @@ class HtmlView extends BaseHtmlView
             $app->redirect($back);
             return;
         } catch (\Throwable $e) {
-            $app->enqueueMessage('The reminders could not be listed (reference ' . ErrorLog::error('Reminders page failed', $e) . ').', 'error');
+            $app->enqueueMessage(Text::sprintf('COM_REGFORMS_REMINDERS_LIST_FAILED', ErrorLog::error('Reminders page failed', $e)), 'error');
             $app->redirect($back);
             return;
         }
@@ -76,9 +95,12 @@ class HtmlView extends BaseHtmlView
         $wa = $this->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin-submissions');
         $wa->useScript('com_regforms.admin-reminders');
+        foreach (self::SCRIPT_KEYS as $key) {
+            Text::script($key);
+        }
 
         // The tournament is on the Back page; a long title pushes Atum's user menu off the screen
-        ToolbarHelper::title('Reminders: ' . $this->escape($this->data['linked']->title), 'envelope');
+        ToolbarHelper::title(Text::sprintf('COM_REGFORMS_REMINDERS_TITLE', $this->escape($this->data['linked']->title)), 'envelope');
         ToolbarHelper::back('JTOOLBAR_BACK', $back);
 
         parent::display($tpl);

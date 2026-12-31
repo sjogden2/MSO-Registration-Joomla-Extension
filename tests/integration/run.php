@@ -7492,6 +7492,7 @@ $T('[BX4] bounce check: a refused sign-in fails loudly without the password; Opt
         http('POST', '/administrator/index.php?option=com_config', $post, [], $jar);
         $params = json_decode(one("SELECT params FROM jos_extensions WHERE element = 'com_regforms' AND type = 'component'")['params'], true);
         check(($params['sender_domains'] ?? '') === 'saved.example', 'the Options save did not happen');
+        check(!array_key_exists('bounce_cron_command', $params), 'the Cron Job line was stored: ' . json_encode(array_keys($params)));
         check(($params['bounce_password'] ?? null) === BOUNCE_PASS && ($params['bounce_cron_key'] ?? null) === BOUNCE_KEY, 'blank boxes did not keep the secrets: ' . json_encode(array_keys($params)));
         check(bounceCron()['status'] === 200, 'still works after the save');
         $post['jform']['bounce_cron_key'] = 'a-new-cron-key-0123456789abcdef';
@@ -9439,7 +9440,7 @@ $T('[N24 tournament editor] sections and Advanced settings, the public address (
             && str_contains($p, 'Draft: you can open its public page only after logging in on the site, or with Shared Sessions on. <details class="rf-inline-details"><summary>How</summary>')
             && substr_count($p, 'turn on Shared Sessions') === 1, 'draft notice');
         // P5: Close (also on a new tournament), Export Definition, two groups
-        check(str_contains($p, 'Export Definition') && !str_contains($p, 'Export JSON') && preg_match('/data-rf-group-start="tournament"[^>]*>[^<]*<span class="icon-copy/s', $p)
+        check(str_contains($p, 'Export Tournament Definition') && !str_contains($p, 'Export JSON') && preg_match('/data-rf-group-start="tournament"[^>]*>[^<]*<span class="icon-copy/s', $p)
             && str_contains($p, 'data-rf-group-start="schedule"'), 'toolbar groups');
         http('GET', "$A&task=tournament.add", null, [], $jar);
         $new = http('GET', "$A&view=tournament&layout=edit", null, [], $jar)['body'];
@@ -9806,6 +9807,93 @@ $T('[N21 P37 P38 solver] opened, the page shows the stored picks (Solve proposes
     } finally {
         dropSolverFixture($x);
     }
+});
+
+$T('[P44 P45 P46 P47 exports, imports, reminders, options] the definition and entry imports and exports say what they are; the reminders page says why nobody is listed; the Bounce Mailbox tab has the setup and the cron command; no untranslated key', function () {
+    $A = '/administrator/index.php?option=com_regforms';
+    $text = fn (string $html) => preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace('#<script[^>]*>.*?</script>#s', '', $html)), ENT_QUOTES));
+    $untranslated = function (string $page, string $where) {
+        $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $page);
+        check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), "$where: untranslated key " . ($m[0] ?? ''));
+    };
+    [$jar, $token] = adminSession();
+
+    // P44: Import Tournament Definition opens a dialog that says what it creates; its refusals say what to do
+    $list = http('GET', "$A&view=tournaments", null, [], $jar)['body'];
+    $untranslated($list, 'tournaments');
+    check(str_contains($list, 'Import Tournament Definition') && !str_contains($list, 'Import JSON'), 'list toolbar');
+    check(preg_match('#<dialog id="importDefinitionDialog".*?</dialog>#s', $list, $dlg) === 1, 'no import dialog');
+    check(str_contains($text($dlg[0]), "Creates a new tournament, in Draft, from a file made with Export Tournament Definition (on a tournament's toolbar): its settings, forms, questions and email templates. Entries are not in that file")
+        && str_contains($dlg[0], 'name="import_file"') && str_contains($dlg[0], 'task=tournaments.import'), 'dialog: ' . $text($dlg[0]));
+    $file = tempnam(sys_get_temp_dir(), 'itdef');
+    file_put_contents($file, '{not json');
+    try {
+        http('POST', "$A&task=tournaments.import", [$token => 1, 'import_file' => new CURLFile($file, 'application/json', 'broken.json')], [], $jar);
+    } finally {
+        unlink($file);
+    }
+    check(str_contains($text(http('GET', "$A&view=tournaments", null, [], $jar)['body']), 'The file is not a tournament definition (Syntax error). Choose a file made with Export Tournament Definition.'), 'not JSON message');
+    http('POST', "$A&task=tournaments.import", [$token => 1], [], $jar);
+    check(str_contains($text(http('GET', "$A&view=tournaments", null, [], $jar)['body']), 'Choose a definition file (.json) to import.'), 'no file message');
+
+    $x = importFixture('p44');
+    try {
+        // P44 / P45: Import entries / Export entries, and what the import file is
+        $page = http('GET', "$A&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
+        $untranslated($page, 'submissions');
+        check(preg_match('#id="btnImportCsv">\s*<span[^>]*></span> Import entries#', $page) && preg_match('#id="btnExportCsv">\s*<span[^>]*></span> Export entries#', $page)
+            && !str_contains($page, 'Import CSV') && !str_contains($page, 'Export CSV'), 'Submissions buttons');
+        preg_match('#<dialog id="importDialog".*?</dialog>#s', $page, $imp);
+        check(str_contains($text($imp[0]), 'Import entries A CSV file made with Export entries, with “Include import metadata” ticked when you can (without it, columns are matched by their labels).')
+            && str_contains($text($imp[0]), 'Insert as new copies Every entry in the file is added as a new entry'), 'import dialog: ' . $text($imp[0]));
+        preg_match('#<dialog id="exportDialog".*?</dialog>#s', $page, $exp);
+        check(str_contains($text($exp[0]), 'Export entries The forms whose entries go in the file:') && str_contains($text($exp[0]), 'so the file can be imported again with Import entries.'), 'export dialog: ' . $text($exp[0]));
+
+        $r = importUpload($jar, $token, $x['t'], csvText(exportRows($x['t'], [], true)));
+        check($r['status'] === 303, 'upload: HTTP ' . $r['status']);
+        $map = importPage($jar, $x['t'], 'map');
+        $untranslated($map, 'map');
+        $title = (string) one("SELECT title FROM jos_regforms_tournaments WHERE id = {$x['t']}")['title'];
+        check(str_contains($text($map), 'Import entries: ' . $title) && preg_match('/entries\.csv: 3 rows, \d+ columns\. Entries whose UUID is already in this tournament are updated; the others are added\. No emails are sent\./', $text($map)) === 1,
+            'map header: ' . substr($text($map), (int) strpos($text($map), 'entries.csv'), 300));
+        $preview = importPage($jar, $x['t'], 'preview');
+        $untranslated($preview, 'preview');
+        check(str_contains($text($preview), 'Preview of entries.csv: nothing is stored until you click Import.') && str_contains($preview, 'id="importNothing"'), 'preview');
+        http('POST', '/administrator/index.php?option=com_regforms', ['option' => 'com_regforms', 'task' => 'submissions.importCancel', 'tournament_id' => $x['t'], $token => 1], [], $jar);
+    } finally {
+        importCleanup($x);
+    }
+
+    // P46: nobody listed says why (no entry yet / everyone has submitted)
+    $x = reminderFixture('p46');
+    try {
+        $title = fn (int $id) => (string) one("SELECT title FROM jos_regforms_form_definitions WHERE id = $id")['title'];
+        $page = remindersPage($jar, $x, $x['sched'])['body'];
+        $untranslated($page, 'reminders');
+        check(str_contains($text($page), '2 entries of “' . $title($x['team']) . '” in 2 teams have not submitted “' . $title($x['sched']) . '”.'), 'lead: ' . substr($text($page), 0, 400));
+        check(str_contains($text($page), '1 test entry is not listed (made while the tournament was a draft).'), 'tests left out');
+        // Everyone has submitted: the student below Alpha that misses its permission slip becomes a test entry
+        q("UPDATE jos_regforms_submissions SET is_test = 1 WHERE id = {$x['alpha_kid2']}");
+        $page = remindersPage($jar, $x, $x['perm'])['body'];
+        check(str_contains($text($page), 'Every entry of “' . $title($x['student']) . '” has submitted “' . $title($x['perm']) . '”: there is no one to remind.') && !str_contains($page, 'id="remindersTable"'),
+            'all submitted: ' . substr($text($page), 0, 400));
+        // No entry yet: every team entry is a test entry (not listed in an open tournament)
+        q("UPDATE jos_regforms_submissions SET is_test = 1 WHERE form_definition_id = {$x['team']}");
+        $page = remindersPage($jar, $x, $x['sched'])['body'];
+        check(str_contains($text($page), 'There is no entry of “' . $title($x['team']) . '” yet, so there is no one to remind.'), 'no entries: ' . substr($text($page), 0, 400));
+    } finally {
+        overviewCleanup($x);
+    }
+
+    // P47: the Bounce Mailbox tab: the setup, no repository path, this site's cron command with the key left out
+    $page = http('GET', '/administrator/index.php?option=com_config&view=component&component=com_regforms', null, [], $jar)['body'];
+    $untranslated($page, 'options');
+    check(!str_contains($page, 'tech_docs') && str_contains($text($page), 'Setting it up (Google Workspace):')
+        && str_contains($text($page), 'Add the Cron Job shown below on your host, to run every 15 minutes.'), 'setup: no list, or the repo path');
+    check(preg_match('#<div id="jform_bounce_cron_command"><code[^>]*>(.*?)</code>#s', $page, $cmd) === 1, 'no cron command');
+    check(html_entity_decode($cmd[1], ENT_QUOTES) === "curl -sS --fail-with-body -H 'X-RegForms-Key: <the Cron Key>' '" . $GLOBALS['cfg']['site'] . "/index.php?option=com_regforms&task=bounces.check&format=json'",
+        'cron command: ' . $cmd[1]);
+    check(str_contains($page, 'data-copy="curl -sS') && (str_contains($page, 'placeholder="Not set"') || str_contains($page, 'placeholder="Saved (not shown)')), 'copy button / secret hints');
 });
 
 // ───────────────────────────── runner ─────────────────────────────

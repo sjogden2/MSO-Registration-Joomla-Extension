@@ -337,15 +337,15 @@ class SubmissionsController extends AdminController
         $file = $this->input->files->get('import_file', null, 'raw');
         $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
         if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
-            $this->setRedirect($back, 'The file is larger than this server accepts for uploads (' . ini_get('upload_max_filesize') . ').', 'error');
+            $this->setRedirect($back, Text::sprintf('COM_REGFORMS_IMPORT_TOO_LARGE_SERVER', ini_get('upload_max_filesize')), 'error');
             return;
         }
         if ($error !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
-            $this->setRedirect($back, 'Choose a CSV file to import.', 'error');
+            $this->setRedirect($back, Text::_('COM_REGFORMS_IMPORT_CHOOSE_FILE'), 'error');
             return;
         }
         if ((int) $file['size'] > CsvImportFile::MAX_BYTES) {
-            $this->setRedirect($back, 'The file is larger than 4 MB. Import it in parts (export fewer forms).', 'error');
+            $this->setRedirect($back, Text::_('COM_REGFORMS_IMPORT_TOO_LARGE'), 'error');
             return;
         }
         $text = (string) file_get_contents($file['tmp_name']);
@@ -372,7 +372,7 @@ class SubmissionsController extends AdminController
         $model = $this->importModel();
         $staged = $model->staged($tournamentId);
         if (!$staged) {
-            $this->setRedirect('index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId, 'No file to import: upload it again.', 'warning');
+            $this->setRedirect('index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId, Text::_('COM_REGFORMS_IMPORT_NO_FILE_AGAIN'), 'warning');
             return;
         }
         $choices = array_map('strval', (array) $this->input->get('target', [], 'array'));
@@ -397,7 +397,7 @@ class SubmissionsController extends AdminController
         $staged = $model->staged($tournamentId);
         $back = 'index.php?option=com_regforms&view=submissions&tournament_id=' . $tournamentId;
         if (!$staged) {
-            $this->setRedirect($back, 'No file to import: upload it again.', 'warning');
+            $this->setRedirect($back, Text::_('COM_REGFORMS_IMPORT_NO_FILE_AGAIN'), 'warning');
             return;
         }
         try {
@@ -409,11 +409,9 @@ class SubmissionsController extends AdminController
         $result = $run['result'];
         if (!$result || !$result['committed']) {
             $why = !$result || array_filter($result['problems'], fn ($p) => !$p['bypassable'])
-                ? 'Nothing was imported: the file has problems that stop the import.'
-                : (!$this->input->getInt('bypass', 0) && $result['problems']
-                    ? 'Nothing was imported: tick "Import anyway" to import with the answer problems listed.'
-                    : 'Nothing was imported: the entries changed since the preview. Check the preview again.');
-            $this->setRedirect($this->importPage($tournamentId, 'preview'), $why, 'warning');
+                ? 'COM_REGFORMS_IMPORT_NOT_IMPORTED_REFUSED'
+                : (!$this->input->getInt('bypass', 0) && $result['problems'] ? 'COM_REGFORMS_IMPORT_NOT_IMPORTED_BYPASS' : 'COM_REGFORMS_IMPORT_NOT_IMPORTED_CHANGED');
+            $this->setRedirect($this->importPage($tournamentId, 'preview'), Text::_($why), 'warning');
             return;
         }
         $model->clear($tournamentId);
@@ -423,9 +421,8 @@ class SubmissionsController extends AdminController
                 $sum[$k] = $n + ($c[$k] ?? 0);
             }
         }
-        $this->setRedirect($back, sprintf('Imported %s: %d new entries, %d changed, %d unchanged%s. No emails were sent.',
-            $staged['name'], $sum['create'], $sum['update'], $sum['unchanged'],
-            $result['removedByRules'] ? '; ' . $result['removedByRules'] . ' answers removed by show rules' : ''));
+        $this->setRedirect($back, Text::sprintf($result['removedByRules'] ? 'COM_REGFORMS_IMPORT_DONE_REMOVED' : 'COM_REGFORMS_IMPORT_DONE',
+            $staged['name'], $sum['create'], $sum['update'], $sum['unchanged'], (int) $result['removedByRules']));
     }
 
     /** Cancel: forget the staged file. */

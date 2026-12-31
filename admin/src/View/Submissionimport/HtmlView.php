@@ -39,7 +39,7 @@ class HtmlView extends BaseHtmlView
         $model = $this->getModel();
         $staged = $this->tournament ? $model->staged($this->tournamentId) : null;
         if (!$staged) {
-            $app->enqueueMessage('No file to import: upload it from the tournament\'s Submissions page.', 'warning');
+            $app->enqueueMessage(Text::_('COM_REGFORMS_IMPORT_NO_FILE'), 'warning');
             $app->redirect($this->tournament ? $back : 'index.php?option=com_regforms&view=submissions');
             return;
         }
@@ -52,7 +52,7 @@ class HtmlView extends BaseHtmlView
             $app->redirect($back);
             return;
         } catch (\Throwable $e) {
-            $app->enqueueMessage('The import could not be checked (reference ' . ErrorLog::error('CSV import preview failed', $e) . ').', 'error');
+            $app->enqueueMessage(Text::sprintf('COM_REGFORMS_IMPORT_CHECK_FAILED', ErrorLog::error('CSV import preview failed', $e)), 'error');
             $app->redirect($back);
             return;
         }
@@ -62,11 +62,11 @@ class HtmlView extends BaseHtmlView
         $wa->useScript('com_regforms.admin-submission-import');
 
         $app->getInput()->set('hidemainmenu', true);
-        ToolbarHelper::title(Text::_('COM_REGFORMS_SUBMISSIONS') . ': ' . $this->escape($this->tournament->title) . ' — Import CSV', 'upload');
+        ToolbarHelper::title(Text::sprintf('COM_REGFORMS_IMPORT_TITLE', $this->escape($this->tournament->title)), 'upload');
         if ($this->getLayout() === 'preview') {
-            ToolbarHelper::link('index.php?option=com_regforms&view=submissionimport&layout=map&tournament_id=' . $this->tournamentId, 'Back to mapping', 'arrow-left');
+            ToolbarHelper::link('index.php?option=com_regforms&view=submissionimport&layout=map&tournament_id=' . $this->tournamentId, 'COM_REGFORMS_IMPORT_BACK_TO_MAPPING', 'arrow-left');
         }
-        ToolbarHelper::cancel('submissions.importCancel', 'Cancel import');
+        ToolbarHelper::cancel('submissions.importCancel', 'COM_REGFORMS_IMPORT_CANCEL');
 
         parent::display($tpl);
     }
