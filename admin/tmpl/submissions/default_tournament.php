@@ -144,11 +144,11 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
             <div class="mb-3 d-flex justify-content-end gap-2">
                 <?php if ($canImport) : ?>
                     <button type="button" class="btn btn-sm rf-btn" id="btnImportCsv">
-                        <span class="icon-upload" aria-hidden="true"></span> Import CSV
+                        <span class="icon-upload" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES'); ?>
                     </button>
                 <?php endif; ?>
                 <button type="button" class="btn btn-sm btn-primary" id="btnExportCsv">
-                    <span class="icon-download" aria-hidden="true"></span> Export CSV
+                    <span class="icon-download" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES'); ?>
                 </button>
             </div>
 
@@ -585,63 +585,61 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 </dialog>
 
 <?php if ($canImport) : ?>
-<!-- CSV Import Dialog -->
-<dialog id="importDialog" class="regforms-admin-dialog" closedby="any">
+<!-- Import entries (CSV) dialog: what the file is and what happens next (P45) -->
+<dialog id="importDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="importDialogTitle">
     <form method="post" action="index.php?option=com_regforms" enctype="multipart/form-data">
         <div class="dialog-header">
-            <h5>Import CSV</h5>
-            <button type="button" class="btn-close" id="importDialogClose" aria-label="Close"></button>
+            <h5 id="importDialogTitle"><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES'); ?></h5>
+            <button type="button" class="btn-close" id="importDialogClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
         </div>
         <div class="dialog-body">
-            <p class="text-muted">A CSV exported from this component's Export CSV, ideally with “Include import metadata”. Next you check where each column goes, then a preview shows every change before anything is stored. No emails are sent.</p>
+            <p id="importDialogHelp"><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_HELP'); ?></p>
             <div class="mb-3">
-                <label for="importFileInput" class="form-label">CSV file</label>
+                <label for="importFileInput" class="form-label"><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_FILE'); ?></label>
                 <input type="file" id="importFileInput" name="import_file" accept=".csv,text/csv" class="form-control" required>
             </div>
             <div class="form-check">
-                <input type="checkbox" id="importCopies" name="copies" value="1" class="form-check-input">
-                <label for="importCopies" class="form-check-label">Insert as new copies</label>
-                <div class="form-text">Every entry in the file is added as a new entry with a new UUID (for a file from another tournament, or to copy entries). Without it, an entry whose UUID is in this tournament is updated.</div>
+                <input type="checkbox" id="importCopies" name="copies" value="1" class="form-check-input" aria-describedby="importCopiesHelp">
+                <label for="importCopies" class="form-check-label"><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_COPIES'); ?></label>
+                <div class="form-text" id="importCopiesHelp"><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_COPIES_HELP'); ?></div>
             </div>
             <input type="hidden" name="task" value="submissions.importUpload">
             <input type="hidden" name="tournament_id" value="<?php echo (int) $tournamentId; ?>">
             <?php echo HTMLHelper::_('form.token'); ?>
         </div>
         <div class="dialog-footer">
-            <button type="button" class="btn rf-btn" id="importDialogCloseBtn">Cancel</button>
+            <button type="button" class="btn rf-btn" id="importDialogCloseBtn"><?php echo Text::_('JCANCEL'); ?></button>
             <button type="submit" class="btn btn-primary" id="importUploadBtn">
-                <span class="icon-upload" aria-hidden="true"></span> Upload
+                <span class="icon-upload" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_UPLOAD'); ?>
             </button>
         </div>
     </form>
 </dialog>
 <?php endif; ?>
 
-<!-- CSV Export Dialog -->
-<dialog id="exportDialog" class="regforms-admin-dialog" closedby="any">
+<!-- Export entries (CSV) dialog -->
+<dialog id="exportDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="exportDialogTitle">
     <div class="dialog-header">
-        <h5>Export CSV</h5>
-        <button type="button" class="btn-close" id="exportDialogClose" aria-label="Close"></button>
+        <h5 id="exportDialogTitle"><?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES'); ?></h5>
+        <button type="button" class="btn-close" id="exportDialogClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
     </div>
     <div class="dialog-body">
-        <p class="text-muted">Select which forms to include in the export:</p>
+        <p><?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES_FORMS'); ?></p>
         <div id="formTreeContainer"></div>
         <hr>
         <div class="form-check">
-            <input type="checkbox" id="includeMetadataCheckbox" class="form-check-input">
-            <label for="includeMetadataCheckbox" class="form-check-label">
-                Include import metadata
-            </label>
-            <div class="form-text small">
-                Adds a codes row plus UUID, Created and Modified columns so the file can be imported again.
-                <strong>Each UUID is that entry’s private edit link: keep the file private.</strong>
+            <input type="checkbox" id="includeMetadataCheckbox" class="form-check-input" aria-describedby="includeMetadataHelp">
+            <label for="includeMetadataCheckbox" class="form-check-label"><?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES_METADATA'); ?></label>
+            <div class="form-text" id="includeMetadataHelp">
+                <?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES_METADATA_HELP'); ?>
+                <strong><?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES_PRIVATE'); ?></strong>
             </div>
         </div>
     </div>
     <div class="dialog-footer">
-        <button type="button" class="btn rf-btn" id="exportDialogCloseBtn">Cancel</button>
+        <button type="button" class="btn rf-btn" id="exportDialogCloseBtn"><?php echo Text::_('JCANCEL'); ?></button>
         <button type="button" class="btn btn-primary" id="btnDownloadCsv">
-            <span class="icon-download" aria-hidden="true"></span> Download
+            <span class="icon-download" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES_DOWNLOAD'); ?>
         </button>
     </div>
 </dialog>

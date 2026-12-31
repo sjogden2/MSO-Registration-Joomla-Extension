@@ -101,18 +101,18 @@ destructive outlines.
 
 The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
 *Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
-primaries of their screens, Import CSV on the Submissions page is secondary (Export CSV is that area's primary).
+primaries of their screens, Import entries on the Submissions page is secondary (Export entries is that area's primary).
 The Submissions page (1.30.0) uses: Status *Registered* `rf-done`, *Duplicate* `rf-error`, *Not registered* and *Not on
 the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or a complete count) `rf-done`, *Missing*
 (or an incomplete count) `rf-pending`; stats cards are `rf-panel`; stat buttons and Clear filters are secondary
-(`rf-btn`), Export CSV stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`; failures and bounces (1.40.0): *Email failed*,
+(`rf-btn`), Export entries stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`; failures and bounces (1.40.0): *Email failed*,
 *Bounced*, *Notification failed* `rf-error` (nobody told), *… · notified* `rf-pending`, Check now secondary,
 *No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
 as in a mail client). Schedule conflicts (1.32.0): *Conflict accepted* `rf-pending` (Submissions and the solver grid),
 *Schedule conflict* `rf-error`. The Schedule report (1.33.0): *Missing pick* and *Schedule conflict* `rf-error` (their
 cells on `--rf-admin-error-bg`), *Conflict accepted*, *Pair rule*, *Passing time* and *Not submitted* `rf-pending`; cells no student
-needs are hatched as in the solver; it has no primary (Export Teams / Export Students are toolbar actions).
+needs are hatched as in the solver; it has no primary (Export Schedule by Team / by Student are toolbar actions).
 New colours are added as `--rf-admin-*` tokens with light and dark values.
 
 ### Checks
@@ -146,7 +146,10 @@ tournaments are left out unless **Show hidden tournaments (N)** is on (1.52.0, N
 hidden). The setting is per user, kept for the session, and shared with the Submissions landing page; the Schedule
 Solver's landing lists every tournament. The title opens the tournament editor; the submission count opens that tournament's Submissions view. Shows the frontend registration URL for each tournament as a link (new tab) with a copy-to-clipboard button.
 
-**Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too), the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits) — and, under **Email**, the **Sender domains** a tournament's From address may use (comma-separated; empty = the domain of the site's From email). See [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender).
+**Options** toolbar button (users with `core.options`): component permissions (create / edit / delete / manage, enforced on the AJAX actions too), the **captcha** used for new registrations — see [SECURITY.md](SECURITY.md#abuse-limits) — and, under **Email**, the **Sender domains** a tournament's From address may use (comma-separated; empty = the domain of the site's From email). See [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#sender). The
+**Bounce Mailbox** tab (1.76.0, P47) lists the setup in five steps at its top and, once *Read Bounces* is on, shows
+**Cron Job**: this site's full cron command with *<the Cron Key>* in place of the key (the key is never shown), with a
+Copy button (`Field/CroncommandField.php`, stores nothing). Joomla draws this page: its title and sidebar are Joomla's.
 
 ### Tournament Editor (`view=tournament&layout=edit`)
 
@@ -164,7 +167,7 @@ Laid out as every editor is ([Editor layout](#editor-layout)): the main column h
 - Draft or closed with Shared Sessions off: a one-line notice says the admin login does not count on the public page,
   with the full instructions behind **How**. Its close button hides it for good for that admin in that browser
   (`localStorage`, per status); the Submissions page still shows the long notice.
-- Toolbar: Save, Save & Close, Close | Duplicate, Export Definition | Schedule Solver, Schedule Report (a thin divider
+- Toolbar: Save, Save & Close, Close | Duplicate, Export Tournament Definition | Schedule Solver, Schedule Report (a thin divider
   before each group; Delete test entries follows when there are any).
 - **Status** — the help text under the field lists what each status does (same text as the list badge tooltip; language
   strings `COM_REGFORMS_STATUS_*_DESC`), and, while the setup check is on, that saving as Open asks first:
@@ -236,11 +239,11 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
   off, do not ask.
 - **Delete form** (`core.delete`) — see [Deleting forms and fields](#deleting-forms-and-fields).
 - **Duplicate** toolbar button — copies the tournament (forms, fields, email templates; no submissions) as a new `draft` and opens it. Schedule field references and email recipients are remapped to the copied fields.
-- **Export Definition** toolbar button — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 14, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13, each form's notes since 14; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
+- **Export Tournament Definition** toolbar button (named *Export JSON* before 1.71.0, *Export Definition* before 1.76.0) — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 14, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13, each form's notes since 14; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
 
-- **Import JSON** toolbar button — opens a file picker to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning. A sender value this site cannot use (a From address outside the allowed sender domains, an invalid Reply-To) is left empty, with a warning; so is a template's fixed address that is not an address.
+- **Import Tournament Definition** toolbar button (tournaments list; *Import JSON* before 1.76.0) — opens a dialog that says what it creates (a new draft tournament from a definition file; entries are not in that file, Import entries brings them) with the file box, to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning. A sender value this site cannot use (a From address outside the allowed sender domains, an invalid Reply-To) is left empty, with a warning; so is a template's fixed address that is not an address.
 
 ### Form Definition Editor (`view=formdefinition&layout=edit`)
 
@@ -540,8 +543,8 @@ Solver's; a tournament with more than one schedule form gets a link per form. Al
   size since 1.75.0). Opened without a tournament, the report goes to the Schedule Solver's list, which has a Schedule
   Report per tournament. The team column stays in view while the grid scrolls sideways, and the page title wraps
   instead of widening a phone-width page.
-- **Export Teams (CSV)** — a row per team: team number, team field, *Submitted* / *Not submitted*, a column per
-  question and block event (`… (block event)`), the flags. **Export Students (CSV)** — a row per student: team,
+- **Export Schedule by Team** (*Export Teams (CSV)* before 1.76.0) — a row per team: team number, team field, *Submitted* / *Not submitted*, a column per
+  question and block event (`… (block event)`), the flags. **Export Schedule by Student** — a row per student: team,
   student, their time in each event they have (*No time picked*, *Not submitted*, *Not scheduled* for a block event
   the team is not listed in; empty for events they do not have), their own flags.
 
@@ -873,9 +876,10 @@ Every string comes from `com_regforms.ini`, the Save refusals too (the editor an
   - Rows: one per leaf entry. Linked entries (1:1 with their parent, also a linked form's own linked forms) share
     their parent's row; the entries of every sub-form, including a sub-form under a linked form, get rows of
     their own carrying their ancestors' answers. A form exported without its parent form starts its own rows.
-- **CSV import** (1.29.0; Create and Edit; not in a hidden tournament) — **Import CSV** opens a dialog: the file
-  (a CSV export of this component, ideally with *Include import metadata*; 4 MB at most, UTF-8) and **Insert as new
-  copies**. Then two screens, both with **Cancel import** in the toolbar:
+- **CSV import** (1.29.0; Create and Edit; not in a hidden tournament) — **Import entries** (*Import CSV* before 1.76.0,
+  P44; the export is **Export entries**) opens a dialog: the file (one made with Export entries, with *Include import
+  metadata* when possible; 4 MB at most, UTF-8) and **Insert as new copies**, each with a line saying what it is or
+  does (P45). Then two screens, both with **Cancel import** in the toolbar:
   1. **Columns** — each column of the file, its code, where it goes (a dropdown per column, grouped by form: UUID,
      Parent UUID, Created, Modified and every question; *Not imported*) and how it was matched: **By code** (form
      code + question code from the codes row), **By label: check** (form title + question label, unique match only;
@@ -940,7 +944,9 @@ permission; not in a hidden tournament (the page and every request check both).
   a permission slip), grouped by division entry: by team in the team field's order when the division has a [team
   field](#form-definition-editor-viewformdefinitionlayoutedit) (the team, then the entry's first answers), else by
   registration. A row is named by the entry's first two answered questions (Text, Number, Dropdown, Multiple Choice).
-  Test entries are left out outside a draft (a note gives their number), as in the stats.
+  Test entries are left out outside a draft (a note gives their number), as in the stats. Nobody to remind (1.76.0,
+  P46): the page says why: *There is no entry of “…” yet* (no entry of the parent form) or *Every entry of “…” has
+  submitted “…”: there is no one to remind*, and that an entry shows up here while it has not submitted.
 - **Or: the teams the Schedule Solver's last Apply changed** (U11, 1.34.0; for a self-schedule form the solver has
   applied to). A line at the top switches between the two lists; the solver page links here after an Apply. The rows
   are the self-schedule entries that Apply wrote (still entries, test entries only in a draft), grouped by team. The

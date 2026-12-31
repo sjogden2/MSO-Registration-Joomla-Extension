@@ -107,11 +107,27 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
     </div>
 </form>
 
-<!-- Hidden import form (separate from adminForm to support file upload) -->
-<form action="<?php echo Route::_('index.php?option=com_regforms&task=tournaments.import'); ?>" method="post" enctype="multipart/form-data" id="importForm" class="regforms-hidden">
-    <input type="file" name="import_file" id="importFileInput" accept=".json">
-    <?php echo HTMLHelper::_('form.token'); ?>
-</form>
+<!-- Import Tournament Definition (P44): what it creates, then the file (a form of its own: adminForm has no file upload) -->
+<dialog id="importDefinitionDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="importDefinitionTitle">
+    <form action="<?php echo Route::_('index.php?option=com_regforms&task=tournaments.import'); ?>" method="post" enctype="multipart/form-data" id="importForm">
+        <div class="dialog-header">
+            <h5 id="importDefinitionTitle"><?php echo Text::_('COM_REGFORMS_IMPORT_DEFINITION'); ?></h5>
+            <button type="button" class="btn-close" data-close-dialog aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
+        </div>
+        <div class="dialog-body">
+            <p id="importDefinitionHelp"><?php echo Text::_('COM_REGFORMS_IMPORT_DEFINITION_HELP'); ?></p>
+            <label for="importFileInput" class="form-label"><?php echo Text::_('COM_REGFORMS_IMPORT_DEFINITION_FILE'); ?></label>
+            <input type="file" name="import_file" id="importFileInput" accept=".json,application/json" class="form-control" required>
+            <?php echo HTMLHelper::_('form.token'); ?>
+        </div>
+        <div class="dialog-footer">
+            <button type="button" class="btn rf-btn" data-close-dialog><?php echo Text::_('JCANCEL'); ?></button>
+            <button type="submit" class="btn btn-primary" id="importDefinitionSubmit">
+                <span class="icon-upload" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_DEFINITION_SUBMIT'); ?>
+            </button>
+        </div>
+    </form>
+</dialog>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -129,20 +145,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Intercept the Import JSON toolbar button to open file picker instead of submitting adminForm
+    // The Import Tournament Definition toolbar button opens its dialog instead of submitting adminForm
+    var importDialog = document.getElementById('importDefinitionDialog');
     var importBtn = document.getElementById('toolbar-upload');
     if (importBtn) {
         importBtn.addEventListener('click', function(e) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            document.getElementById('importFileInput').click();
+            importDialog.showModal();
         }, true);
     }
-
-    document.getElementById('importFileInput').addEventListener('change', function() {
-        if (this.files.length > 0) {
-            document.getElementById('importForm').submit();
-        }
+    importDialog.querySelectorAll('[data-close-dialog]').forEach(function(btn) {
+        btn.addEventListener('click', function() { importDialog.close(); });
     });
 });
 </script>

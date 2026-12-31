@@ -41,6 +41,17 @@ const SCREENS = (site, f) => {
     const A = `${site}/administrator/index.php?option=com_regforms`;
     return [
         ['tournaments list', `${A}&view=tournaments`],
+        ['tournaments list (Import Tournament Definition dialog)', `${A}&view=tournaments`, async (p) => {
+            const toggle = p.locator('.toggler-toolbar').first();
+            if (await toggle.isVisible().catch(() => false)) await toggle.click();
+            await p.locator('#toolbar-upload button, joomla-toolbar-button#toolbar-upload').first().click();
+            await p.locator('#importDefinitionDialog[open] #importFileInput').waitFor({ timeout: 10000 });
+        }],
+        ['options (Bounce Mailbox: setup, Cron Job)', `${site}/administrator/index.php?option=com_config&view=component&component=com_regforms`, async (p) => {
+            await p.locator('button:has-text("Bounce Mailbox"):visible').first().click();
+            await p.locator('label[for="jform_bounce_enabled1"]').click();
+            await p.locator('#jform_bounce_cron_command code').waitFor({ state: 'visible', timeout: 10000 });
+        }],
         ['tournament editor', `${A}&task=tournament.edit&id=${f.t}`],
         ['tournament editor (delete form dialog open)', `${A}&task=tournament.edit&id=${f.t}`, async (p) => {
             await p.locator(`.form-def-row[data-form-def-id="${f.student}"] .form-def-delete-btn`).click();
@@ -236,8 +247,8 @@ const SCREENS = (site, f) => {
 /** In-page measurement. Returns { theme, contrast[], align[], sizes[] } failures. */
 const MEASURE = () => {
     // Joomla's own controls are drawn by Atum and exempt: toolbar, Yes/No radio groups, the editor,
-    // system messages (they are not the component's)
-    const EXEMPT = '#toolbar, .btn-group.radio, .editor, .js-editor-tinymce, joomla-editor-codemirror, .toggle-editor, #system-message-container';
+    // system messages, the password field's Show Password button (they are not the component's)
+    const EXEMPT = '#toolbar, .btn-group.radio, .editor, .js-editor-tinymce, joomla-editor-codemirror, .toggle-editor, #system-message-container, .input-password-toggle';
     const parse = (c) => { const m = c && c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
     const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
     const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };

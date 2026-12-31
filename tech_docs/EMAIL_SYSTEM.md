@@ -367,7 +367,8 @@ tournament](#separate-inboxes-per-tournament-replies-and-bounces)).
    value to replace one.
 5. **Cron Key** (same tab): a random value of at least 24 characters, e.g. from a password manager. Changing it stops
    the cron job until the job has the new key.
-6. **Cron job** (SiteGround: Site Tools → Devs → **Cron Jobs**), every 15 minutes:
+6. **Cron job** (SiteGround: Site Tools → Devs → **Cron Jobs**), every 15 minutes. The Bounce Mailbox tab shows this
+   command with the site's address filled in (**Cron Job**, with a Copy button, since 1.76.0); put the Cron Key in:
 
    ```
    curl -sS --fail-with-body -H 'X-RegForms-Key: <the Cron Key>' 'https://<site>/index.php?option=com_regforms&task=bounces.check&format=json'

@@ -104,6 +104,14 @@
             autocomplete="new-password"
             showon="bounce_enabled:1"
         />
+        <field
+            name="bounce_cron_command"
+            type="croncommand"
+            label="COM_REGFORMS_CONFIG_BOUNCE_CRON_LABEL"
+            description="COM_REGFORMS_CONFIG_BOUNCE_CRON_DESC"
+            filter="unset"
+            showon="bounce_enabled:1"
+        />
     </fieldset>
     <fieldset name="permissions" label="JCONFIG_PERMISSIONS_LABEL" description="JCONFIG_PERMISSIONS_DESC">
         <field

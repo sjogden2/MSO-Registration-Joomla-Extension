@@ -31,7 +31,8 @@ class HtmlView extends BaseHtmlView
     {
         ToolbarHelper::title(Text::_('COM_REGFORMS_TOURNAMENTS'), 'calendar');
         ToolbarHelper::addNew('tournament.add');
-        ToolbarHelper::custom('tournaments.importJson', 'upload', '', 'COM_REGFORMS_IMPORT_JSON', false);
+        // Opens the Import Tournament Definition dialog (tmpl/tournaments/default.php), which says what it creates
+        ToolbarHelper::custom('tournaments.importJson', 'upload', '', 'COM_REGFORMS_IMPORT_DEFINITION', false);
         ToolbarHelper::deleteList('JGLOBAL_CONFIRM_DELETE', 'tournaments.delete');
 
         if (Factory::getApplication()->getIdentity()->authorise('core.options', 'com_regforms')) {

@@ -2,6 +2,33 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.76.0] - Unreleased
+
+The exports, imports, reminders and Options items of the plan Phase 10 clarity audit (N18b/P44, P45, P46, P47).
+`tech_docs/ADMIN.md` "Tournaments", "CSV import", "Reminders", "Schedule report"; `tech_docs/EMAIL_SYSTEM.md` "Setting up
+bounces".
+
+### Changed
+- **Names say what is exported or imported** (N18b, P44): **Export Tournament Definition** (was *Export Definition*)
+  and **Import Tournament Definition** (was *Import JSON*); on the Submissions page **Export entries** and **Import
+  entries** (were *Export CSV*, *Import CSV*); on the Schedule Report **Export Schedule by Team** and **Export Schedule
+  by Student** (were *Export Teams (CSV)*, *Export Students (CSV)*).
+- **Import Tournament Definition opens a dialog** that says what it creates (a new draft tournament with the settings,
+  forms, questions and email templates; entries are not in that file, Import entries brings them) before the file is
+  chosen. Its refusals say what to do (*Choose a definition file (.json) to import.*, *The file is not a tournament
+  definition (…). Choose a file made with Export Tournament Definition.*).
+- **The Import entries dialog** (P45) names the file it takes (one made with Export entries, with *Include import
+  metadata* when possible) in the new names.
+- **Reminders, nobody to remind** (P46): the page says why (*There is no entry of “…” yet* or *Every entry of “…” has
+  submitted “…”: there is no one to remind*) and when an entry shows up there. Before, both read *Every entry … has
+  submitted*.
+- **Options → Bounce Mailbox** (P47): the setup in five steps at the top instead of a pointer to a file in the
+  repository; with *Read Bounces* on, **Cron Job** shows this site's full cron command (the key left out) with a Copy
+  button.
+- Answers dropped on import are said to be hidden by a **Conditional** (was *show rule*), as in the editors.
+- Every string of the import screens (dialog, columns, preview, messages), the export dialog, the reminders page and
+  its script, the definition import and the Options' saved-secret hints comes from the language file.
+
 ## [1.75.0] - Unreleased
 
 The Schedule Solver and Schedule Report items of the plan Phase 10 clarity audit (N21, N22, P37, P38; Q4).

@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Form\Field\PasswordField;
+use Joomla\CMS\Language\Text;
 use Joomla\Registry\Registry;
 
 /**
@@ -19,7 +20,7 @@ class SecretField extends PasswordField
     protected function getLayoutData()
     {
         $data = parent::getLayoutData();
-        $data['hint'] = (string) $this->value !== '' ? 'Saved (not shown). Leave blank to keep it; type a new one to replace it.' : 'Not set';
+        $data['hint'] = Text::_((string) $this->value !== '' ? 'COM_REGFORMS_CONFIG_SECRET_SAVED' : 'COM_REGFORMS_CONFIG_SECRET_NOT_SET');
         $data['value'] = '';
 
         return $data;

@@ -3,6 +3,7 @@
 defined('_JEXEC') or die;
 
 use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Language\Text;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissionimport\HtmlView $this */
 
@@ -16,23 +17,23 @@ $writes = 0;
 foreach ($r['counts'] ?? [] as $c) {
     $writes += ($c['create'] ?? 0) + ($c['update'] ?? 0);
 }
-$n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 ? $one : $many);
 $more = function (array $list) use ($max) {
     if (count($list) > $max) {
-        echo '<p class="text-muted">… and ' . (count($list) - $max) . ' more.</p>';
+        echo '<p class="text-muted">' . Text::sprintf('COM_REGFORMS_IMPORT_MORE', count($list) - $max) . '</p>';
     }
 };
+$th = fn (string ...$keys) => implode('', array_map(fn ($k) => '<th scope="col">' . Text::_('COM_REGFORMS_IMPORT_COL_' . $k) . '</th>', $keys));
 ?>
 <form action="index.php?option=com_regforms" method="post" name="adminForm" id="adminForm">
     <div class="alert alert-info">
-        Preview of <strong><?php echo $this->escape($this->staged['name']); ?></strong>: nothing is stored until you click Import.
-        <?php echo $this->staged['copies'] ? 'Insert as new copies: every entry in the file is added as a new entry.' : ''; ?>
-        No emails are sent.
+        <?php echo Text::sprintf('COM_REGFORMS_IMPORT_PREVIEW_OF', '<strong>' . $this->escape($this->staged['name']) . '</strong>'); ?>
+        <?php echo $this->staged['copies'] ? Text::_('COM_REGFORMS_IMPORT_MODE_COPIES') : ''; ?>
+        <?php echo Text::_('COM_REGFORMS_IMPORT_NO_EMAILS'); ?>
     </div>
 
     <?php if ($d['fileProblems']) : ?>
         <div class="alert alert-danger" id="importFileProblems">
-            <p>The file cannot be imported:</p>
+            <p><?php echo Text::_('COM_REGFORMS_IMPORT_FILE_REFUSED'); ?></p>
             <ul class="mb-0">
                 <?php foreach (array_slice($d['fileProblems'], 0, $max) as $p) : ?>
                     <li><?php echo $this->escape($p); ?></li>
@@ -42,10 +43,10 @@ $more = function (array $list) use ($max) {
         </div>
     <?php else : ?>
         <fieldset class="options-form">
-            <legend>Entries</legend>
+            <legend><?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES_LEGEND'); ?></legend>
             <table class="table table-striped rf-rows-middle w-auto" id="importCounts">
                 <thead>
-                    <tr><th scope="col">Form</th><th scope="col">New</th><th scope="col">Changed</th><th scope="col">Unchanged</th></tr>
+                    <tr><?php echo $th('FORM', 'NEW', 'CHANGED', 'UNCHANGED'); ?></tr>
                 </thead>
                 <tbody>
                     <?php foreach ($r['counts'] as $formId => $c) : ?>
@@ -59,28 +60,28 @@ $more = function (array $list) use ($max) {
                 </tbody>
             </table>
             <?php if ($r['removedByRules']) : ?>
-                <p id="importRemovedByRules"><?php echo $n((int) $r['removedByRules'], 'stored answer is', 'stored answers are'); ?> removed because a show rule now hides their question (as a family's edit would).</p>
+                <p id="importRemovedByRules"><?php echo Text::plural('COM_REGFORMS_IMPORT_REMOVED_BY_RULES', (int) $r['removedByRules']); ?></p>
             <?php endif; ?>
         </fieldset>
 
         <?php if ($refused || $check) : ?>
             <fieldset class="options-form">
-                <legend>Problems</legend>
+                <legend><?php echo Text::_('COM_REGFORMS_IMPORT_PROBLEMS_LEGEND'); ?></legend>
                 <?php if ($refused) : ?>
-                    <div class="alert alert-danger"><?php echo $n(count($refused), 'entry cannot', 'entries cannot'); ?> be imported. Fix the file (or this tournament) and upload it again.</div>
+                    <div class="alert alert-danger"><?php echo Text::plural('COM_REGFORMS_IMPORT_REFUSED_N', count($refused)); ?></div>
                 <?php endif; ?>
                 <?php if ($check) : ?>
-                    <div class="alert alert-warning"><?php echo $n(count($check), 'value does not', 'values do not'); ?> pass the checks (marked Check). With “Import anyway” they are imported as they are.</div>
+                    <div class="alert alert-warning"><?php echo Text::plural('COM_REGFORMS_IMPORT_CHECK_N', count($check)); ?></div>
                 <?php endif; ?>
                 <table class="table table-striped rf-rows-middle" id="importProblems">
-                    <thead><tr><th scope="col">Row</th><th scope="col">Form</th><th scope="col">Entry</th><th scope="col">Kind</th><th scope="col">Problem</th></tr></thead>
+                    <thead><tr><?php echo $th('ROW', 'FORM', 'ENTRY', 'KIND', 'PROBLEM'); ?></tr></thead>
                     <tbody>
                         <?php foreach (array_slice(array_merge($refused, $check), 0, $max) as $p) : ?>
                             <tr>
                                 <td><?php echo (int) $p['row']; ?></td>
                                 <td><?php echo $this->escape($p['form']); ?></td>
                                 <td><code><?php echo $this->escape($p['uuid']); ?></code></td>
-                                <td><span class="badge rf-chip <?php echo $p['bypassable'] ? 'rf-pending">Check' : 'rf-error">Refused'; ?></span></td>
+                                <td><span class="badge rf-chip <?php echo $p['bypassable'] ? 'rf-pending">' . Text::_('COM_REGFORMS_IMPORT_KIND_CHECK') : 'rf-error">' . Text::_('COM_REGFORMS_IMPORT_KIND_REFUSED'); ?></span></td>
                                 <td><?php echo $this->escape($p['message']); ?></td>
                             </tr>
                         <?php endforeach; ?>
@@ -92,10 +93,10 @@ $more = function (array $list) use ($max) {
 
         <?php if ($r['dropped']) : ?>
             <fieldset class="options-form">
-                <legend>Answers to hidden questions</legend>
-                <p class="text-muted">A show rule hides these questions for the entry, so their answers in the file are not imported (as on the public form).</p>
+                <legend><?php echo Text::_('COM_REGFORMS_IMPORT_HIDDEN_LEGEND'); ?></legend>
+                <p class="text-muted"><?php echo Text::_('COM_REGFORMS_IMPORT_HIDDEN_HELP'); ?></p>
                 <table class="table table-striped rf-rows-middle" id="importDropped">
-                    <thead><tr><th scope="col">Row</th><th scope="col">Form</th><th scope="col">Entry</th><th scope="col">Question</th><th scope="col">Answer in the file</th></tr></thead>
+                    <thead><tr><?php echo $th('ROW', 'FORM', 'ENTRY', 'QUESTION', 'ANSWER'); ?></tr></thead>
                     <tbody>
                         <?php foreach (array_slice($r['dropped'], 0, $max) as $x) : ?>
                             <tr>
@@ -114,9 +115,9 @@ $more = function (array $list) use ($max) {
 
         <?php if ($r['changes']) : ?>
             <fieldset class="options-form">
-                <legend>Changed answers</legend>
+                <legend><?php echo Text::_('COM_REGFORMS_IMPORT_CHANGES_LEGEND'); ?></legend>
                 <table class="table table-striped rf-rows-middle" id="importChanges">
-                    <thead><tr><th scope="col">Row</th><th scope="col">Form</th><th scope="col">Entry</th><th scope="col">Question</th><th scope="col">Was</th><th scope="col">Now</th></tr></thead>
+                    <thead><tr><?php echo $th('ROW', 'FORM', 'ENTRY', 'QUESTION', 'WAS', 'NOW'); ?></tr></thead>
                     <tbody>
                         <?php foreach (array_slice($r['changes'], 0, $max) as $x) : ?>
                             <tr>
@@ -135,21 +136,21 @@ $more = function (array $list) use ($max) {
         <?php endif; ?>
 
         <fieldset class="options-form">
-            <legend>Import</legend>
+            <legend><?php echo Text::_('COM_REGFORMS_IMPORT_LEGEND'); ?></legend>
             <?php if ($refused) : ?>
-                <p id="importBlocked">Nothing can be imported while entries are refused (all or nothing).</p>
+                <p id="importBlocked"><?php echo Text::_('COM_REGFORMS_IMPORT_BLOCKED'); ?></p>
             <?php elseif (!$writes) : ?>
-                <p id="importNothing">Nothing to import: every entry in the file is already stored as it is.</p>
+                <p id="importNothing"><?php echo Text::_('COM_REGFORMS_IMPORT_NOTHING'); ?></p>
             <?php else : ?>
                 <?php if ($check) : ?>
                     <div class="form-check mb-2">
                         <input type="checkbox" class="form-check-input" id="importBypass" name="bypass" value="1">
-                        <label class="form-check-label" for="importBypass">Import anyway: store the values marked Check as they are</label>
+                        <label class="form-check-label" for="importBypass"><?php echo Text::_('COM_REGFORMS_IMPORT_BYPASS'); ?></label>
                     </div>
                 <?php endif; ?>
                 <input type="hidden" name="fingerprint" value="<?php echo $this->escape($r['fingerprint']); ?>">
                 <button type="submit" class="btn btn-sm btn-primary" id="importCommitBtn" data-task="submissions.importCommit"<?php echo $check ? ' data-needs="importBypass"' : ''; ?>>
-                    <span class="icon-upload" aria-hidden="true"></span> Import
+                    <span class="icon-upload" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_COMMIT'); ?>
                 </button>
             <?php endif; ?>
         </fieldset>

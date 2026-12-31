@@ -86,7 +86,7 @@ class TournamentsController extends AdminController
         $file = $app->getInput()->files->get('import_file');
 
         if (empty($file) || empty($file['tmp_name']) || $file['error'] !== UPLOAD_ERR_OK) {
-            $app->enqueueMessage('No file uploaded or upload error.', 'error');
+            $app->enqueueMessage(Text::_('COM_REGFORMS_IMPORT_DEFINITION_NO_FILE'), 'error');
             $this->setRedirect($redirect);
             return;
         }
@@ -95,7 +95,7 @@ class TournamentsController extends AdminController
         $data = json_decode($contents, true);
 
         if ($data === null) {
-            $app->enqueueMessage('Invalid JSON file: ' . json_last_error_msg(), 'error');
+            $app->enqueueMessage(Text::sprintf('COM_REGFORMS_IMPORT_DEFINITION_NOT_JSON', json_last_error_msg()), 'error');
             $this->setRedirect($redirect);
             return;
         }
@@ -112,7 +112,7 @@ class TournamentsController extends AdminController
         foreach ($model->importWarnings as $warning) {
             $app->enqueueMessage($warning, 'warning');
         }
-        $app->enqueueMessage('Tournament imported successfully.', 'message');
+        $app->enqueueMessage(Text::_('COM_REGFORMS_IMPORT_DEFINITION_DONE'), 'message');
         $this->setRedirect(Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $newId, false));
     }
 }

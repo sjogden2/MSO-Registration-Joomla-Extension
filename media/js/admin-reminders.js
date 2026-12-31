@@ -20,6 +20,13 @@ document.addEventListener('DOMContentLoaded', function () {
     let stopRequested = false;
 
     const num = (n) => n.toLocaleString('en-US');
+    /** A language string (Text::script in the view) with %s / %d / %1$s filled in */
+    const t = (key, ...args) => {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    };
+    /** The _1 form for one, as Text::plural: the count is the first argument, its formatted text the second */
+    const plural = (key, n, ...args) => t(n === 1 ? key + '_1' : key, n, num(n), ...args);
     // Text and attribute values: quotes too (a failure message quotes the subject, shown in a title="…")
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const ticked = () => templateBoxes.filter((b) => b.checked).map((b) => Number(b.value));
@@ -51,7 +58,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const can = env.to.length > 0 && !sending;
             tr.querySelector('.reminder-to').innerHTML = env.to.length
                 ? env.to.map(esc).join('<br>') + env.bcc.map((a) => '<br><span class="text-muted">BCC</span> ' + esc(a)).join('')
-                : '<span class="badge rf-chip rf-pending" title="None of the To recipients of the ticked emails has a valid address">No address</span>';
+                : `<span class="badge rf-chip rf-pending" title="${esc(t('COM_REGFORMS_REMINDERS_NO_ADDRESS_TITLE'))}">${esc(t('COM_REGFORMS_REMINDERS_NO_ADDRESS'))}</span>`;
             tr.querySelector('.reminder-subject').innerHTML = env.subjects.map(esc).join('<br>');
             box.disabled = !can;
             box.checked = env.to.length > 0 && !!wanted[tr.dataset.entryId];
@@ -69,9 +76,9 @@ document.addEventListener('DOMContentLoaded', function () {
             g.checked = boxes.length > 0 && on === boxes.length;
             g.indeterminate = on > 0 && on < boxes.length;
         });
-        countEl.textContent = `${num(entries)} ${entries === 1 ? 'entry' : 'entries'} ticked · ${num(emails)} ${emails === 1 ? 'email' : 'emails'}`;
+        countEl.textContent = plural('COM_REGFORMS_REMINDERS_N_ENTRIES_TICKED', entries) + ' · ' + plural('COM_REGFORMS_REMINDERS_N_EMAILS', emails);
         sendBtn.disabled = sending || emails === 0;
-        sendBtn.innerHTML = `<span class="icon-envelope" aria-hidden="true"></span> Send ${num(emails)} ${emails === 1 ? 'email' : 'emails'}`;
+        sendBtn.innerHTML = `<span class="icon-envelope" aria-hidden="true"></span> ${esc(plural('COM_REGFORMS_REMINDERS_SEND_N', emails))}`;
         document.getElementById('previewBtn').disabled = sending || entries === 0;
         templateBoxes.forEach((b) => { b.disabled = sending; });
         if (prefixBox) prefixBox.disabled = sending;
@@ -118,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         document.getElementById('previewError').innerHTML = '';
         fetch(baseUrl + '&' + qs).then((r) => RegForms.parseJsonResponse(r)).then((json) => {
-            if (!json.success) throw new Error(json.message || 'Preview failed');
+            if (!json.success) throw new Error(json.message || t('COM_REGFORMS_REMINDERS_PREVIEW_FAILED'));
             document.getElementById('previewTo').textContent = json.data.to.join(', ') || '—';
             document.getElementById('previewBcc').textContent = (json.data.to.length ? json.data.bcc : []).join(', ') || '—';
             document.getElementById('previewSubject').textContent = json.data.subject;
@@ -134,7 +141,7 @@ document.addEventListener('DOMContentLoaded', function () {
         previewEntry = first.dataset.entryId;
         previewTemplate.replaceChildren(...ticked().filter((t) => ((cfg.rows[previewEntry].env[t] || {}).to || []).length)
             .map((t) => new Option(subjectOf(t), t)));
-        previewDialog.querySelector('h5').textContent = 'Preview: ' + first.querySelector('label').textContent.trim();
+        previewDialog.querySelector('h5').textContent = t('COM_REGFORMS_REMINDERS_PREVIEW_OF', first.querySelector('label').textContent.trim());
         previewDialog.showModal();
         loadPreview();
     });
@@ -150,27 +157,27 @@ document.addEventListener('DOMContentLoaded', function () {
         const list = tickedRows();
         const emails = list.reduce((n, tr) => n + envOf(tr).subjects.length, 0);
         const subjects = ticked().map((t) => `<li>${esc(prefix() + subjectOf(t))}</li>`).join('');
-        document.getElementById('sendDialogBody').innerHTML = `<p>Send <strong>${num(emails)}</strong> ${emails === 1 ? 'email' : 'emails'} to
-            <strong>${num(list.length)}</strong> ${list.length === 1 ? 'entry' : 'entries'} now?</p><ul>${subjects}</ul>
-            <p class="small text-muted mb-0">Each is logged with the entry. An entry that submits meanwhile is skipped.</p>`;
+        document.getElementById('sendDialogBody').innerHTML = `<p>${t('COM_REGFORMS_REMINDERS_CONFIRM', esc(plural('COM_REGFORMS_REMINDERS_N_EMAILS', emails)),
+            esc(plural('COM_REGFORMS_REMINDERS_N_ENTRIES', list.length)))}</p><ul>${subjects}</ul>
+            <p class="small text-muted mb-0">${esc(t('COM_REGFORMS_REMINDERS_CONFIRM_NOTE'))}</p>`;
         sendDialog.showModal();
     });
 
     const RESULT = {
-        sent: ['rf-done', 'Sent'],
-        failed: ['rf-error', 'Failed'],
-        no_recipient: ['rf-pending', 'No address'],
-        submitted: ['rf-neutral', 'Submitted meanwhile'],
-        skipped: ['rf-neutral', 'Skipped'],
-        limit: ['rf-pending', 'Not sent: hourly limit'],
+        sent: ['rf-done', t('COM_REGFORMS_REMINDERS_RESULT_SENT')],
+        failed: ['rf-error', t('COM_REGFORMS_REMINDERS_RESULT_FAILED')],
+        no_recipient: ['rf-pending', t('COM_REGFORMS_REMINDERS_NO_ADDRESS')],
+        submitted: ['rf-neutral', t('COM_REGFORMS_REMINDERS_RESULT_SUBMITTED')],
+        skipped: ['rf-neutral', t('COM_REGFORMS_REMINDERS_RESULT_SKIPPED')],
+        limit: ['rf-pending', t('COM_REGFORMS_REMINDERS_RESULT_LIMIT')],
     };
 
     function showResult(tr, r) {
         const [cls, label] = RESULT[r.status] || ['rf-neutral', r.status];
-        tr.querySelector('.reminder-result').innerHTML = `<span class="badge rf-chip ${cls}"${r.message ? ` title="${esc(r.message)}"` : ''}>${label}</span>`
+        tr.querySelector('.reminder-result').innerHTML = `<span class="badge rf-chip ${cls}"${r.message ? ` title="${esc(r.message)}"` : ''}>${esc(label)}</span>`
             + (r.status === 'failed' && r.message ? `<span class="d-block small">${esc(r.message)}</span>` : '');
         if (r.status === 'sent') {
-            tr.querySelector('.reminder-last').textContent = 'Just now';
+            tr.querySelector('.reminder-last').textContent = t('COM_REGFORMS_REMINDERS_JUST_NOW');
         }
         if (['sent', 'submitted', 'skipped'].includes(r.status)) {
             wanted[tr.dataset.entryId] = false;
@@ -180,13 +187,11 @@ document.addEventListener('DOMContentLoaded', function () {
     function summary(counts, note, kind) {
         const el = document.getElementById('sendSummary');
         const parts = [];
-        if (counts.sent) parts.push(`${counts.sent} sent`);
-        if (counts.failed) parts.push(`${counts.failed} failed`);
-        if (counts.no_recipient) parts.push(`${counts.no_recipient} without an address`);
-        if (counts.submitted) parts.push(`${counts.submitted} submitted meanwhile`);
-        if (counts.limit) parts.push(`${counts.limit} not sent (hourly limit)`);
+        [['sent', 'SENT'], ['failed', 'FAILED'], ['no_recipient', 'NO_ADDRESS'], ['submitted', 'SUBMITTED'], ['limit', 'LIMIT']].forEach(([k, key]) => {
+            if (counts[k]) parts.push(t('COM_REGFORMS_REMINDERS_SUM_' + key, counts[k]));
+        });
         el.className = 'alert alert-' + kind;
-        el.innerHTML = `<strong>${parts.length ? esc(parts.join(', ')) + '.' : 'Nothing was sent.'}</strong>${note ? ' ' + note : ''}`;
+        el.innerHTML = `<strong>${parts.length ? esc(parts.join(', ')) + '.' : esc(t('COM_REGFORMS_REMINDERS_NOTHING_SENT'))}</strong>${note ? ' ' + note : ''}`;
     }
 
     document.getElementById('stopBtn').addEventListener('click', () => { stopRequested = true; });
@@ -214,11 +219,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
         for (let i = 0; i < list.length; i += cfg.batch) {
             if (stopRequested) {
-                note = `Stopped: ${list.length - i} ticked ${list.length - i === 1 ? 'entry was' : 'entries were'} not sent and stay ticked.`;
+                note = esc(t(list.length - i === 1 ? 'COM_REGFORMS_REMINDERS_STOPPED_1' : 'COM_REGFORMS_REMINDERS_STOPPED', list.length - i));
                 kind = 'warning';
                 break;
             }
-            text.textContent = `Sending ${num(Math.min(i + cfg.batch, list.length))} of ${num(list.length)}…`;
+            text.textContent = t('COM_REGFORMS_REMINDERS_SENDING', num(Math.min(i + cfg.batch, list.length)), num(list.length));
             const body = new URLSearchParams({ tournament_id: cfg.tournamentId, linked_form_id: cfg.linkedFormId, prefix: usePrefix ? 1 : 0, who: cfg.who, [cfg.token]: 1 });
             templates.forEach((t) => body.append('template_ids[]', t));
             list.slice(i, i + cfg.batch).forEach((id) => body.append('entry_ids[]', id));
@@ -226,10 +231,10 @@ document.addEventListener('DOMContentLoaded', function () {
             try {
                 const json = await fetch(baseUrl + '&task=reminders.send&format=json', { method: 'POST', body })
                     .then((r) => RegForms.parseJsonResponse(r));
-                if (!json.success) throw new Error(json.message || 'Sending failed');
+                if (!json.success) throw new Error(json.message || t('COM_REGFORMS_REMINDERS_SEND_FAILED'));
                 data = json.data;
             } catch (err) {
-                note = `Sending stopped: ${esc(err.message)} The entries not sent stay ticked.`;
+                note = esc(t('COM_REGFORMS_REMINDERS_SEND_STOPPED', err.message));
                 kind = 'danger';
                 break;
             }
@@ -242,7 +247,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 const at = data.limit.nextAt ? new Date(data.limit.nextAt.replace(' ', 'T') + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
                 const left = list.length - i - data.results.filter((r) => r.status !== 'limit').length;
                 counts.limit = left;
-                note = `The hourly limit (${data.limit.max} emails, Options → Email) is reached${at ? `; the next can go at ${esc(at)}` : ''}. The entries not sent stay ticked.`;
+                note = esc(at ? t('COM_REGFORMS_REMINDERS_LIMIT_REACHED_AT', data.limit.max, at) : t('COM_REGFORMS_REMINDERS_LIMIT_REACHED', data.limit.max));
                 kind = 'warning';
                 break;
             }
