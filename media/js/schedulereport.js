@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (flagLines) {
             flagLines.querySelectorAll('tbody tr').forEach(function (tr) { tr.hidden = !matches(tr, want); });
         }
-        showing.textContent = 'Showing ' + shown + ' of ' + rows.length;
+        showing.textContent = showing.dataset.template.replace('%1$d', shown).replace('%2$d', rows.length);
     }
 
     filter.addEventListener('change', apply);

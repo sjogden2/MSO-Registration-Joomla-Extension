@@ -51,7 +51,7 @@ final class WriteBackWarnings
         if ($source['type'] === 'EMAIL' && !empty($this->recipientOf[$sourceId])) {
             $lines[] = Text::sprintf('COM_REGFORMS_WRITEBACK_EMAILS', ...[...$who, implode('”, “', array_unique($this->recipientOf[$sourceId]))]);
         }
-        if (isset($this->check->scheduleRefs[$sourceId]) && $this->check->scheduleRefs[$sourceId] === DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId']) {
+        if (isset($this->check->scheduleRefs[$sourceId]) && $this->check->scheduleRefs[$sourceId] === Text::_(DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId'])) {
             $lines[] = Text::sprintf('COM_REGFORMS_WRITEBACK_TEAM_NUMBER', ...[...$who, $this->check->scheduleRefs[$sourceId]]);
         }
 

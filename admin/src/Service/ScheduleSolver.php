@@ -1644,7 +1644,7 @@ class ScheduleSolver
         $warnings = [];
         foreach ($pairEvents as $evKey) {
             if (!isset($events[$evKey])) {
-                $warnings[] = "Paired event '$evKey' not present on the schedule.";
+                $warnings[] = Text::sprintf('COM_REGFORMS_SOLVER_PAIRED_EVENT_MISSING', $evKey);
             }
         }
         foreach ($pairs as $pair) {

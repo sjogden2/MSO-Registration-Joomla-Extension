@@ -42,7 +42,7 @@ final class DependencyCheck
             $refs = (json_decode((string) $form->schedule_config, true) ?: [])['fieldRefs'] ?? [];
             foreach (DefinitionReferences::SCHEDULE_REFS as $key => $label) {
                 if ((int) ($refs[$key] ?? 0)) {
-                    $check->scheduleRefs[(int) $refs[$key]] = $label;
+                    $check->scheduleRefs[(int) $refs[$key]] = Text::_($label);
                 }
             }
         }

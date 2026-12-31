@@ -112,10 +112,10 @@ class TournamentTable extends Table
         return $slug;
     }
 
-    /** Columns a save may not change while the tournament is hidden, with the editor's labels. */
-    private const LOCKED_COLUMNS = ['title' => 'Title', 'slug' => 'URL slug', 'notes' => 'Notes', 'bcc_emails' => 'BCC emails',
-        'email_from_name' => 'Sender name', 'email_reply_to' => 'Reply-To', 'email_from' => 'From address', 'track_history' => 'Record answer history',
-        'setup_check' => 'Setup check'];
+    /** Columns a save may not change while the tournament is hidden, with the language keys of their names. */
+    private const LOCKED_COLUMNS = ['title' => 'COM_REGFORMS_LOCKED_TITLE', 'slug' => 'COM_REGFORMS_LOCKED_SLUG', 'notes' => 'COM_REGFORMS_LOCKED_NOTES',
+        'bcc_emails' => 'COM_REGFORMS_LOCKED_BCC', 'email_from_name' => 'COM_REGFORMS_LOCKED_FROM_NAME', 'email_reply_to' => 'COM_REGFORMS_LOCKED_REPLY_TO',
+        'email_from' => 'COM_REGFORMS_LOCKED_FROM', 'track_history' => 'COM_REGFORMS_LOCKED_HISTORY', 'setup_check' => 'COM_REGFORMS_LOCKED_SETUP_CHECK'];
 
     public function store($updateNulls = false): bool
     {
@@ -130,9 +130,10 @@ class TournamentTable extends Table
                 }
                 // Compared as the editor posts them (textarea line breaks, surrounding blanks)
                 $norm = fn ($v) => trim(str_replace("\r\n", "\n", (string) $v));
-                $changed = array_values(array_filter(self::LOCKED_COLUMNS, fn ($label, $col) => $norm($this->{$col}) !== $norm($stored[$col]), ARRAY_FILTER_USE_BOTH));
+                $changed = array_map(fn ($key) => Text::_($key),
+                    array_values(array_filter(self::LOCKED_COLUMNS, fn ($label, $col) => $norm($this->{$col}) !== $norm($stored[$col]), ARRAY_FILTER_USE_BOTH)));
                 if ($this->orderPlan) {
-                    $changed[] = 'Form order';
+                    $changed[] = Text::_('COM_REGFORMS_LOCKED_FORM_ORDER');
                 }
                 if ($changed) {
                     $this->setError(Text::sprintf('COM_REGFORMS_ERR_TOURNAMENT_HIDDEN_CHANGES', implode(', ', $changed)));

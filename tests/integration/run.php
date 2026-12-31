@@ -3891,7 +3891,7 @@ $T('[Solver] a start time listed twice in a schedule field is one timeslot, as o
         $page = solverPage($jar, $x['t']);
         $slots = array_values(array_filter(array_map(fn ($c) => $c[$x['f_oral']]['slot'], solverCells($page))));
         check($slots === ['09:20'], 'Oral proposals: ' . json_encode($slots));
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument lists 09:20 more than once; it is one timeslot (capacity 1, as the site reads it).'), 'duplicate start time not explained (with the capacity used)');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), 'Oral Argument lists 09:20 more than once; it is one timeslot (capacity 1, as the site reads it). Remove the repeated time from the question.'), 'duplicate start time not explained (with the capacity used)');
         solverApply($jar, $token, $x['t'], $x['sched'], fingerprintOf($page));
         check(rowCount('submission_values', "field_id = {$x['f_oral']} AND value = '09:20:selected'") === 1, 'Oral 09:20 overbooked');
     } finally {

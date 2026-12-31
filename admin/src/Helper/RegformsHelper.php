@@ -29,8 +29,8 @@ class RegformsHelper
         return trim(preg_replace('/\s+/', ' ', $name));
     }
 
-    /** Tooltip of the tournament editor's Save while the tournament is hidden and the status unchanged. */
-    public const LOCKED_SAVE_REASON = 'Hidden tournament: only the status can change';
+    /** Tooltip of the tournament editor's Save while the tournament is hidden and the status unchanged (a language key). */
+    public const LOCKED_SAVE_REASON_KEY = 'COM_REGFORMS_LOCKED_SAVE_REASON';
 
     /**
      * Editors of a hidden tournament are read-only (TournamentLock; tech_docs/ADMIN.md, "Hidden tournaments").
@@ -88,7 +88,7 @@ class RegformsHelper
         return '<div class="form-check form-switch mb-2">'
             . '<input class="form-check-input" type="checkbox" role="switch" id="showHiddenTournaments" data-href="'
             . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"' . ($on ? ' checked' : '') . '>'
-            . '<label class="form-check-label small" for="showHiddenTournaments">Show hidden tournaments (' . $count . ')</label>'
+            . '<label class="form-check-label small" for="showHiddenTournaments">' . htmlspecialchars(Text::sprintf('COM_REGFORMS_SHOW_HIDDEN', $count), ENT_QUOTES, 'UTF-8') . '</label>'
             . '</div>';
     }
 
@@ -224,18 +224,6 @@ class RegformsHelper
         }
 
         return $labels;
-    }
-
-    /**
-     * Get entity type labels.
-     */
-    public static function getEntityTypes(): array
-    {
-        return [
-            'team' => 'Team',
-            'student' => 'Student',
-            'parent' => 'Parent',
-        ];
     }
 
     /**

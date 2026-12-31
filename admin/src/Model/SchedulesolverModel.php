@@ -303,7 +303,7 @@ class SchedulesolverModel extends BaseDatabaseModel
                 ];
             }
             foreach (array_keys($repeated) as $startTime) {
-                $part['warnings'][] = $sf->label . ' lists ' . $startTime . ' more than once; it is one timeslot (capacity ' . $slots[$startTime]['capacity'] . ', as the site reads it).';
+                $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_REPEATED_SLOT', $sf->label, $startTime, $slots[$startTime]['capacity']);
             }
             $slots = array_values($slots);
 

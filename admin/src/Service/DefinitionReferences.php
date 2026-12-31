@@ -17,11 +17,11 @@ use Joomla\Database\DatabaseInterface;
  */
 class DefinitionReferences
 {
-    /** schedule_config.fieldRefs key => what the admin sees */
+    /** schedule_config.fieldRefs key => the language key of what the admin sees */
     public const SCHEDULE_REFS = [
-        'teamNumberFieldId'    => 'Team number field',
-        'studentNameFieldId'   => 'Student name field',
-        'studentEventsFieldId' => 'Student events field',
+        'teamNumberFieldId'    => 'COM_REGFORMS_REF_TEAM_NUMBER',
+        'studentNameFieldId'   => 'COM_REGFORMS_REF_STUDENT_NAME',
+        'studentEventsFieldId' => 'COM_REGFORMS_REF_STUDENT_EVENTS',
     ];
 
     public function __construct(private DefinitionSnapshot $def)
@@ -182,7 +182,7 @@ class DefinitionReferences
         $hits = [];
         foreach (self::SCHEDULE_REFS as $key => $label) {
             if (in_array((int) ($refs[$key] ?? 0), $fieldIds, true)) {
-                $hits[$label] = (int) $refs[$key];
+                $hits[Text::_($label)] = (int) $refs[$key];
             }
         }
 

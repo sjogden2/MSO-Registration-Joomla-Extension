@@ -111,7 +111,7 @@ $noAnswer = in_array($currentType, FormfieldModel::NO_ANSWER_TYPES, true);
                             </select>
                         </div>
                     </div>
-                    <textarea id="pasteInput" class="form-control mb-2" rows="5" aria-label="<?php echo Text::_('COM_REGFORMS_Q_PASTE_OPTIONS_LABEL'); ?>" placeholder="Option A&#10;Option B&#9;10&#10;Option C&#9;5"></textarea>
+                    <textarea id="pasteInput" class="form-control mb-2" rows="5" aria-label="<?php echo Text::_('COM_REGFORMS_Q_PASTE_OPTIONS_LABEL'); ?>" placeholder="<?php echo $this->escape(str_replace('|', "\n", Text::_('COM_REGFORMS_Q_PASTE_EXAMPLE'))); ?>"></textarea>
                     <p class="small rf-admin-warning-text regforms-hidden" id="pasteReplaceWarning"></p>
                     <div class="d-flex gap-2">
                         <button type="button" class="btn btn-sm btn-primary" id="pasteReplaceBtn">
@@ -212,12 +212,12 @@ $noAnswer = in_array($currentType, FormfieldModel::NO_ANSWER_TYPES, true);
                 <div class="row">
                     <div class="col-md-6">
                         <label for="gridRows" class="form-label fw-bold"><?php echo Text::_('COM_REGFORMS_Q_GRID_ROWS'); ?></label>
-                        <textarea id="gridRows" class="form-control" rows="5" aria-describedby="gridRowsHelp" placeholder="Row 1&#10;Row 2&#10;Row 3"></textarea>
+                        <textarea id="gridRows" class="form-control" rows="5" aria-describedby="gridRowsHelp" placeholder="<?php echo $this->escape(str_replace('|', "\n", Text::_('COM_REGFORMS_Q_GRID_ROWS_EXAMPLE'))); ?>"></textarea>
                         <small class="text-muted" id="gridRowsHelp"><?php echo Text::_('COM_REGFORMS_Q_GRID_ROWS_DESC'); ?></small>
                     </div>
                     <div class="col-md-6">
                         <label for="gridColumns" class="form-label fw-bold"><?php echo Text::_('COM_REGFORMS_Q_GRID_COLUMNS'); ?></label>
-                        <textarea id="gridColumns" class="form-control" rows="5" aria-describedby="gridColumnsHelp" placeholder="Column A&#10;Column B&#10;Column C"></textarea>
+                        <textarea id="gridColumns" class="form-control" rows="5" aria-describedby="gridColumnsHelp" placeholder="<?php echo $this->escape(str_replace('|', "\n", Text::_('COM_REGFORMS_Q_GRID_COLUMNS_EXAMPLE'))); ?>"></textarea>
                         <small class="text-muted" id="gridColumnsHelp"><?php echo Text::_('COM_REGFORMS_Q_GRID_COLUMNS_DESC'); ?></small>
                     </div>
                 </div>

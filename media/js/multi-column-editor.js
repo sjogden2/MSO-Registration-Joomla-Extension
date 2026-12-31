@@ -80,7 +80,7 @@ RegForms.MultiColumnEditor = (function () {
                 const code = el('input', 'form-control form-control-sm rf-mc-code');
                 code.type = 'text';
                 code.value = c.code;
-                code.placeholder = 'code';
+                code.placeholder = t('COM_REGFORMS_MC_CODE_PLACEHOLDER');
                 code.setAttribute('aria-label', t('COM_REGFORMS_MC_COLUMN_CODE'));
                 const keyWrap = el('label', 'rf-mc-key');
                 const key = el('input', 'form-check-input');
@@ -331,7 +331,7 @@ RegForms.MultiColumnEditor = (function () {
             problems.forEach((p) => box.appendChild(el('div', '', p)));
             box.classList.toggle('regforms-hidden', !problems.length);
             const filled = state.rows.filter((r) => Object.values(r).some((v) => String(v).trim() !== '')).length;
-            $('mcRowCount').textContent = filled + ' row' + (filled === 1 ? '' : 's');
+            $('mcRowCount').textContent = t(filled === 1 ? 'COM_REGFORMS_MC_N_ROWS_1' : 'COM_REGFORMS_MC_N_ROWS', filled);
         }
 
         function renderAll() {

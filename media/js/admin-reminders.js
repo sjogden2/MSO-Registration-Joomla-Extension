@@ -57,7 +57,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const env = envOf(tr);
             const can = env.to.length > 0 && !sending;
             tr.querySelector('.reminder-to').innerHTML = env.to.length
-                ? env.to.map(esc).join('<br>') + env.bcc.map((a) => '<br><span class="text-muted">BCC</span> ' + esc(a)).join('')
+                ? env.to.map(esc).join('<br>') + env.bcc.map((a) => '<br><span class="text-muted">' + esc(t('COM_REGFORMS_REMINDERS_BCC')) + '</span> ' + esc(a)).join('')
                 : `<span class="badge rf-chip rf-pending" title="${esc(t('COM_REGFORMS_REMINDERS_NO_ADDRESS_TITLE'))}">${esc(t('COM_REGFORMS_REMINDERS_NO_ADDRESS'))}</span>`;
             tr.querySelector('.reminder-subject').innerHTML = env.subjects.map(esc).join('<br>');
             box.disabled = !can;

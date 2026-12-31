@@ -282,7 +282,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                         <div class="rf-stat rf-panel" id="problemsStat">
                             <div class="rf-stat-label">Problems</div>
                             <div class="rf-stat-value"><?php echo $n(count($problems)); ?> <span class="rf-stat-of"><?php echo count($problems) === 1 ? 'entry' : 'entries'; ?></span></div>
-                            <div class="rf-stat-note"><?php echo $this->escape(implode(' · ', array_map(fn ($k, $c) => \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS[$k][0] . ' ' . $c, array_keys($problemKinds), $problemKinds))); ?></div>
+                            <div class="rf-stat-note"><?php echo $this->escape(implode(' · ', array_map(fn ($k, $c) => \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::label($k) . ' ' . $c, array_keys($problemKinds), $problemKinds))); ?></div>
                             <div class="rf-stat-actions">
                                 <?php echo $filterBtn('problem=any', 'Show only these (' . $n(count($problems)) . ')'); ?>
                             </div>
@@ -390,9 +390,9 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                         <select class="form-select form-select-sm" id="filterProblem" data-filter-key="problem">
                             <option value="">Any</option>
                             <option value="any">Any problem (<?php echo count($problems); ?>)</option>
-                            <?php foreach (\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS as $kind => [$label]) : ?>
+                            <?php foreach (array_keys(\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS) as $kind) : ?>
                                 <?php if (!empty($problemKinds[$kind])) : ?>
-                                    <option value="<?php echo $kind; ?>"><?php echo $label; ?> (<?php echo (int) $problemKinds[$kind]; ?>)</option>
+                                    <option value="<?php echo $kind; ?>"><?php echo $this->escape(\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::label($kind)); ?> (<?php echo (int) $problemKinds[$kind]; ?>)</option>
                                 <?php endif; ?>
                             <?php endforeach; ?>
                         </select>
