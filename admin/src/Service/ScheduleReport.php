@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\ScheduleConflicts;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
 use Joomla\Component\Regforms\Site\Service\TeamList;
@@ -95,8 +96,8 @@ final class ScheduleReport
                 if ($submitted && !empty($f['required']) && $takers && !isset($team['notShown'][$id]) && !$picks[$id]) {
                     $names = implode(', ', array_column($takers, 'name'));
                     $cell['flags'][] = ['type' => self::MISSING, 'text' => $raw === ScheduleValidator::NOT_PARTICIPATING
-                        ? '"' . $f['label'] . '": "Will not participate" is stored, but ' . $names . ' ' . (count($takers) === 1 ? 'has' : 'have') . ' this event'
-                        : '"' . $f['label'] . '": no time picked; ' . $names . ' ' . (count($takers) === 1 ? 'has' : 'have') . ' this event'];
+                        ? Text::sprintf(count($takers) === 1 ? 'COM_REGFORMS_REPORT_NOT_PARTICIPATING_1' : 'COM_REGFORMS_REPORT_NOT_PARTICIPATING', $f['label'], $names)
+                        : Text::sprintf(count($takers) === 1 ? 'COM_REGFORMS_REPORT_NO_TIME_1' : 'COM_REGFORMS_REPORT_NO_TIME', $f['label'], $names)];
                 }
                 $cells['f' . $id] = $cell;
             }

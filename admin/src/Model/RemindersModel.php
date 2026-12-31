@@ -56,7 +56,7 @@ class RemindersModel extends BaseDatabaseModel
             throw new ValidationException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
         if (TournamentLock::lockError($db, $tournamentId) !== null) {
-            throw new ValidationException('This tournament is hidden: no reminders can be sent.');
+            throw new ValidationException(Text::_('COM_REGFORMS_REMINDERS_ERR_HIDDEN'));
         }
         $linked = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'title', 'code', 'parent_form_id', 'relationship_type']))
@@ -64,7 +64,7 @@ class RemindersModel extends BaseDatabaseModel
             ->where($db->quoteName('id') . ' = ' . $linkedFormId)
             ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId))->loadObject();
         if (!$linked || $linked->relationship_type !== 'linked' || !$linked->parent_form_id) {
-            throw new ValidationException('Reminders are for a linked form of this tournament.');
+            throw new ValidationException(Text::_('COM_REGFORMS_REMINDERS_ERR_NOT_LINKED'));
         }
         $parent = $db->setQuery($db->getQuery(true)
             ->select($db->quoteName(['id', 'title']))
@@ -84,7 +84,7 @@ class RemindersModel extends BaseDatabaseModel
         $lastApply = (new SolverPins($db))->lastApply($linkedFormId);
         if ($changed) {
             if ($lastApply === null) {
-                throw new ValidationException('The Schedule Solver has not applied a proposal to “' . $linked->title . '” yet.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_REMINDERS_ERR_NO_APPLY', $linked->title));
             }
             // The entries it wrote that are still entries of the linked form under an entry of the parent form (test
             // entries only in a draft), by team entry
@@ -221,7 +221,7 @@ class RemindersModel extends BaseDatabaseModel
         $c = $this->context($tournamentId, $linkedFormId, $who);
         $this->checkTemplates($c, [$templateId]);
         if (!isset($c['missing'][$entryId])) {
-            throw new ValidationException($c['who'] === self::CHANGED ? 'The last Apply did not write this entry.' : 'This entry is not waiting for “' . $c['linked']->title . '”.');
+            throw new ValidationException($c['who'] === self::CHANGED ? Text::_('COM_REGFORMS_REMINDERS_ERR_NOT_APPLIED') : Text::sprintf('COM_REGFORMS_REMINDERS_ERR_NOT_WAITING', $c['linked']->title));
         }
 
         return (new EmailService($this->getDatabase()))->render($c['templates'][$templateId], $entryId, $prefix ? self::PREFIX : '');
@@ -251,14 +251,14 @@ class RemindersModel extends BaseDatabaseModel
                 continue;
             }
             if (!isset($c['missing'][$id]) && $c['who'] === self::CHANGED) {
-                $results[] = ['id' => $id, 'status' => 'skipped', 'message' => 'Not an entry the last Apply wrote'];
+                $results[] = ['id' => $id, 'status' => 'skipped', 'message' => Text::_('COM_REGFORMS_REMINDERS_SKIP_NOT_APPLIED')];
                 continue;
             }
             if (!isset($c['missing'][$id])) {
                 // Waiting, but a test entry outside a draft; else submitted meanwhile (or never an entry of the parent form)
                 $isTest = isset($c['overview']->missing($linkedFormId, true)[$id]);
                 $results[] = ['id' => $id, 'status' => $isTest ? 'skipped' : 'submitted',
-                    'message' => $isTest ? 'Test entry' : 'Not waiting any more (submitted, or not an entry of “' . $c['parent']->title . '”)'];
+                    'message' => $isTest ? Text::_('COM_REGFORMS_REMINDERS_SKIP_TEST') : Text::sprintf('COM_REGFORMS_REMINDERS_SKIP_SUBMITTED', $c['parent']->title)];
                 continue;
             }
             $sent = 0;
@@ -305,17 +305,16 @@ class RemindersModel extends BaseDatabaseModel
     private function checkTemplates(array $c, array $templateIds): void
     {
         if (!$c['invitations']) {
-            throw new ValidationException($c['who'] === self::CHANGED ? '“' . $c['linked']->title . '” has no enabled email.'
-                : 'No email of “' . $c['parent']->title . '” has the link to “' . $c['linked']->title . '”.');
+            throw new ValidationException($c['who'] === self::CHANGED ? Text::sprintf('COM_REGFORMS_REMINDERS_ERR_NO_EMAIL', $c['linked']->title)
+                : Text::sprintf('COM_REGFORMS_REMINDERS_ERR_NO_INVITATION', $c['parent']->title, $c['linked']->title));
         }
         $allowed = array_column($c['invitations'], 'id');
         if (!$templateIds) {
-            throw new ValidationException('Choose at least one email to send.');
+            throw new ValidationException(Text::_('COM_REGFORMS_REMINDERS_ERR_NONE_TICKED'));
         }
         foreach ($templateIds as $id) {
             if (!in_array($id, $allowed, true)) {
-                throw new ValidationException($c['who'] === self::CHANGED ? 'That email is not an email of “' . $c['linked']->title . '”.'
-                    : 'That email does not invite to “' . $c['linked']->title . '”.');
+                throw new ValidationException(Text::sprintf($c['who'] === self::CHANGED ? 'COM_REGFORMS_REMINDERS_ERR_OTHER_EMAIL' : 'COM_REGFORMS_REMINDERS_ERR_NOT_INVITATION', $c['linked']->title));
             }
         }
     }

@@ -12,7 +12,7 @@ $item = $this->item;
 ?>
 
 <?php if (!$item) : ?>
-    <div class="alert alert-danger">Submission not found.</div>
+    <div class="alert alert-danger"><?php echo Text::_('COM_REGFORMS_GONE_ENTRY'); ?></div>
 <?php else : ?>
 <div class="row">
     <div class="col-lg-8">

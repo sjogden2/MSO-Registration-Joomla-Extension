@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return fetch(baseUrl + '&' + qs.toString())
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
-                if (!json.success) throw new Error(json.message || 'Request failed');
+                if (!json.success) throw new Error(json.message || Joomla.Text._('COM_REGFORMS_ERR_REQUEST_FAILED'));
                 return json.data;
             });
     }
@@ -606,7 +606,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function confirmDelete(submissionId) {
         pendingDeleteId = submissionId;
         deleteDialogConfirm.disabled = true;
-        deleteDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        deleteDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
         deleteDialog.showModal();
 
         ajax('deleteEntryPreview', { submission_id: submissionId })
@@ -630,11 +630,11 @@ document.addEventListener('DOMContentLoaded', function () {
         })
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
-                if (!json.success) throw new Error(json.message || 'Delete failed');
+                if (!json.success) throw new Error(json.message || Joomla.Text._('COM_REGFORMS_ERR_REQUEST_FAILED'));
                 window.location.reload();
             })
             .catch(err => {
-                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)} ${escapeHtml(Joomla.Text._('COM_REGFORMS_ERR_RELOAD'))}</div>`;
             });
     });
 
@@ -651,7 +651,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // View/Edit opens the linked submission's public summary page
         valuesDialogEdit.hidden = !uuid;
         valuesDialogEdit.href = uuid ? summaryUrl(uuid) : '#';
-        valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
         valuesDialog.showModal();
 
         Promise.all([ajax('getFieldValues', { submission_id: submissionId }), ajax('getHistory', { submission_id: submissionId })])
@@ -698,7 +698,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function showHistoryDialog(submissionId) {
-        historyDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        historyDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
         historyDialog.showModal();
         ajax('getHistory', { submission_id: submissionId })
             .then(rows => {
@@ -759,7 +759,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function showEmailsDialog(submissionId) {
-        emailsDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>';
+        emailsDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
         emailsDialog.showModal();
         ajax('getEmails', { submission_id: submissionId })
             .then(rows => {

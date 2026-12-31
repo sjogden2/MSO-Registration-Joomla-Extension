@@ -76,7 +76,7 @@ class HtmlView extends BaseHtmlView
         $this->slug = $this->tournament->slug;
         $this->siteRoot = rtrim(Uri::root(), '/');
         if ($this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN) {
-            Factory::getApplication()->enqueueMessage('This tournament is hidden, so its entries cannot be deleted. Viewing and exporting still work.', 'warning');
+            Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('COM_REGFORMS_SUBMISSIONS_HIDDEN'), 'warning');
         }
         // N27: the entries' Edit links open the public page, which needs a manager login on the site for a draft
         if ($hint = \Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::managerViewHint((string) $this->tournament->status)) {
@@ -104,7 +104,7 @@ class HtmlView extends BaseHtmlView
         $wa->useStyle('com_regforms.admin-submissions');
         $wa->useScript('com_regforms.admin-submissions');
         \Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::useAdminDialog(Factory::getApplication()->getDocument());
-        foreach (['COM_REGFORMS_ENTRIES_LOAD_FAILED', 'COM_REGFORMS_EXPORT_NO_FORM', 'COM_REGFORMS_EXPORT_NO_FORM_TITLE'] as $key) {
+        foreach (['COM_REGFORMS_ENTRIES_LOAD_FAILED', 'COM_REGFORMS_EXPORT_NO_FORM', 'COM_REGFORMS_EXPORT_NO_FORM_TITLE', 'COM_REGFORMS_ERR_REQUEST_FAILED', 'COM_REGFORMS_LOADING'] as $key) {
             \Joomla\CMS\Language\Text::script($key);
         }
 

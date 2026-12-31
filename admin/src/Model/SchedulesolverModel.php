@@ -36,7 +36,8 @@ use Joomla\Component\Regforms\Site\Service\ValueWriter;
 class SchedulesolverModel extends BaseDatabaseModel
 {
     /** Apply refused because the proposal is not the one the admin reviewed. */
-    public const CHANGED = 'The proposal you reviewed is no longer current (entries or the schedule changed since the page was opened, or it was opened in another session). Nothing was written. Open the Schedule Solver again and review the new proposal.';
+    /** Apply refused: the proposal changed since it was reviewed (admin language file). */
+    public const CHANGED_KEY = 'COM_REGFORMS_SOLVER_ERR_CHANGED';
 
     /** Session key of the solved proposals (input hash => solver result), so Apply writes what was reviewed. */
     private const SESSION_KEY = 'com_regforms.schedulesolver.results';
@@ -105,13 +106,13 @@ class SchedulesolverModel extends BaseDatabaseModel
             'runResult' => null,
         ];
         if (!$selfScheduleForm) {
-            $report['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
+            $report['warnings'][] = Text::_($formId ? 'COM_REGFORMS_SCHED_ERR_NOT_SCHEDULE_FORM' : 'COM_REGFORMS_SCHED_ERR_NO_SCHEDULE_FORM');
             return $report;
         }
 
         $schedConfig = ScheduleValidator::scheduleConfigOf($selfScheduleForm);
         if (($schedConfig['variant'] ?? 'single_select') !== 'single_select') {
-            $report['warnings'][] = 'The solver only proposes single-timeslot schedules; "' . $selfScheduleForm->title . '" uses availability marking.';
+            $report['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_ERR_AVAILABILITY', $selfScheduleForm->title);
             return $report;
         }
 
@@ -147,8 +148,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         $runWarnings = [];
         foreach ($parts as $id => $part) {
             if (!$part['ready']) {
-                $runWarnings[] = '"' . $part['form']->title . '" shares timeslots with this form but cannot be solved with it, so its entries\' picks count as places taken: '
-                    . implode(' ', $part['warnings']);
+                $runWarnings[] = Text::sprintf('COM_REGFORMS_SOLVER_SHARED_NOT_SOLVED', $part['form']->title, implode(' ', $part['warnings']));
                 unset($parts[$id]);
             }
         }
@@ -189,7 +189,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         foreach ($parts as $id => $part) {
             if ($id !== $selfId) {
                 foreach ($part['problems'] as $p) {
-                    $problems[] = '"' . $part['form']->title . '": ' . $p;
+                    $problems[] = Text::sprintf('COM_REGFORMS_SOLVER_OF_FORM', $part['form']->title, $p);
                 }
             }
         }
@@ -274,14 +274,14 @@ class SchedulesolverModel extends BaseDatabaseModel
             $config = $sf->field_config ? json_decode($sf->field_config, true) : [];
             $fullName = trim((string) ($config['fullName'] ?? ''));
             if ($fullName === '') {
-                $part['warnings'][] = 'Schedule field "' . $sf->label . '" has no event name, so it is left out.';
+                $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_NO_EVENT_NAME', $sf->label);
                 continue;
             }
-            if ($error = ScheduleEvents::passingTimeError($config['passingTime'] ?? 0, 'Schedule field "' . $sf->label . '"')) {
+            if ($error = ScheduleEvents::passingTimeError($config['passingTime'] ?? 0, Text::sprintf('COM_REGFORMS_WHAT_SCHEDULE_FIELD', $sf->label))) {
                 $part['problems'][] = $error;
             }
             if ($choices !== null && !in_array($fullName, $choices, true)) {
-                $part['problems'][] = 'Schedule field "' . $sf->label . '": its event "' . $fullName . '" is not a choice of the Student Events Field, so no student is matched to it.';
+                $part['problems'][] = Text::sprintf('COM_REGFORMS_SOLVER_EVENT_NOT_CHOICE', $sf->label, $fullName);
             }
 
             $length = (int) ($config['length'] ?? 0);
@@ -330,7 +330,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
         $divisionForm = $this->findDivisionForLinked($selfScheduleForm);
         if (!$divisionForm) {
-            $part['warnings'][] = 'Could not find the division above "' . $selfScheduleForm->title . '".';
+            $part['warnings'][] = Text::sprintf('COM_REGFORMS_SCHED_ERR_NO_DIVISION', $selfScheduleForm->title);
             return $part;
         }
 
@@ -340,21 +340,21 @@ class SchedulesolverModel extends BaseDatabaseModel
         $studentEventsFieldId = (int) ($fieldRefs['studentEventsFieldId'] ?? 0);
         if (!$teamNumberFieldId || !$studentEventsFieldId || !$eventsField || !$this->fieldExists($teamNumberFieldId)) {
             // Without them no team or student is matched, and Apply would mark every event "Will not participate"
-            $part['problems'][] = 'Set the Team Number and Student Events fields in the schedule configuration of "' . $selfScheduleForm->title . '" (one is not set, or its field was deleted).';
+            $part['problems'][] = Text::sprintf('COM_REGFORMS_SOLVER_NO_REFS', $selfScheduleForm->title);
         }
         if (!$studentNameFieldId) {
-            $part['warnings'][] = 'Set the Student Name field in the schedule configuration of "' . $selfScheduleForm->title . '"; students are shown by number until then.';
+            $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_NO_NAME_REF', $selfScheduleForm->title);
         }
         // Teams and their students are read from the team entry and its sub-form entries (loadTeamStudents)
         $formOf = fn (int $fieldId) => $fieldId ? $this->formOfField($fieldId) : null;
         if ($teamNumberFieldId && (!($f = $formOf($teamNumberFieldId)) || (int) $f->id !== (int) $divisionForm->id)) {
-            $part['problems'][] = 'The Team Number field must be a field of the team form "' . $divisionForm->title . '".';
+            $part['problems'][] = Text::sprintf('COM_REGFORMS_SOLVER_TEAM_REF_FORM', $divisionForm->title);
         }
         if ($studentEventsFieldId && (!($f = $formOf($studentEventsFieldId)) || $f->relationship_type !== 'sub_form' || (int) $f->parent_form_id !== (int) $divisionForm->id)) {
-            $part['problems'][] = 'The Student Events field must be a field of a sub-form of the team form "' . $divisionForm->title . '" (the student entries).';
+            $part['problems'][] = Text::sprintf('COM_REGFORMS_SOLVER_EVENTS_REF_FORM', $divisionForm->title);
         }
         if ((int) $selfScheduleForm->parent_form_id !== (int) $divisionForm->id) {
-            $part['problems'][] = 'The solver schedules forms linked directly to the team form; "' . $selfScheduleForm->title . '" is linked to another form.';
+            $part['problems'][] = Text::sprintf('COM_REGFORMS_SOLVER_NOT_UNDER_TEAM', $selfScheduleForm->title);
         }
 
         // Teams
@@ -384,10 +384,10 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $this->markNotShown($teams, $tournamentId, $divisionForm, $selfScheduleForm, $part['eventFieldIds']);
         if ($withoutNumber) {
-            $part['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
+            $part['warnings'][] = Text::plural('COM_REGFORMS_REPORT_NO_NUMBER', $withoutNumber);
         }
         if ($duplicates) {
-            $part['warnings'][] = 'Team numbers entered more than once (only the first entry is scheduled): ' . implode(', ', array_keys($duplicates)) . '.';
+            $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_TWICE', implode(', ', array_keys($duplicates)));
         }
         $part['teams'] = $teams;
 
@@ -441,7 +441,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             $part['pairs'][] = [$main, $alt];
             foreach ([$main, $alt] as $team) {
                 if (!isset($teams[$team])) {
-                    $part['warnings'][] = 'Pair ' . $main . ' + ' . $alt . ': team ' . $team . ' has not registered, so the pair has no effect.';
+                    $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_PAIR_UNREGISTERED', $main, $alt, $team);
                 }
             }
         }
@@ -449,7 +449,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             if (isset($events[(string) $id])) {
                 $part['pairEvents'][] = (string) $id;
             } else {
-                $part['warnings'][] = 'Paired question ' . $id . ' is not a schedule question of "' . $selfScheduleForm->title . '", so it has no effect.';
+                $part['warnings'][] = Text::sprintf('COM_REGFORMS_SOLVER_PAIRED_GONE', $id, $selfScheduleForm->title);
             }
         }
         $part['pairing'] = $pairing;
@@ -474,9 +474,8 @@ class SchedulesolverModel extends BaseDatabaseModel
             foreach ($ev['timeslots'] as &$ts) {
                 $taken = $held[$ts['startTime']] ?? 0;
                 if ($ts['capacity'] > 0 && $taken > 0) {
-                    $part['warnings'][] = $ev['label'] . ' at ' . $ts['startTime'] . ': ' . min($taken, $ts['capacity']) . ' of ' . $ts['capacity']
-                        . ' places taken by entries the solver does not schedule (test entries, teams without a number or entered twice, a team\'s older self-schedule entries'
-                        . (count($group) > 1 ? ', the entries of forms it shares its timeslots with that are not solved with it' : '') . ').';
+                    $part['warnings'][] = Text::sprintf(count($group) > 1 ? 'COM_REGFORMS_SOLVER_TAKEN_SHARED' : 'COM_REGFORMS_SOLVER_TAKEN',
+                        $ev['label'], $ts['startTime'], min($taken, $ts['capacity']), $ts['capacity']);
                     $ts['taken'] = $taken;   // part of the supervisor's day for Cluster
                     if ($taken >= $ts['capacity']) {
                         $ts['full'] = true;   // a capacity of 0 would mean unlimited to the solver
@@ -610,7 +609,7 @@ class SchedulesolverModel extends BaseDatabaseModel
     public static function blockers(array $problems, array $result): array
     {
         if (!empty($result['stats']['timedOut'])) {
-            $problems[] = 'The solver ran out of time, so this proposal is incomplete. Open the page again; if it keeps happening, the schedule is too large for the solver.';
+            $problems[] = Text::_('COM_REGFORMS_SOLVER_TIMEOUT');
         }
 
         return $problems;
@@ -687,20 +686,20 @@ class SchedulesolverModel extends BaseDatabaseModel
             // would be held for the whole search while public submissions wait)
             $report = $this->buildReport($tournamentId, $formId, false, $keepOwn);
             if ($report['tournament']->status === TournamentStatus::HIDDEN) {
-                throw new ValidationException(TournamentLock::MESSAGE);   // hidden since the controller checked
+                throw new ValidationException(Text::_(TournamentLock::MESSAGE_KEY));   // hidden since the controller checked
             }
             if ($report['blockers']) {
                 throw new ValidationException(implode(' ', $report['blockers']));
             }
             if (!empty($report['stale'])) {
-                throw new ValidationException(self::CHANGED);
+                throw new ValidationException(Text::_(self::CHANGED_KEY));
             }
             if (!$report['selfScheduleFormDef'] || !$report['events'] || !$report['teams']) {
-                throw new ValidationException(trim('There is no proposal to apply. ' . implode(' ', $report['warnings'])));
+                throw new ValidationException(trim(Text::_('COM_REGFORMS_SOLVER_ERR_NOTHING_TO_APPLY') . ' ' . implode(' ', $report['warnings'])));
             }
             $plan = $report['plan'];
             if (!hash_equals($plan['fingerprint'], $fingerprint)) {
-                throw new ValidationException(self::CHANGED);
+                throw new ValidationException(Text::_(self::CHANGED_KEY));
             }
 
             // Each write names its form (Phase 13c: a run writes every form solved together)
@@ -830,11 +829,11 @@ class SchedulesolverModel extends BaseDatabaseModel
                     $leftOut++;
                     continue;
                 }
-                $what = 'The pin of team ' . $teams[$key]['teamNumber'] . ', "' . $events[$evKey]['label'] . '" at ' . $pin['start'] . ', is left out: ';
+                $what = [$teams[$key]['teamNumber'], $events[$evKey]['label'], $pin['start']];
                 if (!$needs($key, $evKey)) {
-                    $warnings[] = $what . 'no student of the team has the event any more, or the team\'s answers hide the question.';
+                    $warnings[] = Text::sprintf('COM_REGFORMS_SOLVER_PIN_NOT_NEEDED', ...$what);
                 } elseif (!$isSlot($evKey, $pin['start'])) {
-                    $warnings[] = $what . 'that time is no longer a timeslot of the event.';
+                    $warnings[] = Text::sprintf('COM_REGFORMS_SOLVER_PIN_NOT_SLOT', ...$what);
                 } else {
                     $pins[$key][$evKey] = $pin['start'];
                     $meta[$key][$evKey] = ['source' => 'admin'] + $pin;
@@ -842,7 +841,7 @@ class SchedulesolverModel extends BaseDatabaseModel
             }
         }
         if ($leftOut) {
-            $warnings[] = $leftOut . ($leftOut === 1 ? ' pin is' : ' pins are') . ' left out: the team is not scheduled (no team number, or its number entered twice), or the question has no event name.';
+            $warnings[] = Text::plural('COM_REGFORMS_SOLVER_PINS_LEFT_OUT', $leftOut);
         }
 
         return [$pins, $meta];
@@ -918,7 +917,7 @@ class SchedulesolverModel extends BaseDatabaseModel
         [, $evKey] = $this->cellOf($report, $formId, $teamEntryId, $fieldId);
         $ev = $report['events'][$evKey];
         if (!in_array($start, array_column($ev['timeslots'], 'startTime'), true)) {
-            throw new ValidationException('"' . $start . '" is not a timeslot of "' . $ev['label'] . '".');
+            throw new ValidationException(Text::sprintf('COM_REGFORMS_SOLVER_ERR_NOT_SLOT', $start, $ev['label']));
         }
         (new SolverPins($this->getDatabase()))->set($formId, $teamEntryId, $fieldId, $start, (int) Factory::getApplication()->getIdentity()->id ?: null);
     }
@@ -941,7 +940,7 @@ class SchedulesolverModel extends BaseDatabaseModel
     private function assertScheduleForm(int $tournamentId, int $formId): void
     {
         if (!in_array($formId, array_map(fn ($f) => (int) $f->id, $this->findScheduleForms($tournamentId)), true)) {
-            throw new ValidationException('That form is not a schedule form of this tournament.');
+            throw new ValidationException(Text::_('COM_REGFORMS_SCHED_ERR_NOT_SCHEDULE_FORM'));
         }
     }
 
@@ -953,7 +952,7 @@ class SchedulesolverModel extends BaseDatabaseModel
     private function cellOf(array $report, int $formId, int $teamEntryId, int $fieldId): array
     {
         if (!$report['selfScheduleFormDef'] || (int) $report['selfScheduleFormDef']->id !== $formId || !$report['events']) {
-            throw new ValidationException(trim('There is no proposal for that form. ' . implode(' ', $report['warnings'])));
+            throw new ValidationException(trim(Text::_('COM_REGFORMS_SOLVER_ERR_NO_PROPOSAL') . ' ' . implode(' ', $report['warnings'])));
         }
         $key = null;
         foreach ($report['teams'] as $k => $team) {
@@ -963,11 +962,10 @@ class SchedulesolverModel extends BaseDatabaseModel
         }
         $evKey = isset($report['events'][(string) $fieldId]) ? (string) $fieldId : null;
         if ($key === null || $evKey === null) {
-            throw new ValidationException('That team or event is not in the proposal (the page may be out of date).');
+            throw new ValidationException(Text::_('COM_REGFORMS_SOLVER_ERR_NOT_IN_PROPOSAL'));
         }
         if (ScheduleSolver::need($report['teams'][$key], $evKey, $report['events'][$evKey]) !== ScheduleSolver::NEEDED) {
-            throw new ValidationException('Team ' . $report['teams'][$key]['teamNumber'] . ' does not need "' . $report['events'][$evKey]['label']
-                . '": no student of the team has the event, or the team\'s answers hide the question.');
+            throw new ValidationException(Text::sprintf('COM_REGFORMS_SOLVER_ERR_NOT_NEEDED', $report['teams'][$key]['teamNumber'], $report['events'][$evKey]['label']));
         }
 
         return [$key, $evKey];

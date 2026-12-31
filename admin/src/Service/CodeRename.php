@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\Placeholders;
 use Joomla\Database\DatabaseInterface;
 
@@ -80,8 +81,7 @@ class CodeRename
                 [$tBase] = $split(str_starts_with($t['key'], "$fc:") ? substr($t['key'], strlen("$fc:")) : $t['key']);
                 $prefixed = str_starts_with($t['key'], "$fc:");
                 if (($prefixed && $tBase === $newCode) || (!$prefixed && $tBase === $newCode && !str_contains($t['key'], ':') && in_array($formId, $path, true))) {
-                    $plan['refusals'][] = 'The ' . $label . ' already uses [[' . $t['key'] . ']]; after the rename it would show this field '
-                        . 'instead of what it shows now. Change that placeholder first, or choose another code.';
+                    $plan['refusals'][] = Text::sprintf('COM_REGFORMS_ERR_RENAME_FIELD_PLACEHOLDER', $label, '[[' . $t['key'] . ']]');
                 }
             }
             $ambiguous = [];
@@ -105,7 +105,7 @@ class CodeRename
             };
             $this->collect($plan, $tpl, $rewrite);
             foreach (array_keys($ambiguous) as $what) {
-                $plan['ambiguous'][] = $what . ' in the ' . $label . ' (another form on its path also has a field "' . $old . '")';
+                $plan['ambiguous'][] = Text::sprintf('COM_REGFORMS_RENAME_AMBIGUOUS', $what, $label, $old);
             }
         }
 
@@ -123,7 +123,7 @@ class CodeRename
             return $plan;
         }
         if (($other = $def->formByCode($newCode)) && $other !== $formId) {
-            $plan['refusals'][] = 'The form "' . $def->forms[$other]->title . '" already uses the code "' . $newCode . '". Form codes must be unique within a tournament.';
+            $plan['refusals'][] = Text::sprintf('COM_REGFORMS_ERR_RENAME_FORM_CODE_TAKEN', $def->forms[$other]->title, $newCode);
         }
         $prefix = fn (string $key, string $code) => str_starts_with($key, $code . ':');
 
@@ -131,8 +131,8 @@ class CodeRename
             $label = $def->templateLabel($tpl);
             foreach ($def->templateTokens($tpl) as $t) {
                 if (($t['kind'] === 'simple' && $prefix($t['key'], $newCode)) || ($t['kind'] === 'block' && $t['code'] === $newCode)) {
-                    $plan['refusals'][] = 'The ' . $label . ' already uses [[' . ($t['kind'] === 'simple' ? $t['key'] : '#' . $t['block'] . ':' . $t['code'])
-                        . ']]; after the rename it would refer to this form. Change that placeholder first, or choose another code.';
+                    $plan['refusals'][] = Text::sprintf('COM_REGFORMS_ERR_RENAME_FORM_PLACEHOLDER', $label,
+                        '[[' . ($t['kind'] === 'simple' ? $t['key'] : '#' . $t['block'] . ':' . $t['code']) . ']]');
                 }
             }
             $rewrite = function (array $t) use ($old, $newCode, $prefix): ?string {
@@ -175,11 +175,11 @@ class CodeRename
                 }
                 $lines[] = $tpl['label'] . ': ' . implode(', ', array_map(fn ($k, $n) => $k . ($n > 1 ? " ($n×)" : ''), array_keys($counts), $counts));
             }
-            $groups[] = ['title' => $plan['from'] === '' ? 'Renaming the ' . $what . ' rewrites these email placeholders:'
-                : 'Renaming the ' . $what . ' "' . $plan['from'] . '" to "' . $plan['to'] . '" rewrites these email placeholders:', 'lines' => $lines];
+            $groups[] = ['title' => $plan['from'] === '' ? Text::sprintf('COM_REGFORMS_RENAME_REWRITES', $what)
+                : Text::sprintf('COM_REGFORMS_RENAME_REWRITES_FROM_TO', $what, $plan['from'], $plan['to']), 'lines' => $lines];
         }
         if ($plan['ambiguous']) {
-            $groups[] = ['title' => 'Not changed — check these by hand (they could mean more than one field):', 'lines' => $plan['ambiguous']];
+            $groups[] = ['title' => Text::_('COM_REGFORMS_RENAME_AMBIGUOUS_TITLE'), 'lines' => $plan['ambiguous']];
         }
 
         return $groups;

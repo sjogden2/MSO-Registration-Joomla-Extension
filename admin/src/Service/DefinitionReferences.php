@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\PairConfig;
 use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Database\DatabaseInterface;
@@ -124,12 +125,10 @@ class DefinitionReferences
                 $references[] = $this->scheduleReference($form, $label, $field);
             }
             if ((int) ($form->team_field_id ?? 0) === $fieldId) {
-                $references[] = ['where' => 'settings of "' . $form->title . '"',
-                    'what' => 'Team field (the Submissions page stops listing teams that have not registered)'];
+                $references[] = ['where' => Text::sprintf('COM_REGFORMS_REF_SETTINGS_OF', $form->title), 'what' => Text::_('COM_REGFORMS_REF_TEAM_FIELD')];
             }
             if (in_array($fieldId, PairConfig::of($form->schedule_config ? (json_decode((string) $form->schedule_config, true) ?: []) : [])['fieldIds'], true)) {
-                $references[] = ['where' => 'schedule configuration of "' . $form->title . '"',
-                    'what' => 'Paired event (the pair rule stops applying to it)'];
+                $references[] = ['where' => Text::sprintf('COM_REGFORMS_REF_SCHEDULE_OF', $form->title), 'what' => Text::_('COM_REGFORMS_REF_PAIRED')];
             }
         }
         if ($db !== null) {
@@ -146,12 +145,12 @@ class DefinitionReferences
                 if ($base === $prefixed) {
                     $found['[[' . $token['key'] . ']]'] = true;
                 } elseif ($base === $code && $resolvesHere($tpl->form_definition_id, $token['each'])) {
-                    $found['[[' . $token['key'] . ']]' . ($token['each'] !== null ? ' inside [[#each:' . $token['each'] . ']]' : '')] = true;
+                    $found[$token['each'] !== null ? Text::sprintf('COM_REGFORMS_REF_INSIDE_EACH', '[[' . $token['key'] . ']]', '[[#each:' . $token['each'] . ']]') : '[[' . $token['key'] . ']]'] = true;
                 }
             }
             foreach ($def->recipients($tpl) as $recipient) {
                 if ($recipient['field_id'] === $fieldId) {
-                    $found['recipient "' . $code . '"'] = true;
+                    $found[Text::sprintf('COM_REGFORMS_REF_RECIPIENT', $code)] = true;
                 }
             }
             foreach (array_keys($found) as $what) {
@@ -169,8 +168,7 @@ class DefinitionReferences
         $references = [];
         foreach ($fields as $id => $f) {
             if (!in_array($id, $goneIds, true) && array_intersect(SharedSlots::of($f['config']), $goneIds)) {
-                $references[] = ['where' => 'question "' . SharedSlots::name($id, $fields, $forms) . '"',
-                    'what' => 'Shared timeslots (it keeps its timeslots, and its places are no longer shared with the deleted question)'];
+                $references[] = ['where' => Text::sprintf('COM_REGFORMS_REF_QUESTION', SharedSlots::name($id, $fields, $forms)), 'what' => Text::_('COM_REGFORMS_REF_SHARED')];
             }
         }
 
@@ -193,7 +191,7 @@ class DefinitionReferences
 
     private function scheduleReference(object $form, string $label, object $field): array
     {
-        return ['where' => 'schedule configuration of "' . $form->title . '"',
+        return ['where' => Text::sprintf('COM_REGFORMS_REF_SCHEDULE_OF', $form->title),
             'what' => $label . ' → ' . $field->label . ' (' . $this->def->forms[$field->form_definition_id]->title . ')'];
     }
 }

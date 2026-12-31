@@ -82,29 +82,29 @@ class SolverPinsTest extends TestCase
         // Over a block event; Two is placed by the search, away from both
         $r = self::solve(['events' => $events, 'teams' => $teams, 'blockedIntervalsByTeam' => $block, 'pins' => ['1' => ['one' => '09:00']]]);
         $this->assertSame(['one' => '09:00', 'two' => '11:00'], $r['proposals'][1]);
-        $this->assertSame(['1' => ['one' => ['"One" at 09:00 overlaps the block event Block at 09:00 for Ann.']]], $r['pinProblems']);
+        $this->assertSame(['1' => ['one' => ['“One” at 09:00 overlaps the block event Block at 09:00 for Ann.']]], $r['pinProblems']);
 
         // Two pins too close for one student: both carry it (passing time: the larger, 10)
         $r = self::solve(['events' => $events, 'teams' => $teams, 'pins' => ['1' => ['one' => '10:00', 'two' => '09:20']]]);
         $this->assertSame([], $r['pinProblems'], 'exactly the passing time is allowed');
         $r = self::solve(['events' => ['one' => self::event('One', 30, ['09:00' => 1, '09:55' => 1], 10)] + $events, 'teams' => $teams, 'pins' => ['1' => ['one' => '09:55', 'two' => '09:20']]]);
-        $text = '"Two" at 09:20 and "One" at 09:55 are 5 min apart for Ann; passing time needs 10 min.';
+        $text = '“Two” at 09:20 and “One” at 09:55 are 5 min apart for Ann; passing time needs 10 min.';
         $this->assertEquals(['1' => ['one' => [$text], 'two' => [$text]]], $r['pinProblems']);
 
         // Two teams pinned to a slot with one place
         $r = self::solve(['events' => $events, 'teams' => $teams, 'pins' => ['1' => ['one' => '10:00'], '2' => ['one' => '10:00']]]);
-        $text = '"One" at 10:00 has 2 teams for 1 place.';
+        $text = '“One” at 10:00 has 2 teams for 1 place.';
         $this->assertSame(['1' => ['one' => [$text]], '2' => ['one' => [$text]]], $r['pinProblems']);
 
         // A team-number cutoff
         $r = self::solve(['events' => $events, 'teams' => $teams, 'cutoffs' => [['maxTeamNumber' => 1, 'latestStartMin' => 570]], 'pins' => ['1' => ['one' => '10:00']]]);
-        $this->assertSame(['1' => ['one' => ['"One" at 10:00 starts after 09:30, the latest start for teams up to 1.']]], $r['pinProblems']);
+        $this->assertSame(['1' => ['one' => ['“One” at 10:00 starts after 09:30, the latest start for teams up to 1.']]], $r['pinProblems']);
 
         // A slot with no place left for the solver (taken by entries it does not schedule)
         $full = $events;
         $full['one']['timeslots'][1]['full'] = true;
         $r = self::solve(['events' => $full, 'teams' => $teams, 'pins' => ['1' => ['one' => '10:00']]]);
-        $this->assertSame(['1' => ['one' => ['"One" at 10:00 has no place left (taken by entries the solver does not schedule).']]], $r['pinProblems']);
+        $this->assertSame(['1' => ['one' => ['“One” at 10:00 has no place left (taken by entries the solver does not schedule).']]], $r['pinProblems']);
         $this->assertSame('09:00', $r['proposals'][2]['one'], 'the search never uses a full slot');
     }
 
@@ -123,7 +123,7 @@ class SolverPinsTest extends TestCase
         $this->assertSame('09:20', $r['proposals'][4]['a']);
         // Both pinned apart: the pair rule is the pins' problem
         $r = self::solve($input + ['pins' => ['3' => ['a' => '09:00'], '4' => ['a' => '10:00']]]);
-        $text = '"A" at 09:00 (main team 3) and at 10:00 (alternate team 4): the times break the pair rule (no overlap, alternate after main is not allowed).';
+        $text = '“A” at 09:00 (main team 3) and at 10:00 (alternate team 4): the times break the pair rule (no overlap, alternate after main is not allowed).';
         $this->assertSame(['3' => ['a' => [$text]], '4' => ['a' => [$text]]], $r['pinProblems']);
     }
 
@@ -149,12 +149,12 @@ class SolverPinsTest extends TestCase
             'blockedIntervalsByTeam' => ['1' => [['start' => 540, 'end' => 570, 'eventFullName' => 'Block', 'startTime' => '09:00']]],
         ];
         $other = ['2' => ['one' => '10:00']];
-        $this->assertSame(['problems' => ['"One" at 09:00 overlaps the block event Block at 09:00 for Ann.'], 'accepted' => []],
+        $this->assertSame(['problems' => ['“One” at 09:00 overlaps the block event Block at 09:00 for Ann.'], 'accepted' => []],
             ScheduleSolver::pinCheck($input, $other + ['1' => ['one' => '09:00']], '1', 'one'));
-        $this->assertSame(['problems' => ['"One" at 10:00 has 2 teams for 1 place.'], 'accepted' => []],
+        $this->assertSame(['problems' => ['“One” at 10:00 has 2 teams for 1 place.'], 'accepted' => []],
             ScheduleSolver::pinCheck($input, $other + ['1' => ['one' => '10:00']], '1', 'one'));
         // Two allows conflicts: over the block event it is accepted, not a problem
-        $this->assertSame(['problems' => [], 'accepted' => ['"Two" at 09:00 overlaps the block event Block at 09:00 for Ann (allowed).']],
+        $this->assertSame(['problems' => [], 'accepted' => ['“Two” at 09:00 overlaps the block event Block at 09:00 for Ann (allowed).']],
             ScheduleSolver::pinCheck($input, ['1' => ['two' => '09:00']], '1', 'two'));
         // Only the cell asked about: team 2's own problems are not listed for team 1
         $this->assertSame(['problems' => [], 'accepted' => []], ScheduleSolver::pinCheck($input, ['2' => ['one' => '10:00'], '1' => ['one' => '10:00']] + [], '9', 'one'));

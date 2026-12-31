@@ -108,7 +108,7 @@ final class FormStructure
         if ($form === null || $parentId === (int) $form->parent_form_id) {
             return null;
         }
-        $moving = array_map(fn (int $id) => '"' . $this->forms[$id]->title . '"', $this->descendants());
+        $moving = array_map(fn (int $id) => '“' . $this->forms[$id]->title . '”', $this->descendants());
         $title = $parentId
             ? Text::sprintf('COM_REGFORMS_FD_MOVE_TITLE', $form->title, $this->title($parentId))
             : Text::sprintf('COM_REGFORMS_FD_MOVE_TITLE_DIVISION', $form->title);

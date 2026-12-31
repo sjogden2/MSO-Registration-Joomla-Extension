@@ -45,7 +45,7 @@ class FormdefinitionTable extends Table
     public function check(): bool
     {
         if (empty($this->tournament_id)) {
-            $this->setError('Tournament ID is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_FORM_NO_TOURNAMENT'));
             return false;
         }
 
@@ -54,13 +54,13 @@ class FormdefinitionTable extends Table
         }
 
         if (!in_array($this->relationship_type, ['division', 'sub_form', 'linked'])) {
-            $this->setError('Relationship type must be division, sub_form, or linked.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_FORM_TYPE'));
             return false;
         }
 
         // Sub-forms and linked forms must have a parent (UI: "Attached to")
         if ($this->relationship_type !== 'division' && empty($this->parent_form_id)) {
-            $this->setError('Sub-forms and linked forms must be attached to another form.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_FORM_NOT_ATTACHED'));
             return false;
         }
 
@@ -72,7 +72,7 @@ class FormdefinitionTable extends Table
         // Max Entries (P9): no default for a sub-form, so a new one is not silently limited to one entry
         if ($this->relationship_type === 'sub_form') {
             if ((int) $this->max_instances < 1) {
-                $this->setError('The form was not saved. Max Entries is required for a sub-form: the most entries one team can add (e.g. students per team).');
+                $this->setError(Text::_('COM_REGFORMS_ERR_FORM_MAX_ENTRIES'));
                 return false;
             }
         } elseif ((int) $this->max_instances < 1) {
@@ -83,7 +83,7 @@ class FormdefinitionTable extends Table
         if ($this->relationship_type !== 'division' || !(int) $this->team_field_id) {
             $this->team_field_id = null;
         } elseif ($problem = TeamField::problem(TeamField::load($this->getDbo(), (int) $this->team_field_id), (int) $this->id)) {
-            $this->setError('The form was not saved. ' . $problem);
+            $this->setError(Text::_('COM_REGFORMS_FD_NOT_SAVED') . ' ' . $problem);
             return false;
         }
 
@@ -109,7 +109,7 @@ class FormdefinitionTable extends Table
                 ->where($db->quoteName('id') . ' != ' . (int) $this->id)
         )->loadResult();
         if ($clash) {
-            $this->setError('Another form in this tournament already uses the code "' . $this->code . '". Form codes must be unique within a tournament.');
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_FORM_CODE_TAKEN', $this->code));
             return false;
         }
 
@@ -120,7 +120,7 @@ class FormdefinitionTable extends Table
         // ... nor the shared timeslots of its questions (SharedSlots: single selection, one question per division)
         if ($problems = SharedSlots::formChangeProblems($db, (int) $this->tournament_id, (int) $this->id, (string) $this->title,
             (int) $this->parent_form_id, (string) $this->relationship_type, $this->schedule_config)) {
-            $this->setError('The form was not saved. ' . implode(' ', $problems));
+            $this->setError(Text::_('COM_REGFORMS_FD_NOT_SAVED') . ' ' . implode(' ', $problems));
             return false;
         }
 
@@ -136,7 +136,7 @@ class FormdefinitionTable extends Table
             $refusals = DependencyCheck::load($db, (int) $this->tournament_id)
                 ->formChangeRefusals((int) $this->id, (int) $this->parent_form_id, (string) $this->relationship_type);
             if ($refusals) {
-                $this->setError('The form was not saved. ' . implode(' ', $refusals));
+                $this->setError(Text::_('COM_REGFORMS_FD_NOT_SAVED') . ' ' . implode(' ', $refusals));
                 return false;
             }
         }
@@ -146,7 +146,7 @@ class FormdefinitionTable extends Table
         if ((int) $this->id) {
             $plan = (new CodeRename(new DefinitionSnapshot($db, (int) $this->tournament_id)))->formRename((int) $this->id, $this->code);
             if ($plan['refusals']) {
-                $this->setError('The form code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
+                $this->setError(Text::_('COM_REGFORMS_ERR_FORM_CODE_NOT_CHANGED') . ' ' . implode(' ', array_unique($plan['refusals'])));
                 return false;
             }
             $this->renamePlan = $plan;
@@ -185,17 +185,17 @@ class FormdefinitionTable extends Table
         }
         $config = json_decode($raw, true);
         if (!is_array($config)) {
-            $this->setError('The schedule configuration is not valid (not JSON). Nothing was saved.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_SCHEDULE_CONFIG_JSON'));
             return false;
         }
         // A multi-column question can be the team number, but not the student name or events question (Phase 13b)
         $db = $this->getDbo();
         $refs = is_array($config['fieldRefs'] ?? null) ? $config['fieldRefs'] : [];
-        foreach (['studentNameFieldId' => 'Student Name Field', 'studentEventsFieldId' => 'Student Events Field'] as $key => $label) {
+        foreach (['studentNameFieldId' => 'COM_REGFORMS_FD_REF_STUDENT_NAME', 'studentEventsFieldId' => 'COM_REGFORMS_FD_REF_STUDENT_EVENTS'] as $key => $label) {
             $id = (int) ($refs[$key] ?? 0);
             if ($id && $db->setQuery($db->getQuery(true)->select($db->quoteName('field_type'))->from($db->quoteName('#__regforms_form_fields'))
                 ->where($db->quoteName('id') . ' = ' . $id))->loadResult() === MultiColumn::TYPE) {
-                $this->setError('The ' . $label . ' cannot be a Dropdown (Several Columns) question. Nothing was saved.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_SCHEDULE_REF_MULTI', Text::_($label)));
                 return false;
             }
         }
@@ -205,12 +205,12 @@ class FormdefinitionTable extends Table
         if ($blockEvents) {
             if ($errors = array_merge(ScheduleEvents::blockEventErrors($blockEvents, $events['options'] ?? null, $events['label'] ?? ''),
                 ScheduleEvents::blockEventPassingErrors($blockEvents))) {
-                $this->setError('Block schedule events: ' . implode(' ', $errors));
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_PREFIX_BLOCK_EVENTS', implode(' ', $errors)));
                 return false;
             }
         }
         if ($errors = SolverConfig::errors($solverConfig)) {
-            $this->setError('Schedule solver: ' . implode(' ', $errors));
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_PREFIX_SOLVER', implode(' ', $errors)));
             return false;
         }
         if (is_array($config['pairing'] ?? null)) {
@@ -223,13 +223,13 @@ class FormdefinitionTable extends Table
                 }
             }
             if ($errors = PairConfig::errors($config['pairing'], $questions)) {
-                $this->setError('Pairs: ' . implode(' ', $errors));
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_PREFIX_PAIRS', implode(' ', $errors)));
                 return false;
             }
         }
         $errors = TeamList::blockEventErrors($blockEvents);
         if ($errors) {
-            $this->setError('Block schedule team lists: ' . implode(' ', $errors));
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_PREFIX_TEAM_LISTS', implode(' ', $errors)));
             return false;
         }
 

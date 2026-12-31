@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\TeamKeys;
 use Joomla\Component\Regforms\Site\Service\TeamList;
 use Joomla\Database\DatabaseInterface;
@@ -24,14 +25,14 @@ final class TeamRegistrations
     {
         $tournamentId = DefinitionSnapshot::tournamentOfForm($db, $formId);
         if (!$tournamentId) {
-            throw new \InvalidArgumentException('Form not found.');
+            throw new \InvalidArgumentException(Text::_('COM_REGFORMS_GONE_FORM'));
         }
-        foreach (['Team Number Field' => $teamFieldId, 'Student Events Field' => $eventsFieldId] as $label => $fieldId) {
+        foreach (['COM_REGFORMS_FD_REF_TEAM_NUMBER' => $teamFieldId, 'COM_REGFORMS_FD_REF_STUDENT_EVENTS' => $eventsFieldId] as $label => $fieldId) {
             if (!$fieldId) {
-                throw new \InvalidArgumentException('Set the ' . $label . ' in the schedule configuration to see registered teams.');
+                throw new \InvalidArgumentException(Text::sprintf('COM_REGFORMS_ERR_TEAMS_REF_NOT_SET', Text::_($label)));
             }
             if (DefinitionSnapshot::formOfField($db, $fieldId)[1] !== $tournamentId) {
-                throw new \InvalidArgumentException('The ' . $label . ' is not a field of this tournament.');
+                throw new \InvalidArgumentException(Text::sprintf('COM_REGFORMS_ERR_TEAMS_REF_OTHER', Text::_($label)));
             }
         }
         $draft = $db->setQuery($db->getQuery(true)

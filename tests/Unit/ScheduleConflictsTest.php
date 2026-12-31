@@ -118,8 +118,8 @@ class ScheduleConflictsTest extends TestCase
         foreach ([[true, false], [false, true]] as [$a1, $a2]) {
             $r = self::solve(['events' => ['e1' => self::event('One', 30, ['09:00' => 0], $a1), 'e2' => self::event('Two', 30, ['09:15' => 0], $a2)]] + $team);
             $this->assertSame([2, 1], [$r['stats']['cellsAssigned'], $r['stats']['placedInConflict']], "allow $a1/$a2");
-            $this->assertSame('"Two" at 09:15', $r['acceptedConflicts'][1]['e1'][0]['with']);
-            $this->assertSame('"One" at 09:00', $r['acceptedConflicts'][1]['e2'][0]['with']);
+            $this->assertSame('“Two” at 09:15', $r['acceptedConflicts'][1]['e1'][0]['with']);
+            $this->assertSame('“One” at 09:00', $r['acceptedConflicts'][1]['e2'][0]['with']);
             $this->assertSame([], ScheduleSolver::violations(['events' => ['e1' => self::event('One', 30, ['09:00' => 0], $a1), 'e2' => self::event('Two', 30, ['09:15' => 0], $a2)]] + $team, $r['proposals']));
         }
         // Passing time is a solver rule: closer than it, an allowed event may still be placed (counted as a conflict)

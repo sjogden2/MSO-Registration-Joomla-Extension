@@ -4,10 +4,12 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\PairRule;
 
 /**
- * Constraint solver for self-schedule events (tech_docs/ADMIN.md, "Schedule Solver").
+ * Constraint solver for self-schedule events (tech_docs/ADMIN.md, "Schedule Solver"). Joomla-free apart from its
+ * admin-facing messages (Text; devenv/tools/solve.php runs it without Joomla with a stand-in).
  *
  * Given teams, events, student participation, pre-assigned block events, capacity limits, team-number cutoffs
  * and the pair rule, proposes (team, event) -> timeslot.
@@ -265,7 +267,7 @@ class ScheduleSolver
             }
             if (!$dom) {
                 $conflicts[$v['teamNumber']][$v['eventKey']] = $unpaired
-                    ? 'No timeslot left that follows the pair rule with paired team ' . implode(', ', array_map(fn ($t) => self::numberOf($input, (string) $t), array_column($pinnedPartners[$vkey], 0))) . '\'s pinned time.'
+                    ? Text::sprintf('COM_REGFORMS_SOLVER_WHY_PAIR_PIN', implode(', ', array_map(fn ($t) => self::numberOf($input, (string) $t), array_column($pinnedPartners[$vkey], 0))))
                     : $this->explainNoDomain($ev, $cutoffMin, $blocked, isset(array_column($this->pinsOf($pins), null, 1)[$v['eventKey']]));
                 continue;
             }
@@ -344,8 +346,7 @@ class ScheduleSolver
             foreach ($pairConstraints as $pc) {
                 $paired = $paired || $pc['a'] === $vkey || $pc['b'] === $vkey;
             }
-            $conflicts[$v['teamNumber']][$v['eventKey']] = 'No timeslot left: each is full or clashes with this team\'s other events (with passing time)'
-                . ($paired ? ', or is too far from its paired team' : '') . '.';
+            $conflicts[$v['teamNumber']][$v['eventKey']] = Text::_($paired ? 'COM_REGFORMS_SOLVER_WHY_FULL_PAIRED' : 'COM_REGFORMS_SOLVER_WHY_FULL');
         }
 
         $placedInConflict = [];   // team => eventKey => true (U10: placed only thanks to an allowed conflict)
@@ -447,8 +448,8 @@ class ScheduleSolver
         foreach ($check['allowed'] as $c) {
             if ($c['team'] === $team && ($c['eventKey'] === $evKey || (string) $c['otherKey'] === $evKey)) {
                 $who = preg_replace('/ #\d+$/', '', $c['student']);
-                $accepted[] = $c['gap'] < 0 ? "{$c['display']} overlaps {$c['with']} for $who (allowed)."
-                    : "{$c['display']} and {$c['with']} are {$c['gap']} min apart for $who (allowed; passing time {$c['needed']} min).";
+                $accepted[] = $c['gap'] < 0 ? Text::sprintf('COM_REGFORMS_SOLVER_ALLOWED_OVERLAP', $c['display'], $c['with'], $who)
+                    : Text::sprintf('COM_REGFORMS_SOLVER_ALLOWED_GAP', $c['display'], $c['with'], $c['gap'], $who, $c['needed']);
             }
         }
 
@@ -484,17 +485,18 @@ class ScheduleSolver
             foreach ($input['blockedIntervalsByTeam'][$team] ?? [] as $b) {
                 foreach ($input['teams'][$team]['students'] ?? [] as $st) {
                     if (in_array($b['eventFullName'], $st['events'], true)) $busy[$st['name']][] = [(int) $b['start'], (int) $b['end'], 'block event ' . $b['eventFullName'], self::passingOf($b),
-                        false, null, null, 'the block event ' . $b['eventFullName'] . (($b['startTime'] ?? '') !== '' ? ' at ' . $b['startTime'] : '')];
+                        false, null, null, ($b['startTime'] ?? '') !== '' ? Text::sprintf('COM_REGFORMS_SOLVER_BLOCK_EVENT_AT', $b['eventFullName'], $b['startTime'])
+                            : Text::sprintf('COM_REGFORMS_SOLVER_BLOCK_EVENT', $b['eventFullName'])];
                 }
             }
             foreach ($byEvent as $evKey => $start) {
                 if ($start === null) continue;
                 $evKey = (string) $evKey;
                 $ts = $slotOf($evKey, (string) $start);
-                $display = '"' . ($events[$evKey]['label'] ?? $evKey) . '" at ' . $start;
+                $display = Text::sprintf('COM_REGFORMS_SOLVER_CELL', $events[$evKey]['label'] ?? $evKey, $start);
                 $cell = [$team, $evKey];
                 if ($ts === null) {
-                    $issue("team $team: $evKey has no timeslot $start.", [$cell], "$display: not a timeslot of the event.");
+                    $issue("team $team: $evKey has no timeslot $start.", [$cell], Text::sprintf('COM_REGFORMS_SOLVER_PIN_NOT_A_SLOT', $display));
                     continue;
                 }
                 $at[self::poolOf($input, $evKey)][$start][] = $cell;
@@ -504,15 +506,15 @@ class ScheduleSolver
                     if ($number > 0 && $number <= (int) $c['maxTeamNumber'] && (int) $ts['startMin'] % 1440 > (int) $c['latestStartMin']) {
                         $latest = (int) $c['latestStartMin'];
                         $issue("team $team: $evKey at $start is after its cutoff.", [$cell],
-                            sprintf('%s starts after %02d:%02d, the latest start for teams up to %d.', $display, intdiv($latest, 60), $latest % 60, (int) $c['maxTeamNumber']));
+                            Text::sprintf('COM_REGFORMS_SOLVER_PIN_AFTER_CUTOFF', $display, sprintf('%02d:%02d', intdiv($latest, 60), $latest % 60), (int) $c['maxTeamNumber']));
                     }
                 }
                 $takers = array_filter($input['teams'][$team]['students'] ?? [], fn ($st) => in_array($events[$evKey]['fullName'], $st['events'], true));
                 $need = self::need($input['teams'][$team] ?? [], $evKey, $events[$evKey]);
                 if ($need === self::NO_STUDENT) {
-                    $issue("team $team: placed in $evKey with no student registered.", [$cell], "$display: no student of the team has the event.");
+                    $issue("team $team: placed in $evKey with no student registered.", [$cell], Text::sprintf('COM_REGFORMS_SOLVER_PIN_NO_STUDENT', $display));
                 } elseif ($need === self::NOT_SHOWN) {
-                    $issue("team $team: placed in $evKey, which its show rule hides.", [$cell], "$display: the team's answers hide the question.");
+                    $issue("team $team: placed in $evKey, which its show rule hides.", [$cell], Text::sprintf('COM_REGFORMS_SOLVER_PIN_HIDDEN', $display));
                 }
                 $pass = self::passingOf($events[$evKey]);
                 $allows = self::allows($events[$evKey]);
@@ -530,11 +532,11 @@ class ScheduleSolver
                         } else {
                             $cells = $otherKey !== null ? [$cell, [$team, (string) $otherKey]] : [$cell];
                             if ($gap < 0) {
-                                $issue("team $team: {$st['name']} in $evKey at $start overlaps $what.", $cells, "$display overlaps $otherDisplay for {$who($st)}.");
+                                $issue("team $team: {$st['name']} in $evKey at $start overlaps $what.", $cells, Text::sprintf('COM_REGFORMS_SOLVER_PIN_OVERLAP', $display, $otherDisplay, $who($st)));
                             } else {
                                 [$first, $second] = $s < (int) $ts['startMin'] ? [$otherDisplay, $display] : [$display, $otherDisplay];   // earlier first
                                 $issue("team $team: {$st['name']} in $evKey at $start is $gap min from $what; passing time needs $needed.", $cells,
-                                    "$first and $second are $gap min apart for {$who($st)}; passing time needs $needed min.");
+                                    Text::sprintf('COM_REGFORMS_SOLVER_PIN_GAP', $first, $second, $gap, $who($st), $needed));
                             }
                         }
                     }
@@ -552,10 +554,10 @@ class ScheduleSolver
                 }
                 if (count($cells) > $places) {
                     $evKey = $cells[0][1];
-                    $display = '"' . ($events[$evKey]['label'] ?? $evKey) . '" at ' . $start;
+                    $display = Text::sprintf('COM_REGFORMS_SOLVER_CELL', $events[$evKey]['label'] ?? $evKey, $start);
                     $issue("$evKey $start is over capacity.", $cells, $places === 0
-                        ? "$display has no place left (taken by entries the solver does not schedule)."
-                        : "$display has " . count($cells) . " teams for $places " . ($places === 1 ? 'place' : 'places') . '.');
+                        ? Text::sprintf('COM_REGFORMS_SOLVER_PIN_NO_PLACE', $display)
+                        : Text::sprintf($places === 1 ? 'COM_REGFORMS_SOLVER_PIN_OVER_1' : 'COM_REGFORMS_SOLVER_PIN_OVER', $display, count($cells), $places));
                 }
             }
         }
@@ -573,7 +575,7 @@ class ScheduleSolver
                     $made = PairRule::describe(PairRule::scenario((int) $ta['startMin'], (int) $ta['endMin'], (int) $tb['startMin'], (int) $tb['endMin'], (int) ($ev['length'] ?? 0)));
                     [$main, $alt] = [self::numberOf($input, (string) $pair[0]), self::numberOf($input, (string) $pair[1])];
                     $issue("pair {$pair[0]}+{$pair[1]}: $evKey at $a and $b break the pair rule ($made).", [[(string) $pair[0], $evKey], [(string) $pair[1], $evKey]],
-                        '"' . ($ev['label'] ?? $evKey) . "\" at $a (main team $main) and at $b (alternate team $alt): the times break the pair rule ($made is not allowed).");
+                        Text::sprintf('COM_REGFORMS_SOLVER_PIN_PAIR', $ev['label'] ?? $evKey, $a, $main, $b, $alt, $made));
                 }
             }
         }
@@ -1750,20 +1752,18 @@ class ScheduleSolver
     {
         $slots = $ev['timeslots'] ?? [];
         if (!empty($ev['allSlotsFull']) || ($slots && !array_filter($slots, fn ($ts) => empty($ts['full'])))) {
-            return $pinned ? 'Every timeslot is already taken, by pinned teams or by entries the solver does not schedule.'
-                : 'Every timeslot is already taken by entries the solver does not schedule.';
+            return Text::_($pinned ? 'COM_REGFORMS_SOLVER_WHY_TAKEN_PINNED' : 'COM_REGFORMS_SOLVER_WHY_TAKEN');
         }
         $reasons = [];
         if ($cutoffMin !== null) {
-            $reasons[] = 'team-number cutoff removed all late slots';
+            $reasons[] = Text::_('COM_REGFORMS_SOLVER_WHY_CUTOFF');
         }
         if (!empty($blockedIntervals)) {
             $reasons[] = array_filter($blockedIntervals, fn ($b) => !empty($b['pin']))
-                ? 'all slots conflict with a block event or a pinned time, or its passing time, for a participating student'
-                : 'all slots conflict with a pre-assigned block event, or its passing time, for a participating student';
+                ? Text::_('COM_REGFORMS_SOLVER_WHY_BLOCKED_PINNED') : Text::_('COM_REGFORMS_SOLVER_WHY_BLOCKED');
         }
         if (empty($reasons)) {
-            $reasons[] = 'no timeslots configured for this event';
+            $reasons[] = Text::_('COM_REGFORMS_SOLVER_WHY_NO_SLOTS');
         }
         return ucfirst(implode('; ', $reasons)) . '.';
     }

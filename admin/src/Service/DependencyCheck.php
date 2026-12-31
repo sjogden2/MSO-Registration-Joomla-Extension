@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
@@ -91,7 +92,7 @@ final class DependencyCheck
                 $problem = $this->ruleProblem($id, $field, $raw, $sourceId, $cycle);
                 if ($problem !== null) {
                     $out[] = ['field' => $id, 'kind' => 'rule', 'source' => $sourceId,
-                        'message' => 'The show rule of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem]
+                        'message' => Text::sprintf('COM_REGFORMS_DEP_RULE_OF', $field['label'], $this->formTitle($field['form']), $problem)]
                         + ($cycle ? ['cycle' => $cycle] : []);
                 }
             }
@@ -100,7 +101,7 @@ final class DependencyCheck
                 $problem = $this->fillProblem($field, $sourceId, $field['fill']['mode']);
                 if ($problem !== null) {
                     $out[] = ['field' => $id, 'kind' => 'fill', 'source' => $sourceId,
-                        'message' => 'Prefill of "' . $field['label'] . '" (' . $this->formTitle($field['form']) . '): ' . $problem];
+                        'message' => Text::sprintf('COM_REGFORMS_DEP_PREFILL_OF', $field['label'], $this->formTitle($field['form']), $problem)];
                 }
             }
         }
@@ -112,22 +113,22 @@ final class DependencyCheck
     private function ruleProblem(int $id, array $field, mixed $raw, int $sourceId, ?array &$cycle = null): ?string
     {
         if (isset($this->scheduleRefs[$id])) {
-            return 'it is the schedule\'s ' . $this->scheduleRefs[$id] . ', which every team needs, so it cannot be shown only for some answers.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_SCHEDULE_REF', $this->scheduleRefs[$id]);
         }
         $rule = ShowRules::rule(['showWhen' => $raw]);
         if ($rule === null) {
-            return 'it is incomplete; choose the question, the condition and the choice, or remove the rule.';
+            return Text::_('COM_REGFORMS_DEP_RULE_INCOMPLETE');
         }
         $source = $this->fields[$sourceId] ?? null;
         if ($source === null) {
-            return 'the question it depends on no longer exists; choose another or remove the rule.';
+            return Text::_('COM_REGFORMS_DEP_RULE_SOURCE_GONE');
         }
         if ($sourceId === $id) {
-            return 'a question cannot depend on itself.';
+            return Text::_('COM_REGFORMS_DEP_RULE_SELF');
         }
         // Anywhere in the same form (N26) or on a form above: a form below is filled after this one
         if ($source['form'] !== $field['form'] && !in_array($source['form'], $this->ancestors($field['form']), true)) {
-            return '"' . $source['label'] . '" must be on the same form or a form above it.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_FORM', $source['label']);
         }
         $chain = $this->ruleChain($sourceId);
         $back = array_search($id, $chain, true);
@@ -136,43 +137,41 @@ final class DependencyCheck
             $cycle = array_merge([$id], $through);
             sort($cycle);
 
-            return 'it depends on itself through ' . implode(' → ', array_map(fn ($f) => '"' . $this->fields[$f]['label'] . '"', $through))
-                . '; choose a question that does not depend on this one.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_CYCLE', implode('” → “', array_map(fn ($f) => $this->fields[$f]['label'], $through)));
         }
         if (($source['fill']['mode'] ?? '') === 'display') {
             $shown = $this->fields[$source['fill']['fieldId']] ?? null;
-            return '"' . $source['label'] . '" is Display only; make the rule depend on the question it shows'
-                . ($shown ? ' ("' . $shown['label'] . '", ' . $this->formTitle($shown['form']) . ')' : '') . '.';
+            return $shown ? Text::sprintf('COM_REGFORMS_DEP_RULE_DISPLAY_ONLY_OF', $source['label'], $shown['label'], $this->formTitle($shown['form']))
+                : Text::sprintf('COM_REGFORMS_DEP_RULE_DISPLAY_ONLY', $source['label']);
         }
         $ops = ShowRules::opsFor($source['type']);
         if (!$ops) {
-            return '"' . $source['label'] . '" is not a multiple choice, dropdown or checkbox question.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_SOURCE_TYPE', $source['label']);
         }
         if (!in_array($rule['op'], $ops, true)) {
-            return 'the condition "' . ShowRules::OPS[$rule['op']] . '" does not fit "' . $source['label'] . '"; use '
-                . implode(' or ', array_map(fn ($o) => '"' . ShowRules::OPS[$o] . '"', $ops)) . '.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_OP', ShowRules::OPS[$rule['op']], $source['label'], implode('” or “', array_map(fn ($o) => ShowRules::OPS[$o], $ops)));
         }
         // A multi-column question: the rule tests one of its columns (13b step 5)
         if ($source['table'] !== null) {
             $column = isset($rule['column']) ? MultiColumn::column($source['table'], $rule['column']) : null;
             if (!isset($rule['column'])) {
-                return 'choose the column of "' . $source['label'] . '" it depends on.';
+                return Text::sprintf('COM_REGFORMS_DEP_RULE_COLUMN', $source['label']);
             }
             if ($column === null) {
-                return 'the column it depends on is no longer in "' . $source['label'] . '"; choose another.';
+                return Text::sprintf('COM_REGFORMS_DEP_RULE_COLUMN_GONE', $source['label']);
             }
             if (!in_array($rule['value'], MultiColumn::columnValues($source['table'], $column['id']), true)) {
-                return '"' . $rule['value'] . '" is not in the column "' . $column['label'] . '" of "' . $source['label'] . '".';
+                return Text::sprintf('COM_REGFORMS_DEP_RULE_NOT_IN_COLUMN', $rule['value'], $column['label'], $source['label']);
             }
 
             return null;
         }
         if (isset($rule['column'])) {
-            return '"' . $source['label'] . '" has no columns any more; choose the condition again.';
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_NO_COLUMNS', $source['label']);
         }
         foreach ((array) $rule['value'] as $value) {
             if (!in_array($value, $this->choicesOf($sourceId), true)) {
-                return '"' . $value . '" is not a choice of "' . $source['label'] . '".';
+                return Text::sprintf('COM_REGFORMS_DEP_RULE_NOT_A_CHOICE', $value, $source['label']);
             }
         }
 
@@ -225,40 +224,39 @@ final class DependencyCheck
     private function fillProblem(array $field, int $sourceId, string $mode): ?string
     {
         if (!self::hasAnswers($field['type'])) {
-            return self::article(self::typeLabel($field['type'])) . ' has no answer to fill.';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_NO_ANSWER', self::article(self::typeLabel($field['type'])));
         }
         if (!$sourceId) {
-            return 'choose the question it fills from.';
+            return Text::_('COM_REGFORMS_DEP_FILL_NONE');
         }
         $source = $this->fields[$sourceId] ?? null;
         if ($source === null) {
-            return 'the question it fills from no longer exists; choose another.';
+            return Text::_('COM_REGFORMS_DEP_FILL_GONE');
         }
         if (!self::hasAnswers($source['type'])) {
-            return '"' . $source['label'] . '" has no answer to fill from.';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_SOURCE_NO_ANSWER', $source['label']);
         }
         if (!in_array($source['form'], $this->earlierForms($field['form']), true)) {
-            return '"' . $source['label'] . '" is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_NOT_EARLIER', $source['label']);
         }
         if ($source['type'] !== $field['type']) {
-            return '"' . $source['label'] . '" is ' . self::article(self::typeLabel($source['type'])) . ' question and this one is '
-                . self::typeLabel($field['type']) . '; Prefill needs the same type.';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_TYPE', $source['label'], self::article(self::typeLabel($source['type'])), self::typeLabel($field['type']));
         }
         if ($field['type'] === MultiColumn::TYPE && !FillFrom::sameColumns($field['table'] ?? [], $source['table'] ?? [])) {
-            return '"' . $source['label'] . '" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_COLUMNS', $source['label']);
         }
         if (!isset(FillFrom::MODES[$mode])) {
-            return 'choose how it fills (' . implode(', ', array_map(fn ($m) => '"' . $m . '"', FillFrom::MODES)) . ').';
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_MODE', implode('”, “', FillFrom::MODES));
         }
         if (FillFrom::isOneCopy(['fieldId' => $sourceId, 'mode' => $mode])) {
             // One copy: the answer lives on the question it comes from, never on another copy
             if (FillFrom::isOneCopy($source['fill'])) {
                 $origin = $this->fields[$source['fill']['fieldId']] ?? null;
-                return '"' . $source['label'] . '" is itself filled from another form; choose the question it comes from'
-                    . ($origin ? ' ("' . $origin['label'] . '", ' . $this->formTitle($origin['form']) . ')' : '') . '.';
+                return $origin ? Text::sprintf('COM_REGFORMS_DEP_FILL_CHAIN_OF', $source['label'], $origin['label'], $this->formTitle($origin['form']))
+                    : Text::sprintf('COM_REGFORMS_DEP_FILL_CHAIN', $source['label']);
             }
             if ($mode === 'writeback' && $field['type'] === 'SCHEDULE') {
-                return 'a Schedule question cannot write back (its timeslots are checked on its own form); use Starting value or Display only.';
+                return Text::_('COM_REGFORMS_DEP_FILL_SCHEDULE_WRITEBACK');
             }
         }
 
@@ -373,12 +371,12 @@ final class DependencyCheck
             $raw = $field['showWhen'];
             $source = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
             if (isset($gone[$source])) {
-                $out[] = '"' . $field['label'] . '" (' . $this->formTitle($field['form']) . ') is shown only when "'
-                    . ($this->ruleSourceLabel($raw + ['fieldId' => $source]) ?? $this->fields[$source]['label']) . '" ' . (ShowRules::OPS[$raw['op'] ?? ''] ?? '…') . ' ' . ShowRules::valueText($raw['value'] ?? '') . '.';
+                $out[] = Text::sprintf('COM_REGFORMS_DEP_SHOWN_ONLY_WHEN', $field['label'], $this->formTitle($field['form']),
+                    $this->ruleSourceLabel($raw + ['fieldId' => $source]) ?? $this->fields[$source]['label'], ShowRules::OPS[$raw['op'] ?? ''] ?? '…', ShowRules::valueText($raw['value'] ?? ''));
             }
             $filled = (int) ($field['fill']['fieldId'] ?? 0);
             if (isset($gone[$filled])) {
-                $out[] = '"' . $field['label'] . '" (' . $this->formTitle($field['form']) . ') fills from "' . $this->fields[$filled]['label'] . '".';
+                $out[] = Text::sprintf('COM_REGFORMS_DEP_FILLS_FROM', $field['label'], $this->formTitle($field['form']), $this->fields[$filled]['label']);
             }
         }
 

@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Database\DatabaseInterface;
 
@@ -20,10 +21,10 @@ final class TeamField
     public static function problem(?object $field, int $formId): ?string
     {
         if ($field === null || (int) $field->form_definition_id !== $formId) {
-            return 'The team field must be a question of this form.';
+            return Text::_('COM_REGFORMS_ERR_TEAM_FIELD_OTHER_FORM');
         }
         if (!in_array($field->field_type, self::TYPES, true)) {
-            return 'The team field "' . $field->label . '" must be a Dropdown, Dropdown (Several Columns) or Radio (single select) question (one choice per entry).';
+            return Text::sprintf('COM_REGFORMS_ERR_TEAM_FIELD_TYPE', $field->label);
         }
 
         return null;

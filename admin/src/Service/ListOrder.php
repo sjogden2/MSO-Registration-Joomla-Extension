@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -52,8 +53,7 @@ final class ListOrder
      */
     public static function plan(array $stored, array $posted, string $noun): array|string|null
     {
-        $refused = 'Nothing was saved: the list of ' . $noun . ' changed since this page was opened (one was added or deleted elsewhere). '
-            . 'Reload the page and change the order again.';
+        $refused = Text::_($noun === 'forms' ? 'COM_REGFORMS_ERR_ORDER_FORMS_CHANGED' : 'COM_REGFORMS_ERR_ORDER_QUESTIONS_CHANGED');
         $ids = [];
         foreach ($posted as $id) {
             $id = is_int($id) || (is_string($id) && ctype_digit($id)) ? (int) $id : 0;

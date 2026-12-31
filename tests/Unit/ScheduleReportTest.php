@@ -74,8 +74,8 @@ class ScheduleReportTest extends TestCase
             self::team([], ['entryId' => null]),                                        // not submitted: no flags, counted
             self::team([10 => 'Mon 10:00:selected', 11 => ''], ['students' => [['name' => 'Ann', 'events' => ['Oral Argument', 'Quiz Bowl']]]]),
         ]);
-        $this->assertSame(['missing: "Mock Trial": no time picked; Ben has this event'], self::lines($r['teams'][0]));
-        $this->assertSame(['missing: "Mock Trial": "Will not participate" is stored, but Ben has this event'], self::lines($r['teams'][1]));
+        $this->assertSame(['missing: “Mock Trial”: no time picked; Ben has this event'], self::lines($r['teams'][0]));
+        $this->assertSame(['missing: “Mock Trial”: “Will not participate” is stored, but Ben has this event'], self::lines($r['teams'][1]));
         $this->assertSame([], self::lines($r['teams'][2]), 'not shown');
         $this->assertSame([], self::lines($r['teams'][3]), 'not submitted');
         $this->assertSame([], self::lines($r['teams'][4]), 'no student in Mock; Quiz is optional');

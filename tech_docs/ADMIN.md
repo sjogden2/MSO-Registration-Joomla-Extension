@@ -174,10 +174,10 @@ Laid out as every editor is ([Editor layout](#editor-layout)): the main column h
 
   | Status | Public site |
   |--------|-------------|
-  | Draft | Families see "page not found". Logged-in managers can try the form on the site; what they submit is kept as test entries, and emails are sent. |
+  | Draft | Families see “page not found”. Logged-in managers can try the form on the site; what they submit is kept as test entries, and emails are sent. |
   | Open | Families can register, edit and delete their entries, and have their emails sent again. |
   | Closed | Families can look at their entries but not change them. Logged-in managers can still add, change and delete entries on the site (real entries; emails are sent). |
-  | Hidden | Gone from the site for everyone, managers too ("page not found"). For finished tournaments; the admin still shows everything. |
+  | Hidden | Gone from the site for everyone, managers too (“page not found”). For finished tournaments; the admin still shows everything. |
 
   Full rules: [SECURITY.md](SECURITY.md#tournament-status).
 - **Testing a draft** — the public site must see you as a manager: turn on **Shared Sessions** (System → Global
@@ -628,7 +628,13 @@ scripts); only the browser's own leave-page prompt on reload remains.
   says the same.
 - Each opened dialog fires `regforms:message` on `document`; the browser tests record and answer the dialogs through it.
 
-Messages built by services (save checks, imports, the solver's reasons) are not yet in the language file (P48b).
+Messages built by services and models (save checks and save dialogs, the tournament definition and CSV imports, the
+solver's reasons and warnings, reminders) come from the language file too (P48b, 1.78.0), each saying what to do next
+where there is something to do; names in them are in typographic quotes (“Team”). Services that run without Joomla
+(the CSV import readers, the solver and its settings check, the Problems panel) use only Joomla's `Text` for this.
+Not yet: the messages of the services shared with the public form (`site/src/Service`: pairs, team lists, shared
+timeslots, the pair rule's wording, sender checks), which belong to the site language file, and the multi-column
+table check its editor repeats word for word.
 
 ### Hidden tournaments
 

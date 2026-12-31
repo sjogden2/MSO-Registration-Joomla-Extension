@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Table;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\Database\DatabaseDriver;
@@ -18,17 +19,17 @@ class SubmissionTable extends Table
     public function check(): bool
     {
         if (empty($this->uuid)) {
-            $this->setError('UUID is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_ENTRY_NO_UUID'));
             return false;
         }
 
         if (empty($this->tournament_id)) {
-            $this->setError('Tournament ID is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_ENTRY_NO_TOURNAMENT'));
             return false;
         }
 
         if (empty($this->form_definition_id)) {
-            $this->setError('Form definition ID is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_ENTRY_NO_FORM'));
             return false;
         }
 

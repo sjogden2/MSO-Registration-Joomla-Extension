@@ -2,6 +2,41 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.78.0] - Unreleased
+
+The second half of P48 (plan Phase 10): the messages built by services and models come from the language file, each
+saying what to do next. `tech_docs/ADMIN.md` "Messages and dialogs".
+
+### Changed
+- **Messages in the language file.** The messages that were written in the code now come from the admin language
+  file (292 new keys, counting singular forms and the words they use):
+  - the save refusals of tournaments, forms, questions and entries;
+  - the save dialog's lines;
+  - the show rule and Prefill checks;
+  - code renames;
+  - the tournament definition import;
+  - the CSV import (file, mapping, rows);
+  - the Schedule Solver's reasons, warnings and pin problems;
+  - the Schedule Report's warnings;
+  - reminders;
+  - the Problems panel;
+  - the hidden-tournament notices.
+
+  The form editor's checks of block events and solver cutoffs, and the question editor's event check, read the same
+  keys as the server.
+- **Each says what to do next** where it did not. Examples:
+  - *2 entries chose 12; each team needs one.* now adds *Delete the extra entries or change their team.*
+  - *“Second” must be on the same form or a form above it* now adds *; choose a question there.*
+  - *The file is empty.* is now *The file is empty: choose the CSV file again.*
+  - *Invalid file format. Expected a com_regforms tournament export.* is now *This file is not a tournament
+    definition: choose a file made with Export Tournament Definition.*
+- **Names are in typographic quotes** in these messages (*The show rule of “Team only” (Team): …*), as in the dialogs.
+- Wording that still said *field* for a question now says *question* (*Another question in this form already uses
+  the code …*, *Schedule question “…”*, *Choose it in the question editor*). The entry dialog's title *Field Values*
+  is now *Answers*.
+- Not yet in the language file: the messages of the services shared with the public form (pairs, team lists, shared
+  timeslots, the pair rule's wording, sender checks) and the multi-column table check.
+
 ## [1.77.0] - Unreleased
 
 The cross-screen item of the plan Phase 10 clarity audit: one dialog and one wording per event (P48). Messages built by

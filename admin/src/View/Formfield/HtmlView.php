@@ -123,7 +123,7 @@ class HtmlView extends BaseHtmlView
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.formfield-editor');
         RegformsHelper::useDirtyForm($this->getDocument(), 'formfield', 'formfields.saveImpact');
-        foreach (self::SCRIPT_KEYS as $key) {
+        foreach ([...self::SCRIPT_KEYS, ...ScheduleEvents::SCRIPT_KEYS] as $key) {
             Text::script($key);
         }
 

@@ -3,11 +3,12 @@
 namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
+use Joomla\CMS\Language\Text;
 
 /**
  * What needs a look on the Submissions page (N36): per division row, its problems from the data its chips carry - team
  * status, schedule conflicts, block-event clashes, pair-rule breaks (Phase 13a), email failures and bounces. They feed the Problems panel, the
- * Problem filter and the stats card. Joomla-free. Rules: tech_docs/ADMIN.md "Problems".
+ * Problem filter and the stats card. Joomla-free apart from its messages (Text). Rules: tech_docs/ADMIN.md "Problems".
  */
 final class SubmissionProblems
 {
@@ -39,9 +40,9 @@ final class SubmissionProblems
         };
 
         if ($status === 'duplicate') {
-            $add('duplicate', $sameTeam . ' entries chose ' . $team . '; each team needs one.');
+            $add('duplicate', Text::sprintf('COM_REGFORMS_PROBLEM_DUPLICATE', $sameTeam, $team));
         } elseif ($status === 'not_on_list') {
-            $add('not-on-list', '"' . $team . '" is not one of the team question\'s choices.');
+            $add('not-on-list', Text::sprintf('COM_REGFORMS_PROBLEM_NOT_ON_LIST', $team));
         }
         if ($sub === null) {
             return $out;
@@ -54,7 +55,7 @@ final class SubmissionProblems
             $add('block-clash', implode(' ', $sub['blockClash']));
         }
         if ($sub['pairRule'] ?? null) {
-            $add('pair-rule', implode('; ', $sub['pairRule']) . '. Move one of the two teams so both times follow the rule.');
+            $add('pair-rule', Text::sprintf('COM_REGFORMS_PROBLEM_PAIR_RULE', implode('; ', $sub['pairRule'])));
         }
         if ($sub['emailFlag'] ?? null) {
             $f = $sub['emailFlag'];
@@ -67,8 +68,9 @@ final class SubmissionProblems
     /** One clash as a sentence; $who: the entry it is on, when not the row's own (e.g. the student) */
     public static function clashLine(array $c, string $who = ''): string
     {
-        return ($who !== '' ? $who . ': ' : '') . '"' . $c['first'] . '" (' . \Joomla\Component\Regforms\Site\Service\BlockClash::timeLabel($c['firstStart'])
-            . ') and "' . $c['second'] . '" (' . \Joomla\Component\Regforms\Site\Service\BlockClash::timeLabel($c['secondStart'])
-            . ') overlap for team ' . $c['team'] . '.';
+        $line = Text::sprintf('COM_REGFORMS_PROBLEM_CLASH', $c['first'], \Joomla\Component\Regforms\Site\Service\BlockClash::timeLabel($c['firstStart']),
+            $c['second'], \Joomla\Component\Regforms\Site\Service\BlockClash::timeLabel($c['secondStart']), $c['team']);
+
+        return $who !== '' ? Text::sprintf('COM_REGFORMS_PROBLEM_OF', $who, $line) : $line;
     }
 }
