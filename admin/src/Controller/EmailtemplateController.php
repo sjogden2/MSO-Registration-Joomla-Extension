@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Response\JsonResponse;
@@ -53,7 +54,7 @@ class EmailtemplateController extends FormController
      */
     public function deleteTemplate(): void
     {
-        $this->checkToken();
+        RegformsHelper::requireJsonToken();
 
         if (!Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
             echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
@@ -66,7 +67,7 @@ class EmailtemplateController extends FormController
         $templateId = $app->getInput()->getInt('template_id', 0);
 
         if (!$templateId) {
-            echo new \Joomla\CMS\Response\JsonResponse(null, 'Invalid template ID.', true);
+            echo new JsonResponse(null, Text::_('COM_REGFORMS_GONE_TEMPLATE'), true);
             $app->close();
             return;
         }
@@ -81,12 +82,12 @@ class EmailtemplateController extends FormController
 
         $table = $this->getModel('Emailtemplate')->getTable();
         if (!$table->delete($templateId)) {
-            echo new JsonResponse(null, 'Delete failed: ' . $table->getError(), true);
+            echo new JsonResponse(null, $table->getError() ?: Text::_('COM_REGFORMS_GONE_TEMPLATE'), true);
             $app->close();
             return;
         }
 
-        echo new JsonResponse(null, 'Email template deleted.');
+        echo new JsonResponse(null, Text::_('COM_REGFORMS_TEMPLATE_DELETED'));
         $app->close();
     }
 
@@ -95,7 +96,7 @@ class EmailtemplateController extends FormController
      */
     public function duplicateTemplate(): void
     {
-        $this->checkToken();
+        RegformsHelper::requireJsonToken();
 
         if (!Factory::getApplication()->getIdentity()->authorise('core.create', 'com_regforms')) {
             echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
@@ -108,7 +109,7 @@ class EmailtemplateController extends FormController
         $templateId = $app->getInput()->getInt('template_id', 0);
 
         if (!$templateId) {
-            echo new \Joomla\CMS\Response\JsonResponse(null, 'Invalid template ID.', true);
+            echo new JsonResponse(null, Text::_('COM_REGFORMS_GONE_TEMPLATE'), true);
             $app->close();
             return;
         }
@@ -118,9 +119,9 @@ class EmailtemplateController extends FormController
             $model = $this->getModel('Emailtemplate');
             $newId = $model->duplicate($templateId);
 
-            echo new \Joomla\CMS\Response\JsonResponse(['newId' => $newId], 'Email template duplicated.');
+            echo new JsonResponse(['newId' => $newId], Text::_('COM_REGFORMS_TEMPLATE_DUPLICATED'));
         } catch (\Exception $e) {
-            echo new \Joomla\CMS\Response\JsonResponse(null, $e->getMessage(), true);
+            echo new JsonResponse(null, $e->getMessage(), true);
         }
 
         $app->close();

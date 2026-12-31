@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\MVC\Controller\FormController;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\CMS\Factory;
@@ -11,7 +12,6 @@ use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\CMS\Router\Route;
-use Joomla\CMS\Session\Session;
 
 class TournamentController extends FormController
 {
@@ -46,12 +46,12 @@ class TournamentController extends FormController
         $newId = $id ? $model->duplicate($id) : false;
 
         if (!$newId) {
-            $app->enqueueMessage($id ? $model->getError() : 'No tournament selected.', 'error');
+            $app->enqueueMessage($id ? $model->getError() : Text::_('COM_REGFORMS_GONE_TOURNAMENT'), 'error');
             $this->setRedirect(Route::_('index.php?option=com_regforms&view=tournaments', false));
             return;
         }
 
-        $app->enqueueMessage('Tournament duplicated as a draft.', 'message');
+        $app->enqueueMessage(Text::_('COM_REGFORMS_TOURNAMENT_DUPLICATED'), 'message');
         $this->holdEditId($this->context, $newId);
         $this->setRedirect(Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $newId, false));
     }
@@ -108,7 +108,7 @@ class TournamentController extends FormController
      */
     public function export(): void
     {
-        Session::checkToken() or die('Invalid Token');
+        $this->checkToken();
 
         $app = Factory::getApplication();
         $id = $app->getInput()->getInt('id', 0);
@@ -118,7 +118,7 @@ class TournamentController extends FormController
         }
 
         if (!$id) {
-            $app->enqueueMessage('No tournament selected.', 'error');
+            $app->enqueueMessage(Text::_('COM_REGFORMS_GONE_TOURNAMENT'), 'error');
             $this->setRedirect(Route::_('index.php?option=com_regforms&view=tournaments', false));
             return;
         }

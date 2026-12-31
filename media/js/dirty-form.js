@@ -14,8 +14,12 @@ RegForms.DirtyForm = (function () {
     'use strict';
 
     const SAVE_ACTIONS = ['apply', 'save', 'save2new', 'save2copy'];
-    const NO_CHANGES = 'No changes to save';
-    const LEAVE = 'You have unsaved changes on this page. Leave without saving them?';
+    const t = (key, ...args) => { let i = 0; return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++])); };
+    /** Leaving with unsaved changes asks in the message dialog (RegForms.AdminDialog); resolves true to leave. */
+    const askLeave = () => RegForms.AdminDialog.confirm({
+        id: 'leaveDialog', title: t('COM_REGFORMS_LEAVE_TITLE'), text: t('COM_REGFORMS_LEAVE_TEXT'),
+        ok: t('COM_REGFORMS_LEAVE_OK'), cancel: t('COM_REGFORMS_LEAVE_STAY'), danger: true,
+    });
 
     const serializers = [];
     const checks = [];       // fn() => [problem, …] that block a save
@@ -94,7 +98,7 @@ RegForms.DirtyForm = (function () {
             if (btn) {
                 btn.setAttribute('aria-disabled', String(!dirty));
                 btn.classList.toggle('rf-save-clean', !dirty);
-                if (dirty) btn.removeAttribute('title'); else btn.title = options.cleanReason || NO_CHANGES;
+                if (dirty) btn.removeAttribute('title'); else btn.title = options.cleanReason || t('COM_REGFORMS_SAVE_NO_CHANGES');
             }
         });
     }
@@ -128,52 +132,35 @@ RegForms.DirtyForm = (function () {
                 if (!(d.refusals || []).length && !(d.impacts || []).length) return true;
                 return showImpactDialog(d.refusals || [], d.impacts || []);
             })
-            .catch((err) => showImpactDialog(['The save was not sent: checking what it changes failed (' + err.message + ').'], []));
+            .catch((err) => showImpactDialog([t('COM_REGFORMS_SAVE_CHECK_FAILED', err.message) + ' ' + t('COM_REGFORMS_ERR_RELOAD')], []));
     }
 
+    /** Refusals: a message (resolves false); impacts only: a confirmation (Save anyway resolves true). */
     function showImpactDialog(refusals, impacts) {
-        return new Promise((resolve) => {
-            const dialog = el('dialog', undefined, 'regforms-admin-dialog');
-            dialog.id = 'saveImpactDialog';
-            const header = el('div', undefined, 'dialog-header');
-            header.append(el('h5', refusals.length ? 'This cannot be saved' : 'Before you save'));
-            const body = el('div', undefined, 'dialog-body');
-            if (refusals.length) {
-                const alert = el('div', undefined, 'alert alert-danger');
+        const content = document.createDocumentFragment();
+        if (refusals.length) {
+            const alert = el('div', undefined, 'alert alert-danger');
+            const list = el('ul', undefined, 'mb-0');
+            refusals.forEach((r) => list.append(el('li', r)));
+            alert.append(list);
+            content.append(alert);
+        }
+        impacts.forEach((group) => {
+            const section = el('div', undefined, 'save-impact mb-3');
+            section.append(el('h6', group.title));
+            if ((group.lines || []).length) {
                 const list = el('ul', undefined, 'mb-0');
-                refusals.forEach((r) => list.append(el('li', r)));
-                alert.append(list);
-                body.append(alert);
+                group.lines.forEach((line) => list.append(el('li', line)));
+                section.append(list);
             }
-            impacts.forEach((group) => {
-                const section = el('div', undefined, 'save-impact mb-3');
-                section.append(el('h6', group.title));
-                if ((group.lines || []).length) {
-                    const list = el('ul', undefined, 'mb-0');
-                    group.lines.forEach((line) => list.append(el('li', line)));
-                    section.append(list);
-                }
-                body.append(section);
-            });
-            const footer = el('div', undefined, 'dialog-footer');
-            const cancel = el('button', refusals.length ? 'Close' : 'Cancel', 'btn rf-btn');
-            cancel.type = 'button';
-            footer.append(cancel);
-            let ok = null;
-            if (!refusals.length) {
-                ok = el('button', 'Save anyway', 'btn btn-danger');
-                ok.type = 'button';
-                ok.id = 'saveImpactConfirm';
-                footer.append(ok);
-            }
-            dialog.append(header, body, footer);
-            document.body.append(dialog);
-            let result = false;
-            cancel.addEventListener('click', () => dialog.close());
-            if (ok) ok.addEventListener('click', () => { result = true; dialog.close(); });
-            dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
-            dialog.showModal();
-            (ok || cancel).focus();
+            content.append(section);
+        });
+        if (refusals.length) {
+            return RegForms.AdminDialog.alert({ id: 'saveImpactDialog', title: t('COM_REGFORMS_SAVE_REFUSED_TITLE'), content }).then(() => false);
+        }
+        return RegForms.AdminDialog.confirm({
+            id: 'saveImpactDialog', okId: 'saveImpactConfirm', title: t('COM_REGFORMS_SAVE_IMPACT_TITLE'), content,
+            ok: t('COM_REGFORMS_SAVE_ANYWAY'), danger: true,
         });
     }
 
@@ -206,12 +193,13 @@ RegForms.DirtyForm = (function () {
             if (a.target && a.target !== '_self') return;
             const href = a.getAttribute('href');
             if (!href || href.startsWith('#') || href.startsWith('javascript:') || !dirty) return;
-            if (window.confirm(LEAVE)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            askLeave().then((leave) => {
+                if (!leave) return;
                 leavingAt = Date.now();
-            } else {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
+                window.location.href = a.href;
+            });
         }, true);
 
         const inner = Joomla.submitbutton;
@@ -223,13 +211,22 @@ RegForms.DirtyForm = (function () {
                 if (validate !== false && document.formvalidator && !document.formvalidator.isValid(form)) return undefined;
                 const problems = [].concat(...checks.map((fn) => fn() || []));
                 if (problems.length) {
-                    window.alert('This cannot be saved yet:\n\n' + problems.join('\n') + '\n\nFix these and save again.');
+                    RegForms.AdminDialog.alert({
+                        id: 'saveProblemsDialog', title: t('COM_REGFORMS_SAVE_PROBLEMS_TITLE'), lines: problems,
+                        after: t('COM_REGFORMS_SAVE_PROBLEMS_AFTER'),
+                    });
                     return undefined;
                 }
                 return confirmImpact().then((go) => { if (go) inner.call(this, task, formSelector, validate); });
             }
             const staysOnPage = action === 'cancel' || (options.stayTasks || []).includes(task);
-            if (!staysOnPage && dirty && !window.confirm(LEAVE)) return undefined;
+            if (!staysOnPage && dirty) {
+                return askLeave().then((leave) => {
+                    if (!leave) return;
+                    leavingAt = Date.now();
+                    inner.call(this, task, formSelector, validate);
+                });
+            }
             if (!staysOnPage) leavingAt = Date.now();
             return inner.call(this, task, formSelector, validate);
         };

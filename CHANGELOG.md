@@ -2,6 +2,37 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.77.0] - Unreleased
+
+The cross-screen item of the plan Phase 10 clarity audit: one dialog and one wording per event (P48). Messages built by
+services (save checks, imports, the solver's reasons) follow in P48b. `tech_docs/ADMIN.md` "Messages and dialogs".
+
+### Changed
+- **One dialog for every admin message** (`media/js/admin-dialog.js`): the browser's `alert()` and `confirm()` boxes
+  are gone from the admin. Save refusals of the editors, *Leave without saving?* (Stay / Leave), the save-impact
+  dialog, deleting a question or an email template, removing a filled column of a multi-column question, a failed
+  setup-check change, a failed load of attached entries and an export with no form ticked all open in the same
+  dialog as the page dialogs, with a title, the details and what to do next. A red OK never has the focus, so Enter
+  does not delete or discard.
+- **Deleting a question asks once.** The dialog states how many saved answers go with it and which references stop
+  working (before, a bare *Are you sure?* came first, then a second box with the count). `formfields.deleteField`
+  takes `preview=1` (deletes nothing) for it.
+- **One wording per event, each with the next step.**
+  - An expired or missing form token on any JSON task: Joomla's *…Please refresh the page and try again.* in the
+    dialog, instead of a bare *Invalid Token* page or a redirect the page could not read (16 tasks). Page tasks keep
+    Joomla's own check.
+  - A tournament, form, question, email template or entry that is gone: *This … was not found: it may have been
+    deleted in another window*, and where to see the current list (was *Tournament not found.*, *Invalid field ID.*,
+    *Not found: field 12.* …).
+  - A delete or duplicate that fails: *“Name” was not deleted* with the reason (was *Delete failed* or *Delete error*
+    for the same event); when the server cannot be reached, *Reload the page and try again.*
+  - Unexpected errors: what failed, *Reload the page and try again. If it happens again, send reference … to the system
+    administrator.* (the schedule report, solver, import, reminders, bounce check and team lookups).
+- **Deleting tournaments** names what goes with them (forms, questions, email templates, every entry with its history
+  and email log) and suggests Hidden for keeping a finished one; afterwards *Tournament deleted, with its forms,
+  questions, email templates and entries.* (Joomla's generic *Are you sure you want to delete?* before).
+- The controllers' messages (deleted, duplicated, refused, not found) come from the language file.
+
 ## [1.76.0] - Unreleased
 
 The exports, imports, reminders and Options items of the plan Phase 10 clarity audit (N18b/P44, P45, P46, P47).

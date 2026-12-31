@@ -33,7 +33,7 @@ class HtmlView extends BaseHtmlView
         ToolbarHelper::addNew('tournament.add');
         // Opens the Import Tournament Definition dialog (tmpl/tournaments/default.php), which says what it creates
         ToolbarHelper::custom('tournaments.importJson', 'upload', '', 'COM_REGFORMS_IMPORT_DEFINITION', false);
-        ToolbarHelper::deleteList('JGLOBAL_CONFIRM_DELETE', 'tournaments.delete');
+        ToolbarHelper::deleteList('COM_REGFORMS_TOURNAMENTS_DELETE_CONFIRM', 'tournaments.delete');
 
         if (Factory::getApplication()->getIdentity()->authorise('core.options', 'com_regforms')) {
             ToolbarHelper::preferences('com_regforms');

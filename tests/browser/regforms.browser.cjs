@@ -49,6 +49,27 @@ async function waitForSummary(page) {
     return new URL(page.url()).searchParams.get('edit');
 }
 
+/**
+ * The admin's message dialog (media/js/admin-dialog.js) replaced alert() and confirm(). This init script records each
+ * one as it opens (window.__rfMessages: its title and body text) and answers it the way Playwright answers a native
+ * dialog without a handler: dismissed (Close / Cancel), unless sessionStorage rfAnswer is 'accept' (set it with
+ * answerMessages; it lasts across the tab's page loads). With 'manual', and for the save-impact dialog, the test
+ * answers it itself.
+ */
+function ADMIN_MESSAGES() {
+    window.__rfMessages = [];
+    window.__rfFocused = [];   // the button that has the focus as each one opens
+    document.addEventListener('regforms:message', (e) => {
+        const d = e.detail.dialog;
+        window.__rfFocused.push(document.activeElement ? document.activeElement.textContent.trim() : '');
+        window.__rfMessages.push([...d.querySelectorAll('.dialog-header, .dialog-body')].map((el) => el.innerText.trim()).join('\n').replace(/\n{2,}/g, '\n'));
+        const answer = sessionStorage.getItem('rfAnswer') || 'dismiss';
+        if (d.id === 'saveImpactDialog' || answer === 'manual') return;
+        queueMicrotask(() => ((answer === 'accept' && d.querySelector('[data-rf-ok]')) || d.querySelector('[data-rf-cancel]')).click());
+    });
+}
+const answerMessages = (page, answer) => page.evaluate((a) => sessionStorage.setItem('rfAnswer', a), answer);
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -56,6 +77,13 @@ function collectErrors(page, sink) {
 
 (async () => {
     const browser = await chromium.launch();
+    // Every context records and answers the admin's message dialogs (ADMIN_MESSAGES)
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+        const c = await newContext(options);
+        await c.addInitScript(ADMIN_MESSAGES);
+        return c;
+    };
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
     const jsErrors = [];
@@ -399,17 +427,26 @@ function collectErrors(page, sink) {
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click();
     });
 
-    await test('admin: deleting a field with saved answers asks twice', async () => {
+    await test('admin: deleting a question with saved answers asks once, stating the answers that go (P48)', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.team}`);
-        const prompts = [];
-        const onDialog = async (d) => { prompts.push(d.message()); await d.accept(); };
-        admin.on('dialog', onDialog);
         const row = admin.locator(`.field-row[data-field-id="${f.f_notes}"]`);
+        // Dismissed: nothing is deleted. The red Delete question does not have the focus (Enter must not delete)
+        await admin.evaluate(() => { window.__rfMessages.length = 0; window.__rfFocused.length = 0; });
+        await row.locator('.field-delete-btn').click();
+        await admin.waitForFunction(() => window.__rfMessages.length > 0, null, { timeout: 10000 });
+        await admin.waitForTimeout(300);
+        assert(await row.count() === 1, 'deleted although the dialog was dismissed');
+        assert(JSON.stringify(await admin.evaluate(() => window.__rfFocused)) === '["Cancel"]', 'focus: ' + JSON.stringify(await admin.evaluate(() => window.__rfFocused)));
+        await answerMessages(admin, 'accept');
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await row.locator('.field-delete-btn').click();
         await row.waitFor({ state: 'detached', timeout: 15000 });
-        admin.off('dialog', onDialog);
-        assert(prompts.length === 2, 'expected 2 confirmations, got ' + prompts.length + ': ' + JSON.stringify(prompts));
-        assert(/PERMANENTLY DELETES/.test(prompts[1]) && /1 saved answer/.test(prompts[1]), 'second prompt wrong: ' + prompts[1]);
+        await answerMessages(admin, 'dismiss');
+        const prompts = await admin.evaluate(() => window.__rfMessages);
+        assert(prompts.length === 1, 'expected 1 confirmation, got ' + prompts.length + ': ' + JSON.stringify(prompts));
+        // The count is the server's (the integration test [P48 messages] checks it); earlier tests may have answered it
+        assert(/^Delete the question “Notes”\?\n(No entry has answered it yet|Its 1 saved answer in an entry is deleted with it|Its \d+ saved answers in entries are deleted with it)\.\n/.test(prompts[0])
+            && prompts[0].includes('It is deleted at once, not with Save. This cannot be undone.'), 'prompt wrong: ' + JSON.stringify(prompts[0]));
         await admin.locator('#toolbar-cancel button, button.button-cancel').first().click().catch(() => {});
     });
 
@@ -448,7 +485,8 @@ function collectErrors(page, sink) {
             await ed.fill('#mod-login-username', process.env.ADMIN_USER);
             await ed.fill('#mod-login-password', process.env.ADMIN_PASS);
             await Promise.all([ed.waitForNavigation(), ed.click('#btn-login-submit')]);
-            ed.on('dialog', (d) => d.accept());   // delete confirmations
+            ed.on('dialog', (d) => d.accept());   // leaving a page (the browser's own prompt)
+            await answerMessages(ed, 'accept');   // delete confirmations
             const state = (ctrl) => ed.evaluate((c) => ['apply', 'save'].map((a) => document.querySelector(`joomla-toolbar-button[task="${c}.${a}"]`).disabled ? 'clean' : 'dirty').join(','), ctrl);
             const expect = async (ctrl, want, ctx) => {
                 await ed.waitForTimeout(200);
@@ -536,7 +574,8 @@ function collectErrors(page, sink) {
             await ed.fill('#mod-login-username', process.env.ADMIN_USER);
             await ed.fill('#mod-login-password', process.env.ADMIN_PASS);
             await Promise.all([ed.waitForNavigation(), ed.click('#btn-login-submit')]);
-            ed.on('dialog', (d) => d.accept());   // leaving a dirty editor between cases
+            ed.on('dialog', (d) => d.accept());   // leaving a dirty editor between cases (the browser's own prompt)
+            await answerMessages(ed, 'accept');
             // [apply, save] states: 'clean' (blocked, with the reason) or 'dirty'
             const state = (ctrl) => ed.evaluate((c) => ['apply', 'save'].map((a) => {
                 const tb = document.querySelector(`joomla-toolbar-button[task="${c}.${a}"]`);
@@ -654,10 +693,13 @@ function collectErrors(page, sink) {
             await lp.fill('#jform_title', 'Team Registration (unsaved)');
             await lp.locator('a', { hasText: 'Add Question' }).click();
             await lp.waitForTimeout(800);
-            assert(dialogs.length === 1 && dialogs[0][0] === 'confirm' && /unsaved changes/.test(dialogs[0][1]), 'link: ' + JSON.stringify(dialogs));
+            const leaveText = 'Leave without saving?\nThis page has changes that are not saved. They are lost if you leave.';
+            let asked = await lp.evaluate(() => window.__rfMessages);
+            assert(dialogs.length === 0 && asked.length === 1 && asked[0] === leaveText, 'link: ' + JSON.stringify([dialogs, asked]));
             assert(/task=formdefinition.edit|view=formdefinition/.test(lp.url()) && await lp.inputValue('#jform_title') === 'Team Registration (unsaved)', 'dismissed link left the page');
-            answer = 'accept';
+            await answerMessages(lp, 'accept');
             await Promise.all([lp.waitForNavigation(), lp.locator('a', { hasText: 'Add Question' }).click()]);
+            await answerMessages(lp, 'dismiss');
             assert(/view=formfield|task=formfield.add/.test(lp.url()), 'accepted link did not navigate: ' + lp.url());
             await Promise.all([lp.waitForNavigation(), lp.evaluate(() => Joomla.submitbutton('formfield.cancel'))]);
 
@@ -674,12 +716,14 @@ function collectErrors(page, sink) {
 
             // A toolbar action that leaves the page (Duplicate) asks; dismissed, nothing happens
             dialogs.length = 0;
-            await lp.evaluate(() => Joomla.submitbutton('tournament.duplicate'));
+            await lp.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('tournament.duplicate'); });
             await lp.waitForTimeout(1000);
-            assert(dialogs.length === 1 && /unsaved changes/.test(dialogs[0][1]) && await lp.inputValue('#jform_title') === 'IT Open (unsaved)', 'Duplicate: ' + JSON.stringify(dialogs));
+            asked = await lp.evaluate(() => window.__rfMessages);
+            assert(dialogs.length === 0 && asked.length === 1 && asked[0] === leaveText && await lp.inputValue('#jform_title') === 'IT Open (unsaved)', 'Duplicate: ' + JSON.stringify([dialogs, asked]));
 
             // Close discards without asking
             dialogs.length = 0;
+            await lp.evaluate(() => { window.__rfMessages.length = 0; });
             await Promise.all([lp.waitForNavigation(), lp.evaluate(() => Joomla.submitbutton('tournament.cancel'))]);
             assert(dialogs.length === 0 && /view=tournaments/.test(lp.url()), 'Close: ' + JSON.stringify(dialogs) + ' ' + lp.url());
         } finally {
@@ -844,10 +888,10 @@ function collectErrors(page, sink) {
         assert((await recipients()).length === 2, 'Add Recipient did not add a row');
         const sendAs = await admin.$$eval('#recipientRows .recipient-header', (ss) => ss.map((s) => s.value));
         assert(json(sendAs) === '["to","to"]', 'a new recipient row does not default to To: ' + json(sendAs));
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.fill('#jform_subject', 'Updated [[no-such-field]]');
         await admin.evaluate(() => Joomla.submitbutton('emailtemplate.apply'));
-        const alerts = await admin.evaluate(() => window.__alerts);
+        const alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.length === 1 && /\[\[no-such-field\]\]/.test(alerts[0]), 'validation message: ' + json(alerts));
         await admin.fill('#jform_subject', 'Updated [[team:team-number]]');
         await apply();
@@ -862,11 +906,11 @@ function collectErrors(page, sink) {
         const headers = () => admin.$$eval('#recipientRows .recipient-header', (ss) => ss.map((s) => s.value));
         await admin.goto(`${A}&task=emailtemplate.edit&id=${f.tpl_team_edit}&form_definition_id=${f.team}`);
         assert(json(await headers()) === '["to"]', 'stored recipient not To: ' + json(await headers()));
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.locator('#recipientRows .recipient-header').first().selectOption('bcc');
         await admin.fill('#jform_fixed_bcc', 'audit@example.org');
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
-        const noTo = await admin.evaluate(() => window.__alerts);
+        const noTo = await admin.evaluate(() => window.__rfMessages);
         assert(noTo.length === 1 && /at least one To recipient/.test(noTo[0]), 'BCC only: ' + json(noTo));
         await admin.fill('#jform_fixed_to', 'office@example.org; Office@Example.org');
         await apply();
@@ -888,8 +932,8 @@ function collectErrors(page, sink) {
         assert(await admin.inputValue('#jform_failure_subject') === 'Email not delivered: [[failedSubject]]', 'default notice subject: ' + await admin.inputValue('#jform_failure_subject'));
         await admin.locator('label[for="jform_failure_enabled1"]').click();
         assert(await admin.locator('#failureFields').isVisible(), 'notice fields hidden after turning it on');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
-        const noticeAlerts = async () => { const a = await admin.evaluate(() => window.__alerts); await admin.evaluate(() => { window.__alerts = []; }); return a; };
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
+        const noticeAlerts = async () => { const a = await admin.evaluate(() => window.__rfMessages); await admin.evaluate(() => { window.__rfMessages.length = 0; }); return a; };
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
         let a = await noticeAlerts();
         assert(a.length === 1 && a[0].includes('\nFailures and bounces: add at least one To recipient'), 'notice without To: ' + json(a));
@@ -928,11 +972,11 @@ function collectErrors(page, sink) {
         await admin.goto(`${A}&task=emailtemplate.edit&id=${rc.tpl_team}&form_definition_id=${rc.team}`);
         assert(json(await recipients()) === json(['Head Coach Email (head-coach-email)', '⚠ gone (question not found)', '⚠ question #999999 (question not found)']), 'flagged recipients: ' + json(await recipients()));
         assert(await admin.locator('#recipientRows .recipient-missing').count() === 2, 'flagged chips');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.fill('#jform_subject', 'Updated [[team-number]] again');   // Save is only enabled for a changed form
         const urlBefore = admin.url();
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
-        const flaggedAlert = await admin.evaluate(() => window.__alerts);
+        const flaggedAlert = await admin.evaluate(() => window.__rfMessages);
         assert(flaggedAlert.length === 1 && /gone/.test(flaggedAlert[0]) && /#999999/.test(flaggedAlert[0]) && admin.url() === urlBefore, 'flagged recipients did not block Save: ' + json(flaggedAlert));
         // Replace one by choosing a field, remove the other
         await admin.locator('#recipientRows tr').nth(1).locator('select.recipient-field').selectOption({ label: 'Head Coach Email (head-coach-email)' });
@@ -986,10 +1030,15 @@ function collectErrors(page, sink) {
         assert(/view=formdefinition/.test(admin.url()), 'Save & Close landed on ' + admin.url());
         const copy = (await rowsOf('#emailTemplatesList')).find((r) => r.title === 'N15 copy [[team-number]]');
         assert(copy && json(copy.chips) === '["On Edit","Disabled"]', 'copy row: ' + json(copy));
-        admin.once('dialog', (d) => d.accept());
+        await answerMessages(admin, 'accept');
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         const copyRow = admin.locator('#emailTemplatesList > .rf-item-row', { hasText: 'N15 copy' });
         await copyRow.locator('.email-template-delete-btn').click();
         await copyRow.waitFor({ state: 'detached', timeout: 10000 });
+        await answerMessages(admin, 'dismiss');
+        const asked = await admin.evaluate(() => window.__rfMessages);
+        assert(asked.length === 1 && asked[0] === 'Delete the email template “N15 copy [[team-number]]”?\nEmails it has already sent stay in the entries\' email log.\nIt is deleted at once, not with Save. This cannot be undone.',
+            'delete confirmation: ' + JSON.stringify(asked));
         assert((await rowsOf('#emailTemplatesList')).length === templates.length, 'template count after delete');
         await toolbar('formdefinition.cancel');
 
@@ -1553,10 +1602,10 @@ function collectErrors(page, sink) {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=formfield&layout=edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
         assert(await admin.locator('#showRuleValue + .rf-rule-missing, .rf-event-select .rf-rule-missing').count() === 1, 'no "Not a choice" chip');
         await admin.fill('#jform_help_text', 'changed');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
-        const alerts = await admin.evaluate(() => window.__alerts);
+        const alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.some((a) => a.includes('"Gone choice" is not a choice of that question')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
         // Choosing "Always shown" removes the rule
@@ -1587,10 +1636,10 @@ function collectErrors(page, sink) {
         await admin.selectOption('#jform_field_type', 'CHECKBOX');
         assert(await admin.locator(`#fillFromSource option[value="${x.f_events}"]`).count() === 1 && await admin.locator(`#fillFromSource option[value="${x.f_student}"]`).count() === 0, 'questions do not follow the type');
         assert(await admin.locator('#fillFromSection .rf-rule-missing').innerText() === 'Not available', 'no "Not available" chip');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
-        const alerts = await admin.evaluate(() => window.__alerts);
+        const alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.some((a) => a.includes('Prefill: that question is not available')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
         await admin.goto(`${A}&task=formfield.edit&id=${x.p_student}&form_definition_id=${x.perm}`);
@@ -1697,16 +1746,16 @@ function collectErrors(page, sink) {
         await teams(0, 1).fill('104, 63');
         await admin.waitForFunction(() => document.querySelectorAll('.ts-teams-chip.rf-error').length === 2, null, { timeout: 5000 });
         assert(await teams(0, 0).evaluate((el) => el.classList.contains('is-invalid')), 'first row not marked');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         const url = admin.url();
         await admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); });
-        let alerts = await admin.evaluate(() => window.__alerts);
+        let alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.length === 1 && alerts[0].includes('Team 104 is in Written Advocacy at 9:00 and 10:00.') && admin.url() === url, 'duplicate: ' + json(alerts));
         // A range that runs backwards, too
         await teams(0, 1).fill('63');
         await teams(1, 0).fill('3-1');
-        await admin.evaluate(() => { window.__alerts = []; Joomla.submitbutton('formdefinition.apply'); });
-        alerts = await admin.evaluate(() => window.__alerts);
+        await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formdefinition.apply'); });
+        alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.length === 1 && alerts[0].includes('Rocks at 11:00: "3-1" is a range that runs backwards; write it as 1-3.'), 'reversed: ' + json(alerts));
         // Fixed: saves, the range is stored as typed, and 63 now counts in its slot
         await teams(1, 0).fill('1-3');
@@ -2051,7 +2100,7 @@ function collectErrors(page, sink) {
         const json = JSON.stringify;
         const x = JSON.parse(execFileSync('php', [path.join(__dirname, '../integration/run.php'), '--n9-fixture', 'passing']).toString());
         const A = `${SITE}/administrator/index.php?option=com_regforms`;
-        const trySave = (task) => admin.evaluate((t) => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton(t); return window.__alerts; }, task);
+        const trySave = (task) => admin.evaluate((t) => { window.__rfMessages.length = 0; Joomla.submitbutton(t); return window.__rfMessages; }, task);
 
         await admin.goto(`${A}&task=formfield.edit&id=${x.f_oral}&form_definition_id=${x.sched}`);
         await admin.locator('#schedEventFullName').selectOption('Oral Argument');
@@ -2082,7 +2131,7 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 1, 'no chip on the stale name');
         assert(await admin.locator('#rawConfigDetails').count() === 0 && await admin.locator('#jform_field_config').getAttribute('type') === 'hidden', 'raw JSON box shown');
         await admin.fill('#jform_label', 'Oral (edited)');
-        let alerts = await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); return window.__alerts; });
+        let alerts = await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formfield.apply'); return window.__rfMessages; });
         assert(alerts.length === 1 && alerts[0].includes('Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events".'), 'field save not blocked: ' + json(alerts));
         await admin.locator('#schedEventFullName').selectOption('Oral Argument');
         assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 0, 'chip kept after picking a choice');
@@ -2098,7 +2147,7 @@ function collectErrors(page, sink) {
         assert(json(await optionTexts(be(1))) === json(['— Select event —', 'Oral Argument', 'Written Advocacy', 'Rocks']) && await admin.locator(be(1)).inputValue() === 'Written Advocacy', 'block event 1: ' + json(await optionTexts(be(1))));
         assert((await optionTexts(be(2)))[1] === '⚠ Rock Hound (not a choice)' && await admin.locator('.block-event-entry .rf-event-missing').count() === 1, 'block event 2 not flagged: ' + json(await optionTexts(be(2))));
         await admin.locator('.be-abbreviation').first().fill('WA2');   // a change, so Save is enabled
-        alerts = await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formdefinition.apply'); return window.__alerts; });
+        alerts = await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formdefinition.apply'); return window.__rfMessages; });
         assert(alerts.length === 1 && alerts[0].includes('Block event 2 (R): "Rock Hound" is not a choice of the Student Events Field "Events".'), 'form save not blocked: ' + json(alerts));
         // Without a Student Events Field there is nothing to choose; the names stay, flagged
         await admin.locator('#schedRefStudentEvents').selectOption('0');
@@ -2179,7 +2228,7 @@ function collectErrors(page, sink) {
         const pairEvents = () => admin.locator('#pairEvents .form-check').evaluateAll((els) => els.map((e) => (e.querySelector('input').checked ? '[x] ' : '[ ] ') + e.querySelector('label').textContent.trim()));
         const allow = () => admin.locator('#pairAllow .pair-allow').evaluateAll((els) => els.map((e) => (e.checked ? '[x] ' : '[ ] ') + e.value));
         const pairs = () => admin.locator('.pair-row').evaluateAll((rows) => rows.map((r) => r.querySelector('.pr-main').value + '+' + r.querySelector('.pr-alt').value));
-        const tryApply = () => admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formdefinition.apply'); return window.__alerts; });
+        const tryApply = () => admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formdefinition.apply'); return window.__rfMessages; });
         const saveAndWait = () => Promise.all([admin.waitForNavigation(), admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); })]);
 
         await admin.goto(`${A}&task=formdefinition.edit&id=${x.sched}`);
@@ -2525,10 +2574,10 @@ function collectErrors(page, sink) {
         await admin.fill('#jform_fixed_to', '');
         assert(await line(), 'line not back');
         // Save: one refusal listing the missing To and the unknown placeholder, in the server's words
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await admin.fill('#jform_subject', 'Hi [[no-such-code]]');
         await admin.evaluate(() => { Joomla.submitbutton('emailtemplate.apply'); });
-        const a = await admin.evaluate(() => window.__alerts);
+        const a = await admin.evaluate(() => window.__rfMessages);
         assert(a.length === 1 && a[0].includes('\nAdd at least one To recipient: a recipient question sent as To, or a fixed To address.\n')
             && a[0].includes('\nSubject: [[no-such-code]] is not a placeholder this email can use.\n'), 'refusal: ' + JSON.stringify(a));
         // The notice's line only while Send a Notice is on
@@ -3479,9 +3528,9 @@ function collectErrors(page, sink) {
         const stored = () => JSON.parse(run(['--field-config', String(x.f_note)])).showWhen;
         const values = () => admin.locator('#showRuleValue option').evaluateAll((os) => os.map((o) => o.value));
         const tryApply = async () => {
-            await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
+            await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formfield.apply'); });
             await admin.waitForTimeout(500);
-            return admin.evaluate(() => window.__alerts);
+            return admin.evaluate(() => window.__rfMessages);
         };
         await admin.goto(`${A}&task=formfield.edit&id=${x.f_note}&form_definition_id=${x.team}`);
         assert(await admin.locator('#showRuleColumnWrap').isVisible() && await admin.inputValue('#showRuleColumn') === '3' && await admin.inputValue('#showRuleValue') === 'Alternate', 'stored rule not shown');
@@ -3544,9 +3593,9 @@ function collectErrors(page, sink) {
 
         // A column code changed in this question's editor: Save blocked with the server's words
         await admin.locator('#mcColumns .rf-mc-code').first().fill('role');
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); Joomla.submitbutton('formfield.apply'); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
-        const alerts = await admin.evaluate(() => window.__alerts);
+        const alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.some((a) => a.includes('Prefill: "Team" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
     });
@@ -3628,19 +3677,22 @@ function collectErrors(page, sink) {
         const cell = admin.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(2);
         await cell.fill('7');
         assert((await mcProblems()).join(' ') === 'The key column "Team Number" must be unique: "7" is in rows 1 and 2.', 'problems: ' + JSON.stringify(await mcProblems()));
-        await admin.evaluate(() => { window.__alerts = []; window.alert = (m) => window.__alerts.push(m); });
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
         const url = admin.url();
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
-        await admin.waitForFunction(() => window.__alerts.length > 0, null, { timeout: 5000 });
-        const alerts = await admin.evaluate(() => window.__alerts);
+        await admin.waitForFunction(() => window.__rfMessages.length > 0, null, { timeout: 5000 });
+        const alerts = await admin.evaluate(() => window.__rfMessages);
         assert(alerts.join(' ').includes('must be unique: "7" is in rows 1 and 2.') && admin.url() === url, 'Save not blocked: ' + JSON.stringify(alerts));
         await cell.fill('12');
         // Removing a column asks first when it holds data; the key column hands the key to the first column
-        // (confirm() is stubbed in the page: a dialog listener of an earlier test stays on this page and would double-handle it)
-        await admin.evaluate(() => { window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return true; }; });
+        await answerMessages(admin, 'accept');
+        await admin.evaluate(() => { window.__rfMessages.length = 0; });
+        const columnsBefore = await admin.locator('#mcColumns .rf-mc-column').count();
         await admin.locator('#mcColumns .rf-mc-column').nth(2).locator('button.rf-btn-danger').click();
-        const dialogs = await admin.evaluate(() => window.__confirms);
-        assert(dialogs.length === 1 && dialogs[0].startsWith('Remove the column "Team Number"? Its 4 filled cells'), 'confirm: ' + JSON.stringify(dialogs));
+        await admin.waitForFunction((n) => document.querySelectorAll('#mcColumns .rf-mc-column').length === n - 1, columnsBefore, { timeout: 5000 });
+        await answerMessages(admin, 'dismiss');
+        const dialogs = await admin.evaluate(() => window.__rfMessages);
+        assert(dialogs.length === 1 && dialogs[0] === 'Remove the column “Team Number”?\nIts 4 filled cells are removed from the rows.', 'confirm: ' + JSON.stringify(dialogs));
         assert((await mcColumns()).find((c) => c.key).label === 'Head Coach', 'key after removing the key column: ' + JSON.stringify(await mcColumns()));
         // Put the table back to something sound and save it
         await admin.locator('#mcColumns .rf-mc-column').nth(0).locator('input[type=radio]').check();
@@ -3753,10 +3805,9 @@ function collectErrors(page, sink) {
                 'the note names only what a save writes to: ' + await admin.locator('#sharedSlotsNote').innerText());
             await admin.fill('#jform_help_text', 'changed');
             const alerts = await admin.evaluate(() => new Promise((resolve) => {
-                window.__alerts = [];
-                window.alert = (m) => window.__alerts.push(m);
+                window.__rfMessages.length = 0;
                 Joomla.submitbutton('formfield.apply');
-                setTimeout(() => resolve(window.__alerts), 600);
+                setTimeout(() => resolve(window.__rfMessages), 600);
             }));
             assert(alerts.some((a) => a.includes('Shared timeslots: question 999999 is not a schedule question of this tournament. Remove it from the list.')), 'Save not blocked: ' + json(alerts));
             await stale.locator('.remove-shared-slot-btn').click();

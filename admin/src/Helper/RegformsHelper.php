@@ -8,7 +8,10 @@ use Joomla\CMS\Document\Document;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Router\Route;
+use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 use Joomla\Database\DatabaseInterface;
@@ -159,6 +162,7 @@ class RegformsHelper
     {
         $restored = Factory::getApplication()->getUserState('com_regforms.edit.' . $controller . '.data');
         $document->getWebAssetManager()->useScript('com_regforms.dirty-form');
+        self::useAdminDialog($document);
         $document->addScriptOptions('com_regforms.dirtyForm', [
             'controller' => $controller,
             'startDirty' => !empty($restored),
@@ -166,6 +170,49 @@ class RegformsHelper
             'stayTasks'  => $stayTasks,
             'cleanReason' => $cleanReason,
         ]);
+    }
+
+    /** The words of the message dialog (media/js/admin-dialog.js) and of the editors' save and leave messages. */
+    public const DIALOG_KEYS = [
+        'COM_REGFORMS_DIALOG_CLOSE', 'COM_REGFORMS_DIALOG_CANCEL', 'COM_REGFORMS_ERR_RELOAD',
+        'COM_REGFORMS_LEAVE_TITLE', 'COM_REGFORMS_LEAVE_TEXT', 'COM_REGFORMS_LEAVE_OK', 'COM_REGFORMS_LEAVE_STAY',
+        'COM_REGFORMS_SAVE_NO_CHANGES', 'COM_REGFORMS_SAVE_PROBLEMS_TITLE', 'COM_REGFORMS_SAVE_PROBLEMS_AFTER',
+        'COM_REGFORMS_SAVE_REFUSED_TITLE', 'COM_REGFORMS_SAVE_IMPACT_TITLE', 'COM_REGFORMS_SAVE_ANYWAY', 'COM_REGFORMS_SAVE_CHECK_FAILED',
+        'COM_REGFORMS_NOT_DELETED_TITLE', 'COM_REGFORMS_NOT_DUPLICATED_TITLE',
+    ];
+
+    /**
+     * Load the message dialog (P48: every admin message, refusal and confirmation in one <dialog>, never alert() or
+     * confirm()) with its words. Pages that load an admin script using it call this (useDirtyForm does).
+     */
+    public static function useAdminDialog(Document $document): void
+    {
+        $document->getWebAssetManager()->useScript('com_regforms.admin-dialog');
+        foreach (self::DIALOG_KEYS as $key) {
+            Text::script($key);
+        }
+    }
+
+    /**
+     * A JSON task's form token check: an invalid or expired token ends the request with Joomla's message, which says
+     * to reload the page (one wording for every task; the page's script shows it in the message dialog).
+     */
+    public static function requireJsonToken(string $method = 'post'): void
+    {
+        if (Session::checkToken($method)) {
+            return;
+        }
+        header('Cache-Control: no-cache, no-store, must-revalidate');
+        echo new JsonResponse(null, Text::_('JINVALID_TOKEN'), true);
+        Factory::getApplication()->close();
+    }
+
+    /**
+     * An unexpected failure for the admin: what failed ($whatKey), then what to do and the error log's reference.
+     */
+    public static function failure(string $whatKey, string $logTitle, \Throwable $e): string
+    {
+        return Text::_($whatKey) . ' ' . Text::sprintf('COM_REGFORMS_ERR_REFERENCE', ErrorLog::error($logTitle, $e));
     }
 
     /**

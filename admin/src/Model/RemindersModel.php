@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\Reminders;
@@ -52,7 +53,7 @@ class RemindersModel extends BaseDatabaseModel
             ->from($db->quoteName('#__regforms_tournaments'))
             ->where($db->quoteName('id') . ' = ' . $tournamentId))->loadObject();
         if (!$tournament) {
-            throw new ValidationException('Tournament not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
         if (TournamentLock::lockError($db, $tournamentId) !== null) {
             throw new ValidationException('This tournament is hidden: no reminders can be sent.');

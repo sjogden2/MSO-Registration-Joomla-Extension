@@ -4,13 +4,13 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleReport;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
-use Joomla\Component\Regforms\Site\Service\ErrorLog;
 
 class SchedulereportController extends BaseController
 {
@@ -46,11 +46,11 @@ class SchedulereportController extends BaseController
             $this->setRedirect($back, $e->getMessage(), 'error');
             return;
         } catch (\Throwable $e) {
-            $this->setRedirect($back, 'The export failed (reference ' . ErrorLog::error('Schedule report export failed', $e) . ').', 'error');
+            $this->setRedirect($back, RegformsHelper::failure('COM_REGFORMS_SCHEDULEREPORT_EXPORT_FAILED', 'Schedule report export failed', $e), 'error');
             return;
         }
         if (!$data['form'] || !$data['report']) {
-            $this->setRedirect($back, implode(' ', $data['warnings']) ?: 'Nothing to export.', 'error');
+            $this->setRedirect($back, implode(' ', $data['warnings']) ?: Text::_('COM_REGFORMS_SCHEDULEREPORT_NOTHING_TO_EXPORT'), 'error');
             return;
         }
 

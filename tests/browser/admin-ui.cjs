@@ -109,6 +109,18 @@ const SCREENS = (site, f) => {
             await p.locator('#toolbar-apply button').click();
             await p.locator('#saveImpactDialog[open] #saveImpactConfirm').waitFor({ timeout: 10000 });
         }],
+        // The message dialog (P48): a confirmation with a list, and a refusal (media/js/admin-dialog.js)
+        ['form definition (Delete question dialog)', `${A}&task=formdefinition.edit&id=${f.team}`, async (p) => {
+            await p.waitForTimeout(600);
+            await p.locator('.field-row .field-delete-btn').last().click();
+            await p.locator('dialog[data-rf-message][open] [data-rf-cancel]').waitFor({ timeout: 10000 });
+        }],
+        ['form definition (Leave without saving? dialog)', `${A}&task=formdefinition.edit&id=${f.team}`, async (p) => {
+            await p.waitForTimeout(600);
+            await p.fill('#jform_title', 'Team Registration (changed)');
+            await p.locator('a', { hasText: 'Add Question' }).click();
+            await p.locator('#leaveDialog[open] [data-rf-ok]').waitFor({ timeout: 10000 });
+        }],
         // A hidden tournament: every editor read-only (N20)
         ['hidden tournament: tournament editor', `${A}&task=tournament.edit&id=${f.lock.t}`],
         ['hidden tournament: form definition', `${A}&task=formdefinition.edit&id=${f.lock.kid}`],
@@ -348,6 +360,8 @@ async function adminPage(browser, site, scheme, watch) {
     await p.fill('#mod-login-username', process.env.ADMIN_USER);
     await p.fill('#mod-login-password', process.env.ADMIN_PASS);
     await Promise.all([p.waitForNavigation(), p.click('#btn-login-submit')]);
+    // The message dialogs stay open for measuring (regforms.browser.cjs answers them on its own pages)
+    await p.evaluate(() => sessionStorage.setItem('rfAnswer', 'manual'));
     return { ctx, p };
 }
 

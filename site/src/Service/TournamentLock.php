@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -24,6 +25,10 @@ final class TournamentLock
         'submission' => 'SELECT s.tournament_id FROM #__regforms_submissions s WHERE s.id = %d',
     ];
 
+    /** A record of each kind that is gone: what happened and what to do (admin language file). */
+    private const GONE = ['form' => 'COM_REGFORMS_GONE_FORM', 'field' => 'COM_REGFORMS_GONE_QUESTION',
+        'template' => 'COM_REGFORMS_GONE_TEMPLATE', 'submission' => 'COM_REGFORMS_GONE_ENTRY'];
+
     /**
      * @throws \RuntimeException when the tournament is hidden or does not exist
      */
@@ -31,7 +36,7 @@ final class TournamentLock
     {
         $status = self::status($db, $tournamentId);
         if ($status === null) {
-            throw new \RuntimeException('Tournament not found.');
+            throw new \RuntimeException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
         if ($status === TournamentStatus::HIDDEN) {
             throw new \RuntimeException(self::MESSAGE);
@@ -48,7 +53,7 @@ final class TournamentLock
         foreach (array_unique($ids) as $id) {
             $tournamentId = self::tournamentOf($db, $kind, $id);
             if (!$tournamentId) {
-                throw new \RuntimeException('Not found: ' . $kind . ' ' . $id . '.');
+                throw new \RuntimeException(Text::_(self::GONE[$kind]));
             }
             self::assertEditable($db, $tournamentId);
         }

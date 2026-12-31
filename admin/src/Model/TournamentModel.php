@@ -165,7 +165,7 @@ class TournamentModel extends AdminModel
         // Load tournament
         $tournament = $this->getItem($tournamentId);
         if (!$tournament || !$tournament->id) {
-            $this->setError('Tournament not found.');
+            $this->setError(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
             return false;
         }
 
@@ -410,7 +410,7 @@ class TournamentModel extends AdminModel
         // Load tournament
         $tournament = $this->getItem($tournamentId);
         if (!$tournament || !$tournament->id) {
-            $this->setError('Tournament not found.');
+            $this->setError(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
             return false;
         }
 

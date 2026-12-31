@@ -133,17 +133,25 @@ RegForms.MultiColumnEditor = (function () {
 
         function removeColumn(c) {
             if (state.columns.length < 2) {
-                window.alert('A question needs at least one column.');
+                RegForms.AdminDialog.alert({ title: t('COM_REGFORMS_MC_LAST_COLUMN_TITLE'), text: t('COM_REGFORMS_MC_LAST_COLUMN') });
                 return;
             }
+            const remove = () => {
+                state.columns = state.columns.filter((x) => x.id !== c.id);
+                state.rows.forEach((r) => { delete r[c.id]; });
+                if (state.key === c.id) state.key = state.columns[0].id;
+                renderAll();
+            };
             const filled = state.rows.filter((r) => String(r[c.id] || '').trim() !== '').length;
-            if (filled && !window.confirm(t(filled === 1 ? 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM_1' : 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM', c.label || c.code, filled))) {
+            if (!filled) {
+                remove();
                 return;
             }
-            state.columns = state.columns.filter((x) => x.id !== c.id);
-            state.rows.forEach((r) => { delete r[c.id]; });
-            if (state.key === c.id) state.key = state.columns[0].id;
-            renderAll();
+            RegForms.AdminDialog.confirm({
+                id: 'removeColumnDialog', title: t('COM_REGFORMS_MC_REMOVE_COLUMN_TITLE', c.label || c.code),
+                text: t(filled === 1 ? 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM_1' : 'COM_REGFORMS_MC_REMOVE_COLUMN_CONFIRM', filled),
+                ok: t('COM_REGFORMS_MC_REMOVE_COLUMN'), danger: true,
+            }).then((go) => { if (go) remove(); });
         }
 
         function addColumn() {
