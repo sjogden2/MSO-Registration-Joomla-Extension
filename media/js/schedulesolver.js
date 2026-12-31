@@ -1,9 +1,28 @@
 /**
- * Schedule Solver page (tech_docs/ADMIN.md, "Schedule Solver"): Apply opens a confirm dialog that states what will be
- * written; "Keep teams' own picks" reloads with or without them; a time in the grid opens the pin dialog (U11), which
- * reads the cell's timeslots (schedulesolver.options) and posts schedulesolver.pin / .unpin; Clear pins confirms first.
+ * Schedule Solver page (tech_docs/ADMIN.md, "Schedule Solver"): Solve loads the page with the proposal (it takes a
+ * moment, so the button says so); Apply opens a confirm dialog that states what will be written; "Keep teams' own
+ * picks" reloads with or without them; a time in the grid opens the pin dialog (U11), which reads the cell's timeslots
+ * (schedulesolver.options) and posts schedulesolver.pin / .unpin; Clear pins confirms first.
  */
 document.addEventListener('DOMContentLoaded', function () {
+    /** A language string (Text::script in the view) with %s / %d / %1$s filled in */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
+    /** The _1 form for one, as Text::plural */
+    const plural = (key, n, ...args) => t(n === 1 && Joomla.Text._(key + '_1') !== key + '_1' ? key + '_1' : key, n, ...args);
+
+    // Solve: the search runs on the next page load
+    const solve = document.getElementById('solveBtn');
+    if (solve) {
+        solve.addEventListener('click', function () {
+            solve.classList.add('disabled');
+            solve.setAttribute('aria-disabled', 'true');
+            solve.lastChild.textContent = ' ' + t('COM_REGFORMS_SCHEDULESOLVER_SOLVING');
+        });
+    }
+
     function closable(dialog) {
         dialog.querySelectorAll('[data-dialog-close]').forEach(function (b) {
             b.addEventListener('click', function () { dialog.close(); });
@@ -57,17 +76,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function placesText(slot) {
         const taken = slot.pinned + slot.proposed;
-        let text = slot.places === null ? 'No place limit' : (slot.places === 0 ? 'No place left'
-            : taken + ' of ' + slot.places + (slot.places === 1 ? ' place' : ' places') + ' taken');
-        if (slot.pinned) text += ' (' + slot.pinned + ' pinned)';
+        let text = slot.places === null ? t('COM_REGFORMS_SCHEDULESOLVER_PLACES_NO_LIMIT') : (slot.places === 0 ? t('COM_REGFORMS_SCHEDULESOLVER_PLACES_NONE')
+            : plural('COM_REGFORMS_SCHEDULESOLVER_PLACES_TAKEN', slot.places, taken));
+        if (slot.pinned) text += ' ' + t('COM_REGFORMS_SCHEDULESOLVER_PLACES_PINNED', slot.pinned);
         // Shared timeslots (Phase 13c): the places other forms' teams take
-        (slot.others || []).forEach(function (o) { text += ', ' + o.teams + ' by ' + o.form; });
-        if (slot.places !== null && slot.places > 0 && taken >= slot.places && slot.pinned < slot.places) text += '; a team placed there moves';
+        (slot.others || []).forEach(function (o) { text += ', ' + t('COM_REGFORMS_SCHEDULESOLVER_PLACES_OTHERS', o.teams, o.form); });
+        if (slot.places !== null && slot.places > 0 && taken >= slot.places && slot.pinned < slot.places) text += '; ' + t('COM_REGFORMS_SCHEDULESOLVER_PLACES_MOVES');
         return text;
     }
 
     function render(data) {
-        title.textContent = 'Team ' + data.team + ': ' + data.event;
+        title.textContent = t('COM_REGFORMS_SCHEDULESOLVER_PIN_DIALOG_TEAM', data.team, data.event);
         times.querySelectorAll('.schedulesolver-pin-time').forEach(function (n) { n.remove(); });
         const chosen = data.pin ? data.pin.start : data.proposal;
         data.slots.forEach(function (slot, i) {
@@ -82,18 +101,18 @@ document.addEventListener('DOMContentLoaded', function () {
             label.htmlFor = input.id;
             label.appendChild(el('strong', '', slot.start));
             if (data.pin && data.pin.start === slot.start) {
-                label.appendChild(el('span', 'badge rf-chip rf-tag ms-2', data.pin.source === 'own' ? "Team's pick" : 'Pinned'));
+                label.appendChild(el('span', 'badge rf-chip rf-tag ms-2', t(data.pin.source === 'own' ? 'COM_REGFORMS_SCHEDULESOLVER_OWN_PICK' : 'COM_REGFORMS_SCHEDULESOLVER_PINNED')));
             } else if (data.proposal === slot.start) {
-                label.appendChild(el('span', 'text-muted small ms-2', 'proposed now'));
+                label.appendChild(el('span', 'text-muted small ms-2', t('COM_REGFORMS_SCHEDULESOLVER_PROPOSED_NOW')));
             }
             label.appendChild(el('span', 'd-block small text-muted', placesText(slot)));
-            slot.problems.forEach(function (text) { label.appendChild(el('span', 'd-block small rf-admin-warning-text', 'Breaks a rule: ' + text)); });
-            slot.accepted.forEach(function (text) { label.appendChild(el('span', 'd-block small text-muted', 'Conflict accepted: ' + text)); });
+            slot.problems.forEach(function (text) { label.appendChild(el('span', 'd-block small rf-admin-warning-text', t('COM_REGFORMS_SCHEDULESOLVER_PIN_BREAKS', text))); });
+            slot.accepted.forEach(function (text) { label.appendChild(el('span', 'd-block small text-muted', t('COM_REGFORMS_SCHEDULESOLVER_PIN_ACCEPTED', text))); });
             row.append(input, label);
             times.appendChild(row);
         });
         times.hidden = false;
-        status.textContent = data.slots.length ? '' : 'This event has no timeslots.';
+        status.textContent = data.slots.length ? '' : t('COM_REGFORMS_SCHEDULESOLVER_NO_TIMESLOTS');
         pinBtn.disabled = !times.querySelector('input:checked');
         removeBtn.hidden = !(data.pin && data.pin.source === 'admin');
     }
@@ -109,18 +128,18 @@ document.addEventListener('DOMContentLoaded', function () {
             times.hidden = true;
             pinBtn.disabled = true;
             removeBtn.hidden = true;
-            status.textContent = 'Reading the times…';
+            status.textContent = t('COM_REGFORMS_SCHEDULESOLVER_READING_TIMES');
             pinDialog.showModal();
             fetch(pinDialog.dataset.optionsUrl + '&entry=' + encodeURIComponent(cell.dataset.entry) + '&field=' + encodeURIComponent(cell.dataset.field),
                 { credentials: 'same-origin' })
                 .then(function (r) { return r.json(); })
                 .then(function (r) {
                     if (mine !== request) return;
-                    if (!r.success) throw new Error(r.message || 'The times could not be read.');
+                    if (!r.success) throw new Error(r.message || t('COM_REGFORMS_SCHEDULESOLVER_TIMES_FAILED'));
                     render(r.data);
                 })
                 .catch(function (e) {
-                    if (mine === request) status.textContent = e.message || 'The times could not be read.';
+                    if (mine === request) status.textContent = e.message || t('COM_REGFORMS_SCHEDULESOLVER_TIMES_FAILED');
                 });
         });
     });

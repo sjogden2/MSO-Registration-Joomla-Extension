@@ -2,6 +2,32 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.75.0] - Unreleased
+
+The Schedule Solver and Schedule Report items of the plan Phase 10 clarity audit (N21, N22, P37, P38; Q4).
+`tech_docs/ADMIN.md` "Schedule Solver", "Schedule report", "Colours and actions".
+
+### Changed
+- **The Schedule Solver opens on the stored picks** (Q4): the grid shows each team's stored time and the line above
+  says nothing is proposed yet; **Solve** runs the search (`solve=1`). Solved, the line starts *Solved in 0.8
+  seconds.* and ends *Nothing is saved until you Apply.* (P37), with **Show stored picks** next to Apply. Pins are set
+  on a proposal (the times open the pin dialog once solved); Pin, Remove pin and Clear pins come back solved, Apply
+  comes back to the stored picks. Bookmarks of the solver page now open on the stored picks.
+- **One severity per cell** (N21): red for could not be placed or a pin that breaks a rule, amber for an accepted
+  conflict or a question not answered yet; *differs from the stored pick* is a notice, no longer an amber cell with a
+  ring: a muted *was 9:00* and a neutral corner mark. *Assumed shown* is now **Not answered yet** (*The question that
+  decides: “…”*). The legend lists every state, always, in two groups (cells, chips), *Not needed* apart from *No
+  student registered*.
+- **Pinned times** (N22) opens and closes: *Pinned times (n)*, closed unless a pin breaks a rule (then open, with a
+  *1 breaks a rule* chip).
+- **The solver's tournament list** (P38) shows each tournament's schedule forms, marks availability-marking forms,
+  says *Nothing to solve* where every schedule form is one, and has **Open** (was *Solve*) and **Schedule Report** per
+  row. The Schedule Report without a tournament goes there.
+- **Schedule Report** (P38): the summary line is body-sized; on the component's pages the page title wraps instead of
+  widening a phone-width page (Atum keeps it on one line).
+- Every string of the solver page, its pin dialog script, its tournament list and the controller's messages comes
+  from the language file.
+
 ## [1.74.0] - Unreleased
 
 The email template editor's items of the plan Phase 10 clarity audit (P28–P33; P34 rejected). `tech_docs/ADMIN.md`

@@ -51,8 +51,11 @@ class SchedulesolverModel extends BaseDatabaseModel
      * Shared timeslots (plan Phase 13c): the form is solved together with the forms its questions share timeslots
      * with (SharedSlots::run()), in one search where the shared questions share their places; the report shows this
      * form's part (its teams and events) and the plan covers the whole run (Apply writes every form of it).
+     *
+     * $solve: solve when this input has no result in the session yet. $stored (Q4, Phase 10): the page as opened,
+     * before Solve: the stored picks only, no result even when the session holds one ('stale' is then set).
      */
-    public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true, bool $keepOwn = false): array
+    public function buildReport(int $tournamentId, int $formId = 0, bool $solve = true, bool $keepOwn = false, bool $stored = false): array
     {
         $db = $this->getDatabase();
 
@@ -193,7 +196,20 @@ class SchedulesolverModel extends BaseDatabaseModel
         // Everything the proposal and the apply plan depend on: identical input, identical result
         $report['inputHash'] = hash('sha256', json_encode([ScheduleSolver::class, ScheduleSolver::VERSION, ScheduleSolver::DEFAULT_NODE_BUDGET, array_keys($parts),
             $solverInput, array_column($parts, 'existingValues'), array_column($parts, 'eventFieldIds')], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
-        $result = $this->solved($report['inputHash'], $solverInput, $solve);
+        // The teams' stored picks (shown before Solve, and as "was" beside a proposal that differs)
+        $existing = [];
+        foreach ($own['existingValues'] as $key => $byEvent) {
+            foreach ($byEvent as $evKey => $raw) {
+                $value = $this->stripStateSuffix(trim((string) $raw));
+                if ($value !== '') {
+                    $existing[$key][$evKey] = $value;
+                }
+            }
+        }
+        $report['existingValues'] = $own['existingValues'];
+        $report['existingAssignments'] = $existing;
+
+        $result = $stored ? null : $this->solved($report['inputHash'], $solverInput, $solve);
         if ($result === null) {
             $report['stale'] = true;   // not solved for this input in this session (Apply refuses)
             $report['teams'] = $own['teams'];
@@ -224,20 +240,8 @@ class SchedulesolverModel extends BaseDatabaseModel
             $report['warnings'][] = $w;
         }
 
-        $existing = [];
-        foreach ($own['existingValues'] as $key => $byEvent) {
-            foreach ($byEvent as $evKey => $raw) {
-                $value = $this->stripStateSuffix(trim((string) $raw));
-                if ($value !== '') {
-                    $existing[$key][$evKey] = $value;
-                }
-            }
-        }
-
         $report['teams'] = $own['teams'];
         $report['solverResult'] = $parts[$selfId]['result'];
-        $report['existingValues'] = $own['existingValues'];
-        $report['existingAssignments'] = $existing;
         $report['solverConfig'] = $own['solverConf'];
         $report['plan'] = $plan;
         $report['blockers'] = self::blockers($problems, $result);
@@ -1027,18 +1031,29 @@ class SchedulesolverModel extends BaseDatabaseModel
             ->where($db->quoteName('submission_id') . ' = ' . $submissionId))->loadAssocList('field_id', 'value') ?: [];
     }
 
-    /** Tournaments that have at least one form with a schedule configuration (the landing list). */
+    /**
+     * Tournaments that have at least one form with a schedule configuration (the landing list), each with
+     * ->forms: its schedule forms [title, solvable] (solvable: single-select, the kind the solver proposes for;
+     * P38: a tournament with availability forms only is marked, not offered to the solver).
+     */
     public function getTournamentSummaries(): array
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('DISTINCT t.id, t.title, t.slug, t.status, t.created')
+            ->select('t.id, t.title, t.slug, t.status, t.created, f.title AS form_title, f.schedule_config')
             ->from($db->quoteName('#__regforms_tournaments', 't'))
             ->join('INNER', $db->quoteName('#__regforms_form_definitions', 'f') . ' ON f.tournament_id = t.id')
             ->where('f.schedule_config IS NOT NULL')
             ->where("f.schedule_config NOT IN ('', '{}', 'null')")
-            ->order($db->quoteName('t.created') . ' DESC');
-        return $db->setQuery($query)->loadObjectList() ?: [];
+            ->order([$db->quoteName('t.created') . ' DESC', $db->quoteName('t.id') . ' DESC', $db->quoteName('f.sort_order'), $db->quoteName('f.id')]);
+        $out = [];
+        foreach ($db->setQuery($query)->loadObjectList() ?: [] as $row) {
+            $out[$row->id] ??= (object) ['id' => $row->id, 'title' => $row->title, 'slug' => $row->slug, 'status' => $row->status, 'created' => $row->created, 'forms' => []];
+            $out[$row->id]->forms[] = ['title' => (string) $row->form_title,
+                'solvable' => (ScheduleValidator::scheduleConfigOf($row)['variant'] ?? 'single_select') === 'single_select'];
+        }
+
+        return array_values($out);
     }
 
     public function loadTournament(int $id): ?object

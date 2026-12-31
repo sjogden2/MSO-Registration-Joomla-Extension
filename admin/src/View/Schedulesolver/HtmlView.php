@@ -28,6 +28,18 @@ class HtmlView extends BaseHtmlView
     public bool $locked = false;
     /** U11: each team's own stored picks are kept (as pins); a URL parameter, off by default. */
     public bool $keepOwn = false;
+    /** Q4 (Phase 10): the page solves only after Solve (solve=1); opened without it, it shows the stored picks. */
+    public bool $solve = false;
+
+    /** The strings media/js/schedulesolver.js builds (the pin dialog) */
+    private const SCRIPT_KEYS = [
+        'COM_REGFORMS_SCHEDULESOLVER_PLACES_NO_LIMIT', 'COM_REGFORMS_SCHEDULESOLVER_PLACES_NONE', 'COM_REGFORMS_SCHEDULESOLVER_PLACES_TAKEN',
+        'COM_REGFORMS_SCHEDULESOLVER_PLACES_TAKEN_1', 'COM_REGFORMS_SCHEDULESOLVER_PLACES_PINNED', 'COM_REGFORMS_SCHEDULESOLVER_PLACES_OTHERS',
+        'COM_REGFORMS_SCHEDULESOLVER_PLACES_MOVES', 'COM_REGFORMS_SCHEDULESOLVER_PIN_DIALOG_TEAM', 'COM_REGFORMS_SCHEDULESOLVER_PINNED',
+        'COM_REGFORMS_SCHEDULESOLVER_OWN_PICK', 'COM_REGFORMS_SCHEDULESOLVER_PROPOSED_NOW', 'COM_REGFORMS_SCHEDULESOLVER_PIN_BREAKS',
+        'COM_REGFORMS_SCHEDULESOLVER_PIN_ACCEPTED', 'COM_REGFORMS_SCHEDULESOLVER_NO_TIMESLOTS', 'COM_REGFORMS_SCHEDULESOLVER_READING_TIMES',
+        'COM_REGFORMS_SCHEDULESOLVER_TIMES_FAILED', 'COM_REGFORMS_SCHEDULESOLVER_SOLVING',
+    ];
 
     public function display($tpl = null): void
     {
@@ -35,6 +47,7 @@ class HtmlView extends BaseHtmlView
         $this->tournamentId = $app->getInput()->getInt('id', 0);
         $this->formId = $app->getInput()->getInt('form_id', 0);
         $this->keepOwn = $app->getInput()->getBool('keep', false);
+        $this->solve = $app->getInput()->getBool('solve', false);
 
         /** @var \Joomla\Component\Regforms\Administrator\Model\SchedulesolverModel $model */
         $model = $this->getModel();
@@ -45,13 +58,13 @@ class HtmlView extends BaseHtmlView
 
         if ($this->tournamentId) {
             try {
-                $this->report = $model->buildReport($this->tournamentId, $this->formId, true, $this->keepOwn);
+                $this->report = $model->buildReport($this->tournamentId, $this->formId, $this->solve, $this->keepOwn, !$this->solve);
             } catch (ValidationException $e) {
                 $app->enqueueMessage($e->getMessage(), 'error');
                 $app->redirect('index.php?option=com_regforms&view=schedulesolver');
                 return;
             } catch (\Throwable $e) {
-                $app->enqueueMessage('The proposal could not be built (reference ' . ErrorLog::error('Schedule Solver report failed', $e) . ').', 'error');
+                $app->enqueueMessage(Text::sprintf('COM_REGFORMS_SCHEDULESOLVER_BUILD_FAILED', ErrorLog::error('Schedule Solver report failed', $e)), 'error');
                 $app->redirect('index.php?option=com_regforms&view=schedulesolver');
                 return;
             }
@@ -59,6 +72,9 @@ class HtmlView extends BaseHtmlView
             $this->canApply = !$this->locked && $app->getIdentity()->authorise('core.edit', 'com_regforms');
 
             $wa->useScript('com_regforms.schedulesolver');
+            foreach (self::SCRIPT_KEYS as $key) {
+                Text::script($key);
+            }
             $this->addToolbarReport();
             parent::display('solve');
             return;

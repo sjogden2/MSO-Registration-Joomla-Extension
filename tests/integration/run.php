@@ -3317,7 +3317,7 @@ function solverCells(string $page): array
 
 function solverPage(string $jar, int $tid): string
 {
-    return http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $tid, null, [], $jar)['body'];
+    return http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&solve=1&id=' . $tid, null, [], $jar)['body'];
 }
 
 /** POST Apply as the dialog does; returns the solver page shown afterwards (its messages). */
@@ -4247,7 +4247,7 @@ $T('[#6][Solver] a schedule question with a show rule: the solver proposes it on
         // Team 1 (no Rocks student, no self-schedule entry, so no answer to the source): assumed shown, and with no
         // student in the event it needs no slot (no flag: the assumption puts nothing on its schedule)
         $c1 = solverCells($page)['1'][$x['f_rocks']];
-        check($c1['class'] === 'ss-absent' && !str_contains($c1['text'], 'Assumed'), 'team 1 Rocks: ' . json_encode($c1));
+        check($c1['class'] === 'ss-absent' && !str_contains($c1['text'], 'Not answered'), 'team 1 Rocks: ' . json_encode($c1));
         $text = html_entity_decode($page, ENT_QUOTES);
         check(str_contains($text, '1 pick removed (questions their show rule hides)'), 'Apply dialog does not count the removed pick');
 
@@ -4275,14 +4275,15 @@ $T('[#6][Solver] a schedule question with a show rule: the solver proposes it on
         q("DELETE FROM jos_regforms_submissions WHERE id = $s3");
         $page = solverPage($jar, $x['t']);
         $cell = solverCells($page)['3'][$x['f_rocks']];
-        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Assumed shown') && str_contains($cell['text'], 'No answer yet to “Will you bring a Rocks collection?”'), 'no entry: ' . json_encode($cell));
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 for questions assumed shown'), 'Apply dialog does not count the assumed timeslot');
-        check(!str_contains(solverCells($page)['2'][$x['f_oral']]['text'], 'Assumed'), 'a question without a rule flagged');
+        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Not answered yet') && str_contains($cell['text'], 'The question that decides: “Will you bring a Rocks collection?”')
+            && str_contains($cell['class'], 'ss-sev-warning'), 'no entry: ' . json_encode($cell));
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 for questions not answered yet'), 'Apply dialog does not count the assumed timeslot');
+        check(!str_contains(solverCells($page)['2'][$x['f_oral']]['text'], 'Not answered'), 'a question without a rule flagged');
         // A chain: the source question itself shown only when the team form says so, and that is unanswered
         $setRule($bring, $kit = ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Rocks kit ordered?', 'name' => 'rocks-kit',
             'help_text' => '', 'required' => 0, 'options' => ['Yes', 'No'], 'sort_order' => 5, 'created' => $now, 'modified' => $now]));
         $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
-        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Assumed shown'), 'chain, nothing answered: ' . json_encode($cell));
+        check($cell['slot'] === '10:00' && str_contains($cell['text'], 'Not answered yet'), 'chain, nothing answered: ' . json_encode($cell));
         ins('regforms_submission_values', ['submission_id' => $x['sub']['3'], 'field_id' => $kit, 'value' => 'No']);
         $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
         check(str_contains($cell['class'], 'ss-notshown'), 'chain, the team form hides the source: ' . json_encode($cell));
@@ -4293,7 +4294,7 @@ $T('[#6][Solver] a schedule question with a show rule: the solver proposes it on
         $setRule($x['f_rocks'], $kit);
         ins('regforms_submission_values', ['submission_id' => $x['sub']['3'], 'field_id' => $kit, 'value' => 'Yes']);
         $cell = solverCells(solverPage($jar, $x['t']))['3'][$x['f_rocks']];
-        check($cell['slot'] === '10:00' && !str_contains($cell['text'], 'Assumed'), 'team-form source Yes, no entry yet: ' . json_encode($cell));
+        check($cell['slot'] === '10:00' && !str_contains($cell['text'], 'Not answered'), 'team-form source Yes, no entry yet: ' . json_encode($cell));
 
         // The public form: a pick for the hidden schedule question is dropped (not checked against its capacity)
         $setRule($x['f_rocks'], $bring);
@@ -7119,7 +7120,7 @@ function pinPost(string $jar, string $token, array $x, string $task, array $para
     $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => "schedulesolver.$task", 'id' => $x['t'], 'form_id' => $x['sched']] + $params
         + ($keep ? ['keep' => 1] : []) + ($token !== '' ? [$token => 1] : []), [], $jar);
     check(in_array($r['status'], [303, 302, 301], true), "$task did not redirect: HTTP " . $r['status'] . ' ' . substr(strip_tags($r['body']), 0, 300));
-    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
+    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&solve=1&id=' . $x['t'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
 }
 
 function pinsOf(array $x): array
@@ -7160,7 +7161,7 @@ $T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the
         $cells = solverCells($page);
         check($cells['1'][$oral]['slot'] === 'Mon 09:00' && str_contains($cells['1'][$oral]['class'], 'ss-pinned') && str_contains($cells['1'][$oral]['text'], 'Pinned Breaks a rule'), 'pinned cell: ' . json_encode($cells['1'][$oral]));
         check($cells['1'][$mock]['slot'] === null && str_contains($cells['1'][$mock]['text'], 'a block event or a pinned time'), 'Mock around the pin: ' . json_encode($cells['1'][$mock]));
-        check(preg_match('#<section class="schedulesolver-pins.*?</section>#s', $page, $sec) === 1 && str_contains(preg_replace('/\s+/', ' ', strip_tags($sec[0])), '1 Oral Argument Mon 09:00')
+        check(preg_match('#<details class="schedulesolver-pins mb-3" id="solverPins" open>.*?</details>#s', $page, $sec) === 1 && str_contains(preg_replace('/\s+/', ' ', strip_tags($sec[0])), '1 Oral Argument Mon 09:00')
             && str_contains($sec[0], '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'Pinned times list');
 
         // Refused: a time that is not a timeslot, a cell the team does not need, no token, no edit permission, a hidden tournament
@@ -7224,10 +7225,10 @@ $T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the
         q("UPDATE jos_regforms_email_templates SET enabled = 1 WHERE form_definition_id = {$x['sched']}");
 
         // Keep teams' own picks: the stored picks are kept; team 1's Oral pick breaks the block-event rule and is listed
-        $page = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=schedulesolver&id={$x['t']}&keep=1", null, [], $jar)['body'], ENT_QUOTES);
+        $page = html_entity_decode(http('GET', "/administrator/index.php?option=com_regforms&view=schedulesolver&solve=1&id={$x['t']}&keep=1", null, [], $jar)['body'], ENT_QUOTES);
         $cells = solverCells($page);
         check(str_contains($cells['1'][$oral]['text'], "Team's pick Breaks a rule") && str_contains($cells['2'][$mock]['text'], "Team's pick"), 'own picks: ' . json_encode($cells));
-        check(preg_match('#<section class="schedulesolver-pins.*?</section>#s', $page, $sec) === 1 && substr_count($sec[0], '<tr data-team') === 1
+        check(preg_match('#<details class="schedulesolver-pins mb-3" id="solverPins" open>.*?</details>#s', $page, $sec) === 1 && substr_count($sec[0], '<tr data-team') === 1
             && !str_contains($sec[0], 'clearPinsBtn'), 'only the own pick that breaks a rule is listed, and nothing to clear');
         check(str_contains($page, 'name="keep" value="1"'), 'the forms carry keep');
 
@@ -8990,7 +8991,7 @@ $T('[13c-1] the save dialog says what a shared-timeslots save does: another ques
 /** The solver page of division $k's schedule form (decoded). */
 function sharedSolverPage(string $jar, array $x, string $k, bool $keep = false): string
 {
-    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x[$k]['sched'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
+    return html_entity_decode(http('GET', '/administrator/index.php?option=com_regforms&view=schedulesolver&solve=1&id=' . $x['t'] . '&form_id=' . $x[$k]['sched'] . ($keep ? '&keep=1' : ''), null, [], $jar)['body'], ENT_QUOTES);
 }
 
 /** Stored Boomilever picks of divisions $ks: "<k><team>" => value ('' when the team has no entry or no pick). */
@@ -9733,6 +9734,77 @@ $T('[N24 email template editor] Trigger with its help (P28), Placeholders in par
         check(str_contains($fd, '>On Submit<') && !str_contains($fd, 'COM_REGFORMS_EMAIL_EVENT_ON'), 'trigger chip on the form editor');
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
+    }
+});
+
+$T('[N21 P37 P38 solver] opened, the page shows the stored picks (Solve proposes); Solved in x seconds; one severity per cell, the full legend; the picker marks forms with nothing to solve; no untranslated key', function () {
+    [$jar] = adminSession();
+    $x = solverFixture('p37');
+    $A = '/administrator/index.php?option=com_regforms';
+    $untranslated = function (string $page, string $where) {
+        $visible = preg_replace('#<script type="application/json"[^>]*>.*?</script>#s', '', $page);
+        check(!preg_match('/COM_REGFORMS_[A-Z0-9_]+/', $visible, $m), "$where: untranslated key " . ($m[0] ?? ''));
+    };
+    try {
+        $before = solverSnapshot($x);
+        // Opened: the stored picks, no proposal; also when this session solved the same entries before (Q4)
+        foreach (['first', 'after a solve'] as $round) {
+            $raw = http('GET', "$A&view=schedulesolver&id={$x['t']}", null, [], $jar)['body'];
+            $untranslated($raw, "stored ($round)");
+            $page = html_entity_decode($raw, ENT_QUOTES);
+            $cells = solverCells($raw);
+            check(str_contains($page, 'id="solveBtn"') && str_contains($page, 'view=schedulesolver&id=' . $x['t'] . '&form_id=' . $x['sched'] . '&solve=1"')
+                && !str_contains($page, 'id="applyProposalBtn"') && !str_contains($page, 'id="applyProposalDialog"'), "$round: Solve / Apply " . (preg_match('#<a [^>]*id="solveBtn"[^>]*>#', $page, $sb) ? $sb[0] : 'no Solve'));
+            check(str_contains($page, "Schedule: the picks stored in the teams' entries. Solve proposes a timeslot for every team's event; nothing is saved until you Apply."), "$round: status");
+            check($cells['2'][$x['f_oral']]['slot'] === '08:00' && str_contains($cells['2'][$x['f_oral']]['class'], 'ss-stored') && !str_contains($cells['2'][$x['f_oral']]['class'], 'ss-mismatch')
+                && $cells['1'][$x['f_oral']]['text'] === '—' && !preg_match('/ss-(assigned|infeasible|sev-)/', implode(' ', array_column(array_merge(...array_values($cells)), 'class'))), "$round: cells " . json_encode($cells));
+            check(!str_contains($page, 'class="ss-pick"') && str_contains($page, "Solve, then click a time to pin a team's event to the time you choose."), "$round: pinning waits for Solve");
+            check(!str_contains($page, 'Could not be placed, or breaks a rule') && str_contains($page, 'Stored pick'), "$round: the stored legend");
+            solverPage($jar, $x['t']);
+        }
+        check(solverSnapshot($x) === $before, 'opening wrote something');
+
+        // Solved
+        $raw = solverPage($jar, $x['t']);
+        $untranslated($raw, 'solved');
+        $page = html_entity_decode($raw, ENT_QUOTES);
+        $cells = solverCells($raw);
+        check(preg_match('#<span id="solverSummary">\s*Solved in \d+\.\d seconds\.\s+Schedule:\s+4 events placed,\s+1 not placed\.#', $page) === 1
+            && str_contains($page, 'Nothing is saved until you Apply.') && str_contains($page, 'id="storedPicksBtn"'),
+            'solved status: ' . (preg_match('#<span id="solverSummary">.*?</span>#s', $page, $sum) ? preg_replace('/\s+/', ' ', $sum[0]) : 'none'));
+        // N21: an error tint on the cell not placed, the notice (differs) not tinted, every state in the legend
+        $oral = array_column(array_map(fn ($c) => $c[$x['f_oral']], $cells), null);
+        $unplaced = array_values(array_filter($oral, fn ($c) => $c['slot'] === null));
+        check(count($unplaced) === 1 && str_contains($unplaced[0]['class'], 'ss-sev-error'), 'error tint: ' . json_encode($oral));
+        if ($cells['2'][$x['f_oral']]['slot'] !== null) {
+            check(str_contains($cells['2'][$x['f_oral']]['class'], 'ss-mismatch') && !str_contains($cells['2'][$x['f_oral']]['class'], 'ss-sev-'), 'the notice: ' . json_encode($cells['2']));
+        }
+        preg_match('#<div class="schedulesolver-legend small text-muted mb-2" id="solverLegend">.*?</div>\s*<div class="schedulesolver-table-wrap">#s', $page, $legend);
+        $legend = preg_replace('/\s+/', ' ', strip_tags($legend[0] ?? ''));
+        foreach (['Cells', 'Proposed', 'Could not be placed, or breaks a rule', 'Placed in an accepted conflict, or planned in case it is needed', 'Differs from the stored pick',
+            'No student registered', "Not needed: the team's answers hide the question", "Kept at this time (pinned, or the team's own pick)", 'optional not required',
+            'Chips', 'Pinned kept by a pin', "Team's pick the team's own pick", 'Breaks a rule the pinned time breaks a rule', 'Conflict accepted in a conflict an event allows',
+            'Not answered yet planned in case it is needed: the team has not answered the question that decides'] as $item) {
+            check(str_contains($legend, $item), "legend item: $item in $legend");
+        }
+
+        // The picker: the tournament's schedule forms; one with availability forms only is marked, with nothing to solve
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.variant', 'availability') WHERE id = {$x['sched']}");
+        $raw = http('GET', "$A&view=schedulesolver", null, [], $jar)['body'];
+        $untranslated($raw, 'picker');
+        check(preg_match('#<tr data-tournament="' . $x['t'] . '">(.*?)</tr>#s', $raw, $row) === 1, 'no row');
+        $text = preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($row[1]), ENT_QUOTES));
+        check(str_contains($text, 'Schedule Availability') && str_contains($text, 'Nothing to solve') && !str_contains($row[1], 'view=schedulesolver&amp;id=')
+            && str_contains($row[1], 'view=schedulereport&amp;id=' . $x['t']), 'availability only: ' . $text);
+        q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.variant', 'single_select') WHERE id = {$x['sched']}");
+        preg_match('#<tr data-tournament="' . $x['t'] . '">(.*?)</tr>#s', http('GET', "$A&view=schedulesolver", null, [], $jar)['body'], $row);
+        check(str_contains($row[1], 'view=schedulesolver&amp;id=' . $x['t'] . '"') && str_contains($row[1], '>Open</a>') && !str_contains($row[1], 'Nothing to solve'), 'solvable row: ' . $row[1]);
+
+        // The report without a tournament lands on the picker (it lists every Schedule Report)
+        $r = http('GET', "$A&view=schedulereport", null, [], $jar);
+        check(preg_match('/^location:.*view=schedulesolver/mi', $r['headers']) === 1, 'report without a tournament: ' . $r['headers']);
+    } finally {
+        dropSolverFixture($x);
     }
 });
 

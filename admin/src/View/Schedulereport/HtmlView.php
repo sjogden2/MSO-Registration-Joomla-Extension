@@ -29,7 +29,7 @@ class HtmlView extends BaseHtmlView
         $this->tournamentId = $app->getInput()->getInt('id', 0);
         if (!$this->tournamentId) {
             $app->enqueueMessage(Text::_('COM_REGFORMS_SCHEDULEREPORT_CHOOSE'), 'info');
-            $app->redirect('index.php?option=com_regforms&view=tournaments');
+            $app->redirect('index.php?option=com_regforms&view=schedulesolver');   // the tournaments with a schedule form
             return;
         }
 
@@ -42,7 +42,7 @@ class HtmlView extends BaseHtmlView
             $app->redirect('index.php?option=com_regforms&view=tournaments');
             return;
         } catch (\Throwable $e) {
-            $app->enqueueMessage('The schedule report could not be built (reference ' . ErrorLog::error('Schedule report failed', $e) . ').', 'error');
+            $app->enqueueMessage(Text::sprintf('COM_REGFORMS_SCHEDULEREPORT_BUILD_FAILED', ErrorLog::error('Schedule report failed', $e)), 'error');
             $app->redirect('index.php?option=com_regforms&task=tournament.edit&id=' . $this->tournamentId);
             return;
         }

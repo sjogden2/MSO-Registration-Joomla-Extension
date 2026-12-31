@@ -105,9 +105,10 @@ const SCREENS = (site, f) => {
         ['hidden tournament: email template', `${A}&task=emailtemplate.edit&id=${f.lock.tpl_kid}&form_definition_id=${f.lock.kid}`],
         // Schedule Solver (Phase 4): the grid has proposed, differing, unplaced and not-registered cells
         ['schedule solver (tournaments)', `${A}&view=schedulesolver`],
-        ['schedule solver (proposal grid)', `${A}&view=schedulesolver&id=${f.solver.t}`],
-        ['schedule solver (Not needed, and Assumed shown: show rules)', `${A}&view=schedulesolver&id=${f.solverRules.t}`],
-        ['schedule solver (Apply dialog open)', `${A}&view=schedulesolver&id=${f.solver.t}`, async (p) => {
+        ['schedule solver (stored picks, before Solve)', `${A}&view=schedulesolver&id=${f.solver.t}`],
+        ['schedule solver (proposal grid)', `${A}&view=schedulesolver&solve=1&id=${f.solver.t}`],
+        ['schedule solver (Not needed, and Not answered yet: show rules)', `${A}&view=schedulesolver&solve=1&id=${f.solverRules.t}`],
+        ['schedule solver (Apply dialog open)', `${A}&view=schedulesolver&solve=1&id=${f.solver.t}`, async (p) => {
             await p.locator('#applyProposalBtn').click();
             await p.locator('#applyProposalDialog[open] #applyProposalConfirm').waitFor({ timeout: 10000 });
         }],
@@ -131,7 +132,7 @@ const SCREENS = (site, f) => {
         ['field editor (shared timeslots)', `${A}&task=formfield.edit&id=${f.shared.b.boom}&form_definition_id=${f.shared.b.sched}`],
         ['field editor (shared timeslots: a question not available)', `${A}&task=formfield.edit&id=${f.shared.e.boom}&form_definition_id=${f.shared.e.sched}`],
         // Phase 13c step 2: forms solved together (the run line, the Shared column chip), and the report's chip
-        ['schedule solver (shared timeslots)', `${A}&view=schedulesolver&id=${f.shared.t}&form_id=${f.shared.b.sched}`],
+        ['schedule solver (shared timeslots)', `${A}&view=schedulesolver&solve=1&id=${f.shared.t}&form_id=${f.shared.b.sched}`],
         ['schedule report (shared timeslots)', `${A}&view=schedulereport&id=${f.shared.t}&form_id=${f.shared.b.sched}`],
         // Show rules (#6): the field editor's picker (and a rule whose choice is gone), the Conditional / Rule broken chips
         ['field editor (show only when)', `${A}&task=formfield.edit&id=${f.rules.f_partner_ok}&form_definition_id=${f.rules.perm}`],
@@ -183,10 +184,11 @@ const SCREENS = (site, f) => {
             await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.conflicts.team_id}"] .toggle-expand`).click();
             await p.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
         }],
-        ['schedule solver (Conflict accepted)', `${A}&view=schedulesolver&id=${f.conflictSolver.t}`],
+        ['schedule solver (Conflict accepted)', `${A}&view=schedulesolver&solve=1&id=${f.conflictSolver.t}`],
         // Solver pins (plan Phase 7, U11): Pinned times list, Pinned and Breaks a rule in the grid, the pin dialog
-        ['schedule solver (Pinned times, Pinned, Breaks a rule)', `${A}&view=schedulesolver&id=${f.pins.t}`],
-        ['schedule solver (pin dialog open: a time that breaks a rule)', `${A}&view=schedulesolver&id=${f.pins.t}`, async (p) => {
+        ['schedule solver (Pinned times, Pinned, Breaks a rule)', `${A}&view=schedulesolver&solve=1&id=${f.pins.t}`],
+        ['schedule solver (Pinned times before Solve)', `${A}&view=schedulesolver&id=${f.pins.t}`],
+        ['schedule solver (pin dialog open: a time that breaks a rule)', `${A}&view=schedulesolver&solve=1&id=${f.pins.t}`, async (p) => {
             await p.locator(`.schedulesolver-table tr[data-team="1"] .ss-pick[data-field="${f.pins.f_oral}"]`).click();
             await p.locator('#pinDialog[open] #pinDialogTimes:not([hidden])').waitFor({ timeout: 30000 });
         }],

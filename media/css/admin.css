@@ -453,3 +453,10 @@
     color: inherit;
     overflow-wrap: anywhere;
 }
+
+/* Atum's page title stays on one line and widens a phone-width page past the screen (P38: "Schedule Report: <a long
+   tournament title>" at 390 px); on the component's pages it wraps */
+body.com_regforms .header .page-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

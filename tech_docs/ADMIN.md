@@ -89,13 +89,15 @@ line inside muted text uses `rf-text-error` (`--rf-admin-danger`, e.g. the last 
 ### Schedule Solver, and screens still to come
 
 The Schedule Solver (built in 1.19.0) uses: Solved `rf-done`, Partial `rf-pending`, Timed out `rf-error`;
-Apply proposal is its primary; cells that could not be placed on `--rf-admin-error-bg` with
-`--rf-admin-error-text`; cells that differ from the stored pick on `--rf-admin-pending-cell-bg` with a 2 px
-`--rf-admin-pending-ring` and `--rf-admin-pending-strong` "was" text (the ring and text have light-mode
-values of their own, because Atum's `--warning` is 1.7:1 on white). Pins (1.34.0): *Pinned* and *Team's pick*
-`rf-tag`, *Breaks a rule* `rf-error`; a pinned cell has a 2 px `--rf-admin-control-border` ring; in the pin dialog
-a broken rule is `rf-admin-warning-text` (a warning, not a refusal); Pin is the dialog's primary, Remove pin and
-Clear pins are destructive outlines.
+**Solve** is its primary before solving, **Apply proposal** after (Show stored picks secondary). Cells have one
+severity, from their worst flag (1.75.0, N21): **error** (could not be placed, a pin breaks a rule) on
+`--rf-admin-error-bg` (the reason in `--rf-admin-error-text`); **warning** (Conflict accepted, Not answered yet) on
+`--rf-admin-pending-cell-bg`; **notice** (differs from the stored pick) is not tinted: a neutral corner mark in
+`--rf-admin-text-muted` and a muted *was 9:00* line. Hatched cells (`--rf-admin-hover-bg` stripes): no student
+registered, or not needed (the rule named). Pins (1.34.0): *Pinned* and *Team's pick* `rf-tag`, *Breaks a rule*
+`rf-error`; a pinned cell has a 2 px `--rf-admin-control-border` ring; in the pin dialog a broken rule is
+`rf-admin-warning-text` (a warning, not a refusal); Pin is the dialog's primary, Remove pin and Clear pins are
+destructive outlines.
 
 The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
 *Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
@@ -374,9 +376,18 @@ team's block events or another schedule question's pick on the same entry. Passi
 ### Schedule Solver (`view=schedulesolver`)
 
 Opened from the tournament editor's toolbar (**Schedule Solver**); without a tournament, it lists the
-tournaments that have a schedule form. It proposes a timeslot for every team and SCHEDULE field of one
-self-schedule form (single-select only; with several schedule forms, links above the grid switch between
+tournaments that have a schedule form, with their schedule forms and **Open** and **Schedule Report** per row (1.75.0,
+P38: a tournament whose schedule forms are all availability marking is marked *Availability* and *Nothing to solve*,
+since the solver proposes only for single-select forms). It proposes a timeslot for every team and SCHEDULE field of
+one self-schedule form (single-select only; with several schedule forms, links above the grid switch between
 them), from the entries as they are now. Opening it writes nothing.
+
+- **Opened, it shows the stored picks** (1.75.0, Q4): the grid holds each team's stored time (*Will not participate*
+  muted, a dash where nothing is stored), the line above says so, and **Solve** (the page's primary) proposes. The
+  search runs only then (`solve=1` in the address; the button says *Solving…* meanwhile). Solved, the line reads
+  *Solved in 0.8 seconds. Self-Scheduling: 536 events placed, 3 not placed. … Nothing is saved until you Apply.*
+  (P37), with **Show stored picks** and **Apply proposal**. Pins are set on a proposal: the grid's times open the pin
+  dialog only once solved; Pin, Remove pin and Clear pins come back solved. Apply comes back to the stored picks.
 
 - **Teams** are the division entries, by the Team Number Field (`012` = `12`). Test entries count only while
   the tournament is a draft. Entries without a team number (counted in the warnings) and second entries with
@@ -427,18 +438,23 @@ them), from the entries as they are now. Opening it writes nothing.
   and the team's answers show the question — read from the team entry and its self-schedule entry. The solver
   proposes nothing for a hidden question, and its places go to other teams. Where the question it depends on has
   **no answer yet** (a team without a self-schedule entry has answered nothing on that form), the solver plans for
-  the worst case: the question will be shown. Such a cell carries an amber **Assumed shown** chip naming the
-  unanswered question, and the Apply dialog counts these timeslots. A changed answer that shows, hides or settles
+  the worst case: the question will be shown. Such a cell carries an amber **Not answered yet** chip naming the
+  question that decides (*The question that decides: “…”*; it was *Assumed shown* before 1.75.0), and the Apply
+  dialog counts these timeslots. A changed answer that shows, hides or settles
   one changes the proposal, so a reviewed one is refused.
 - **Block events that clash** for a student (overlapping, or closer than the passing time) are listed in yellow
   above the grid. The block schedule sets them, so the solver cannot change them; fix them in the block events.
 - **The grid:** rows are teams (with their number of students), columns are SCHEDULE fields (abbreviation;
-  hover for the name). A cell shows the proposed start; **was** and an amber cell when the team's stored pick
-  differs; ✗ and the reason on red when the event could not be placed; a hatched dash when no student of the
-  team is registered for it; **Not needed** and the rule (*Shown when "…" is "Yes"*) when the team's answers hide
-  the question (this comes first: a hidden question has no answer, not even *Will not participate*); **Assumed
-  shown** (amber) when the team has not answered the question that decides (see above). Warnings list what the solver ignored (unregistered paired teams, pairing events
-  with no schedule field, schedule fields whose event is not a choice).
+  hover for the name). A cell shows the proposed start; *was 9:00* (muted) and a corner mark when the team's stored
+  pick differs (a notice, not a warning: N21); ✗ and the reason on red when the event could not be placed; a hatched
+  dash when no student of the team is registered for it; **Not needed** and the rule (*Shown when "…" is "Yes"*) when
+  the team's answers hide the question (this comes first: a hidden question has no answer, not even *Will not
+  participate*); **Not answered yet** (amber cell) when the team has not answered the question that decides (see
+  above). Each cell has one tint, its worst flag's: red for not placed or a pin that breaks a rule, amber for an
+  accepted conflict or a question not answered yet. The **legend** above the grid lists every state, always: the cells
+  (Proposed, the two tints, the notice, the two hatches, the pinned ring, *optional*), then the chips. Warnings list
+  what the solver ignored (unregistered paired teams, pairing events with no schedule field, schedule fields whose
+  event is not a choice).
 - **How it searches:** it places as many events as possible, required events first; the preferences above
   only decide between equally good schedules. A greedy pass gives a first schedule, then a backtracking
   search (branch and bound) looks for better ones within a budget of search steps, then, if it stopped
@@ -450,7 +466,7 @@ them), from the entries as they are now. Opening it writes nothing.
   not seconds, so the same entries give the same proposal; a large tournament takes about 10 s. On a slow
   server a 20 s safety stop may end the search first: the best schedule found so far is shown (not proven).
   Only if no complete schedule exists by then does the page report that the solver ran out of time.
-  Reopening the page with unchanged entries shows the same proposal at once. Status **Partial** means "not
+  Solving again with unchanged entries shows the same proposal at once (kept in the admin's session). Status **Partial** means "not
   everything placed".
 - **When Apply is not offered** (listed in red above the grid): the Team Number or Student Events field is not
   set or was deleted, or is not on the team form / a sub-form of it (where the team and student entries are), a
@@ -476,8 +492,9 @@ them), from the entries as they are now. Opening it writes nothing.
   **Pin** keeps that time: the page solves again, and the search places everything else around the pins, so
   nothing it places breaks a rule with a pin (a paired team's event is held to the pinned time's quarter). A pin
   that breaks a rule is kept, not refused: the cell shows **Pinned** and a red **Breaks a rule** chip (the rule
-  in its tooltip). **Pinned times** above the grid lists the pins (team, event, time, who and when, the rules
-  broken), with **Remove pin** per row and **Clear pins**. Pins are stored per schedule form
+  in its tooltip). **Pinned times (n)** above the grid (1.75.0, N22: a section that opens and closes, closed unless a
+  pin breaks a rule, then open with a red *1 breaks a rule* chip in its heading) lists the pins (team, event, time, who
+  and when, the rules broken; before Solve: *Checked when solved*), with **Remove pin** per row and **Clear pins**. Pins are stored per schedule form
   (`#__regforms_solver_pins`) until Apply, which writes them with the rest of the proposal and clears them, or
   Clear pins. A pin is left out (with a warning; it stays stored) when its team is not scheduled any more, no
   student has the event or the team's answers hide the question, or its time is no longer a timeslot.
@@ -519,7 +536,10 @@ Solver's; a tournament with more than one schedule form gets a link per form. Al
     times: the solver's rule. The site only warns about it.
   Availability marks are not placements: they are checked for overlaps with block events only, and get no passing
   time.
-- **Show** filters the rows and the Flags table by flag (or *Not submitted*); the summary counts the flags.
+- **Show** filters the rows and the Flags table by flag (or *Not submitted*); the summary counts the flags (body text
+  size since 1.75.0). Opened without a tournament, the report goes to the Schedule Solver's list, which has a Schedule
+  Report per tournament. The team column stays in view while the grid scrolls sideways, and the page title wraps
+  instead of widening a phone-width page.
 - **Export Teams (CSV)** — a row per team: team number, team field, *Submitted* / *Not submitted*, a column per
   question and block event (`… (block event)`), the flags. **Export Students (CSV)** — a row per student: team,
   student, their time in each event they have (*No time picked*, *Not submitted*, *Not scheduled* for a block event
