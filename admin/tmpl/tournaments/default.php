@@ -27,10 +27,20 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                         <?php echo Text::_('JGLOBAL_NO_MATCHING_RESULTS'); ?>
                     </div>
                 <?php else : ?>
-                    <table class="table rf-rows-middle" id="tournamentList">
+                    <?php
+                    // Below 640 px of list width each row is a card (P4): the cells carry their column name for it
+                    $labels = [
+                        'forms'   => $this->escape(Text::_('COM_REGFORMS_LIST_FORMS')),
+                        'entries' => $this->escape(Text::_('COM_REGFORMS_LIST_ENTRIES')),
+                        'created' => $this->escape(Text::_('COM_REGFORMS_LIST_CREATED')),
+                        'id'      => $this->escape(Text::_('JGRID_HEADING_ID')),
+                    ];
+                    ?>
+                    <div class="rf-card-list-wrap">
+                    <table class="table rf-rows-middle rf-card-list" id="tournamentList">
                         <thead>
                             <tr>
-                                <td class="w-1 text-center">
+                                <td class="w-1 text-center" data-label="<?php echo $this->escape(Text::_('JGLOBAL_CHECK_ALL')); ?>">
                                     <?php echo HTMLHelper::_('grid.checkall'); ?>
                                 </td>
                                 <th scope="col">
@@ -40,27 +50,27 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                                     <?php echo Text::_('COM_REGFORMS_FIELD_STATUS'); ?>
                                 </th>
                                 <th scope="col" class="w-10 text-center">
-                                    Forms
+                                    <?php echo $labels['forms']; ?>
                                 </th>
                                 <th scope="col" class="w-10 text-center">
-                                    Submissions
+                                    <?php echo $labels['entries']; ?>
                                 </th>
                                 <th scope="col" class="w-10 text-center">
-                                    <?php echo Text::_('JDATE'); ?>
+                                    <?php echo $labels['created']; ?>
                                 </th>
                                 <th scope="col" class="w-5 text-center">
-                                    <?php echo Text::_('JGRID_HEADING_ID'); ?>
+                                    <?php echo $labels['id']; ?>
                                 </th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($this->items as $i => $item) : ?>
                                 <tr>
-                                    <td class="text-center">
+                                    <td class="text-center rf-card-check">
                                         <?php echo HTMLHelper::_('grid.id', $i, $item->id); ?>
                                     </td>
-                                    <td>
-                                        <a href="<?php echo Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $item->id); ?>">
+                                    <td class="rf-card-title">
+                                        <a class="rf-list-title" href="<?php echo Route::_('index.php?option=com_regforms&task=tournament.edit&id=' . $item->id); ?>">
                                             <?php echo $this->escape($item->title); ?>
                                         </a>
                                         <?php $frontendUrl = $this->escape(rtrim(Uri::root(), '/') . '/registration/' . $item->slug); ?>
@@ -69,32 +79,33 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                                             <a href="<?php echo $frontendUrl; ?>" target="_blank" rel="noopener"<?php echo $hint ? ' title="' . $this->escape($hint) . '"' : ''; ?>><?php echo $frontendUrl; ?></a>
                                             <button type="button" class="btn btn-sm rf-btn rf-icon-btn copy-url-btn"
                                                     data-url="<?php echo $frontendUrl; ?>"
-                                                    title="Copy URL to clipboard" aria-label="Copy URL to clipboard">
+                                                    title="<?php echo $this->escape(Text::_('COM_REGFORMS_PUBLIC_URL_COPY_LABEL')); ?>" aria-label="<?php echo $this->escape(Text::_('COM_REGFORMS_PUBLIC_URL_COPY_LABEL')); ?>">
                                                 <span class="icon-copy" aria-hidden="true"></span>
                                             </button>
                                         </div>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center rf-card-status">
                                         <span class="<?php echo RegformsHelper::getStatusBadgeClass($item->status); ?>" title="<?php echo $this->escape($statusDescriptions[$item->status] ?? ''); ?>"><?php echo $this->escape($statusLabels[$item->status] ?? $item->status); ?></span>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center rf-card-meta" data-label="<?php echo $labels['forms']; ?>">
                                         <?php echo (int) $item->form_count; ?>
                                     </td>
-                                    <td class="text-center">
-                                        <a href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $item->id); ?>">
+                                    <td class="text-center rf-card-meta" data-label="<?php echo $labels['entries']; ?>">
+                                        <a class="rf-list-count" href="<?php echo Route::_('index.php?option=com_regforms&view=submissions&tournament_id=' . (int) $item->id); ?>">
                                             <?php echo (int) $item->submission_count; ?>
                                         </a>
                                     </td>
-                                    <td class="text-center small">
+                                    <td class="text-center small rf-card-meta" data-label="<?php echo $labels['created']; ?>">
                                         <?php echo HTMLHelper::_('date', $item->created, Text::_('DATE_FORMAT_LC4')); ?>
                                     </td>
-                                    <td class="text-center">
+                                    <td class="text-center rf-card-meta" data-label="<?php echo $labels['id']; ?>">
                                         <?php echo (int) $item->id; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                    </div>
 
                     <?php echo $this->pagination->getListFooter(); ?>
                 <?php endif; ?>

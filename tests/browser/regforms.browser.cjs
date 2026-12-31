@@ -2667,6 +2667,47 @@ function collectErrors(page, sink) {
         assert((await row.locator('.copy-url-btn').count()) === 1, 'copy button missing');
     });
 
+    await test('admin: tournaments list on a phone and with the menu open at 1024 px is cards with named cells, no sideways scroll, 24 px targets; select all still works (P4)', async () => {
+        const url = `${SITE}/administrator/index.php?option=com_regforms&view=tournaments&list[limit]=0`;
+        const size = admin.viewportSize();
+        const state = () => admin.evaluate(() => {
+            const row = document.querySelector('#tournamentList tbody tr');
+            const box = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+            return {
+                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                row: getComputedStyle(row).display,
+                headers: [...document.querySelectorAll('#tournamentList thead th')].filter((th) => getComputedStyle(th).display !== 'none').length,
+                names: [...row.querySelectorAll('.rf-card-meta')].map((td) => getComputedStyle(td, '::before').content),
+                checkAll: getComputedStyle(document.querySelector('#tournamentList thead td'), '::after').content,
+                check: box(row.querySelector('input[type=checkbox]')),
+                count: box(row.querySelector('.rf-list-count')),
+            };
+        });
+        try {
+            for (const width of [390, 1024]) {
+                await admin.setViewportSize({ width, height: 900 });
+                await admin.goto(url);
+                const s = await state();
+                assert(s.scroll <= 0, `${width}: page scrolls sideways by ${s.scroll} px`);
+                assert(s.row !== 'table-row' && s.headers === 0, `${width}: not cards: ` + JSON.stringify(s));
+                assert(JSON.stringify(s.names) === JSON.stringify(['"Forms "', '"Entries "', '"Created "', '"ID "']), `${width}: cell names ` + JSON.stringify(s.names));
+                assert(s.checkAll === '"Check All Items"', `${width}: select-all label ` + s.checkAll);
+                assert(s.check[0] >= 24 && s.check[1] >= 24 && s.count[0] >= 24 && s.count[1] >= 24, `${width}: targets ` + JSON.stringify(s));
+            }
+            const boxes = admin.locator('#tournamentList tbody input[type=checkbox]');
+            await admin.locator('#tournamentList thead input[name=checkall-toggle]').check();
+            assert(await boxes.count() > 1 && await admin.locator('#tournamentList tbody input[type=checkbox]:not(:checked)').count() === 0, 'select all did not tick every card');
+            await admin.locator('#tournamentList thead input[name=checkall-toggle]').uncheck();
+            await admin.setViewportSize({ width: 1440, height: 900 });
+            await admin.goto(url);
+            const wide = await state();
+            assert(wide.row === 'table-row' && wide.headers === 6 && wide.scroll <= 0, 'at 1440 px the list is not the table: ' + JSON.stringify(wide));
+            assert(await admin.locator('#tournamentList thead th').allInnerTexts().then((t) => t.map((x) => x.trim()).join('|')) === 'Title|Status|Forms|Entries|Created|ID', 'column names');
+        } finally {
+            await admin.setViewportSize(size);
+        }
+    });
+
     await test('admin: status help lists every status; Hidden saves and its list badge explains it', async () => {
         try {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=tournament.edit&id=${f.t_closed}`);
