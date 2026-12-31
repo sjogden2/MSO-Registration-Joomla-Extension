@@ -58,8 +58,10 @@ async function waitForSummary(page) {
  */
 function ADMIN_MESSAGES() {
     window.__rfMessages = [];
+    window.__rfFocused = [];   // the button that has the focus as each one opens
     document.addEventListener('regforms:message', (e) => {
         const d = e.detail.dialog;
+        window.__rfFocused.push(document.activeElement ? document.activeElement.textContent.trim() : '');
         window.__rfMessages.push([...d.querySelectorAll('.dialog-header, .dialog-body')].map((el) => el.innerText.trim()).join('\n').replace(/\n{2,}/g, '\n'));
         const answer = sessionStorage.getItem('rfAnswer') || 'dismiss';
         if (d.id === 'saveImpactDialog' || answer === 'manual') return;
@@ -428,12 +430,13 @@ function collectErrors(page, sink) {
     await test('admin: deleting a question with saved answers asks once, stating the answers that go (P48)', async () => {
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formdefinition.edit&id=${f.team}`);
         const row = admin.locator(`.field-row[data-field-id="${f.f_notes}"]`);
-        // Dismissed: nothing is deleted
-        await admin.evaluate(() => { window.__rfMessages.length = 0; });
+        // Dismissed: nothing is deleted. The red Delete question does not have the focus (Enter must not delete)
+        await admin.evaluate(() => { window.__rfMessages.length = 0; window.__rfFocused.length = 0; });
         await row.locator('.field-delete-btn').click();
         await admin.waitForFunction(() => window.__rfMessages.length > 0, null, { timeout: 10000 });
         await admin.waitForTimeout(300);
         assert(await row.count() === 1, 'deleted although the dialog was dismissed');
+        assert(JSON.stringify(await admin.evaluate(() => window.__rfFocused)) === '["Cancel"]', 'focus: ' + JSON.stringify(await admin.evaluate(() => window.__rfFocused)));
         await answerMessages(admin, 'accept');
         await admin.evaluate(() => { window.__rfMessages.length = 0; });
         await row.locator('.field-delete-btn').click();

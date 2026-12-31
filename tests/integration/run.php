@@ -1940,7 +1940,7 @@ $T('[N14] delete a leaf form: preview counts, wrong title refused, right title d
 
         foreach (['', 'del slip', 'Del Slip ', 'Del Root'] as $wrong) {
             $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['slip'], 'confirm_title' => $wrong]);
-            check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'title'), "wrong title '$wrong' accepted: " . json_encode($r));
+            check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'the typed name does not match the form\'s name'), "wrong title '$wrong' accepted: " . json_encode($r));
         }
         check(rowCount('form_definitions', 'id = ' . $x['slip']) === 1, 'form deleted without the right title');
 
