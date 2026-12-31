@@ -41,6 +41,7 @@ const SCREENS = (site, f) => {
     const A = `${site}/administrator/index.php?option=com_regforms`;
     return [
         ['tournaments list', `${A}&view=tournaments`],
+        ['tournaments list (cards on a phone)', `${A}&view=tournaments`, async (p) => { await p.setViewportSize({ width: 390, height: 1000 }); }],
         ['tournaments list (Import Tournament Definition dialog)', `${A}&view=tournaments`, async (p) => {
             const toggle = p.locator('.toggler-toolbar').first();
             if (await toggle.isVisible().catch(() => false)) await toggle.click();
@@ -301,6 +302,7 @@ const MEASURE = () => {
     scopes.forEach((s) => s.querySelectorAll('tbody > tr, .d-flex.align-items-center, .option-row, .timeslot-row, .rf-dense-row').forEach((r) => rows.add(r)));
     for (const row of rows) {
         if (!visible(row) || row.closest(EXEMPT)) continue;
+        if (row.matches('tr') && getComputedStyle(row).display !== 'table-row') continue;   // a card (rf-card-list) is not one line
         const centres = [];
         for (const cell of row.children) {
             if (!visible(cell)) continue;
@@ -379,6 +381,7 @@ async function run(browser, { site, fixture, test, assert, watch }) {
                 const problems = [];
                 for (const scheme of ['light', 'dark']) {
                     const p = pages[scheme].p;
+                    await p.setViewportSize({ width: 1440, height: 1000 });   // a screen's prep may narrow it
                     await p.goto(url);
                     await p.waitForLoadState('networkidle').catch(() => {});
                     if (prep) await prep(p);

@@ -2,6 +2,20 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.79.0] - Unreleased
+
+The Tournaments list on a phone (plan Phase 10, P4). `tech_docs/ADMIN.md` "Lists of items".
+
+### Changed
+- **Each tournament is a card when the list is narrow**: on a phone, or on a tablet or small laptop with the Joomla
+  menu open (the list's own width decides: below 768 px). The card has the checkbox on the left, the title, public
+  address and status on top, and Forms, Entries, Created and ID below, each with its name. Before, the table was
+  about 760 px wide and the page scrolled sideways (784 px at 390, 1,061 px at 1024 with the menu open).
+- The select-all box is labelled *Check All Items* in the card layout; checkboxes and the Entries link are 24 px there.
+- Column names: **Entries** (was *Submissions*; the number still opens the tournament's Submissions page) and
+  **Created** (was *Date*). The copy button says *Copy the public address*, as in the tournament editor. The column
+  names come from the language file.
+
 ## [1.78.0] - Unreleased
 
 The second half of P48 (plan Phase 10): the messages built by services and models come from the language file, each

@@ -60,6 +60,14 @@ and Email Templates in the form definition editor, and the form tree in the tour
 of records uses it too; data tables (tournaments list, submissions) and inline editors (options,
 timeslots, recipients) stay tables or dense rows.
 
+**Narrow lists become cards** (P4, 1.79.0): a data table that is a list of records (the Tournaments list) sits in
+`div.rf-card-list-wrap` and carries `rf-card-list`. When the list itself is narrower than 768 px (a phone, or a tablet
+with the Joomla menu open; a container query, so the menu counts), each row is a card: the checkbox on the left, the
+title cell (`rf-card-title`) and the status (`rf-card-status`) on the first line, the cells marked `rf-card-meta` on the
+next, each led by its column name from `data-label`. The header row keeps only the select-all box, labelled. Checkboxes
+and the count links are at least 24 px there. Grids of two-dimensional data (Schedule Report, Solver) are not lists:
+they keep the table and scroll inside it.
+
 | Part | Markup | Notes |
 |---|---|---|
 | Drag handle | `span.drag-handle` | only if the list is sortable (fields, forms; email templates have no order) |
@@ -242,6 +250,10 @@ Above the tree, the tournament lists what it still misses (`SetupCheck`), in tre
 - **Export Tournament Definition** toolbar button (named *Export JSON* before 1.71.0, *Export Definition* before 1.76.0) — downloads the full tournament definition (tournament settings, all form definitions, fields, and email templates) as a `.json` file (format version 14, see [MAINTENANCE.md](MAINTENANCE.md); the tournament's sender and Record Answer History since 4, an email template's fixed addresses and BCC recipients since 7, the setup check setting and its ignored warnings since 12, the tournament's notes as `notes` since 13, each form's notes since 14; answer history itself is not exported). Preserves the full form tree hierarchy and all field configuration. Submissions are not included.
 
 ### Tournaments List (`view=tournaments`) — Import
+
+Columns: Title (with the public address and its copy button), Status, Forms, **Entries** (the number links to the
+tournament's Submissions page; *Submissions* before 1.79.0), **Created** (*Date* before 1.79.0), ID. On a phone, or a
+tablet with the Joomla menu open, each tournament is a card (see [Lists of items](#lists-of-items)).
 
 - **Import Tournament Definition** toolbar button (tournaments list; *Import JSON* before 1.76.0) — opens a dialog that says what it creates (a new draft tournament from a definition file; entries are not in that file, Import entries brings them) with the file box, to upload a previously exported `.json` file, creating a new tournament in `draft` status with all form definitions, fields, and email templates reconstructed, in one transaction. Auto-appends "(Import)" to the title and ensures a unique slug. Schedule field references and email recipients are remapped. Files exported before version 2 cannot remap schedule references — the import shows a warning and those references must be re-selected. Files before version 3 name recipients by field code; the import resolves them within each template's form and its ancestors, and keeps any that match nothing as flagged recipients, with a warning. A sender value this site cannot use (a From address outside the allowed sender domains, an invalid Reply-To) is left empty, with a warning; so is a template's fixed address that is not an address.
 
