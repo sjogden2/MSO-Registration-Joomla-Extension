@@ -109,7 +109,6 @@
             type="croncommand"
             label="COM_REGFORMS_CONFIG_BOUNCE_CRON_LABEL"
             description="COM_REGFORMS_CONFIG_BOUNCE_CRON_DESC"
-            filter="unset"
             showon="bounce_enabled:1"
         />
     </fieldset>
