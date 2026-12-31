@@ -620,7 +620,7 @@ scripts); only the browser's own leave-page prompt on reload remains.
   | A record that is gone (tournament, form, question, email template, entry) | *This … was not found: it may have been deleted in another window.* + where to see the current list |
   | A delete or duplicate the server refuses | Title *“Name” was not deleted* / *was not duplicated*, the server's reason (it says what to change) |
   | The server cannot be reached, or answers with something else | The same title, the reason, *Reload the page and try again.* |
-  | An unexpected error (logged) | What failed, *Reload the page and try again. If it happens again, send reference … to whoever maintains the site.* (`RegformsHelper::failure()`) |
+  | An unexpected error (logged) | What failed, *Reload the page and try again. If it happens again, send reference … to the system administrator.* (`RegformsHelper::failure()`) |
   | Save refused by an editor's own checks | *This cannot be saved yet*, the list, *Fix these and save again.* |
 
 - **Deleting tournaments** (Tournaments list): the confirmation names what goes with them (forms, questions, email

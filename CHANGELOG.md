@@ -26,8 +26,8 @@ services (save checks, imports, the solver's reasons) follow in P48b. `tech_docs
     *Not found: field 12.* …).
   - A delete or duplicate that fails: *“Name” was not deleted* with the reason (was *Delete failed* or *Delete error*
     for the same event); when the server cannot be reached, *Reload the page and try again.*
-  - Unexpected errors: what failed, *Reload the page and try again. If it happens again, send reference … to whoever
-    maintains the site.* (the schedule report, solver, import, reminders, bounce check and team lookups).
+  - Unexpected errors: what failed, *Reload the page and try again. If it happens again, send reference … to the system
+    administrator.* (the schedule report, solver, import, reminders, bounce check and team lookups).
 - **Deleting tournaments** names what goes with them (forms, questions, email templates, every entry with its history
   and email log) and suggests Hidden for keeping a finished one; afterwards *Tournament deleted, with its forms,
   questions, email templates and entries.* (Joomla's generic *Are you sure you want to delete?* before).
