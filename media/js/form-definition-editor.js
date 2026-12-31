@@ -274,7 +274,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const abbr = card.querySelector('.be-abbreviation')?.value?.trim() || '';
             if (!name && !abbr) return;   // not saved (serializeScheduleConfig skips it), as the server numbers them
             n++;
-            const what = 'Block event ' + n + (abbr ? ' (' + abbr + ')' : '');
+            const what = abbr ? t('COM_REGFORMS_BLOCK_EVENT_N_ABBR', n, abbr) : t('COM_REGFORMS_BLOCK_EVENT_N', n);
             const p = RegForms.EventNames.problem(name, selectedEvents(), what);
             if (p) problems.push(p);
             const pass = RegForms.EventNames.passingProblem(card.querySelector('.be-passingTime')?.value, what);
@@ -314,11 +314,11 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!schedOn()) return [];
         const problems = [];
         readSolverConfig().teamCutoffs.forEach(function(r, i) {
-            const what = 'Cutoff rule ' + (i + 1);
+            const what = t('COM_REGFORMS_CUTOFF_RULE_N', i + 1);
             const max = String(r.maxTeamNumber);
-            if (max === '' || r.latestStartTime === '') problems.push(what + ': enter both the highest team number and the latest start time.');
-            else if (!/^\d+$/.test(max) || parseInt(max, 10) < 1) problems.push(what + ': "' + max + '" is not a team number (a whole number from 1).');
-            else if (!/^(\d{1,2}):(\d{2})$/.test(r.latestStartTime) || +r.latestStartTime.split(':')[0] > 23 || +r.latestStartTime.split(':')[1] > 59) problems.push(what + ': "' + r.latestStartTime + '" is not a time (HH:MM).');
+            if (max === '' || r.latestStartTime === '') problems.push(t('COM_REGFORMS_ERR_CUTOFF_INCOMPLETE', what));
+            else if (!/^\d+$/.test(max) || parseInt(max, 10) < 1) problems.push(t('COM_REGFORMS_ERR_CUTOFF_TEAM', what, max));
+            else if (!/^(\d{1,2}):(\d{2})$/.test(r.latestStartTime) || +r.latestStartTime.split(':')[0] > 23 || +r.latestStartTime.split(':')[1] > 59) problems.push(t('COM_REGFORMS_ERR_CUTOFF_TIME', what, r.latestStartTime));
         });
         return problems;
     }

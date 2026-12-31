@@ -14,6 +14,8 @@ use Joomla\Component\Regforms\Administrator\Model\FormfieldModel;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\FormRoles;
 use Joomla\Component\Regforms\Administrator\Service\FormStructure;
+use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
+use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Database\DatabaseInterface;
@@ -167,7 +169,7 @@ class HtmlView extends BaseHtmlView
             'COM_REGFORMS_DELETE_QUESTION_TITLE', 'COM_REGFORMS_DELETE_QUESTION_ANSWERS', 'COM_REGFORMS_DELETE_QUESTION_ANSWERS_1',
             'COM_REGFORMS_DELETE_QUESTION_ANSWERS_0', 'COM_REGFORMS_DELETE_QUESTION_REFERENCES', 'COM_REGFORMS_DELETE_QUESTION_OK',
             'COM_REGFORMS_DELETE_AT_ONCE', 'COM_REGFORMS_DELETE_TEMPLATE_TITLE', 'COM_REGFORMS_DELETE_TEMPLATE_TEXT',
-            'COM_REGFORMS_DELETE_TEMPLATE_OK'] as $key) {
+            'COM_REGFORMS_DELETE_TEMPLATE_OK', ...ScheduleEvents::SCRIPT_KEYS, ...SolverConfig::SCRIPT_KEYS] as $key) {
             Text::script($key);
         }
         RegformsHelper::useDirtyForm($this->getDocument(), 'formdefinition', 'formdefinitions.saveImpact');

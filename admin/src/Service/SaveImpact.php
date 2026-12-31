@@ -83,7 +83,7 @@ class SaveImpact
             [, $tournamentId] = DefinitionSnapshot::formOfField($db, $id);
             $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename($id, $code, $columns);
             $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
-            $out['impacts'] = CodeRename::impactGroups($plan, $code !== $row->name ? 'field code' : 'column codes');
+            $out['impacts'] = CodeRename::impactGroups($plan, Text::_($code !== $row->name ? 'COM_REGFORMS_RENAME_WHAT_QUESTION_CODE' : 'COM_REGFORMS_RENAME_WHAT_COLUMN_CODES'));
         }
 
         $answers = $db->setQuery($db->getQuery(true)
@@ -95,9 +95,9 @@ class SaveImpact
         // Type change
         $newType = (string) ($jform['field_type'] ?? $row->field_type);
         if ($newType !== $row->field_type && $answers) {
-            $out['impacts'][] = ['title' => 'Changing the type from ' . $label($row->field_type) . ' to ' . $label($newType) . ':', 'lines' => [
-                count($answers) . ' saved ' . (count($answers) === 1 ? 'answer stays' : 'answers stay') . ' as they were entered.',
-                'An entry whose answer does not fit ' . $label($newType) . ' cannot be saved again until that answer is corrected.',
+            $out['impacts'][] = ['title' => Text::sprintf('COM_REGFORMS_IMPACT_TYPE_TITLE', $label($row->field_type), $label($newType)), 'lines' => [
+                Text::plural('COM_REGFORMS_IMPACT_TYPE_ANSWERS', count($answers)),
+                Text::sprintf('COM_REGFORMS_IMPACT_TYPE_REFIT', $label($newType)),
             ]];
         }
 
@@ -110,13 +110,12 @@ class SaveImpact
             foreach (array_diff($old, $new) as $option) {
                 $n = count(array_filter($answers, fn ($v) => $multi ? in_array($option, array_map('trim', explode(' | ', $v)), true) : $v === $option));
                 if ($n) {
-                    $lines[] = '"' . $option . '": ' . $n . ' saved ' . ($n === 1 ? 'answer' : 'answers');
+                    $lines[] = Text::plural('COM_REGFORMS_IMPACT_N_ANSWERS_OF', $n, $option);
                 }
             }
             if ($lines) {
-                $lines[] = 'Those answers stay as they were. Editing such an entry no longer offers the removed choice, '
-                    . 'and an edit that keeps it is refused — the entrant has to choose again.';
-                $out['impacts'][] = ['title' => 'Removing choices that saved answers use:', 'lines' => $lines];
+                $lines[] = Text::_('COM_REGFORMS_IMPACT_CHOICES_LINE');
+                $out['impacts'][] = ['title' => Text::_('COM_REGFORMS_IMPACT_CHOICES_TITLE'), 'lines' => $lines];
             }
         }
 
@@ -134,11 +133,10 @@ class SaveImpact
             if ($lost) {
                 $lines = [];
                 foreach ($lost as $key => $n) {
-                    $lines[] = '"' . MultiColumn::text($old, (string) $key) . '": ' . $n . ' saved ' . ($n === 1 ? 'answer' : 'answers');
+                    $lines[] = Text::plural('COM_REGFORMS_IMPACT_N_ANSWERS_OF', $n, MultiColumn::text($old, (string) $key));
                 }
-                $lines[] = 'Those answers stay as they were and still show the row they were answered with, but the table no longer has '
-                    . 'that row: the Submissions page flags them, and an edit that keeps one is refused — the entrant has to choose again.';
-                $out['impacts'][] = ['title' => 'Removing or changing rows that saved answers use:', 'lines' => $lines];
+                $lines[] = Text::_('COM_REGFORMS_IMPACT_ROWS_LINE');
+                $out['impacts'][] = ['title' => Text::_('COM_REGFORMS_IMPACT_ROWS_TITLE'), 'lines' => $lines];
             }
         }
 
@@ -161,11 +159,10 @@ class SaveImpact
             if ($used) {
                 $lines = [];
                 foreach ($used as $name => $where) {
-                    $lines[] = '"' . $name . '": ' . implode(', ', $where);
+                    $lines[] = Text::sprintf('COM_REGFORMS_IMPACT_EVENT_USED', $name, implode(', ', $where));
                 }
-                $lines[] = 'They are not changed. After the save each shows its event as "not a choice", and the schedule '
-                    . 'field or form cannot be saved again until one of the choices is picked.';
-                $out['impacts'][] = ['title' => 'Removing or renaming choices that the schedule uses as event names:', 'lines' => $lines];
+                $lines[] = Text::_('COM_REGFORMS_IMPACT_EVENTS_LINE');
+                $out['impacts'][] = ['title' => Text::_('COM_REGFORMS_IMPACT_EVENTS_TITLE'), 'lines' => $lines];
             }
         }
 
@@ -179,12 +176,12 @@ class SaveImpact
     private function shared(int $id, int $formId, string $type, array $config, int $tournamentId): array
     {
         ['forms' => $forms, 'fields' => $fields] = SharedSlots::snapshot($this->db, $tournamentId);
-        $name = fn (int $m) => '"' . SharedSlots::name($m, $fields, $forms) . '"';
+        $name = fn (int $m) => '“' . SharedSlots::name($m, $fields, $forms) . '”';
         $stored = $fields[$id]['config'] ?? [];
         $before = SharedSlots::group($id, $stored);
         if ($type !== 'SCHEDULE') {
-            return [count($before) > 1 ? ['This question shares its timeslots with ' . implode(', ', array_map($name, array_diff($before, [$id])))
-                . ': it must stay a Schedule question. Remove the shared timeslots first.'] : [], []];
+            return [count($before) > 1 ? [Text::sprintf('COM_REGFORMS_ERR_QUESTION_SHARED',
+                implode('”, “', array_map(fn (int $m) => SharedSlots::name($m, $fields, $forms), array_diff($before, [$id]))))] : [], []];
         }
         $refusals = SharedSlots::problems($id, $formId, SharedSlots::of($config), $fields, $forms);
         if ($refusals) {
@@ -194,16 +191,14 @@ class SaveImpact
         $impacts = [];
         foreach (array_diff($after, $before) as $m) {
             if (!SharedSlots::same($config, $fields[$m]['config'])) {
-                $impacts[] = ['title' => 'Sharing timeslots with ' . $name($m) . ':', 'lines' => [
-                    'Its timeslots, length and Timeslot Use are replaced by this question\'s.']];
+                $impacts[] = ['title' => Text::sprintf('COM_REGFORMS_IMPACT_SHARE_TITLE', $name($m)), 'lines' => [Text::_('COM_REGFORMS_IMPACT_SHARE_LINE')]];
             }
         }
         foreach (array_diff($before, $after) as $m) {
             if (!isset($fields[$m])) {
                 continue;   // a question that is gone: nothing keeps a copy
             }
-            $impacts[] = ['title' => 'No longer sharing timeslots with ' . $name($m) . ':', 'lines' => [
-                'It keeps its copy of the timeslots. From now on each question counts its own places: a timeslot takes up to its capacity on each question, not on both together.']];
+            $impacts[] = ['title' => Text::sprintf('COM_REGFORMS_IMPACT_UNSHARE_TITLE', $name($m)), 'lines' => [Text::_('COM_REGFORMS_IMPACT_UNSHARE_LINE')]];
         }
         // Saved picks at a time the question will not have (its own and those of the other questions that get this list)
         $newTimes = SharedSlots::times($config);
@@ -218,13 +213,13 @@ class SaveImpact
                 ->where($this->db->quoteName('field_id') . ' = ' . $m)->where($this->db->quoteName('value') . " != ''"))->loadColumn() ?: []);
             foreach ($gone as $time) {
                 if ($n = $picks[$time] ?? 0) {
-                    $lines[] = $name($m) . ' at ' . $time . ': ' . $n . ' saved ' . ($n === 1 ? 'pick' : 'picks');
+                    $lines[] = Text::plural('COM_REGFORMS_IMPACT_N_PICKS_AT', $n, $name($m), $time);
                 }
             }
         }
         if ($lines) {
-            $lines[] = 'Those picks stay as they were. Editing such an entry needs another time: the removed one is refused.';
-            $impacts[] = ['title' => 'Removing timeslots that saved picks use:', 'lines' => $lines];
+            $lines[] = Text::_('COM_REGFORMS_IMPACT_SLOTS_LINE');
+            $impacts[] = ['title' => Text::_('COM_REGFORMS_IMPACT_SLOTS_TITLE'), 'lines' => $lines];
         }
 
         return [[], $impacts];
@@ -271,7 +266,7 @@ class SaveImpact
         if ($code !== $def->forms[$id]->code) {
             $plan = (new CodeRename($def))->formRename($id, $code);
             $out['refusals'] = array_values(array_unique(array_merge($out['refusals'], $plan['refusals'])));
-            $out['impacts'] = array_merge($out['impacts'], CodeRename::impactGroups($plan, 'form code'));
+            $out['impacts'] = array_merge($out['impacts'], CodeRename::impactGroups($plan, Text::_('COM_REGFORMS_RENAME_WHAT_FORM_CODE')));
         }
         // The question order (N25): the same refusal as FormdefinitionTable::check()
         $order = is_array($jform['field_order'] ?? null) ? ListOrder::questionsPlan($this->db, $id, $jform['field_order']) : null;
@@ -312,14 +307,13 @@ class SaveImpact
         }
         $registrations = (int) $db->setQuery($db->getQuery(true)->select('COUNT(*)')->from($db->quoteName('#__regforms_submissions'))
             ->where('tournament_id = ' . $id)->where('parent_submission_id IS NULL')->where('is_test = 0'))->loadResult();
-        $counted = $registrations . ' ' . ($registrations === 1 ? 'registration' : 'registrations');
+        $counted = Text::plural('COM_REGFORMS_IMPACT_N_REGISTRATIONS', $registrations);
 
         $slug = TournamentTable::cleanSlug((string) ($jform['slug'] ?? $row->slug), (string) ($jform['title'] ?? $row->title));
         if ($slug !== $row->slug) {
-            $out['impacts'][] = ['title' => 'Changing the URL slug from "' . $row->slug . '" to "' . $slug . '":', 'lines' => [
-                'The registration page moves to /registration/' . $slug . '; /registration/' . $row->slug . ' stops working.',
-                'Every link already shared or sent by email stops working: the registration link, and the edit, summary and '
-                . 'linked-form links in the emails for its ' . $counted . '.',
+            $out['impacts'][] = ['title' => Text::sprintf('COM_REGFORMS_IMPACT_SLUG_TITLE', $row->slug, $slug), 'lines' => [
+                Text::sprintf('COM_REGFORMS_IMPACT_SLUG_PAGE', $slug, $row->slug),
+                Text::sprintf('COM_REGFORMS_IMPACT_SLUG_LINKS', $counted),
             ]];
         }
 
@@ -328,17 +322,17 @@ class SaveImpact
             $labels = RegformsHelper::getStatusLabels();
             $lines = [RegformsHelper::getStatusDescriptions()[$status] ?? ''];
             if ($status === TournamentStatus::HIDDEN) {
-                $lines[] = 'In the admin, forms of a hidden tournament cannot be deleted until its status changes.';
+                $lines[] = Text::_('COM_REGFORMS_IMPACT_HIDDEN_LINE');
             }
-            $lines[] = 'It has ' . $counted . '.';
-            $out['impacts'][] = ['title' => 'Changing the status from ' . ($labels[$row->status] ?? $row->status) . ' to ' . ($labels[$status] ?? $status) . ':', 'lines' => array_values(array_filter($lines))];
+            $lines[] = Text::sprintf('COM_REGFORMS_IMPACT_IT_HAS', $counted);
+            $out['impacts'][] = ['title' => Text::sprintf('COM_REGFORMS_IMPACT_STATUS_TITLE', $labels[$row->status] ?? $row->status, $labels[$status] ?? $status),
+                'lines' => array_values(array_filter($lines))];
         }
         // N51: opening with setup check warnings (when the check is on in the posted form) asks first
         if ($status !== $row->status && $status === TournamentStatus::OPEN && (int) ($jform['setup_check'] ?? SetupCheck::settings($db, $id)[0])) {
             [$shown] = SetupCheck::split(SetupCheck::warnings($db, $id), SetupCheck::settings($db, $id)[1]);
             if ($shown) {
-                $out['impacts'][] = ['title' => 'Opening with ' . count($shown) . ' setup ' . (count($shown) === 1 ? 'warning' : 'warnings')
-                    . '; families can register as soon as it is open. Not finished yet:', 'lines' => array_map([SetupCheck::class, 'line'], $shown)];
+                $out['impacts'][] = ['title' => Text::plural('COM_REGFORMS_IMPACT_OPEN_WARNINGS', count($shown)), 'lines' => array_map([SetupCheck::class, 'line'], $shown)];
             }
         }
         // The form order (N25): the same refusal as TournamentTable::check()

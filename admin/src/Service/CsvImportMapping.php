@@ -3,9 +3,10 @@
 namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
+use Joomla\CMS\Language\Text;
 
 /**
- * Which tournament target each CSV column goes to (Joomla-free). Targets: 'uuid:<form id>', 'parent_uuid:<form id>',
+ * Which tournament target each CSV column goes to (Joomla-free apart from its messages, Text). Targets: 'uuid:<form id>', 'parent_uuid:<form id>',
  * 'created:<form id>', 'modified:<form id>', 'field:<question id>', 'field:<question id>.<column id>' (one column of a
  * multi-column question, Phase 13b: the export writes one CSV column per question column), '' = not imported.
  *
@@ -55,7 +56,7 @@ final class CsvImportMapping
             $form = $col['formCode'] !== null ? ($formByCode[$col['formCode']] ?? null) : null;
 
             if ($col['kind'] === 'test') {
-                $m['note'] = 'Test entry column: not imported (new entries are test entries only in a Draft tournament).';
+                $m['note'] = Text::_('COM_REGFORMS_CSV_MAP_TEST_COLUMN');
             } elseif ($form && $col['kind'] === 'field') {
                 // "code.column": one column of a multi-column question (codes never hold a dot)
                 [$fieldCode, $columnCode] = array_pad(explode('.', (string) $col['fieldCode'], 2), 2, null);
@@ -76,7 +77,7 @@ final class CsvImportMapping
                 $m = self::byLabel($col, $formsByTitle, $byTitleLabel, $byLabel, $catalog) ?? $m;
             }
             if ($m['target'] !== '' && isset($taken[$m['target']])) {
-                $m = ['target' => '', 'how' => null, 'note' => 'Column ' . self::letter($taken[$m['target']]) . ' already goes there.'];
+                $m = ['target' => '', 'how' => null, 'note' => Text::sprintf('COM_REGFORMS_CSV_MAP_TAKEN', self::letter($taken[$m['target']]))];
             }
             if ($m['target'] !== '') {
                 $taken[$m['target']] = $col['index'];
@@ -102,7 +103,7 @@ final class CsvImportMapping
             $i = $col['index'];
             $target = (string) ($choices[$i] ?? '');
             if ($target !== '' && !isset($allowed[$target])) {
-                throw new \InvalidArgumentException('Column ' . self::letter($i) . ': that target is not part of this tournament.');
+                throw new \InvalidArgumentException(Text::sprintf('COM_REGFORMS_CSV_MAP_BAD_TARGET', self::letter($i)));
             }
             $out[$i] = $target === $auto[$i]['target'] ? $auto[$i]
                 : ['target' => $target, 'how' => $target === '' ? null : self::CHOSEN, 'note' => null];
@@ -187,14 +188,14 @@ final class CsvImportMapping
                 continue;
             }
             if (isset($seen[$m['target']])) {
-                $problems[] = 'Columns ' . self::letter($seen[$m['target']]) . ' and ' . self::letter($i) . ' go to the same target.';
+                $problems[] = Text::sprintf('COM_REGFORMS_CSV_MAP_SAME_TARGET', self::letter($seen[$m['target']]), self::letter($i));
             }
             $seen[$m['target']] = $i;
             [$kind] = explode(':', $m['target']);
             $used[$formOf[$m['target']]][$kind] = true;
         }
         if (!$seen) {
-            return ['No column goes to this tournament: check the mapping.'];
+            return [Text::_('COM_REGFORMS_CSV_MAP_NOTHING')];
         }
         // A multi-column question takes its answer from one place: its whole-answer column or its key column
         $byQuestion = [];
@@ -216,20 +217,18 @@ final class CsvImportMapping
                 }
                 $key = array_values(array_filter($field['columns'], fn ($c) => $c['key']))[0] ?? null;
                 if (isset($mine['whole'], $mine['columns'])) {
-                    $problems[] = 'Columns ' . self::letter($mine['whole']) . ' and ' . self::letter(reset($mine['columns'])) . ' both hold "' . $field['label'] . '": map one of them.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_CSV_MAP_BOTH', self::letter($mine['whole']), self::letter(reset($mine['columns'])), $field['label']);
                 } elseif (isset($mine['columns']) && $key !== null && !isset($mine['columns'][(string) $key['id']])) {
-                    $problems[] = '"' . $field['label'] . '": map its key column "' . $field['label'] . ' — ' . $key['label'] . '"; the other columns are read from the question\'s table.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_CSV_MAP_KEY_COLUMN', $field['label'], $key['label']);
                 }
             }
         }
         foreach ($used as $formId => $kinds) {
             $form = $forms[$formId];
             if (!isset($kinds['uuid'])) {
-                $problems[] = '"' . $form['title'] . '" has columns but no UUID column, so its entries cannot be identified. '
-                    . 'Export with "Include import metadata", or map its UUID column.';
+                $problems[] = Text::sprintf('COM_REGFORMS_CSV_MAP_NO_UUID', $form['title']);
             } elseif ($form['parent'] && !isset($kinds['parent_uuid']) && !isset($used[$form['parent']]['uuid'])) {
-                $problems[] = '"' . $form['title'] . '" has no Parent UUID column, and its parent form "' . $forms[$form['parent']]['title']
-                    . '" has no UUID column: its entries cannot be placed.';
+                $problems[] = Text::sprintf('COM_REGFORMS_CSV_MAP_NO_PARENT', $form['title'], $forms[$form['parent']]['title']);
             }
         }
 
@@ -299,9 +298,7 @@ final class CsvImportMapping
 
     private static function copyNote(array $field): string
     {
-        $mode = $field['copy'] === 'display' ? 'Display only' : 'Write back';
-
-        return $mode . ' question: its answer belongs to the earlier question and is imported from that question\'s column.';
+        return Text::_($field['copy'] === 'display' ? 'COM_REGFORMS_CSV_MAP_DISPLAY_ONLY' : 'COM_REGFORMS_CSV_MAP_WRITE_BACK');
     }
 
     /** Case, spacing and punctuation do not matter when matching by label. */

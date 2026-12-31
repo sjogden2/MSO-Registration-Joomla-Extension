@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -15,6 +16,10 @@ use Joomla\Database\DatabaseInterface;
  */
 final class ScheduleEvents
 {
+    /** The messages media/js/event-names.js repeats before Save (the editors' views load them). */
+    public const SCRIPT_KEYS = ['COM_REGFORMS_ERR_EVENT_NO_EVENTS_FIELD', 'COM_REGFORMS_ERR_EVENT_NO_CHOICES', 'COM_REGFORMS_ERR_EVENT_NONE',
+        'COM_REGFORMS_ERR_EVENT_NOT_CHOICE', 'COM_REGFORMS_ERR_PASSING_NEGATIVE', 'COM_REGFORMS_BLOCK_EVENT_N', 'COM_REGFORMS_BLOCK_EVENT_N_ABBR'];
+
     /**
      * Why $name cannot be saved as an event name, or null. $options: the Student Events Field's choices, or null
      * when the form's schedule configuration names no such field. $what: the thing being saved, for the message.
@@ -22,17 +27,17 @@ final class ScheduleEvents
     public static function nameError(string $name, ?array $options, string $eventsLabel, string $what): ?string
     {
         if ($options === null) {
-            return $what . ": set the Student Events Field in the form's schedule configuration first.";
+            return Text::sprintf('COM_REGFORMS_ERR_EVENT_NO_EVENTS_FIELD', $what);
         }
         if (!$options) {
-            return $what . ': the Student Events Field "' . $eventsLabel . '" has no choices.';
+            return Text::sprintf('COM_REGFORMS_ERR_EVENT_NO_CHOICES', $what, $eventsLabel);
         }
         $name = trim($name);
         if ($name === '') {
-            return $what . ': choose its event.';
+            return Text::sprintf('COM_REGFORMS_ERR_EVENT_NONE', $what);
         }
         if (!in_array($name, array_map(fn ($o) => trim((string) $o), $options), true)) {
-            return $what . ': "' . $name . '" is not a choice of the Student Events Field "' . $eventsLabel . '". Choose one of its choices.';
+            return Text::sprintf('COM_REGFORMS_ERR_EVENT_NOT_CHOICE', $what, $name, $eventsLabel);
         }
 
         return null;
@@ -42,7 +47,7 @@ final class ScheduleEvents
     public static function passingTimeError($value, string $what): ?string
     {
         if (is_numeric($value) && (int) $value < 0) {
-            return $what . ': the passing time cannot be negative (' . (int) $value . '). Enter 0 or more minutes.';
+            return Text::sprintf('COM_REGFORMS_ERR_PASSING_NEGATIVE', $what, (int) $value);
         }
 
         return null;
@@ -52,7 +57,7 @@ final class ScheduleEvents
     public static function timePreferenceError($value, string $what): ?string
     {
         if ($value !== null && !in_array($value, ['spread', 'cluster'], true)) {
-            return $what . ': Timeslot Use must be "spread" or "cluster", not ' . json_encode($value) . '.';
+            return Text::sprintf('COM_REGFORMS_ERR_TIME_PREFERENCE', $what, json_encode($value));
         }
 
         return null;
@@ -63,7 +68,7 @@ final class ScheduleEvents
     {
         $abbr = trim((string) ($be['abbreviation'] ?? ''));
 
-        return 'Block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : '');
+        return Text::sprintf($abbr !== '' ? 'COM_REGFORMS_BLOCK_EVENT_N_ABBR' : 'COM_REGFORMS_BLOCK_EVENT_N', $i + 1, $abbr);
     }
 
     /** passingTimeError() for each block event of a schedule configuration. @return string[] */
@@ -152,14 +157,14 @@ final class ScheduleEvents
             foreach ($fields as $field) {
                 $name = trim((string) ((json_decode((string) $field->field_config, true) ?: [])['fullName'] ?? ''));
                 if (in_array($name, $names, true)) {
-                    $found[$name][] = 'schedule field "' . $field->label . '" of "' . $form->title . '"';
+                    $found[$name][] = Text::sprintf('COM_REGFORMS_EVENT_USED_QUESTION', $field->label, $form->title);
                 }
             }
             foreach (array_values(is_array($config['blockEvents'] ?? null) ? $config['blockEvents'] : []) as $i => $be) {
                 $name = trim((string) ($be['fullName'] ?? ''));
                 if (in_array($name, $names, true)) {
                     $abbr = trim((string) ($be['abbreviation'] ?? ''));
-                    $found[$name][] = 'block event ' . ($i + 1) . ($abbr !== '' ? " ($abbr)" : '') . ' of "' . $form->title . '"';
+                    $found[$name][] = Text::sprintf($abbr !== '' ? 'COM_REGFORMS_EVENT_USED_BLOCK_ABBR' : 'COM_REGFORMS_EVENT_USED_BLOCK', $i + 1, $abbr, $form->title);
                 }
             }
         }

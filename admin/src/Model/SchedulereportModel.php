@@ -48,7 +48,7 @@ class SchedulereportModel extends BaseDatabaseModel
         $out = ['tournament' => $tournament, 'scheduleForms' => $forms, 'form' => $form, 'variant' => 'single_select',
             'labelTitle' => null, 'report' => null, 'warnings' => [], 'sharedWith' => []];
         if (!$form) {
-            $out['warnings'][] = $formId ? 'That form is not a schedule form of this tournament.' : 'This tournament has no form with a schedule configuration.';
+            $out['warnings'][] = Text::_($formId ? 'COM_REGFORMS_SCHED_ERR_NOT_SCHEDULE_FORM' : 'COM_REGFORMS_SCHED_ERR_NO_SCHEDULE_FORM');
             return $out;
         }
 
@@ -73,8 +73,7 @@ class SchedulereportModel extends BaseDatabaseModel
         $divisionForm = $solver->findDivisionForLinked($form);
         $teamFieldId = (int) ($config['fieldRefs']['teamNumberFieldId'] ?? 0);
         if (!$divisionForm || !$teamFieldId) {
-            $out['warnings'][] = !$divisionForm ? 'Could not find the division above "' . $form->title . '".'
-                : 'Set the Team Number field in the schedule configuration of "' . $form->title . '"; until then no team is matched.';
+            $out['warnings'][] = Text::sprintf(!$divisionForm ? 'COM_REGFORMS_SCHED_ERR_NO_DIVISION' : 'COM_REGFORMS_REPORT_ERR_NO_TEAM_REF', $form->title);
             $out['report'] = ScheduleReport::build($fields, $blockEvents, $out['variant'], []);
             return $out;
         }
@@ -130,10 +129,10 @@ class SchedulereportModel extends BaseDatabaseModel
                 'students' => $contexts[$divisionEntryId]['students'], 'answers' => $entryId ? ($answers[$entryId] ?? []) : []];
         }
         if ($withoutNumber) {
-            $out['warnings'][] = $withoutNumber . ($withoutNumber === 1 ? ' team entry has' : ' team entries have') . ' no team number and ' . ($withoutNumber === 1 ? 'is' : 'are') . ' left out.';
+            $out['warnings'][] = Text::plural('COM_REGFORMS_REPORT_NO_NUMBER', $withoutNumber);
         }
         if ($twice) {
-            $out['warnings'][] = 'Team numbers entered more than once (each entry is a row): ' . implode(', ', array_keys($twice)) . '.';
+            $out['warnings'][] = Text::sprintf('COM_REGFORMS_REPORT_TWICE', implode(', ', array_keys($twice)));
         }
 
         // Questions a team's show rules hide, by field id (the solver's reading; its event keys are the field ids)

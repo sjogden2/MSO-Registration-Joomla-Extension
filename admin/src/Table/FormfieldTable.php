@@ -37,12 +37,12 @@ class FormfieldTable extends Table
     public function check(): bool
     {
         if (empty($this->form_definition_id)) {
-            $this->setError('Form definition ID is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_QUESTION_NO_FORM'));
             return false;
         }
 
         if (empty($this->field_type)) {
-            $this->setError('Field type is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_QUESTION_NO_TYPE'));
             return false;
         }
 
@@ -58,7 +58,7 @@ class FormfieldTable extends Table
         }
 
         if (empty($this->label)) {
-            $this->setError('Field label is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_QUESTION_NO_LABEL'));
             return false;
         }
 
@@ -80,7 +80,7 @@ class FormfieldTable extends Table
                 ->where($db->quoteName('id') . ' != ' . (int) $this->id)
         )->loadResult();
         if ($clash) {
-            $this->setError('Another field in this form already uses the code "' . $this->name . '". Field codes must be unique within a form.');
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_QUESTION_CODE_TAKEN', $this->name));
             return false;
         }
 
@@ -88,9 +88,9 @@ class FormfieldTable extends Table
         if ($this->field_type === 'SCHEDULE') {
             $config = is_string($this->field_config) ? json_decode($this->field_config, true) : (array) $this->field_config;
             $events = ScheduleEvents::eventsField($db, ScheduleEvents::configOfForm($db, (int) $this->form_definition_id));
-            $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', 'Full Event Name')
-                ?? ScheduleEvents::passingTimeError(($config ?: [])['passingTime'] ?? 0, 'Passing Time')
-                ?? ScheduleEvents::timePreferenceError(($config ?: [])['timePreference'] ?? null, 'Field "' . $this->label . '"');
+            $error = ScheduleEvents::nameError((string) (($config ?: [])['fullName'] ?? ''), $events['options'] ?? null, $events['label'] ?? '', Text::_('COM_REGFORMS_Q_SCHED_FULL_NAME'))
+                ?? ScheduleEvents::passingTimeError(($config ?: [])['passingTime'] ?? 0, Text::_('COM_REGFORMS_Q_SCHED_PASSING'))
+                ?? ScheduleEvents::timePreferenceError(($config ?: [])['timePreference'] ?? null, Text::sprintf('COM_REGFORMS_WHAT_QUESTION', $this->label));
             if ($error !== null) {
                 $this->setError($error);
                 return false;
@@ -108,7 +108,7 @@ class FormfieldTable extends Table
             // ... and not a question the schedule reads as a student name or events (it can be the team number)
             if ((int) $this->id && ($ref = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id))->scheduleRefs[(int) $this->id] ?? null)
                 && $ref !== DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId']) {
-                $this->setError('This question is the schedule\'s ' . $ref . ': it cannot be a Dropdown (Several Columns) question.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_QUESTION_SCHEDULE_REF_MULTI', $ref));
                 return false;
             }
             $config = is_array($config) ? $config : [];
@@ -128,7 +128,7 @@ class FormfieldTable extends Table
         if ((int) $this->id && $this->field_type !== 'SCHEDULE') {
             $paired = PairConfig::of(ScheduleEvents::configOfForm($db, (int) $this->form_definition_id))['fieldIds'];
             if (in_array((int) $this->id, $paired, true)) {
-                $this->setError('This question is a paired event in the pair settings of its form: it must stay a Schedule question. Untick it there first.');
+                $this->setError(Text::_('COM_REGFORMS_ERR_QUESTION_PAIRED'));
                 return false;
             }
         }
@@ -139,8 +139,8 @@ class FormfieldTable extends Table
         $stored = SharedSlots::of($snapshot['fields'][(int) $this->id]['config'] ?? []);
         if ($this->field_type !== 'SCHEDULE') {
             if ($stored) {
-                $this->setError('This question shares its timeslots with "' . implode('", "', array_map(fn ($id) => SharedSlots::name($id, $snapshot['fields'], $snapshot['forms']), $stored))
-                    . '": it must stay a Schedule question. Remove the shared timeslots first.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_QUESTION_SHARED',
+                    implode('”, “', array_map(fn ($id) => SharedSlots::name($id, $snapshot['fields'], $snapshot['forms']), $stored))));
                 return false;
             }
         } else {
@@ -158,7 +158,7 @@ class FormfieldTable extends Table
         // A form's team field stays a one-choice question (TeamField)
         if ((int) $this->id && !in_array($this->field_type, TeamField::TYPES, true)
             && ($forms = TeamField::formsUsing($db, (int) $this->id))) {
-            $this->setError('This question is the team field of "' . implode('", "', $forms) . '": it must stay a Dropdown or Radio (single select) question. Choose another team field in the form\'s settings first.');
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_QUESTION_TEAM_FIELD', implode('”, “', $forms)));
             return false;
         }
 
@@ -182,7 +182,7 @@ class FormfieldTable extends Table
                 MultiColumn::table(is_string($this->field_config) ? $this->field_config : (array) $this->field_config));
             $plan = (new CodeRename(new DefinitionSnapshot($db, $tournamentId)))->fieldRename((int) $this->id, $this->name, $columns);
             if ($plan['refusals']) {
-                $this->setError('The field code was not changed. ' . implode(' ', array_unique($plan['refusals'])));
+                $this->setError(Text::_('COM_REGFORMS_ERR_QUESTION_CODE_NOT_CHANGED') . ' ' . implode(' ', array_unique($plan['refusals'])));
                 return false;
             }
             $this->renamePlan = $plan;

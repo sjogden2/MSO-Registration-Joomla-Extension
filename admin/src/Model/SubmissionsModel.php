@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\ListModel;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionProblems;
@@ -909,7 +910,7 @@ class SubmissionsModel extends ListModel
 
         return [
             'accepted' => !array_filter($conflicts, fn ($c) => !$c['allowed']),
-            'lines' => array_map(fn ($c) => $c['text'] . ($c['allowed'] ? ' (allowed)' : ' (not allowed)'), $conflicts),
+            'lines' => array_map(fn ($c) => Text::sprintf($c['allowed'] ? 'COM_REGFORMS_CONFLICT_ALLOWED' : 'COM_REGFORMS_CONFLICT_NOT_ALLOWED', $c['text']), $conflicts),
         ];
     }
 

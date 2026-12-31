@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\Answers;
@@ -166,11 +167,11 @@ final class CsvImport
                 ->where($db->quoteName('uuid') . ' = ' . $db->quote($uuid)))->loadObject();
 
             if ($existing && (int) $existing->tournament_id !== $this->tournamentId) {
-                $refuse('This UUID belongs to an entry of another tournament. Tick "Insert as new copies" to add it as a new entry.');
+                $refuse(Text::_('COM_REGFORMS_CSV_UUID_OTHER_TOURNAMENT'));
                 continue;
             }
             if ($existing && (int) $existing->form_definition_id !== $form['id']) {
-                $refuse('This UUID belongs to an entry of another form of this tournament.');
+                $refuse(Text::_('COM_REGFORMS_CSV_UUID_OTHER_FORM'));
                 continue;
             }
 
@@ -178,12 +179,12 @@ final class CsvImport
             $parentId = null;
             if ($form['parent']) {
                 if (isset($failed[$e['parent']])) {
-                    $refuse('Not imported because its parent entry (' . $e['parent'] . ') has a problem.');
+                    $refuse(Text::sprintf('COM_REGFORMS_CSV_PARENT_PROBLEM', $e['parent']));
                     continue;
                 }
                 $parentId = $done[$e['parent']] ?? null;
                 if ($parentId !== null && $doneForm[$e['parent']] !== $form['parent']) {
-                    $refuse('Its parent entry ' . $e['parent'] . ' is not a "' . $forms[$form['parent']]['title'] . '" entry of this tournament.');
+                    $refuse(Text::sprintf('COM_REGFORMS_CSV_PARENT_OTHER', $e['parent'], $forms[$form['parent']]['title']));
                     continue;
                 }
                 if ($parentId === null) {
@@ -192,19 +193,19 @@ final class CsvImport
                         ->from($db->quoteName('#__regforms_submissions'))
                         ->where($db->quoteName('uuid') . ' = ' . $db->quote($e['parent'])))->loadObject();
                     if (!$parent || (int) $parent->tournament_id !== $this->tournamentId || (int) $parent->form_definition_id !== $form['parent']) {
-                        $refuse('Its parent entry ' . $e['parent'] . ' is not a "' . $forms[$form['parent']]['title'] . '" entry of this tournament.');
+                        $refuse(Text::sprintf('COM_REGFORMS_CSV_PARENT_OTHER', $e['parent'], $forms[$form['parent']]['title']));
                         continue;
                     }
                     $parentId = (int) $parent->id;
                 }
                 if ($existing && (int) $existing->parent_submission_id !== $parentId) {
-                    $refuse('The file puts this entry under another parent entry; the import does not move entries.');
+                    $refuse(Text::_('COM_REGFORMS_CSV_PARENT_MOVED'));
                     continue;
                 }
                 $key = $parentId . ':' . $form['id'];
                 if (!$existing && $form['relationship'] === 'linked') {
                     if (isset($linkedTaken[$key]) || $this->childCount($parentId, $form['id'])) {
-                        $refuse('Its parent entry already has a "' . $form['title'] . '" entry.');
+                        $refuse(Text::sprintf('COM_REGFORMS_CSV_LINKED_TAKEN', $form['title']));
                         continue;
                     }
                     $linkedTaken[$key] = true;
@@ -212,7 +213,7 @@ final class CsvImport
                 if (!$existing && $form['relationship'] === 'sub_form') {
                     $max = (int) $formDef->max_instances;
                     if ($this->childCount($parentId, $form['id']) + 1 > $max) {
-                        $refuse('Its parent entry would have more than ' . $max . ' "' . $form['title'] . '" entries (the form\'s Max entries). To import them, raise it first.');
+                        $refuse(Text::sprintf('COM_REGFORMS_CSV_MAX_ENTRIES', $max, $form['title']));
                         continue;
                     }
                 }
@@ -265,7 +266,7 @@ final class CsvImport
                     return $default;
                 }
                 if (!preg_match(self::DATETIME, $v) || !\DateTime::createFromFormat('!Y-m-d H:i:s', $v)) {
-                    $problems[] = $where + ['message' => ucfirst($kind) . ' "' . $v . '" is not a date and time (YYYY-MM-DD HH:MM:SS); the import uses the current time.', 'bypassable' => true];
+                    $problems[] = $where + ['message' => Text::sprintf($kind === 'created' ? 'COM_REGFORMS_CSV_BAD_CREATED' : 'COM_REGFORMS_CSV_BAD_MODIFIED', $v), 'bypassable' => true];
 
                     return $default;
                 }

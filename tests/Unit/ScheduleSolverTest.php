@@ -1214,13 +1214,13 @@ class ScheduleSolverTest extends TestCase
 
         $this->assertSame([
             'Cutoff rule 1: enter both the highest team number and the latest start time.',
-            'Cutoff rule 2: "1.5" is not a team number (a whole number from 1).',
-            'Cutoff rule 3: "25:00" is not a time (HH:MM).',
+            'Cutoff rule 2: “1.5” is not a team number: enter a whole number from 1.',
+            'Cutoff rule 3: “25:00” is not a time: enter it as HH:MM.',
         ], SolverConfig::errors([
             'teamCutoffs' => [['maxTeamNumber' => 40, 'latestStartTime' => ''], ['maxTeamNumber' => '1.5', 'latestStartTime' => '9:00'], ['maxTeamNumber' => 3, 'latestStartTime' => '25:00']],
         ], $options, 'Events'));
 
-        $this->assertSame(['The solver settings are not valid (not lists).'], SolverConfig::errors(['teamCutoffs' => 'x']));
+        $this->assertSame(['The solver settings are not valid (not lists). Reload the page and set them up again.'], SolverConfig::errors(['teamCutoffs' => 'x']));
         $this->assertSame(570, SolverConfig::minutes('9:30'));
         $this->assertNull(SolverConfig::minutes('9.30'));
     }

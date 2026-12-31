@@ -1606,7 +1606,7 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
         const alerts = await admin.evaluate(() => window.__rfMessages);
-        assert(alerts.some((a) => a.includes('"Gone choice" is not a choice of that question')), 'Save not blocked: ' + JSON.stringify(alerts));
+        assert(alerts.some((a) => a.includes('“Gone choice” is not a choice of that question')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
         // Choosing "Always shown" removes the rule
         await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&task=formfield.edit&id=${x.f_photo_name}&form_definition_id=${x.perm}`);
@@ -1702,7 +1702,7 @@ function collectErrors(page, sink) {
         await toolbar('formfield.cancel');
         await admin.goto(`${A}&task=emailtemplate.edit&id=${x.tpl_team}&form_definition_id=${x.team}`);
         const rw = admin.locator('.recipient-writeback:visible');
-        assert(await rw.count() === 1 && (await rw.innerText()).includes('"Coach email (check)" writes back to it'), 'no recipient warning');
+        assert(await rw.count() === 1 && (await rw.innerText()).includes('“Coach email (check)” writes back to it'), 'no recipient warning');
         await toolbar('emailtemplate.cancel');
     });
 
@@ -2011,13 +2011,13 @@ function collectErrors(page, sink) {
             await admin.locator('#pinDialogTimes:not([hidden])').waitFor({ timeout: 30000 });
             assert(await admin.locator('#pinDialogTitle').innerText() === 'Team 1: Oral Argument', 'title');
             const first = admin.locator('.schedulesolver-pin-time').first();
-            assert((await first.innerText()).includes('Breaks a rule: "Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'the rule: ' + await first.innerText());
+            assert((await first.innerText()).includes('Breaks a rule: “Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'the rule: ' + await first.innerText());
             assert(await admin.locator('.schedulesolver-pin-time input[value="Mon 10:00"]').isChecked(), 'the proposal starts chosen');
             assert(await admin.locator('#pinDialogRemove').isHidden(), 'nothing to remove yet');
             await first.locator('input').check();
             await Promise.all([admin.waitForNavigation(), admin.click('#pinDialogPin')]);
             assert((await cell(1, x.f_oral).innerText()).replace(/\s+/g, ' ').startsWith('Mon 09:00'), 'pinned: ' + await cell(1, x.f_oral).innerText());
-            assert(await cell(1, x.f_oral).locator('.rf-error').getAttribute('title') === '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.', 'Breaks a rule');
+            assert(await cell(1, x.f_oral).locator('.rf-error').getAttribute('title') === '“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.', 'Breaks a rule');
             assert(await admin.locator('#solverPins tbody tr').count() === 1, 'Pinned times');
             // N22: open while a pin breaks a rule, the count in its heading
             assert(await admin.locator('#solverPins').evaluate((d) => d.open) && (await admin.locator('#solverPins > summary').innerText()).replace(/\s+/g, ' ').trim() === 'Pinned times (1) 1 breaks a rule', 'Pinned times heading: ' + await admin.locator('#solverPins > summary').innerText());
@@ -2132,7 +2132,7 @@ function collectErrors(page, sink) {
         assert(await admin.locator('#rawConfigDetails').count() === 0 && await admin.locator('#jform_field_config').getAttribute('type') === 'hidden', 'raw JSON box shown');
         await admin.fill('#jform_label', 'Oral (edited)');
         let alerts = await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formfield.apply'); return window.__rfMessages; });
-        assert(alerts.length === 1 && alerts[0].includes('Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events".'), 'field save not blocked: ' + json(alerts));
+        assert(alerts.length === 1 && alerts[0].includes('Full Event Name: “Oral argument” is not a choice of the Student Events Field “Events”.'), 'field save not blocked: ' + json(alerts));
         await admin.locator('#schedEventFullName').selectOption('Oral Argument');
         assert(await admin.locator('#scheduleSection .rf-event-missing').count() === 0, 'chip kept after picking a choice');
         await saveAndWait('formfield.apply');
@@ -2148,7 +2148,7 @@ function collectErrors(page, sink) {
         assert((await optionTexts(be(2)))[1] === '⚠ Rock Hound (not a choice)' && await admin.locator('.block-event-entry .rf-event-missing').count() === 1, 'block event 2 not flagged: ' + json(await optionTexts(be(2))));
         await admin.locator('.be-abbreviation').first().fill('WA2');   // a change, so Save is enabled
         alerts = await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formdefinition.apply'); return window.__rfMessages; });
-        assert(alerts.length === 1 && alerts[0].includes('Block event 2 (R): "Rock Hound" is not a choice of the Student Events Field "Events".'), 'form save not blocked: ' + json(alerts));
+        assert(alerts.length === 1 && alerts[0].includes('Block event 2 (R): “Rock Hound” is not a choice of the Student Events Field “Events”.'), 'form save not blocked: ' + json(alerts));
         // Without a Student Events Field there is nothing to choose; the names stay, flagged
         await admin.locator('#schedRefStudentEvents').selectOption('0');
         assert((await optionTexts(be(1)))[0] === '— Set the Student Events Field first —' && await admin.locator('.block-event-entry .rf-event-missing').count() === 2, 'no ref: ' + json(await optionTexts(be(1))));
@@ -2299,7 +2299,7 @@ function collectErrors(page, sink) {
         const dialog = admin.locator('#applyProposalDialog[open]');
         await dialog.waitFor({ timeout: 5000 });
         const summary = (await dialog.locator('#applyProposalSummary').innerText()).replace(/\s+/g, ' ');
-        assert(summary.startsWith('4 timeslots, 1 of them replacing a different pick') && summary.includes('3 events set to "Will not participate"') && summary.includes('3 new self-schedule entries'), 'dialog: ' + summary);
+        assert(summary.startsWith('4 timeslots, 1 of them replacing a different pick') && summary.includes('3 events set to “Will not participate”') && summary.includes('3 new self-schedule entries'), 'dialog: ' + summary);
         await dialog.locator('button[data-dialog-close]').last().click();   // Cancel
         assert(!(await admin.locator('#applyProposalDialog').evaluate((d) => d.open)), 'Cancel did not close');
 
@@ -2435,7 +2435,7 @@ function collectErrors(page, sink) {
 
             // A Created time that is not one (new copies): listed, and Import waits for "Import anyway"
             await upload(withCell('created:team', 'yesterday'), true);
-            assert(/Created "yesterday" is not a date and time/.test(await admin.locator('#importProblems').innerText()), 'problem not listed');
+            assert(/Created “yesterday” is not a date and time/.test(await admin.locator('#importProblems').innerText()), 'problem not listed');
             const btn = admin.locator('#importCommitBtn');
             assert(await btn.isDisabled(), 'Import enabled before "Import anyway"');
             await admin.check('#importBypass');
@@ -2545,7 +2545,7 @@ function collectErrors(page, sink) {
             await admin.selectOption('#jform_parent_form_id', String(x.sched));
             await admin.locator('#toolbar-apply button').click();
             await dialog.waitFor();
-            assert(/Attaching "N51 Student" to "N51 Sched":[\s\S]*These attached forms move with it: "N51 Family"\./.test(await dialog.innerText()), 'move dialog: ' + await dialog.innerText());
+            assert(/Attaching “N51 Student” to “N51 Sched”:[\s\S]*These attached forms move with it: “N51 Family”\./.test(await dialog.innerText()), 'move dialog: ' + await dialog.innerText());
             await Promise.all([admin.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
             assert(await admin.inputValue('#jform_parent_form_id') === String(x.sched), 'not moved');
             await toolbar('formdefinition.cancel');
@@ -3123,7 +3123,7 @@ function collectErrors(page, sink) {
             const kid = admin.locator('tr.expanded-row .nested-table tbody tr.submission-row').first();
             await kid.waitFor({ timeout: 10000 });
             const title = await kid.locator('td.rf-flags .regforms-block-clash').getAttribute('title');
-            assert(/^"(Birds|Rockets)" \(.+\) and "(Birds|Rockets)" \(.+\) overlap for team 4701\.$/.test(title), 'student chip: ' + title);
+            assert(/^“(Birds|Rockets)” \(.+\) and “(Birds|Rockets)” \(.+\) overlap for team 4701\.$/.test(title), 'student chip: ' + title);
         } finally {
             run('--block-clash-fixture', 'n36b', 'delete');
         }
@@ -3596,7 +3596,7 @@ function collectErrors(page, sink) {
         await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formfield.apply'); });
         await admin.waitForTimeout(500);
         const alerts = await admin.evaluate(() => window.__rfMessages);
-        assert(alerts.some((a) => a.includes('Prefill: "Team" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
+        assert(alerts.some((a) => a.includes('Prefill: “Team” has other columns; Prefill between multi-column questions needs the same column codes and the same key column.')), 'Save not blocked: ' + JSON.stringify(alerts));
         await toolbar('formfield.cancel');
     });
 
@@ -3786,7 +3786,7 @@ function collectErrors(page, sink) {
             await admin.locator('#toolbar-apply button').click();
             await dialog.waitFor({ timeout: 10000 });
             const text = (await dialog.innerText()).replace(/\s+/g, ' ');
-            assert(text.includes('Sharing timeslots with "C Schedule — Boomilever":') && text.includes('Its timeslots, length and Timeslot Use are replaced by this question\'s.'), 'dialog: ' + text);
+            assert(text.includes('Sharing timeslots with “C Schedule — Boomilever”:') && text.includes('Its timeslots, length and Timeslot Use are replaced by this question\'s.'), 'dialog: ' + text);
             await Promise.all([admin.waitForNavigation(), dialog.locator('#saveImpactConfirm').click()]);
             const c = config(x.c.boom);
             assert(json(c.sharedWith) === json([x.b.boom]) && c.length === 25 && json(c.timeslots) === json(config(x.b.boom).timeslots), 'C after the save: ' + json(c));
@@ -3855,7 +3855,7 @@ function collectErrors(page, sink) {
             await admin.locator('#applyProposalBtn').click();
             const apply = admin.locator('#applyProposalDialog[open]');
             const text = (await apply.innerText()).replace(/\s+/g, ' ');
-            assert(text.includes('Apply writes the proposal of every form solved together.') && text.includes('"B Schedule" entries') && text.includes('"C Schedule" entries'), 'apply dialog: ' + text);
+            assert(text.includes('Apply writes the proposal of every form solved together.') && text.includes('“B Schedule” entries') && text.includes('“C Schedule” entries'), 'apply dialog: ' + text);
             await Promise.all([admin.waitForNavigation(), apply.locator('#applyProposalConfirm').click()]);
             const msg = (await admin.locator('#system-message-container').innerText()).replace(/\s+/g, ' ');
             assert(/Proposal applied to \d teams of 2 forms solved together/.test(msg), 'message: ' + msg);

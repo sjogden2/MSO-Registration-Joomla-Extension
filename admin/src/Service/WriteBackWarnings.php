@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Database\DatabaseInterface;
 
@@ -45,16 +46,13 @@ final class WriteBackWarnings
         if (!$source) {
             return '';
         }
-        $who = 'Families using "' . $this->check->formTitle($familyFormId) . '" can change "' . $source['label'] . '" ('
-            . $this->check->formTitle($source['form']) . ')';
+        $who = [$this->check->formTitle($familyFormId), $source['label'], $this->check->formTitle($source['form'])];
         $lines = [];
         if ($source['type'] === 'EMAIL' && !empty($this->recipientOf[$sourceId])) {
-            $lines[] = $who . ', which receives ' . implode(', ', array_map(fn ($s) => '"' . $s . '"', array_unique($this->recipientOf[$sourceId])))
-                . ': they could redirect those emails.';
+            $lines[] = Text::sprintf('COM_REGFORMS_WRITEBACK_EMAILS', ...[...$who, implode('”, “', array_unique($this->recipientOf[$sourceId]))]);
         }
         if (isset($this->check->scheduleRefs[$sourceId]) && $this->check->scheduleRefs[$sourceId] === DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId']) {
-            $lines[] = $who . ', the schedule\'s ' . $this->check->scheduleRefs[$sourceId]
-                . ': they could move their team in the block schedule and the Schedule Solver.';
+            $lines[] = Text::sprintf('COM_REGFORMS_WRITEBACK_TEAM_NUMBER', ...[...$who, $this->check->scheduleRefs[$sourceId]]);
         }
 
         return implode(' ', $lines);
@@ -99,8 +97,7 @@ final class WriteBackWarnings
             if (!$source || $source['type'] !== 'EMAIL') {
                 continue;
             }
-            $out[$field['fill']['fieldId']][] = 'Families using "' . $this->check->formTitle($field['form']) . '" can change "' . $source['label']
-                . '" ("' . $field['label'] . '" writes back to it): they could redirect these emails.';
+            $out[$field['fill']['fieldId']][] = Text::sprintf('COM_REGFORMS_WRITEBACK_RECIPIENT', $this->check->formTitle($field['form']), $source['label'], $field['label']);
         }
 
         return array_map(fn ($lines) => implode(' ', $lines), $out);

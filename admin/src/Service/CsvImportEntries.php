@@ -4,10 +4,11 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 
 /**
- * The entries a mapped CSV describes (Joomla-free). The export repeats an entry on every row below it (a team on
+ * The entries a mapped CSV describes (Joomla-free apart from its messages, Text). The export repeats an entry on every row below it (a team on
  * each of its students' rows), so an entry is collected once per form + UUID; rows that disagree about it stop
  * the import. A sub-form or linked entry's parent is its Parent UUID cell, else the parent form's UUID on the row.
  * A multi-column question mapped by its columns (Phase 13b) is answered by its key column's cell: the server stores the
@@ -78,7 +79,7 @@ final class CsvImportEntries
                 if (!isset($c['uuid'])) {
                     continue;
                 }
-                $name = '"' . $form['title'] . '"';
+                $name = $form['title'];
                 $uuid = $at($c['uuid']);
                 $values = [];
                 foreach ($c['fields'] ?? [] as $fieldId => $i) {
@@ -88,12 +89,12 @@ final class CsvImportEntries
 
                 if ($uuid === '') {
                     if (implode('', array_map('trim', $values)) . implode('', $meta) . ($at($c['parent_uuid'] ?? null) ?? '') !== '') {
-                        $problems[] = 'Row ' . $r['row'] . ': answers for ' . $name . ' but no UUID.';
+                        $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROW_NO_UUID', $r['row'], $name);
                     }
                     continue;
                 }
                 if (!SubmissionValidator::isUuid($uuid)) {
-                    $problems[] = 'Row ' . $r['row'] . ': "' . $uuid . '" in the UUID column of ' . $name . ' is not a UUID.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROW_BAD_UUID', $r['row'], $uuid, $name);
                     continue;
                 }
 
@@ -102,17 +103,16 @@ final class CsvImportEntries
                     $own = $at($c['parent_uuid'] ?? null);
                     $onRow = isset($cols[$form['parent']]['uuid']) ? $at($cols[$form['parent']]['uuid']) : null;
                     if ($own !== null && $own !== '' && $onRow !== null && $onRow !== '' && $own !== $onRow) {
-                        $problems[] = 'Row ' . $r['row'] . ': the Parent UUID of ' . $name . ' is not the "'
-                            . $forms[$form['parent']]['title'] . '" UUID on the same row.';
+                        $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROW_PARENT_MISMATCH', $r['row'], $name, $forms[$form['parent']]['title']);
                         continue;
                     }
                     $parent = ($own ?? '') !== '' ? $own : (($onRow ?? '') !== '' ? $onRow : null);
                     if ($parent === null) {
-                        $problems[] = 'Row ' . $r['row'] . ': the ' . $name . ' entry ' . $uuid . ' has no parent UUID.';
+                        $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROW_NO_PARENT', $r['row'], $name, $uuid);
                         continue;
                     }
                     if (!SubmissionValidator::isUuid($parent)) {
-                        $problems[] = 'Row ' . $r['row'] . ': the parent UUID "' . $parent . '" of ' . $name . ' is not a UUID.';
+                        $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROW_BAD_PARENT', $r['row'], $parent, $name);
                         continue;
                     }
                 }
@@ -128,17 +128,16 @@ final class CsvImportEntries
                 $differs = [];
                 foreach ($values as $fieldId => $v) {
                     if ($v !== $first['values'][$fieldId]) {
-                        $differs[] = '"' . $labels[$fieldId] . '"';
+                        $differs[] = '“' . $labels[$fieldId] . '”';
                     }
                 }
-                foreach (['parent' => 'Parent UUID', 'created' => 'Created', 'modified' => 'Modified'] as $k => $label) {
+                foreach (['parent' => 'COM_REGFORMS_CSV_PARENT_UUID', 'created' => 'COM_REGFORMS_CSV_CREATED', 'modified' => 'COM_REGFORMS_CSV_MODIFIED'] as $k => $label) {
                     if (($k === 'parent' ? $parent : $meta[$k]) !== $first[$k]) {
-                        $differs[] = $label;
+                        $differs[] = Text::_($label);
                     }
                 }
                 if ($differs) {
-                    $problems[] = 'Rows ' . $first['row'] . ' and ' . $r['row'] . ' differ for the ' . $name . ' entry ' . $uuid . ': '
-                        . implode(', ', $differs) . '. An entry repeats on every row below it; change it the same way on each.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_CSV_ROWS_DIFFER', $first['row'], $r['row'], $name, $uuid, implode(', ', $differs));
                 }
             }
         }

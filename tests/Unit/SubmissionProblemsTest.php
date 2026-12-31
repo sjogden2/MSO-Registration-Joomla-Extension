@@ -22,9 +22,9 @@ class SubmissionProblemsTest extends TestCase
 
     public function testTeamStatus(): void
     {
-        $this->assertSame([['kind' => 'duplicate', 'label' => 'Duplicate', 'class' => 'rf-error', 'text' => '2 entries chose 12; each team needs one.']],
+        $this->assertSame([['kind' => 'duplicate', 'label' => 'Duplicate', 'class' => 'rf-error', 'text' => '2 entries chose 12; each team needs one. Delete the extra entries or change their team.']],
             SubmissionProblems::of(self::entry(), 'duplicate', '12', 2));
-        $this->assertSame([['kind' => 'not-on-list', 'label' => 'Not on the list', 'class' => 'rf-pending', 'text' => '"99" is not one of the team question\'s choices.']],
+        $this->assertSame([['kind' => 'not-on-list', 'label' => 'Not on the list', 'class' => 'rf-pending', 'text' => '“99” is not one of the team question\'s choices: add it to the choices, or change the entry\'s team.']],
             SubmissionProblems::of(self::entry(), 'not_on_list', '99', 1));
     }
 
@@ -51,7 +51,7 @@ class SubmissionProblemsTest extends TestCase
     public function testClashLine(): void
     {
         $c = ['first' => 'Rock Hound', 'firstStart' => '11:00', 'second' => 'Amazing Arthropods', 'secondStart' => 'Sat 11:00', 'team' => '23'];
-        $this->assertSame('"Rock Hound" (11:00 AM) and "Amazing Arthropods" (Sat 11:00 AM) overlap for team 23.', SubmissionProblems::clashLine($c));
-        $this->assertSame('Ann Lee: "Rock Hound" (11:00 AM) and "Amazing Arthropods" (Sat 11:00 AM) overlap for team 23.', SubmissionProblems::clashLine($c, 'Ann Lee'));
+        $this->assertSame('“Rock Hound” (11:00 AM) and “Amazing Arthropods” (Sat 11:00 AM) overlap for team 23.', SubmissionProblems::clashLine($c));
+        $this->assertSame('Ann Lee: “Rock Hound” (11:00 AM) and “Amazing Arthropods” (Sat 11:00 AM) overlap for team 23.', SubmissionProblems::clashLine($c, 'Ann Lee'));
     }
 }

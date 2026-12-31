@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\Placeholders;
 use Joomla\Component\Regforms\Site\Service\RecipientFields;
 use Joomla\Database\DatabaseInterface;
@@ -186,6 +187,6 @@ class DefinitionSnapshot
     /** "the email template "Subject" of "Form"" */
     public function templateLabel(object $tpl): string
     {
-        return 'email template "' . $tpl->subject . '" of "' . ($this->forms[$tpl->form_definition_id]->title ?? '?') . '"';
+        return Text::sprintf('COM_REGFORMS_REF_TEMPLATE', $tpl->subject, $this->forms[$tpl->form_definition_id]->title ?? '?');
     }
 }

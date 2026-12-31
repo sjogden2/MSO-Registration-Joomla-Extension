@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Table;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Table\Table;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Application\SiteApplication;
@@ -34,7 +35,7 @@ class TournamentTable extends Table
     public function check(): bool
     {
         if (empty($this->title)) {
-            $this->setError('Tournament title is required.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_TOURNAMENT_NO_TITLE'));
             return false;
         }
 
@@ -42,7 +43,7 @@ class TournamentTable extends Table
 
         // A digits-only slug would be read as a tournament ID by the site (FormModel::getTournament)
         if (ctype_digit((string) $this->slug)) {
-            $this->setError('The URL slug cannot consist of digits only.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_TOURNAMENT_SLUG_DIGITS'));
             return false;
         }
 
@@ -55,7 +56,7 @@ class TournamentTable extends Table
                 ->where($db->quoteName('id') . ' != ' . (int) $this->id)
         )->loadResult();
         if ($clash) {
-            $this->setError('Another tournament already uses the URL slug "' . $this->slug . '".');
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_TOURNAMENT_SLUG_TAKEN', $this->slug));
             return false;
         }
 
@@ -124,7 +125,7 @@ class TournamentTable extends Table
                 ->select('*')->from($this->getDbo()->quoteName($this->_tbl))->where('id = ' . (int) $this->id))->loadAssoc();
             if ($stored && $stored['status'] === TournamentStatus::HIDDEN) {
                 if ($this->status === TournamentStatus::HIDDEN) {
-                    $this->setError(TournamentLock::MESSAGE);
+                    $this->setError(Text::_(TournamentLock::MESSAGE_KEY));
                     return false;
                 }
                 // Compared as the editor posts them (textarea line breaks, surrounding blanks)
@@ -134,8 +135,7 @@ class TournamentTable extends Table
                     $changed[] = 'Form order';
                 }
                 if ($changed) {
-                    $this->setError('This tournament is hidden, so only its status can change. Not saved: the change to '
-                        . implode(', ', $changed) . '. Save the status change alone first.');
+                    $this->setError(Text::sprintf('COM_REGFORMS_ERR_TOURNAMENT_HIDDEN_CHANGES', implode(', ', $changed)));
                     return false;
                 }
             }

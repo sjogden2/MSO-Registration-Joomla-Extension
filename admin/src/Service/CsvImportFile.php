@@ -3,9 +3,10 @@
 namespace Joomla\Component\Regforms\Administrator\Service;
 
 defined('_JEXEC') or die;
+use Joomla\CMS\Language\Text;
 
 /**
- * Reads a CSV export for the import (Joomla-free): the codes row when the export had import metadata, the
+ * Reads a CSV export for the import (Joomla-free apart from its messages, Text): the codes row when the export had import metadata, the
  * form titles and question labels rows, then the data rows. Row numbers are the spreadsheet's (1 = first row).
  * Format: tech_docs/ADMIN.md "CSV export" / "CSV import".
  */
@@ -31,10 +32,10 @@ final class CsvImportFile
             $text = substr($text, 3);
         }
         if (trim($text) === '') {
-            throw new \InvalidArgumentException('The file is empty.');
+            throw new \InvalidArgumentException(Text::_('COM_REGFORMS_CSV_FILE_EMPTY'));
         }
         if (!mb_check_encoding($text, 'UTF-8')) {
-            throw new \InvalidArgumentException('The file is not UTF-8 text. In Excel, save it as "CSV UTF-8".');
+            throw new \InvalidArgumentException(Text::_('COM_REGFORMS_CSV_FILE_NOT_UTF8'));
         }
 
         $records = [];
@@ -55,7 +56,7 @@ final class CsvImportFile
         }
         $header = $hasCodes ? 3 : 2;
         if (count($records) < $header) {
-            throw new \InvalidArgumentException('The file has no header rows: import a CSV export of this component.');
+            throw new \InvalidArgumentException(Text::_('COM_REGFORMS_CSV_FILE_NO_HEADER'));
         }
         [$codes, $titles, $labels] = $hasCodes ? [$records[0], $records[1], $records[2]] : [[], $records[0], $records[1]];
 
@@ -89,7 +90,7 @@ final class CsvImportFile
             }
             $extra = array_filter(array_slice($cells, $width), fn ($c) => trim($c) !== '');
             if ($extra) {
-                throw new \InvalidArgumentException('Row ' . ($n + 1) . ' has more cells than the header has columns.');
+                throw new \InvalidArgumentException(Text::sprintf('COM_REGFORMS_CSV_FILE_WIDE_ROW', $n + 1));
             }
             $rows[] = ['row' => $n + 1, 'cells' => array_map(
                 fn ($i) => CsvCells::unguard($cells[$i] ?? ''),

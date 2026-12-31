@@ -102,13 +102,8 @@ class RegformsHelper
             return null;
         }
 
-        $fix = 'turn on Shared Sessions (System → Global Configuration → System → Session), or log in on the public site as well.';
-
-        return $status === TournamentStatus::CLOSED
-            ? 'Closed: managers can still add, change and delete entries on its public page, but your administrator login does '
-                . 'not count there on this site. To do that, ' . $fix . ' Until then the page is read-only for you too.'
-            : 'Draft: only managers can open its public page (in test mode), and your administrator login does not count '
-                . 'there on this site. To use it, ' . $fix . ' Until then the page is “not found” for you too.';
+        return Text::sprintf($status === TournamentStatus::CLOSED ? 'COM_REGFORMS_MANAGER_VIEW_CLOSED' : 'COM_REGFORMS_MANAGER_VIEW_DRAFT',
+            Text::_('COM_REGFORMS_MANAGER_VIEW_FIX'));
     }
 
     /**
@@ -144,9 +139,7 @@ class RegformsHelper
             }
             $form->setFieldAttribute($field->fieldname, in_array($type, ['text', 'textarea', 'number', 'email'], true) ? 'readonly' : 'disabled', 'true', $field->group);
         }
-        Factory::getApplication()->enqueueMessage($keep
-            ? 'This tournament is hidden, so it is locked: only its status can change. Save a new status to edit anything else.'
-            : 'This tournament is hidden, so it is locked: nothing in it can be changed or deleted. To edit it, change the tournament\'s status first.', 'warning');
+        Factory::getApplication()->enqueueMessage(Text::_($keep ? 'COM_REGFORMS_LOCKED_STATUS_ONLY' : 'COM_REGFORMS_LOCKED_EDITOR'), 'warning');
 
         return true;
     }

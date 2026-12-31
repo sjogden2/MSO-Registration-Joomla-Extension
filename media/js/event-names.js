@@ -2,11 +2,16 @@
  * Schedule event-name dropdowns (SCHEDULE field "Full Event Name", block-event full name): the choices of the
  * Student Events Field, matched by text as the schedule matches students' answers. A stored name that is not a
  * choice stays selected, flagged "not a choice", and blocks Save; the server refuses it too
- * (admin/src/Service/ScheduleEvents.php — the messages below are the same). Rules: tech_docs/ADMIN.md.
+ * (admin/src/Service/ScheduleEvents.php — the same language keys). Rules: tech_docs/ADMIN.md.
  */
 window.RegForms = window.RegForms || {};
 RegForms.EventNames = (function () {
     const MISSING_CHIP = 'rf-event-missing';
+    /** A message of the language file, %s / %1$s / %d filled in (the editor's view loads the keys). */
+    function t(key, ...args) {
+        let i = 0;
+        return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++]));
+    }
 
     /**
      * Fill `select` with `events.options` (events: {label, options} or null when the form names no Student
@@ -59,12 +64,12 @@ RegForms.EventNames = (function () {
 
     /** Why the name cannot be saved, or null (ScheduleEvents::nameError). */
     function problem(name, events, what) {
-        if (!events) return what + ": set the Student Events Field in the form's schedule configuration first.";
-        if (!events.options.length) return what + ': the Student Events Field "' + events.label + '" has no choices.';
+        if (!events) return t('COM_REGFORMS_ERR_EVENT_NO_EVENTS_FIELD', what);
+        if (!events.options.length) return t('COM_REGFORMS_ERR_EVENT_NO_CHOICES', what, events.label);
         name = String(name || '').trim();
-        if (name === '') return what + ': choose its event.';
+        if (name === '') return t('COM_REGFORMS_ERR_EVENT_NONE', what);
         if (!events.options.map((o) => String(o).trim()).includes(name)) {
-            return what + ': "' + name + '" is not a choice of the Student Events Field "' + events.label + '". Choose one of its choices.';
+            return t('COM_REGFORMS_ERR_EVENT_NOT_CHOICE', what, name, events.label);
         }
         return null;
     }
@@ -72,7 +77,7 @@ RegForms.EventNames = (function () {
     /** Why a passing time cannot be saved, or null (ScheduleEvents::passingTimeError). */
     function passingProblem(value, what) {
         const n = parseInt(value, 10);
-        return n < 0 ? what + ': the passing time cannot be negative (' + n + '). Enter 0 or more minutes.' : null;
+        return n < 0 ? t('COM_REGFORMS_ERR_PASSING_NEGATIVE', what, n) : null;
     }
 
     return { fill, flag, problem, passingProblem };

@@ -57,23 +57,23 @@ class DependencyCheckTest extends TestCase
 
             return $p[0]['message'] ?? null;
         };
-        $pre = 'Prefill of "Filled" (Student Information): ';
+        $pre = 'Prefill of “Filled” (Student Information): ';
         $this->assertNull($problem(3, self::fill(20)));
         $this->assertNull($problem(3, self::fill(10)));
         $this->assertNull($problem(5, self::fill(20)), 'a sub-form of a linked form');
         $this->assertNull($problem(3, null), 'no Fill from');
         $this->assertSame($pre . 'choose the question it fills from.', $problem(3, self::fill(0)));
         $this->assertSame($pre . 'the question it fills from no longer exists; choose another.', $problem(3, self::fill(77)));
-        $this->assertSame($pre . '"Intro" has no answer to fill from.', $problem(3, self::fill(11)));
-        $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
-        $this->assertSame($pre . '"Guardian" ' . $msg, $problem(3, self::fill(30)), 'its own form');
-        $this->assertSame('Prefill of "Filled" (Student): "Team Name" ' . $msg, $problem(2, self::fill(10)), 'a sub-form');
-        $this->assertSame('Prefill of "Filled" (Self-Scheduling): "Student Name" ' . $msg, $problem(4, self::fill(20)), 'not above it');
-        $this->assertSame($pre . '"Coach Email" is an Email question and this one is Text; Prefill needs the same type.', $problem(3, self::fill(12)));
-        $this->assertSame($pre . 'a Section Header has no answer to fill.', $problem(3, self::fill(20), 'SECTION_HEADER'));
+        $this->assertSame($pre . '“Intro” has no answer to fill from; choose another question.', $problem(3, self::fill(11)));
+        $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens. Choose a question on one of those.';
+        $this->assertSame($pre . '“Guardian” ' . $msg, $problem(3, self::fill(30)), 'its own form');
+        $this->assertSame('Prefill of “Filled” (Student): “Team Name” ' . $msg, $problem(2, self::fill(10)), 'a sub-form');
+        $this->assertSame('Prefill of “Filled” (Self-Scheduling): “Student Name” ' . $msg, $problem(4, self::fill(20)), 'not above it');
+        $this->assertSame($pre . '“Coach Email” is an Email question and this one is Text; Prefill needs the same type. Choose a question of this type.', $problem(3, self::fill(12)));
+        $this->assertSame($pre . 'a Section Header has no answer to fill; turn Prefill off.', $problem(3, self::fill(20), 'SECTION_HEADER'));
         $this->assertNull($problem(3, self::fill(20, 'display')));
         $this->assertNull($problem(3, self::fill(20, 'writeback')));
-        $this->assertSame($pre . 'choose how it fills ("Starting value", "Display only", "Write back").', $problem(3, self::fill(20, 'copy')));
+        $this->assertSame($pre . 'choose how it fills (“Starting value”, “Display only”, “Write back”).', $problem(3, self::fill(20, 'copy')));
         $this->assertSame($pre . 'choose the question it fills from.', $problem(3, ['fillFrom' => 'x']));
         $this->assertSame([], self::tree()->problems());
     }
@@ -91,11 +91,11 @@ class DependencyCheckTest extends TestCase
             $p = array_values(array_filter($d->problems(), fn ($p) => $p['field'] === 99));
             return $p[0]['message'] ?? null;
         };
-        $pre = 'Prefill of "Filled" (Student Information): ';
+        $pre = 'Prefill of “Filled” (Student Information): ';
         $this->assertSame([], $c->problems(), 'a Display only on a form below a linked form');
         // A Display only or Write back question shows the answer it comes from, not another copy
-        $this->assertSame($pre . '"Name shown" is itself filled from another form; choose the question it comes from ("Team Name", Team).', $msg(self::fill(40, 'display')));
-        $this->assertSame($pre . '"Name shown" is itself filled from another form; choose the question it comes from ("Team Name", Team).', $msg(self::fill(40, 'writeback')));
+        $this->assertSame($pre . '“Name shown” is itself filled from another form; choose the question it comes from (“Team Name”, Team).', $msg(self::fill(40, 'display')));
+        $this->assertSame($pre . '“Name shown” is itself filled from another form; choose the question it comes from (“Team Name”, Team).', $msg(self::fill(40, 'writeback')));
         $this->assertNull($msg(self::fill(40, 'start')), 'a starting value may come from a Display only question');
         $this->assertNull($msg(self::fill(41, 'writeback')), 'a Starting value question has its own answer');
         // A schedule question's timeslots are checked on its own form
@@ -106,7 +106,7 @@ class DependencyCheckTest extends TestCase
         $c->fields[43] = DependencyCheck::fieldRow(2, 5, 'Kind shown', 'MULTIPLE_CHOICE', null, self::fill(42, 'display'));
         $c->fields[44] = DependencyCheck::fieldRow(2, 6, 'Only some', 'TEXT', null, ['showWhen' => ['fieldId' => 43, 'op' => 'is', 'value' => 'A']]);
         $p = array_values(array_filter($c->problems(), fn ($p) => $p['field'] === 44));
-        $this->assertSame('The show rule of "Only some" (Student): "Kind shown" is Display only; make the rule depend on the question it shows ("Kind", Team).', $p[0]['message'] ?? null);
+        $this->assertSame('The show rule of “Only some” (Student): “Kind shown” is Display only; make the rule depend on the question it shows (“Kind”, Team).', $p[0]['message'] ?? null);
         // ... a Write back question can decide one (its answer changes on the page); its choices are the earlier question's
         $c->fields[43] = DependencyCheck::fieldRow(2, 5, 'Kind shown', 'MULTIPLE_CHOICE', null, self::fill(42, 'writeback'));
         $this->assertSame([], array_values(array_filter($c->problems(), fn ($p) => $p['field'] === 44)));
@@ -119,9 +119,9 @@ class DependencyCheckTest extends TestCase
         $c->fields[98] = DependencyCheck::fieldRow(3, 6, 'Only some', 'TEXT', null, ['showWhen' => ['fieldId' => 21, 'op' => 'is', 'value' => 'A']]);
         $c->fields[21] = DependencyCheck::fieldRow(2, 1, 'Kind', 'MULTIPLE_CHOICE', ['A', 'B'], null);
         $this->assertSame([], $c->formChangeRefusals(3, 2, 'linked'));
-        $this->assertSame(['Prefill of "Filled" (Student Information): "Student Name" is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.'],
+        $this->assertSame(['Prefill of “Filled” (Student Information): “Student Name” is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens. Choose a question on one of those.'],
             $c->formChangeRefusals(3, 2, 'sub_form'));
-        $this->assertSame(['The show rule of "Only some" (Student Information): "Kind" must be on the same form or a form above it.'],
+        $this->assertSame(['The show rule of “Only some” (Student Information): “Kind” must be on the same form or a form above it; choose a question there.'],
             $c->formChangeRefusals(3, 1, 'linked'), 'moved under Team: Student is no longer above it');
     }
 
@@ -137,23 +137,23 @@ class DependencyCheckTest extends TestCase
         $this->assertSame([], $c->problems(), 'a later source on the same form');
         // ... still not a form below or beside it
         $c->fields[13] = $choice(1, 5, 'Team only', $when(22));
-        $this->assertSame(['The show rule of "Team only" (Team): "Second" must be on the same form or a form above it.'], $own($c, 13), 'a sub-form source');
+        $this->assertSame(['The show rule of “Team only” (Team): “Second” must be on the same form or a form above it; choose a question there.'], $own($c, 13), 'a sub-form source');
         unset($c->fields[13]);
         $c->fields[41] = $choice(4, 0, 'Sched only', $when(21));
-        $this->assertSame(['The show rule of "Sched only" (Self-Scheduling): "First" must be on the same form or a form above it.'], $own($c, 41), 'a form beside it');
+        $this->assertSame(['The show rule of “Sched only” (Self-Scheduling): “First” must be on the same form or a form above it; choose a question there.'], $own($c, 41), 'a form beside it');
         unset($c->fields[41]);
         // A cycle, named from each question on it; a question depending on the cycle is not itself flagged
         $c->fields[22] = $choice(2, 2, 'Second', $when(23));
         $c->fields[23] = $choice(2, 3, 'Third', $when(21));
         $c->fields[24] = $choice(2, 4, 'Fourth', $when(21));
         $this->assertSame([
-            'The show rule of "First" (Student): it depends on itself through "Second" → "Third"; choose a question that does not depend on this one.',
-            'The show rule of "Second" (Student): it depends on itself through "Third" → "First"; choose a question that does not depend on this one.',
-            'The show rule of "Third" (Student): it depends on itself through "First" → "Second"; choose a question that does not depend on this one.',
+            'The show rule of “First” (Student): it depends on itself through “Second” → “Third”; choose a question that does not depend on this one.',
+            'The show rule of “Second” (Student): it depends on itself through “Third” → “First”; choose a question that does not depend on this one.',
+            'The show rule of “Third” (Student): it depends on itself through “First” → “Second”; choose a question that does not depend on this one.',
         ], array_column($c->problems(), 'message'));
         $this->assertSame([[21, 22, 23], [21, 22, 23], [21, 22, 23]], array_column($c->problems(), 'cycle'), 'each names the whole cycle');
         $c->fields[21] = $choice(2, 1, 'First', $when(21));
-        $this->assertSame(['The show rule of "First" (Student): a question cannot depend on itself.'], $own($c, 21));
+        $this->assertSame(['The show rule of “First” (Student): a question cannot depend on itself; choose another question.'], $own($c, 21));
         // The editor offers no question that would close a cycle
         $c->fields[21] = $choice(2, 1, 'First');
         $this->assertTrue($c->dependsOn(23, 21) && $c->dependsOn(22, 21) && $c->dependsOn(24, 21), 'Second, Third and Fourth depend on First');
@@ -164,7 +164,7 @@ class DependencyCheckTest extends TestCase
     {
         $c = self::tree();
         $c->fields[99] = DependencyCheck::fieldRow(3, 5, 'Filled', 'TEXT', null, self::fill(20));
-        $this->assertSame(['"Filled" (Student Information) fills from "Student Name".'], $c->dependantsOf([20]));
+        $this->assertSame(['“Filled” (Student Information) fills from “Student Name”.'], $c->dependantsOf([20]));
         $this->assertSame([], $c->dependantsOf([20, 99]), 'both go');
     }
 }

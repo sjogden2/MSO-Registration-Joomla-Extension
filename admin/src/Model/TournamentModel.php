@@ -104,14 +104,14 @@ class TournamentModel extends AdminModel
             $values[$col] = trim(preg_replace('/[\r\n]+/', ' ', is_scalar($tournamentData[$col] ?? null) ? (string) $tournamentData[$col] : ''));
         }
         $checks = [
-            'email_from_name' => ['sender name', TournamentSender::nameError($values['email_from_name'])],
-            'email_reply_to' => ['Reply-To address', TournamentSender::replyToError($values['email_reply_to'])],
-            'email_from' => ['From address', TournamentSender::fromError($values['email_from'], TournamentTable::senderDomains())],
+            'email_from_name' => ['COM_REGFORMS_IMPORT_SENDER_NAME', TournamentSender::nameError($values['email_from_name'])],
+            'email_reply_to' => ['COM_REGFORMS_IMPORT_SENDER_REPLY_TO', TournamentSender::replyToError($values['email_reply_to'])],
+            'email_from' => ['COM_REGFORMS_IMPORT_SENDER_FROM', TournamentSender::fromError($values['email_from'], TournamentTable::senderDomains())],
         ];
         $warnings = [];
         foreach ($checks as $col => [$label, $error]) {
             if ($error !== null) {
-                $warnings[] = 'The tournament\'s ' . $label . ' "' . $values[$col] . '" was not imported: ' . $error;
+                $warnings[] = Text::sprintf($label, $values[$col], $error);
                 $values[$col] = '';
             }
         }
@@ -279,7 +279,7 @@ class TournamentModel extends AdminModel
             $db->transactionCommit();
         } catch (\Throwable $e) {
             $db->transactionRollback();
-            $this->setError('Duplicate failed: ' . $e->getMessage());
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_DUPLICATE_FAILED', $e->getMessage()));
             return false;
         }
 
@@ -544,12 +544,12 @@ class TournamentModel extends AdminModel
 
         // Validate format
         if (empty($data['format']) || $data['format'] !== 'com_regforms_tournament') {
-            $this->setError('Invalid file format. Expected a com_regforms tournament export.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_IMPORT_FORMAT'));
             return false;
         }
 
         if (empty($data['tournament']) || empty($data['form_definitions']) || !is_array($data['form_definitions'])) {
-            $this->setError('Invalid export data: missing tournament or form_definitions.');
+            $this->setError(Text::_('COM_REGFORMS_ERR_IMPORT_INCOMPLETE'));
             return false;
         }
 
@@ -560,8 +560,7 @@ class TournamentModel extends AdminModel
                 $rel = 'division';
             }
             if (!in_array($rel, ['division', 'sub_form', 'linked'], true)) {
-                $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '" has the relationship type "' . $rel
-                    . '"; it must be division, sub_form or linked. Fix the file and import it again.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_IMPORT_FORM_TYPE', $fdData['title'] ?? '', $rel));
                 return false;
             }
             $data['form_definitions'][$i]['relationship_type'] = $rel;
@@ -583,7 +582,7 @@ class TournamentModel extends AdminModel
         foreach ($data['form_definitions'] as $fdData) {
             $blockEvents = is_array($fdData['schedule_config']['blockEvents'] ?? null) ? $fdData['schedule_config']['blockEvents'] : [];
             if ($errors = TeamList::blockEventErrors($blockEvents)) {
-                $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '", block schedule team lists: ' . implode(' ', $errors) . ' Fix the file and import it again.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_IMPORT_TEAM_LISTS', $fdData['title'] ?? '', implode(' ', $errors)));
                 return false;
             }
             $passing = ScheduleEvents::blockEventPassingErrors($blockEvents);
@@ -591,22 +590,22 @@ class TournamentModel extends AdminModel
             foreach (is_array($fdData['fields'] ?? null) ? $fdData['fields'] : [] as $field) {
                 if (($field['field_type'] ?? '') !== MultiColumn::TYPE) continue;
                 if ($errors = MultiColumn::problems(MultiColumn::table(is_array($field['field_config'] ?? null) ? $field['field_config'] : (string) ($field['field_config'] ?? '')))) {
-                    $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '", question "' . ($field['label'] ?? '') . '": ' . implode(' ', $errors) . ' Fix the file and import it again.');
+                    $this->setError(Text::sprintf('COM_REGFORMS_ERR_IMPORT_QUESTION', $fdData['title'] ?? '', $field['label'] ?? '', implode(' ', $errors)));
                     return false;
                 }
             }
             foreach (is_array($fdData['fields'] ?? null) ? $fdData['fields'] : [] as $field) {
                 if (($field['field_type'] ?? '') !== 'SCHEDULE') continue;
                 $config = is_array($field['field_config'] ?? null) ? $field['field_config'] : json_decode((string) ($field['field_config'] ?? ''), true);
-                if ($error = ScheduleEvents::passingTimeError(is_array($config) ? ($config['passingTime'] ?? 0) : 0, 'Field "' . ($field['label'] ?? '') . '"')) {
+                if ($error = ScheduleEvents::passingTimeError(is_array($config) ? ($config['passingTime'] ?? 0) : 0, Text::sprintf('COM_REGFORMS_WHAT_QUESTION', $field['label'] ?? ''))) {
                     $passing[] = $error;
                 }
-                if ($error = ScheduleEvents::timePreferenceError(is_array($config) ? ($config['timePreference'] ?? null) : null, 'Field "' . ($field['label'] ?? '') . '"')) {
+                if ($error = ScheduleEvents::timePreferenceError(is_array($config) ? ($config['timePreference'] ?? null) : null, Text::sprintf('COM_REGFORMS_WHAT_QUESTION', $field['label'] ?? ''))) {
                     $passing[] = $error;
                 }
             }
             if ($passing) {
-                $this->setError('Import failed: form "' . ($fdData['title'] ?? '') . '": ' . implode(' ', $passing) . ' Fix the file and import it again.');
+                $this->setError(Text::sprintf('COM_REGFORMS_ERR_IMPORT_FORM', $fdData['title'] ?? '', implode(' ', $passing)));
                 return false;
             }
         }
@@ -706,12 +705,11 @@ class TournamentModel extends AdminModel
                 foreach (($fdData['email_templates'] ?? []) as $emailData) {
                     // Fixed addresses (v7), checked as the editor checks them: an entry that is not an address is left out
                     $fixed = [];
-                    foreach (['fixed_to' => 'fixed To', 'fixed_bcc' => 'fixed BCC', 'failure_fixed_to' => 'failure notice fixed To',
-                        'failure_fixed_bcc' => 'failure notice fixed BCC'] as $column => $header) {
+                    foreach (['fixed_to' => 'COM_REGFORMS_IMPORT_FIXED_TO', 'fixed_bcc' => 'COM_REGFORMS_IMPORT_FIXED_BCC',
+                        'failure_fixed_to' => 'COM_REGFORMS_IMPORT_FAILURE_FIXED_TO', 'failure_fixed_bcc' => 'COM_REGFORMS_IMPORT_FAILURE_FIXED_BCC'] as $column => $header) {
                         $list = is_scalar($emailData[$column] ?? null) ? (string) $emailData[$column] : '';
                         if ($invalid = AddressList::invalid($list)) {
-                            $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": ' . $header . ' address "'
-                                . implode('", "', $invalid) . '" was not imported: not a valid email address.';
+                            $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_BAD_ADDRESS', $emailData['subject'] ?? '', Text::_($header), implode('”, “', $invalid));
                         }
                         $fixed[$column] = AddressList::normalise($list);
                     }
@@ -723,8 +721,7 @@ class TournamentModel extends AdminModel
                         && ($fixed['failure_fixed_to'] !== null || array_filter(RecipientFields::decode($failureRecipients), fn ($r) => !$r['bcc']));
                     if ($failureOn && !$failureComplete) {
                         $failureOn = false;
-                        $this->importWarnings[] = 'Email template "' . ($emailData['subject'] ?? '') . '": its failure notice was turned off: '
-                            . 'it needs a subject, a body and a To recipient. Complete it in the template editor.';
+                        $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_FAILURE_OFF', $emailData['subject'] ?? '');
                     }
                     $emailObj = (object) [
                         'form_definition_id' => $newFormDefId,
@@ -771,19 +768,17 @@ class TournamentModel extends AdminModel
                         $query->set($db->quoteName('team_field_id') . ' = ' . $teamFieldId);
                         $changed = true;
                     } else {
-                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": its team field is not a Dropdown or Radio (single select) question of the form in the file. Choose it in the form\'s settings.';
+                        $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_TEAM_FIELD', $fdData['title'] ?? '');
                     }
                 }
 
                 if (!empty($fdData['schedule_config']) && is_array($fdData['schedule_config'])) {
                     [$config, $unmapped, $lostPaired] = self::remapScheduleFieldRefs($fdData['schedule_config'], $fieldIdMap);
                     if ($lostPaired) {
-                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": ' . $lostPaired
-                            . ' paired question(s) are not in the file and were left out of its pair settings.';
+                        $this->importWarnings[] = Text::plural('COM_REGFORMS_IMPORT_LOST_PAIRED', $lostPaired, $fdData['title'] ?? '');
                     }
                     if ($unmapped) {
-                        $this->importWarnings[] = 'Form "' . ($fdData['title'] ?? '') . '": ' . $unmapped
-                            . ' schedule field reference(s) could not be mapped (file exported before v2). Re-select them in the form\'s schedule settings.';
+                        $this->importWarnings[] = Text::plural('COM_REGFORMS_IMPORT_UNMAPPED_REFS', $unmapped, $fdData['title'] ?? '');
                     }
                     $query->set($db->quoteName('schedule_config') . ' = ' . $db->quote(json_encode($config)));
                     $changed = true;
@@ -800,26 +795,22 @@ class TournamentModel extends AdminModel
                 ->select($db->quoteName('subject'))->from($db->quoteName('#__regforms_email_templates'))
                 ->where($db->quoteName('id') . ' = ' . $templateId))->loadResult();
             foreach ($this->remapRecipients($newTemplates, $fieldIdMap) as $templateId => $count) {
-                $this->importWarnings[] = 'Email template "' . $subject($templateId) . '": ' . $count
-                    . ' recipient(s) point at fields that are not in the file. They are kept as flagged recipients; choose their fields in the template editor.';
+                $this->importWarnings[] = Text::plural('COM_REGFORMS_IMPORT_LOST_RECIPIENTS', $count, $subject($templateId));
             }
             $lost = $this->remapFieldDependencies($newFieldIds, $fieldIdMap);
             foreach ($lost['rules'] as $label) {
-                $this->importWarnings[] = 'Question "' . $label . '": its show rule depends on a question that is not in the file. '
-                    . 'It is kept, flagged; choose its question in the field editor (until then the question is always shown).';
+                $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_LOST_RULE', $label);
             }
             foreach ($lost['fills'] as $label) {
-                $this->importWarnings[] = 'Question "' . $label . '": the question it fills from is not in the file. '
-                    . 'It is kept, flagged; choose it in the field editor (until then nothing is filled in).';
+                $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_LOST_FILL', $label);
             }
             foreach ($lost['shared'] as $label) {
-                $this->importWarnings[] = 'Question "' . $label . '": it shares its timeslots with a question that is not in the file. '
-                    . 'That question was left out of its shared timeslots.';
+                $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_LOST_SHARED', $label);
             }
             // Shared timeslots as the field editor keeps them: both ways, the same timeslots and length, the editor's rules
             $snapshot = SharedSlots::snapshot($db, (int) $newTournamentId);
             if ($problems = SharedSlots::consistency($snapshot['fields'], $snapshot['forms'])) {
-                throw new \RuntimeException(implode(' ', $problems) . ' Fix the file and import it again.');
+                throw new \RuntimeException(Text::sprintf('COM_REGFORMS_ERR_IMPORT_FIX_FILE', implode(' ', $problems)));
             }
             // Files before format 9 kept pairs under solverConfig: convert as an update does
             if ((int) ($data['version'] ?? 1) < 9) {
@@ -834,14 +825,13 @@ class TournamentModel extends AdminModel
                 }
             }
             foreach (RecipientFields::migrateDatabase($db, (int) $newTournamentId)['missing'] as $lost) {
-                $this->importWarnings[] = 'Email template "' . $subject($lost['template']) . '": recipient "' . $lost['code']
-                    . '" matches no field of its form or a form it is attached to. It is kept as a flagged recipient; choose a field in the template editor.';
+                $this->importWarnings[] = Text::sprintf('COM_REGFORMS_IMPORT_RECIPIENT_NO_MATCH', $subject($lost['template']), $lost['code']);
             }
 
             $db->transactionCommit();
         } catch (\Throwable $e) {
             $db->transactionRollback();
-            $this->setError('Import failed: ' . $e->getMessage());
+            $this->setError(Text::sprintf('COM_REGFORMS_ERR_IMPORT_FAILED', $e->getMessage()));
             return false;
         }
 

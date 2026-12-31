@@ -82,7 +82,7 @@ class CsvImportTest extends TestCase
         $this->assertSame([null, 'UUID', 'Team'], [$plain['columns'][0]['code'], $plain['columns'][0]['label'], $plain['columns'][0]['formTitle']]);
 
         $refused = [
-            ['', 'The file is empty.'],
+            ['', 'The file is empty: choose the CSV file again.'],
             ["a,b\n", 'The file has no header rows'],
             ["\xC0\xFF,x\ny,z\n", 'not UTF-8'],
             [self::csv(array_merge(self::export(), [[self::T, '', 'x', '', '', '', '', '', 'extra']])), 'Row 7 has more cells than the header'],
@@ -131,9 +131,9 @@ class CsvImportTest extends TestCase
         $map = fn (array $targets) => array_map(fn ($t) => ['target' => $t], $targets);
         $this->assertSame([], CsvImportMapping::problems($map(['uuid:1', 'field:10', 'uuid:2', 'field:20']), $cat), 'parent from the Team UUID column');
         $this->assertSame(['No column goes to this tournament: check the mapping.'], CsvImportMapping::problems($map(['', '']), $cat));
-        $this->assertSame(['Columns A and B go to the same target.'], CsvImportMapping::problems($map(['uuid:1', 'uuid:1']), $cat));
-        $this->assertStringStartsWith('"Team" has columns but no UUID column', CsvImportMapping::problems($map(['field:10']), $cat)[0]);
-        $this->assertStringStartsWith('"Student" has no Parent UUID column, and its parent form "Team" has no UUID column',
+        $this->assertSame(['Columns A and B go to the same target: set one of them to Not imported.'], CsvImportMapping::problems($map(['uuid:1', 'uuid:1']), $cat));
+        $this->assertStringStartsWith('“Team” has columns but no UUID column', CsvImportMapping::problems($map(['field:10']), $cat)[0]);
+        $this->assertStringStartsWith('“Student” has no Parent UUID column, and its parent form “Team” has no UUID column',
             CsvImportMapping::problems($map(['uuid:2', 'field:20']), $cat)[0]);
         $this->assertSame('AA', CsvImportMapping::letter(26));
     }
@@ -161,15 +161,15 @@ class CsvImportTest extends TestCase
         $bad[5][0] = 'not-a-uuid';
         $bad[3][5] = self::T2;
         $this->assertSame([
-            'Row 4: the Parent UUID of "Student" is not the "Team" UUID on the same row.',
-            'Rows 4 and 5 differ for the "Team" entry ' . self::T . ': "Team Name". An entry repeats on every row below it; change it the same way on each.',
-            'Row 6: "not-a-uuid" in the UUID column of "Team" is not a UUID.',
+            'Row 4: the Parent UUID of “Student” is not the “Team” UUID on the same row. Make them the same.',
+            'Rows 4 and 5 differ for the “Team” entry ' . self::T . ': “Team Name”. An entry repeats on every row below it; change it the same way on each.',
+            'Row 6: “not-a-uuid” in the UUID column of “Team” is not a UUID. Keep the UUIDs as exported.',
         ], $build($bad)['problems']);
 
         $orphan = self::export();
         $orphan[5][4] = '';
         $orphan[5][6] = 'Answer without entry';
-        $this->assertSame(['Row 6: answers for "Student" but no UUID.'], $build($orphan)['problems']);
+        $this->assertSame(['Row 6: answers for “Student” but no UUID. Fill in its UUID column, or clear its answers.'], $build($orphan)['problems']);
     }
 
     /** A multi-column question (Phase 13b): mapped by its columns, answered by the key column's cell. */
@@ -198,9 +198,9 @@ class CsvImportTest extends TestCase
         $this->assertSame(['label', 'label', 'label'], array_column(CsvImportMapping::auto($byLabel['columns'], $catalog), 'how'));
 
         // The key column left out: refused; the whole answer and a column both mapped: refused
-        $this->assertSame(['"Team": map its key column "Team — Team Number"; the other columns are read from the question\'s table.'],
+        $this->assertSame(['“Team”: map its key column “Team — Team Number”; the other columns are read from the question\'s table.'],
             CsvImportMapping::problems([0 => ['target' => 'uuid:1'], 1 => ['target' => 'field:10.1']], $catalog));
-        $this->assertSame(['Columns B and C both hold "Team": map one of them.'],
+        $this->assertSame(['Columns B and C both hold “Team”: map one of them.'],
             CsvImportMapping::problems([0 => ['target' => 'uuid:1'], 1 => ['target' => 'field:10'], 2 => ['target' => 'field:10.2']], $catalog));
         // An older export holds the whole answer in one column: still read
         $old = CsvImportFile::parse(self::csv([['uuid:team', 'field:team:team'], ['Team', ''], ['UUID', 'Team'], [self::T, '{"1":"Oakbrook","2":"30"}']]));

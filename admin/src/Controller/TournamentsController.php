@@ -48,7 +48,7 @@ class TournamentsController extends AdminController
             $db = Factory::getContainer()->get(DatabaseInterface::class);
             TournamentLock::assertEditable($db, $id);
             if (!SetupCheck::validKey($key)) {
-                throw new \RuntimeException('Not a setup check warning: "' . $key . '".');
+                throw new \RuntimeException(Text::sprintf('COM_REGFORMS_ERR_SETUP_KEY', $key));
             }
             [, $ignored] = SetupCheck::settings($db, $id);
             $ignored = $input->getInt('ignore', 1) ? array_values(array_unique([...$ignored, $key])) : array_values(array_diff($ignored, [$key]));

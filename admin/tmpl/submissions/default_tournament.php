@@ -168,9 +168,9 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 
             <?php if ($team && $team['problem'] !== null) : ?>
                 <div class="alert alert-danger" id="teamFieldProblem">
-                    The team field of this form cannot be used: <?php echo $this->escape($team['problem']); ?>
-                    Choose another in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId); ?>">form’s settings</a>.
-                    Until then this table lists the entries only.
+                    <?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_TEAM_FIELD_PROBLEM', $this->escape($team['problem']),
+                        '<a href="' . Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId) . '">'
+                        . $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_FORM_SETTINGS')) . '</a>'); ?>
                 </div>
             <?php endif; ?>
 
@@ -255,7 +255,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                 <?php elseif (!$last || !$last->last_run) : ?>
                                     The bounce mailbox has not been read yet.
                                 <?php elseif ($last->last_error !== null) : ?>
-                                    <span class="rf-text-error">The last bounce check failed (<?php echo $this->escape($at($last->last_run)); ?>): <?php echo $this->escape($last->last_error); ?></span>
+                                    <span class="rf-text-error"><?php echo $this->escape(Text::sprintf('COM_REGFORMS_SUBMISSIONS_BOUNCE_FAILED', $at($last->last_run), $last->last_error)); ?></span>
                                 <?php else : ?>
                                     Bounces last read <?php echo $this->escape($at($last->last_ok)); ?>.
                                 <?php endif; ?>
@@ -533,11 +533,11 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 <!-- Values Dialog -->
 <dialog id="valuesDialog" class="regforms-admin-dialog" closedby="any">
     <div class="dialog-header">
-        <h5>Field Values</h5>
+        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_VALUES_TITLE'); ?></h5>
         <button type="button" class="btn-close" id="valuesDialogClose" aria-label="Close"></button>
     </div>
     <div class="dialog-body" id="valuesDialogBody">
-        <div class="text-center"><span class="spinner-border spinner-border-sm"></span> Loading...</div>
+        <div class="text-center"><span class="spinner-border spinner-border-sm"></span> <?php echo Text::_('COM_REGFORMS_LOADING'); ?></div>
     </div>
     <div class="dialog-footer">
         <button type="button" class="btn rf-btn" id="valuesDialogCloseBtn">Close</button>
@@ -548,7 +548,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 <!-- Change History Dialog (#81) -->
 <dialog id="historyDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
     <div class="dialog-header">
-        <h5>Change history</h5>
+        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_HISTORY_TITLE'); ?></h5>
         <button type="button" class="btn-close" id="historyDialogClose" aria-label="Close"></button>
     </div>
     <div class="dialog-body" id="historyDialogBody"></div>
@@ -560,7 +560,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 <!-- Emails Dialog (U8: the entry's email log) -->
 <dialog id="emailsDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
     <div class="dialog-header">
-        <h5>Emails</h5>
+        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_TITLE'); ?></h5>
         <button type="button" class="btn-close" id="emailsDialogClose" aria-label="Close"></button>
     </div>
     <div class="dialog-body" id="emailsDialogBody"></div>
@@ -572,7 +572,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 <!-- Delete Dialog -->
 <dialog id="deleteDialog" class="regforms-admin-dialog" closedby="any">
     <div class="dialog-header">
-        <h5>Delete entry</h5>
+        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_DELETE_TITLE'); ?></h5>
         <button type="button" class="btn-close" id="deleteDialogClose" aria-label="Close"></button>
     </div>
     <div class="dialog-body" id="deleteDialogBody"></div>

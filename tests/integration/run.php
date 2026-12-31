@@ -1966,8 +1966,8 @@ $T('[N14] delete a form with children and entries: preview lists what goes and w
         // Broken references from forms that stay: the schedule's two field refs, and the root template's kid placeholders
         $refs = array_map(fn ($r) => $r['where'] . ' | ' . $r['what'], $d['references']);
         $want = [
-            'schedule configuration of "Del Schedule"' => ['Student name field', 'Student events field'],
-            'email template "Root [[r-number]]"' => ['[[#table:kid]]', '[[#each:kid]]', '[[kid:kid-name]]'],
+            'schedule configuration of “Del Schedule”' => ['Student name field', 'Student events field'],
+            'email template “Root [[r-number]]”' => ['[[#table:kid]]', '[[#each:kid]]', '[[kid:kid-name]]'],
         ];
         foreach ($want as $where => $whats) {
             foreach ($whats as $what) {
@@ -2288,7 +2288,7 @@ $T('[N50] definition files: the export says "division" (v11 and later); a v1–v
             }
             unset($fd);
             $page = importDefinition($jar, $token, json_encode($bad));
-            check(str_contains(html_entity_decode($page, ENT_QUOTES), 'form "' . $title . '" has the relationship type "' . $type . '"'), "v$version '$type': no refusal on the page");
+            check(str_contains(html_entity_decode($page, ENT_QUOTES), 'form “' . $title . '” has the relationship type “' . $type . '”'), "v$version '$type': no refusal on the page");
             check(rowCount('tournaments', "slug LIKE 'it-n50-bad%'") === 0, "v$version '$type': a tournament was stored");
         }
     } finally {
@@ -2375,8 +2375,8 @@ $T('[P12 fixed] recipients in To or BCC: questions per row, fixed To and BCC box
         check($row() === $stored, 'stored: ' . json_encode($row()));
         // Refused, nothing stored: an entry that is not an address (either box); no To recipient (BCC only, or nothing)
         foreach ([
-            ['a bad To entry', [$coach, 'office@example.org, director'], 'Fixed To address "director" is not a valid email address'],
-            ['a bad BCC entry', [$coach, '', 'nope'], 'Fixed BCC address "nope" is not a valid email address'],
+            ['a bad To entry', [$coach, 'office@example.org, director'], 'Fixed To address “director” is not a valid email address'],
+            ['a bad BCC entry', [$coach, '', 'nope'], 'Fixed BCC address “nope” is not a valid email address'],
             ['BCC only', [$coachBcc, '', 'audit@example.org'], 'Add at least one To recipient'],
             ['nothing', ['[]', ''], 'Add at least one To recipient'],
         ] as [$what, $args, $message]) {
@@ -2728,7 +2728,7 @@ $T('[N16-C] save preview: field rename, removed choices and type change, with th
         // Rename: templates listed with counts, shared code listed for review, autofill pair listed
         $d = $preview(['id' => $x['f_team_number'], 'name' => 'team-id', 'field_type' => 'TEXT', 'label' => 'Team Number']);
         $all = $text($d);
-        foreach (['Renaming the field code \"team-number\" to \"team-id\"', 'Registered - [[team-name]]', '[[team-number]] → [[team-id]]',
+        foreach (['Renaming the question code “team-number” to “team-id”', 'Registered - [[team-name]]', '[[team-number]] → [[team-id]]',
             '[[team:team-number]] → [[team:team-id]]', 'check these by hand', '[[team-number]] inside [[#each:student]]'] as $part) {
             check(str_contains($all, $part), "rename preview lacks '$part': $all");
         }
@@ -2741,11 +2741,11 @@ $T('[N16-C] save preview: field rename, removed choices and type change, with th
 
         // Removed choices with answers (single and multi value)
         $d = $preview(['id' => $size, 'name' => 'shirt-size', 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'options' => json_encode(['M', 'L', 'XL'])]);
-        check(str_contains($text($d), '\"S\": 1 saved answer') && str_contains($text($d), 'refused'), 'removed option: ' . $text($d));
+        check(str_contains($text($d), '“S”: 1 saved answer') && str_contains($text($d), 'refused'), 'removed option: ' . $text($d));
         $d = $preview(['id' => $size, 'name' => 'shirt-size', 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Shirt Size', 'options' => json_encode(['S', 'M'])]);
         check($d['impacts'] === [], 'removing an unused option warned: ' . $text($d));
         $d = $preview(['id' => $events, 'name' => 'events', 'field_type' => 'CHECKBOX', 'label' => 'Events', 'options' => json_encode(['Oral Argument'])]);
-        check(str_contains($text($d), '\"Written\": 1 saved answer'), 'multi-value removed option: ' . $text($d));
+        check(str_contains($text($d), '“Written”: 1 saved answer'), 'multi-value removed option: ' . $text($d));
         // The stated consequence: after the save, an edit that keeps "S" is refused
         check((adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $size, 'form_definition_id' => $x['team'], 'options' => json_encode(['M', 'L', 'XL'])]])['success'] ?? false) === true, 'option save failed');
         $keep = fn (array $extra) => api('form.update', ['submission_uuid' => $root, 'fields' => answers([$x['f_team_number'] => '12', $x['f_coach_email'] => 'impact@example.org'] + $extra)]);
@@ -3107,7 +3107,7 @@ $T('[N9] a SCHEDULE field saves only with an event name that is a choice of the 
         'field_config' => json_encode(['fullName' => $name, 'abbreviation' => 'OA', 'length' => 15, 'passingTime' => 0, 'timeslots' => [['day' => '', 'startTime' => '13:00', 'capacity' => 0]]])]]);
     try {
         foreach ([
-            'typo' => ['Oral argument', 'Full Event Name: "Oral argument" is not a choice of the Student Events Field "Events". Choose one of its choices.'],
+            'typo' => ['Oral argument', 'Full Event Name: “Oral argument” is not a choice of the Student Events Field “Events”. Choose one of its choices.'],
             'empty' => ['', 'Full Event Name: choose its event.'],
         ] as $what => [$name, $message]) {
             $r = $save($name);
@@ -3181,7 +3181,7 @@ $T('[#88] a negative passing time is refused: SCHEDULE field save, block events 
         q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.passingTime', -5) WHERE id = {$s['f_oral']}");
         $page = solverPage($jar, $s['t']);
         $text = html_entity_decode(strip_tags($page), ENT_QUOTES);
-        check(str_contains($text, 'Schedule field "Oral Argument": the passing time cannot be negative (-5).'), 'no blocker for a stored negative passing time');
+        check(str_contains($text, 'Schedule question “Oral Argument”: the passing time cannot be negative (-5).'), 'no blocker for a stored negative passing time');
         check(!str_contains($page, 'id="applyProposalBtn"'), 'Apply offered');
         check(isset(solverCells($page)['1'][$s['f_oral']]), 'the proposal is not shown');
     } finally {
@@ -3199,12 +3199,12 @@ $T('[N9] the form-definition save refuses a block event whose name is not a choi
     try {
         $c = $x['config'];
         $c['blockEvents'][1]['fullName'] = 'Rock Hound';
-        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'Block event 2 (R): "Rock Hound" is not a choice of the Student Events Field "Events".'), 'typo not refused');
+        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'Block event 2 (R): “Rock Hound” is not a choice of the Student Events Field “Events”.'), 'typo not refused');
         check($stored() === $before, 'stored anyway');
         // The refs posted in the same save count: pointing the events ref at a field without those choices is refused
         $c = $x['config'];
         $c['fieldRefs']['studentEventsFieldId'] = $x['f_name'];
-        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'the Student Events Field "Student Name" has no choices'), 'ref to a text field not refused');
+        check(str_contains(html_entity_decode($save($c), ENT_QUOTES), 'the Student Events Field “Student Name” has no choices'), 'ref to a text field not refused');
         // No block events: no ref needed
         $c = $x['config'];
         $c['blockEvents'] = [];
@@ -3228,8 +3228,8 @@ $T('[N9] removing or renaming an event choice lists the schedule fields and bloc
             'options' => json_encode(['Oral Argument', 'Written Argument'])]])['data'];
         $text = json_encode($preview, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         check($preview['refusals'] === [], 'refused: ' . $text);
-        foreach (['Removing or renaming choices that the schedule uses as event names', '\"Written Advocacy\": schedule field \"WA Self\" of \"Schedule\", block event 1 (WA) of \"Schedule\"',
-            '\"Rocks\": block event 2 (R) of \"Schedule\"', 'not changed'] as $part) {
+        foreach (['Removing or renaming choices that the schedule uses as event names', '“Written Advocacy”: schedule question “WA Self” of “Schedule”, block event 1 (WA) of “Schedule”',
+            '“Rocks”: block event 2 (R) of “Schedule”', 'not changed'] as $part) {
             check(str_contains($text, $part), "preview lacks '$part': $text");
         }
         check(!str_contains($text, 'Oral Argument'), 'a kept choice was listed: ' . $text);
@@ -3242,7 +3242,7 @@ $T('[N9] removing or renaming an event choice lists the schedule fields and bloc
         $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $x['f_events'], 'form_definition_id' => $x['student'], 'options' => json_encode(['Oral Argument', 'Written Argument'])]]);
         check(($r['success'] ?? false) === true, 'option save refused: ' . json_encode($r));
         $r = adminJson($jar, $token, 'formfields.saveField', ['jform' => ['id' => $wa, 'form_definition_id' => $x['sched'], 'label' => 'WA Self (renamed)']]);
-        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Written Advocacy" is not a choice'), 'stale schedule field saved: ' . json_encode($r));
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '“Written Advocacy” is not a choice'), 'stale schedule field saved: ' . json_encode($r));
     } finally {
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
     }
@@ -3525,7 +3525,7 @@ $T('[Solver] the proposal keeps block events and capacity, leaves out test entri
         $text = html_entity_decode($page, ENT_QUOTES);
         $cells = solverCells($page);
         check(array_map('strval', array_keys($cells)) === ['1', '2', '3', '4'], 'teams shown: ' . json_encode(array_keys($cells)));
-        check(str_contains($text, '1 team entry has no team number and is left out.'), 'no warning about the team without a number');
+        check(str_contains($text, '1 team entry has no team number and is left out: enter its team number on the Submissions page.'), 'no warning about the team without a number');
         $oral = array_map(fn ($c) => $c[$x['f_oral']], $cells);
         $placed = array_filter(array_map(fn ($c) => $c['slot'], $oral));
         check(count($placed) === 3 && count(array_unique($placed)) === 3, 'Oral slots: ' . json_encode($placed));
@@ -3562,7 +3562,7 @@ $T('[13b-2] the solver reads a multi-column team number by its key: the same tea
         $cells = solverCells($page);
         check(array_map('strval', array_keys($cells)) === ['1', '2', '3', '4'], 'teams shown: ' . json_encode(array_keys($cells)));
         check(json_encode($cells) === json_encode($plain), 'a different proposal from the multi-column team number');
-        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 team entry has no team number and is left out.') && !str_contains($page, '&quot;1&quot;'), 'warnings or stored row in the page');
+        check(str_contains(html_entity_decode($page, ENT_QUOTES), '1 team entry has no team number and is left out: enter its team number on the Submissions page.') && !str_contains($page, '&quot;1&quot;'), 'warnings or stored row in the page');
     } finally {
         dropSolverFixture($x);
     }
@@ -3732,7 +3732,7 @@ $T('[13a] pair settings: the form-definition save refuses an incomplete pair, a 
         check(str_contains($page, 'Pair 9 + 1: team 9 has not registered, so the pair has no effect.'), 'no warning for the unregistered team');
         q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.fieldIds', JSON_ARRAY(999999)) WHERE id = {$x['sched']}");
         $page = html_entity_decode(solverPage($jar, $x['t']), ENT_QUOTES);
-        check(str_contains($page, 'Paired question 999999 is not a schedule question of "Schedule", so it has no effect.'), 'no warning for the stale question');
+        check(str_contains($page, 'Paired question 999999 is not a schedule question of “Schedule”, so it has no effect. Untick it in the pair settings.'), 'no warning for the stale question');
         q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.pairing.fieldIds', JSON_ARRAY({$x['f_oral']})) WHERE id = {$x['sched']}");
 
         // Oral slots are 20 minutes apart for a 15-minute event: teams 3 and 4 never overlap, so only "no overlap, alternate after main" fits
@@ -3787,7 +3787,7 @@ $T('[13a] pair settings of older definition files are converted on import; a fil
         $page = html_entity_decode(importDefinition($jar, $token, json_encode($file)), ENT_QUOTES);
         [$c, $form] = $newConfig('it-solver-pairconv-a');
         check(($c['pairing']['fieldIds'] ?? null) === [$oralOf($form)] && ($c['pairing']['allow']['apartAfter'] ?? null) === true && ($c['pairing']['closerElsewhere'] ?? null) === false, 'imported pairing: ' . json_encode($c['pairing'] ?? null));
-        check(str_contains($page, 'Form "Schedule": 1 paired question(s) are not in the file and were left out of its pair settings.'), 'no warning: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Form “Schedule”: 1 paired question is not in the file and was left out of its pair settings. Tick it again in its pair settings.'), 'no warning: ' . substr(strip_tags($page), 0, 400));
 
         // A file of format 8: solverConfig.pairings and pairingRequiredEvents (event names) become the pair settings
         $old = $file;
@@ -3903,11 +3903,11 @@ $T('[Solver] Apply is not offered, and refused, when it cannot tell who is regis
     [$jar, $token] = adminSession();
     foreach ([
         'no Student Events Field' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.studentEventsFieldId', 0) WHERE id = {$x['sched']}"),
-            'Set the Team Number and Student Events fields'],
+            'Set the Team Number Field and the Student Events Field'],
         'Student Events Field deleted' => [fn ($x) => q("DELETE FROM jos_regforms_form_fields WHERE id = {$x['f_events']}"),
-            'Set the Team Number and Student Events fields'],
+            'Set the Team Number Field and the Student Events Field'],
         'event name not a choice' => [fn ($x) => q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.fullName', 'Oral argument') WHERE id = {$x['f_oral']}"),
-            'Schedule field "Oral Argument": its event "Oral argument" is not a choice of the Student Events Field'],
+            'Schedule question “Oral Argument”: its event “Oral argument” is not a choice of the Student Events Field'],
         'schedule form under the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET parent_form_id = {$x['student']} WHERE id = {$x['sched']}"),
             'The solver schedules forms linked directly to the team form'],
         // A choice field with the same choices, but on the team form: no student answer would be read
@@ -3915,9 +3915,9 @@ $T('[Solver] Apply is not offered, and refused, when it cannot tell who is regis
             . ins('regforms_form_fields', ['form_definition_id' => $x['team'], 'field_type' => 'CHECKBOX', 'label' => 'Team Events', 'name' => 'team-events', 'help_text' => '', 'required' => 0,
                 'options' => ['Oral Argument', 'Written Advocacy', 'Rocks'], 'field_config' => null, 'sort_order' => 9, 'created' => date('Y-m-d H:i:s'), 'modified' => date('Y-m-d H:i:s')])
             . ") WHERE id = {$x['sched']}"),
-            'The Student Events field must be a field of a sub-form of the team form "Team"'],
+            'The Student Events Field must be a question of a sub-form of the team form “Team”'],
         'Team Number Field on the student form' => [fn ($x) => q("UPDATE jos_regforms_form_definitions SET schedule_config = JSON_SET(schedule_config, '$.fieldRefs.teamNumberFieldId', {$x['f_name']}) WHERE id = {$x['sched']}"),
-            'The Team Number field must be a field of the team form "Team"'],
+            'The Team Number Field must be a question of the team form “Team”'],
     ] as $what => [$break, $message]) {
         $x = solverFixture('blocked');
         try {
@@ -4020,7 +4020,7 @@ $T('[#30] tournament sender: name, Reply-To and From on every email; From only o
         check($imp2 !== null, 'import with a foreign From failed');
         $created[] = $imp2['id'];
         check($imp2['email_from'] === '' && $imp2['email_reply_to'] === 'director@gmail.com', 'foreign From imported: ' . json_encode($imp2));
-        check(str_contains($page, 'From address "director@yahoo.com" was not imported') && str_contains($page, 'cannot send email as yahoo.com'), 'no import warning');
+        check(str_contains($page, 'From address “director@yahoo.com” was not imported') && str_contains($page, 'cannot send email as yahoo.com'), 'no import warning');
         foreach (['v3' => '3', 'v1' => '1'] as $v => $ver) {
             $old = $data;
             $old['version'] = $ver;
@@ -4876,35 +4876,35 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
 
         // Own rule: choice that does not exist, wrong condition, a later question, a text question, schedule field
         $out = $save($x['f_photo_name'], ['field_config' => $rule($x['f_photo'], 'is', 'Maybe')]);
-        check(str_contains($out, '"Maybe" is not a choice of "Photos allowed?"'), 'bad choice saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, '“Maybe” is not a choice of “Photos allowed?”'), 'bad choice saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['f_photo_name'], ['field_config' => $rule($x['f_photo'], 'includes', 'Photos OK')]);
-        check(str_contains($out, 'the condition "includes" does not fit "Photos allowed?"'), 'bad condition saved');
+        check(str_contains($out, 'the condition “includes” does not fit “Photos allowed?”'), 'bad condition saved');
         $out = $save($x['f_photo_name'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_photo'], 'op' => 'matches', 'value' => ['Photos OK']]])]);
-        check(str_contains($out, 'the condition "matches exactly" does not fit "Photos allowed?"'), 'matches exactly saved on a one-choice question');
+        check(str_contains($out, 'the condition “matches exactly” does not fit “Photos allowed?”'), 'matches exactly saved on a one-choice question');
         $out = $save($x['f_pair_only'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Relay']]])]);
-        check(str_contains($out, '"Relay" is not a choice of "Events"'), 'matches exactly with a missing choice saved');
+        check(str_contains($out, '“Relay” is not a choice of “Events”'), 'matches exactly with a missing choice saved');
         $save($x['f_pair_only'], ['field_config' => json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']]])]);
         check($cfg($x['f_pair_only'])['showWhen'] === ['fieldId' => $x['f_events'], 'op' => 'not_matches', 'value' => ['Pair Event', 'Solo Event']], 'set rule not saved: ' . json_encode($cfg($x['f_pair_only'])));
         $out = $save($x['f_photo'], ['field_config' => $rule($x['f_window_ok'], 'is', 'x')]);
-        check(str_contains($out, '"Window permission" is not a multiple choice'), 'text source saved');
+        check(str_contains($out, '“Window permission” is not a multiple choice'), 'text source saved');
         // N26: a later question of the same form is a valid source; a form below is not; a cycle is refused once, naming it
         $save($x['f_events'], ['field_config' => $rule($x['f_side'], 'is', 'Window')]);
         check(($cfg($x['f_events'])['showWhen']['fieldId'] ?? 0) === $x['f_side'], 'rule on a later question not saved: ' . json_encode($cfg($x['f_events'])));
         q("UPDATE jos_regforms_form_fields SET field_config = NULL WHERE id = {$x['f_events']}");
         $out = $save($x['f_bus'], ['field_config' => $rule($x['f_side'], 'is', 'Window')]);
-        check(str_contains($out, 'The show rule of "Coming by bus?" (Rules Team): "Seat side" must be on the same form or a form above it.'), 'a source below saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'The show rule of “Coming by bus?” (Rules Team): “Seat side” must be on the same form or a form above it; choose a question there.'), 'a source below saved: ' . substr(strip_tags($out), 0, 300));
         q("UPDATE jos_regforms_form_fields SET options = '" . json_encode(['Yes', 'No']) . "', field_type = 'MULTIPLE_CHOICE', field_config = '"
             . json_encode(['showWhen' => ['fieldId' => $x['f_side'], 'op' => 'is', 'value' => 'Window']]) . "' WHERE id = {$x['f_window']}");
         $ids = array_column($sources($x['f_side'], $x['student'])['sources'], 'id');
         check(!in_array($x['f_window'], $ids) && in_array($x['f_events'], $ids), 'the editor offers Window note, whose rule depends on Seat side: ' . json_encode($ids));
         $out = $save($x['f_side'], ['field_config' => $rule($x['f_window'], 'is', 'Yes')]);
-        check(str_contains($out, 'The show rule of "Seat side" (Rules Student): it depends on itself through "Window note"; choose a question that does not depend on this one.'),
+        check(str_contains($out, 'The show rule of “Seat side” (Rules Student): it depends on itself through “Window note”; choose a question that does not depend on this one.'),
             'cycle saved: ' . substr(strip_tags($out), 0, 400));
-        check(!str_contains($out, 'The show rule of "Window note"'), 'the cycle named twice');
+        check(!str_contains($out, 'The show rule of “Window note”'), 'the cycle named twice');
         check(($cfg($x['f_side'])['showWhen']['fieldId'] ?? 0) === $x['f_bus'], 'the cycle was stored');
         q("UPDATE jos_regforms_form_fields SET options = NULL, field_type = 'TEXT' WHERE id = {$x['f_window']}");
         $out = $save($x['f_bus_ok'], ['field_config' => $rule($x['f_photo_name'], 'is', 'x')]);
-        check(str_contains($out, '"Name for photos" is not a multiple choice, dropdown or checkbox question'), 'text source saved');
+        check(str_contains($out, '“Name for photos” is not a multiple choice, dropdown or checkbox question'), 'text source saved');
         check($cfg($x['f_photo_name'])['showWhen']['value'] === 'Photos OK' && $cfg($x['f_bus_ok'])['showWhen']['fieldId'] === $x['f_bus'], 'a refused rule was stored');
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['fieldRefs' => ['teamNumberFieldId' => $x['f_name']]]) . "' WHERE id = {$x['team']}");
         $out = $save($x['f_name'], ['field_config' => $rule($x['f_bus'], 'is', 'No bus')]);
@@ -4913,11 +4913,11 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
 
         // A change to a source that breaks a rule: removing or renaming a choice, a type change; the save preview says so too
         $out = $save($x['f_bus'], ['options' => json_encode(['Yes, by coach', 'No bus'])]);
-        check(str_contains($out, 'The show rule of "Bus company" (Rules Team): "Yes, by bus" is not a choice of "Coming by bus?"'), 'renamed choice saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'The show rule of “Bus company” (Rules Team): “Yes, by bus” is not a choice of “Coming by bus?”'), 'renamed choice saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['f_events'], ['options' => json_encode(['Pair Event', 'Single Event'])]);
-        check(str_contains($out, 'The show rule of "Pair-only note" (Rules Student): "Solo Event" is not a choice of "Events"'), 'renamed choice in a set rule saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'The show rule of “Pair-only note” (Rules Student): “Solo Event” is not a choice of “Events”'), 'renamed choice in a set rule saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['f_events'], ['field_type' => 'MULTIPLE_CHOICE']);
-        check(str_contains($out, 'the condition "includes" does not fit "Events"'), 'type change saved');
+        check(str_contains($out, 'the condition “includes” does not fit “Events”'), 'type change saved');
         check(json_decode($field($x['f_bus'])['options'], true) === ['Yes, by bus', 'No bus'] && $field($x['f_events'])['field_type'] === 'CHECKBOX', 'a refused change was stored');
         $impact = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_bus'], 'field_type' => 'MULTIPLE_CHOICE', 'label' => 'Coming by bus?', 'name' => 'bus',
             'options' => json_encode(['No bus'])]])['data'] ?? [];
@@ -4936,9 +4936,9 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
 
         // Deleting a source question is refused (even confirmed), naming the questions that depend on it
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_events'], 'confirm_data_loss' => 1]);
-        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Partner" (Rules Student) is shown only when "Events" includes "Pair Event"')
-            && str_contains($r['message'], '"Pair-only note" (Rules Student) is shown only when "Events" does not match exactly "Pair Event" + "Solo Event"')
-            && str_contains($r['message'], '"Partner permission" (Rules Permission)'), 'source delete not refused: ' . json_encode($r));
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '“Partner” (Rules Student) is shown only when “Events” includes "Pair Event"')
+            && str_contains($r['message'], '“Pair-only note” (Rules Student) is shown only when “Events” does not match exactly "Pair Event" + "Solo Event"')
+            && str_contains($r['message'], '“Partner permission” (Rules Permission)'), 'source delete not refused: ' . json_encode($r));
         check($field($x['f_events']) !== null, 'source deleted');
         // Deleting a form that holds a source of a question outside it: the preview names it, the delete is refused
         $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['student']], 'GET')['data'] ?? [];
@@ -4954,7 +4954,7 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
             'field_config' => ['showWhen' => ['fieldId' => $x['f_bus'], 'op' => 'is', 'value' => 'Yes, by bus']], 'sort_order' => 0, 'created' => $now, 'modified' => $now]);
         q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['showWhen' => ['fieldId' => $x['f_events'], 'op' => 'includes', 'value' => 'Pair Event']]) . "' WHERE id = (SELECT id FROM (SELECT id FROM jos_regforms_form_fields WHERE form_definition_id = $outside) t)");
         $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['student']], 'GET')['data'] ?? [];
-        check(count($p['refusals'] ?? []) === 1 && str_contains($p['refusals'][0], '"Driver" (Rules Travel) is shown only when "Events"'), 'preview refusals: ' . json_encode($p['refusals'] ?? null));
+        check(count($p['refusals'] ?? []) === 1 && str_contains($p['refusals'][0], '“Driver” (Rules Travel) is shown only when “Events”'), 'preview refusals: ' . json_encode($p['refusals'] ?? null));
         $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['student'], 'confirm_title' => 'Rules Student']);
         check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', 'Nothing was deleted'), 'form delete not refused: ' . json_encode($r));
         check(one("SELECT id FROM jos_regforms_form_definitions WHERE id = {$x['student']}") !== null, 'form deleted');
@@ -4965,7 +4965,7 @@ $T('[#6] show rules in the admin: the field save refuses a broken rule and a cha
         $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['student']}", null, [], $jar)['body'], ENT_QUOTES);
         http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['student']], $token => 1], [], $jar);
         check(str_contains($list, 'title="Shown when "Events" includes "Pair Event"">Conditional</span>'), 'no Conditional chip');
-        check(preg_match('/rf-error rf-rule-chip" title="The show rule of "Bus seat"[^"]*: it is incomplete/', $list) === 1, 'no Rule broken chip');
+        check(preg_match('/rf-error rf-rule-chip" title="The show rule of “Bus seat”[^"]*: it is incomplete/u', $list) === 1, 'no Rule broken chip');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
@@ -5009,7 +5009,7 @@ $T('[#6] show rules through duplicate, export and import: rules point at the cop
         $imp2 = (int) (one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-rules-imp2'")['id'] ?? 0);
         $created[] = $imp2;
         check($imp2 > 0 && ($ruleOf($imp2, 'Bus seat')['fieldId'] ?? null) === 0, 'unmapped rule: ' . json_encode($ruleOf($imp2, 'Bus seat')));
-        check(str_contains($page, 'Question "Bus seat": its show rule depends on a question that is not in the file'), 'no import warning');
+        check(str_contains($page, 'Question “Bus seat”: its show rule depends on a question that is not in the file'), 'no import warning');
     } finally {
         foreach ($created as $id) {
             q("DELETE FROM jos_regforms_submissions WHERE tournament_id = $id");
@@ -5130,7 +5130,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         check(is_array($data), 'no fillFrom options');
         return $data;
     };
-    $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens.';
+    $msg = 'is not on an earlier form: only the forms above this one with a linked form on the way down are saved before it opens. Choose a question on one of those.';
     try {
         // The picker: the questions with answers on Rules Student and Rules Team, grouped by form, with type and choices
         $data = $editorData($x['p_student'], $x['perm']);
@@ -5144,20 +5144,20 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
 
         // Own setting: its own form, another type, a mode that is not available, a sub-form question
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_photo_name'])]);
-        check(str_contains($out, 'Prefill of "Student (from the coach)" (Rules Permission): "Name for photos" ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'Prefill of “Student (from the coach)” (Rules Permission): “Name for photos” ' . $msg), 'own form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_bus'])]);
-        check(str_contains($out, '"Coming by bus?" is a Radio (single select) question and this one is Text; Prefill needs the same type.'), 'other type saved');
+        check(str_contains($out, '“Coming by bus?” is a Radio (single select) question and this one is Text; Prefill needs the same type.'), 'other type saved');
         $out = $save($x['p_student'], ['field_config' => $cfg($x['f_student'], 'copy')]);
-        check(str_contains($out, 'choose how it fills ("Starting value", "Display only", "Write back").'), 'an unknown mode saved');
+        check(str_contains($out, 'choose how it fills (“Starting value”, “Display only”, “Write back”).'), 'an unknown mode saved');
         check($fill($x['p_student']) === ['fieldId' => $x['f_student'], 'mode' => 'start'], 'a refused setting was stored');
         $out = $save($x['f_seat'], ['field_config' => $cfg($x['f_name'])]);
-        check(str_contains($out, '"Team Name" ' . $msg), 'sub-form Fill from saved');
+        check(str_contains($out, '“Team Name” ' . $msg), 'sub-form Fill from saved');
         // ... and a change to the source that breaks it: its type
         $out = $save($x['f_name'], ['field_type' => 'PARAGRAPH_TEXT']);
-        check(str_contains($out, 'Prefill of "Team (from the coach)" (Rules Permission): "Team Name" is a Paragraph Text question and this one is Text'), 'source type change saved: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'Prefill of “Team (from the coach)” (Rules Permission): “Team Name” is a Paragraph Text question and this one is Text'), 'source type change saved: ' . substr(strip_tags($out), 0, 300));
         $impact = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['p_team'], 'field_type' => 'TEXT', 'label' => 'Team (from the coach)',
             'name' => 'squad', 'field_config' => $cfg($x['f_photo_name'])]])['data'] ?? [];
-        check(count(array_filter($impact['refusals'] ?? [], fn ($r) => str_contains($r, '"Name for photos" ' . $msg))) === 1, 'save preview: ' . json_encode($impact));
+        check(count(array_filter($impact['refusals'] ?? [], fn ($r) => str_contains($r, '“Name for photos” ' . $msg))) === 1, 'save preview: ' . json_encode($impact));
         // A good change saves; "no Fill from" removes it
         $save($x['p_team'], ['field_config' => $cfg($x['f_company'])]);
         check(($fill($x['p_team'])['fieldId'] ?? 0) === $x['f_company'], 'change not saved');
@@ -5166,7 +5166,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
 
         // Deleting a question another fills from is refused, naming it
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_student'], 'confirm_data_loss' => 1]);
-        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '"Student (from the coach)" (Rules Permission) fills from "Student Name".'), 'source delete: ' . json_encode($r));
+        check(($r['success'] ?? true) === false && str_contains($r['message'] ?? '', '“Student (from the coach)” (Rules Permission) fills from “Student Name”.'), 'source delete: ' . json_encode($r));
         check($field($x['f_student']) !== null, 'source deleted');
 
         // A form save that would break a dependant: the permission form as a sub-form (Fill from), or moved under the team (show rules)
@@ -5178,7 +5178,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         // P11: the Form Type is fixed (the form has questions), refused before the Fill from check
         check(str_contains($out, 'The form was not saved. The Form Type stays Linked form: the form has '), 'form to sub-form saved: ' . substr(strip_tags($out), 0, 300));
         $out = $formSave(['parent_form_id' => $x['team']]);
-        check(str_contains($out, 'The form was not saved. The show rule of "Partner permission" (Rules Permission): "Events" must be on the same form or a form above it.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, 'The form was not saved. The show rule of “Partner permission” (Rules Permission): “Events” must be on the same form or a form above it; choose a question there.'), 'form moved under the team: ' . substr(strip_tags($out), 0, 300));
         $now = one("SELECT parent_form_id, relationship_type FROM jos_regforms_form_definitions WHERE id = {$x['perm']}");
         check($now === ['parent_form_id' => (string) $x['student'], 'relationship_type' => 'linked'], 'a refused form change was stored: ' . json_encode($now));
         $formSave(['title' => 'Rules Permission Form']);
@@ -5190,7 +5190,7 @@ $T('[#79] Fill from in the admin: the editor offers the earlier forms\' question
         $list = html_entity_decode(http('GET', "$A&view=formdefinition&layout=edit&id={$x['perm']}", null, [], $jar)['body'], ENT_QUOTES);
         http('POST', $A, ['task' => 'formdefinition.cancel', 'jform' => ['id' => $x['perm']], $token => 1], [], $jar);
         check(str_contains($list, 'title="Starting value from "Student Name" (Rules Student)">Prefill from Rules Student</span>'), 'no Fill from chip');
-        check(preg_match('/rf-error rf-fill-chip" title="Prefill of "Events \(from the coach\)"[^"]*: choose the question/', $list) === 1, 'no Fill broken chip');
+        check(preg_match('/rf-error rf-fill-chip" title="Prefill of “Events \(from the coach\)”[^"]*: choose the question/u', $list) === 1, 'no Fill broken chip');
     } finally {
         q('DELETE FROM jos_regforms_submissions WHERE tournament_id = ' . $x['t']);
         q('DELETE FROM jos_regforms_tournaments WHERE id = ' . $x['t']);
@@ -5236,7 +5236,7 @@ $T('[#79] Fill from through duplicate, export and import: it points at the copie
         unset($fd, $fld);
         [$imp2, $page] = $import($bad, 'it-fill-imp2');
         check($fillOf($imp2, 'Events (from the coach)') === ['fieldId' => 0, 'mode' => 'start'], 'unmapped: ' . json_encode($fillOf($imp2, 'Events (from the coach)')));
-        check(str_contains($page, 'Question "Events (from the coach)": the question it fills from is not in the file.'), 'no import warning');
+        check(str_contains($page, 'Question “Events (from the coach)”: the question it fills from is not in the file.'), 'no import warning');
 
         // An older file (format 4 and 3, no Fill from): code matching becomes Fill from; a pair of different types is listed
         $old = $data;
@@ -5498,8 +5498,8 @@ $T('[#80] Write back in the admin: the three modes; a Display only question cann
         return json_decode($m[1], true)[$key] ?? null;
     };
     // Every template that sends to it is named
-    $redirect = 'Families using "Rules Permission" can change "Coach email" (Rules Team), which receives "Team registered", "Team edited", "Student edited", '
-        . '"Perm [[student-check]]": they could redirect those emails.';
+    $redirect = 'Families using “Rules Permission” can change “Coach email” (Rules Team), which receives “Team registered”, “Team edited”, “Student edited”, '
+        . '“Perm [[student-check]]”: they could redirect those emails.';
     try {
         $fill = $options('formfield', $x['w_coach'], "&form_definition_id={$x['perm']}", 'com_regforms.formfield')['fillFrom'] ?? [];
         check(($fill['modes'] ?? null) === ['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'], 'modes: ' . json_encode($fill['modes'] ?? null));
@@ -5510,20 +5510,20 @@ $T('[#80] Write back in the admin: the three modes; a Display only question cann
         // The Team Number Field
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode(['fieldRefs' => ['teamNumberFieldId' => $x['f_name']]]) . "' WHERE id = {$x['team']}");
         $out = $save($x['d_team'], ['field_config' => json_encode(['fillFrom' => ['fieldId' => $x['f_name'], 'mode' => 'writeback']])]);
-        check(str_contains($out, 'Families using "Rules Permission" can change "Team Name" (Rules Team), the schedule\'s Team number field: they could move their team in the block schedule and the Schedule Solver.'),
+        check(str_contains($out, 'Families using “Rules Permission” can change “Team Name” (Rules Team), the schedule\'s Team number field: they could move their team in the block schedule and the Schedule Solver.'),
             'team number warning: ' . substr(strip_tags($out), 0, 400));
         check((json_decode($field($x['d_team'])['field_config'], true)['fillFrom']['mode'] ?? '') === 'writeback', 'write back not saved');
         q("UPDATE jos_regforms_form_definitions SET schedule_config = NULL WHERE id = {$x['team']}");
         // The email template editor: a recipient that a family can change
         $tplWarnings = $options('emailtemplate', $x['tpl_team'], "&form_definition_id={$x['team']}", 'com_regforms.emailtemplate')['writeBack'] ?? null;
-        check(($tplWarnings[(string) $x['f_coach']] ?? null) === 'Families using "Rules Permission" can change "Coach email" ("Coach email (check)" writes back to it): they could redirect these emails.',
+        check(($tplWarnings[(string) $x['f_coach']] ?? null) === 'Families using “Rules Permission” can change “Coach email” (“Coach email (check)” writes back to it): they could redirect these emails.',
             'template editor warning: ' . json_encode($tplWarnings));
 
         // A show rule on a Display only question is refused; on a Write back question it is allowed
         // (on Student name (copy), the last question of the form, so both sources are earlier)
         $fill = json_decode($field($x['s_student'])['field_config'], true);
         $out = $save($x['s_student'], ['field_config' => json_encode($fill + ['showWhen' => ['fieldId' => $x['d_events'], 'op' => 'includes', 'value' => 'Pair Event']])]);
-        check(str_contains($out, 'The show rule of "Student name (copy)" (Rules Permission): "Events (shown)" is Display only; make the rule depend on the question it shows ("Events", Rules Student).'),
+        check(str_contains($out, 'The show rule of “Student name (copy)” (Rules Permission): “Events (shown)” is Display only; make the rule depend on the question it shows (“Events”, Rules Student).'),
             'display-only rule source saved');
         $out = $save($x['s_student'], ['field_config' => json_encode($fill + ['showWhen' => ['fieldId' => $x['w_bus'], 'op' => 'is', 'value' => 'Yes, by bus']])]);
         check((json_decode($field($x['s_student'])['field_config'], true)['showWhen']['fieldId'] ?? 0) === $x['w_bus'], 'write-back rule source refused');
@@ -5829,7 +5829,7 @@ $T('[P6 import] changed cells update the entries: history source import by the a
         }
         importUpload($jar, $token, $x['t'], csvText($one));
         $preview = importPage($jar, $x['t'], 'preview');
-        check(preg_match('/Rows \d+ and \d+ differ for the &quot;Rules Team&quot; entry ' . $x['bus'] . ': &quot;Team Name&quot;/', $preview) === 1, 'conflict not reported');
+        check(preg_match('/Rows \d+ and \d+ differ for the “Rules Team” entry ' . $x['bus'] . ': “Team Name”/', $preview) === 1, 'conflict not reported');
         check(importFingerprint($preview) === '', 'Import offered for a file with problems');
     } finally {
         importCleanup($x);
@@ -5918,7 +5918,7 @@ $T('[P6 import] problems: answer checks are listed and imported only with "Impor
 
         // Not a UUID: the file cannot be imported at all
         importUpload($jar, $token, $x['t'], csvText($set($rows, 'uuid:team', $x['car'], 'uuid:team', 'not-a-uuid')));
-        check(str_contains(importPage($jar, $x['t'], 'preview'), 'in the UUID column of &quot;Rules Team&quot; is not a UUID'), 'bad UUID not reported');
+        check(str_contains(importPage($jar, $x['t'], 'preview'), 'in the UUID column of “Rules Team” is not a UUID'), 'bad UUID not reported');
 
         // A hidden question's answer in the file is dropped and listed; the stored one goes (show rule)
         $hidden = $set($rows, 'uuid:team', $x['bus'], 'field:team:bus', 'No bus');
@@ -6040,20 +6040,20 @@ $T('[P6 import] refusals: an entry is never moved to another parent; Max entries
         ], [['uuid:student', $x['car_students'][0], ['parent_uuid:student' => $x['bus']]]]);
         $got = $message($csv);
         $expect = [
-            'The file puts this entry under another parent entry; the import does not move entries.',
-            'Its parent entry would have more than 3 "Rules Student" entries (the form\'s Max entries). To import them, raise it first.',
-            'This UUID belongs to an entry of another form of this tournament.',
-            'Its parent entry ' . $x['bus_students'][0] . ' is not a "Rules Team" entry of this tournament.',
+            'The file puts this entry under another parent entry; the import does not move entries. Keep its Parent UUID as exported.',
+            'Its parent entry would have more than 3 “Rules Student” entries (the form\'s Max entries). To import them, raise it first.',
+            'This UUID belongs to an entry of another form of this tournament. Check the UUID column, or tick “Insert as new copies”.',
+            'Its parent entry ' . $x['bus_students'][0] . ' is not a “Rules Team” entry of this tournament. Check its Parent UUID.',
         ];
         foreach ($expect as $m) {
             check(in_array($m, $got, true), "missing refusal: $m\ngot: " . json_encode($got));
         }
-        check(in_array('Its parent entry ' . $x['perm_uuid'] . ' is not a "Rules Team" entry of this tournament.', $got, true), 'a stored parent of another form: ' . json_encode($got));
-        check(count(array_filter($got, fn ($m) => str_contains($m, 'is not a "Rules Team" entry of this tournament.'))) === 3, 'a parent that does not exist: ' . json_encode($got));
+        check(in_array('Its parent entry ' . $x['perm_uuid'] . ' is not a “Rules Team” entry of this tournament. Check its Parent UUID.', $got, true), 'a stored parent of another form: ' . json_encode($got));
+        check(count(array_filter($got, fn ($m) => str_contains($m, 'is not a “Rules Team” entry of this tournament.'))) === 3, 'a parent that does not exist: ' . json_encode($got));
 
         // A permission slip for a student who has one already
         $got = $message($build([$x['perm']], [['uuid:permission' => uuid(), 'parent_uuid:permission' => $x['bus_students'][0], 'field:permission:photo' => 'No photos']]));
-        check(in_array('Its parent entry already has a "Rules Permission" entry.', $got, true), 'second linked entry: ' . json_encode($got));
+        check(in_array('Its parent entry already has a “Rules Permission” entry. Use that entry\'s UUID to update it.', $got, true), 'second linked entry: ' . json_encode($got));
         check(storedOf($x['car_students'][0])[$x['f_student']] === 'Di' && submissionCount("tournament_id = {$x['t']}") === 6, 'a refused file stored something');
     } finally {
         importCleanup($x);
@@ -6171,7 +6171,7 @@ $T('[P7 dashboard] the team field: one-choice question of the root form itself; 
         check(str_contains($page, 'must be a Dropdown, Dropdown (Several Columns) or Radio (single select) question'), 'a Text question was not refused');
         check((int) $teamFieldOf($x['team']) === $x['f_name'], 'a refused save changed the team field');
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_vol']));
-        check(str_contains($page, 'The team field must be a question of this form.'), 'a question of another form was not refused');
+        check(str_contains($page, 'The team field must be a question of this form: choose one of its questions.'), 'a question of another form was not refused');
         $page = editorApply($jar, $token, 'formdefinition', $x['team'], $jform($x['f_size']));
         check((int) $teamFieldOf($x['team']) === $x['f_size'], 'a Multiple Choice team field was not saved');
         check(str_contains($page, 'id="jform_team_field_id"') && preg_match('/<option value="' . $x['f_size'] . '" selected>/', $page), 'the picker does not show the saved team field');
@@ -6271,10 +6271,10 @@ $T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and 
         $teamId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$x['stored_team']}'")['id'];
         preg_match('#<tr class="submission-row" data-submission-id="' . $teamId . '"[^>]*>#', $p, $tr);
         check(str_contains($tr[0] ?? '', 'data-problems="block-clash"'), 'row tokens: ' . ($tr[0] ?? '(no row)'));
-        check(preg_match('#<span class="badge rf-chip rf-error regforms-block-clash" title="Stored Kid: &quot;(\w+)&quot; \(([^)]+)\) and &quot;(\w+)&quot; \(([^)]+)\) overlap for team 4701.">Block clash</span>#', $p, $chip) === 1,
+        check(preg_match('#<span class="badge rf-chip rf-error regforms-block-clash" title="Stored Kid: “(\w+)” \(([^)]+)\) and “(\w+)” \(([^)]+)\) overlap for team 4701.">Block clash</span>#u', $p, $chip) === 1,
             'team chip: ' . (preg_match('#regforms-block-clash[^>]*>#', $p, $c) ? $c[0] : '(none)'));
         check(str_contains($p, '<details class="rf-problems mb-3" id="problemsPanel">'), 'panel missing or open');
-        check(preg_match('#<tr data-problem="block-clash">\s*<td>4701</td>\s*<td><span class="badge rf-chip rf-error">Block clash</span></td>\s*<td class="rf-problem-text">Stored Kid: &quot;#', $p) === 1, 'panel row');
+        check(preg_match('#<tr data-problem="block-clash">\s*<td>4701</td>\s*<td><span class="badge rf-chip rf-error">Block clash</span></td>\s*<td class="rf-problem-text">Stored Kid: “#u', $p) === 1, 'panel row');
         check(str_contains($p, 'data-submission-id="' . $teamId . '" title="Show the entry in the table"'), 'jump button');
         check(str_contains($p, '<option value="block-clash">Block clash (1)</option>') && str_contains($p, '<option value="any">Any problem (1)</option>')
             && !str_contains($p, '<option value="duplicate">'), 'filter options');
@@ -6282,16 +6282,16 @@ $T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and 
         // The student, in the expanded row: its own clash, without its name
         $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $teamId], 'GET');
         $kid = $kids['data']['subFormGroups'][0]['entries'][0] ?? [];
-        check(($kid['blockClash'] ?? null) === ['"' . $chip[1] . '" (' . $chip[2] . ') and "' . $chip[3] . '" (' . $chip[4] . ') overlap for team 4701.'], 'student: ' . json_encode($kid['blockClash'] ?? null));
+        check(($kid['blockClash'] ?? null) === ['“' . $chip[1] . '” (' . $chip[2] . ') and “' . $chip[3] . '” (' . $chip[4] . ') overlap for team 4701.'], 'student: ' . json_encode($kid['blockClash'] ?? null));
 
         // Team status problems: Alpha twice (Duplicate), Zeta (Not on the list); Beta's test entry and Delta are not problems
         $p = $page($o['t']);
         preg_match_all('#<tr data-problem="([\w-]+)">\s*<td>(\w+)</td>\s*<td><span class="badge rf-chip ([\w-]+)">([^<]+)</span></td>\s*<td class="rf-problem-text">([^<]*)</td>#', $p, $rows, PREG_SET_ORDER);
         $got = array_map(fn ($r) => [$r[1], $r[2], $r[3], $r[5]], $rows);
         check($got === [
-            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one.'],
-            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one.'],
-            ['not-on-list', 'Zeta', 'rf-pending', '&quot;Zeta&quot; is not one of the team question&#039;s choices.'],
+            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one. Delete the extra entries or change their team.'],
+            ['duplicate', 'Alpha', 'rf-error', '2 entries chose Alpha; each team needs one. Delete the extra entries or change their team.'],
+            ['not-on-list', 'Zeta', 'rf-pending', '“Zeta” is not one of the team question&#039;s choices: add it to the choices, or change the entry&#039;s team.'],
         ], 'panel rows: ' . json_encode($got));
         check(str_contains($p, '<th scope="col">Team Name</th>'), 'panel header names the team question');
         check(str_contains($p, 'Problems (3 entries)') && str_contains($p, '<div class="rf-stat-note">Duplicate 2 · Not on the list 1</div>'), 'summary / card note');
@@ -7034,7 +7034,7 @@ $T('[P7 report] the Schedule report: every team against every event as stored, t
         };
         check($flagsOf($body) === ['1' => 'missing conflict', '2' => 'not_submitted'], 'rows: ' . json_encode($flagsOf($body)));
         $annHtml = htmlspecialchars($ann, ENT_QUOTES);
-        check($lines($body) === ['1 missing: "Mock Trial": no time picked; Ben has this event',
+        check($lines($body) === ['1 missing: “Mock Trial”: no time picked; Ben has this event',
             "1 conflict: \"Oral Argument\" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for $ann"], 'flags: ' . json_encode($lines($body)));
         check(!str_contains($body, '<b>Ann</b>') && str_contains($body, $annHtml), 'a name is not escaped on the page');
         check(str_contains(preg_replace('/\s+/', ' ', strip_tags($body)), 'Schedule: 2 teams, 1 submitted · 1 missing pick · 1 schedule conflict · 0 accepted conflicts · 0 passing-time clashes'), 'summary');
@@ -7147,13 +7147,13 @@ $T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the
         $o = pinOptions($jar, $token, $x, $x['team_id'], $oral);
         check($o['success'] && $o['data']['team'] === '1' && $o['data']['event'] === 'Oral Argument' && $o['data']['proposal'] === 'Mon 10:00' && $o['data']['pin'] === null, 'options: ' . json_encode($o));
         check(array_column($o['data']['slots'], 'start') === ['Mon 09:00', 'Mon 09:30', 'Mon 10:00'], 'times: ' . json_encode($o['data']['slots']));
-        check($o['data']['slots'][0]['problems'] === ['"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.']
+        check($o['data']['slots'][0]['problems'] === ['“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.']
             && $o['data']['slots'][2]['problems'] === [], 'problems: ' . json_encode($o['data']['slots']));
         $m = pinOptions($jar, $token, $x, $team2, $mock)['data']['slots'];
         check([$m[0]['places'], $m[0]['proposed'], $m[1]['places'], $m[1]['proposed']] === [1, 1, 1, 0], 'places: ' . json_encode($m));
         check(!pinOptions($jar, $token, $x, $x['team_id'], $oral, false, false)['success'], 'options without the token');
         $none = pinOptions($jar, $token, $x, $team2, $oral);
-        check(!$none['success'] && str_contains($none['message'], 'Team 2 does not need "Oral Argument"'), 'options of a cell the team does not need: ' . json_encode($none));
+        check(!$none['success'] && str_contains($none['message'], 'Team 2 does not need “Oral Argument”'), 'options of a cell the team does not need: ' . json_encode($none));
 
         // Pin Oral at 09:00 for team 1: kept, the rule named; Ben's Mock Trial has no time left (overlap, or 15 min < 20)
         $page = pinPost($jar, $token, $x, 'pin', ['entry' => $x['team_id'], 'field' => $oral, 'start' => 'Mon 09:00']);
@@ -7162,12 +7162,12 @@ $T('[P7 pins] pin a time in the solver: the dialog names what a time breaks, the
         check($cells['1'][$oral]['slot'] === 'Mon 09:00' && str_contains($cells['1'][$oral]['class'], 'ss-pinned') && str_contains($cells['1'][$oral]['text'], 'Pinned Breaks a rule'), 'pinned cell: ' . json_encode($cells['1'][$oral]));
         check($cells['1'][$mock]['slot'] === null && str_contains($cells['1'][$mock]['text'], 'a block event or a pinned time'), 'Mock around the pin: ' . json_encode($cells['1'][$mock]));
         check(preg_match('#<details class="schedulesolver-pins mb-3" id="solverPins" open>.*?</details>#s', $page, $sec) === 1 && str_contains(preg_replace('/\s+/', ' ', strip_tags($sec[0])), '1 Oral Argument Mon 09:00')
-            && str_contains($sec[0], '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'Pinned times list');
+            && str_contains(html_entity_decode($sec[0], ENT_QUOTES), '“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy at Mon 09:00 for Ann.'), 'Pinned times list');
 
         // Refused: a time that is not a timeslot, a cell the team does not need, no token, no edit permission, a hidden tournament
         $before = pinsOf($x);
-        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 11:00']), 'The time was not pinned: "Mon 11:00" is not a timeslot of "Mock Trial".'), 'not a timeslot');
-        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $oral, 'start' => 'Mon 09:30']), 'Team 2 does not need "Oral Argument"'), 'not needed');
+        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $mock, 'start' => 'Mon 11:00']), 'The time was not pinned: “Mon 11:00” is not a timeslot of “Mock Trial”.'), 'not a timeslot');
+        check(str_contains(pinPost($jar, $token, $x, 'pin', ['entry' => $team2, 'field' => $oral, 'start' => 'Mon 09:30']), 'Team 2 does not need “Oral Argument”'), 'not needed');
         $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'schedulesolver.pin', 'id' => $x['t'], 'form_id' => $x['sched'], 'entry' => $team2, 'field' => $mock, 'start' => 'Mon 09:30'], [], $jar);
         check(pinsOf($x) === $before, 'pinned without the token: HTTP ' . $r['status']);
         withRestrictedManager(['core.edit'], function ($jar2, $token2) use ($x, $team2, $mock, $before) {
@@ -7535,7 +7535,7 @@ $T('[BN1] failure section: saved through the editor, refused when incomplete or 
         foreach ([
             ['no To', [], 'Failures and bounces: add at least one To recipient'],
             ['no subject', ['failure_subject' => '', 'failure_fixed_to' => 'org@example.org'], 'Failures and bounces: a notice needs a subject and a body.'],
-            ['bad fixed address', ['failure_fixed_to' => 'not-an-address'], 'Failures and bounces: Fixed To address "not-an-address" is not a valid email address.'],
+            ['bad fixed address', ['failure_fixed_to' => 'not-an-address'], 'Failures and bounces: Fixed To address “not-an-address” is not a valid email address.'],
             ['notice placeholder in the email', ['failure_fixed_to' => 'org@example.org', 'body' => '<p>[[failureReason]]</p>'], '[[failureReason]] is only for the Failures and bounces section.'],
             ['a child field outside #each in the notice', ['failure_fixed_to' => 'org@example.org', 'failure_body' => '<p>[[student-name]]</p>'], 'Failures and bounces: The question'],
         ] as [$what, $jform, $message]) {
@@ -8223,7 +8223,7 @@ $T('[13b-1] multi-column question in the field editor: a broken table is refused
         $titles = array_column($d['impacts'], 'title');
         check(in_array('Removing or changing rows that saved answers use:', $titles, true), 'impact: ' . json_encode($d));
         $lines = $d['impacts'][array_search('Removing or changing rows that saved answers use:', $titles, true)]['lines'];
-        check($lines[0] === '"Oakbrook Second — 30 — Alternate": 1 saved answer', 'impact line: ' . json_encode($lines));
+        check($lines[0] === '“Oakbrook Second — 30 — Alternate”: 1 saved answer', 'impact line: ' . json_encode($lines));
         // ... nothing when the answers still match
         $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => ['id' => $x['f_team'], 'form_definition_id' => $x['team'], 'field_type' => 'MULTI_COLUMN', 'label' => 'Team', 'name' => 'team',
             'field_config' => json_encode(['table' => $good])]])['data'];
@@ -8434,10 +8434,10 @@ $T('[13b-5a] a show rule on a column of a multi-column question: the server and 
         check(str_contains($list, 'Shown when "Team — Main/Alternate" is "Alternate"'), 'chip text missing');
 
         // Broken column rules are refused
-        $prefix = 'The show rule of "Note" (MC Team): ';
-        foreach ([[['value' => 'Alternate'], 'choose the column of "Team" it depends on.'],
-                  [['column' => 9, 'value' => 'Alternate'], 'the column it depends on is no longer in "Team"; choose another.'],
-                  [['column' => 3, 'value' => 'Reserve'], '"Reserve" is not in the column "Main/Alternate" of "Team".']] as [$r, $msg]) {
+        $prefix = 'The show rule of “Note” (MC Team): ';
+        foreach ([[['value' => 'Alternate'], 'choose the column of “Team” it depends on.'],
+                  [['column' => 9, 'value' => 'Alternate'], 'the column it depends on is no longer in “Team”; choose another.'],
+                  [['column' => 3, 'value' => 'Reserve'], '“Reserve” is not in the column “Main/Alternate” of “Team”; choose one of its values.']] as [$r, $msg]) {
             $out = $save($x['f_note'], ['field_config' => $rule($r)]);
             check(str_contains($out, $prefix . $msg), 'not refused: ' . $msg . ' / ' . substr(strip_tags($out), 0, 300));
         }
@@ -8448,10 +8448,10 @@ $T('[13b-5a] a show rule on a column of a multi-column question: the server and 
         unset($noRole['columns'][2]);
         $noRole['columns'] = array_values($noRole['columns']);
         $out = $save($x['f_team'], ['field_config' => json_encode(['table' => $noRole])]);
-        check(str_contains($out, $prefix . 'the column it depends on is no longer in "Team"; choose another.'), 'column removal not refused: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, $prefix . 'the column it depends on is no longer in “Team”; choose another.'), 'column removal not refused: ' . substr(strip_tags($out), 0, 300));
         $noAlt = mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main'], ['1' => 'Lakeview', '2' => '31', '3' => '']]);
         $out = $save($x['f_team'], ['field_config' => json_encode(['table' => $noAlt])]);
-        check(str_contains($out, $prefix . '"Alternate" is not in the column "Main/Alternate" of "Team".'), 'value removal not refused: ' . substr(strip_tags($out), 0, 300));
+        check(str_contains($out, $prefix . '“Alternate” is not in the column “Main/Alternate” of “Team”; choose one of its values.'), 'value removal not refused: ' . substr(strip_tags($out), 0, 300));
         check(count(json_decode($field($x['f_team'])['field_config'], true)['table']['rows'] ?? []) === 3, 'a refused table was stored');
 
         // The rule follows the table: 30 changed to Main hides the question for a new entry with 30
@@ -8515,7 +8515,7 @@ $T('[13b-5c] Fill from between multi-column questions: refused unless the column
     $cfg = fn () => json_decode(one("SELECT field_config FROM jos_regforms_form_fields WHERE id = $f")['field_config'], true);
     try {
         // Other codes, or another key column: refused
-        $refusal = 'Prefill of "Team again" (MC Follow-up): "Team" has other columns; Prefill between multi-column questions needs the same column codes and the same key column.';
+        $refusal = 'Prefill of “Team again” (MC Follow-up): “Team” has other columns; Prefill between multi-column questions needs the same column codes and the same key column. Choose another question, or make the columns match.';
         $other = $mine;
         $other['columns'][0]['code'] = 'role';
         check(str_contains($save(['table' => $other, 'fillFrom' => $fill('start')]), $refusal), 'other codes not refused');
@@ -8807,7 +8807,7 @@ $T('[13c-1] shared timeslots in the field editor: linking writes the list both w
             'not a question' => ['e', $e + ['sharedWith' => [999999]], [],
                 'Shared timeslots: question 999999 is not a schedule question of this tournament. Remove it from the list.'],
             'type change' => ['b', [], ['field_type' => 'TEXT'],
-                'This question shares its timeslots with "C Schedule — Boomilever": it must stay a Schedule question. Remove the shared timeslots first.'],
+                'This question shares its timeslots with “C Schedule — Boomilever”: it must stay a Schedule question. Remove the shared timeslots first.'],
         ] as $what => [$k, $config, $jform, $message]) {
             $before = [sharedConfig($x['b']['boom']), sharedConfig($x['c']['boom']), sharedConfig($x['e']['boom'])];
             $page = sharedSave($jar, $token, $x, $k, $config, $jform);
@@ -8885,14 +8885,14 @@ $T('[13c-1] deleting a shared question or its form: the dialog names the questio
         sharedLink([$x['b']['boom'], $x['c']['boom'], $x['e']['boom']]);
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['c']['boom']]);
         $refs = json_encode($r['data']['references'] ?? null, JSON_UNESCAPED_UNICODE);
-        check(($r['data']['needsConfirmation'] ?? false) && str_contains($refs, 'question \"B Schedule — Boomilever\"') && str_contains($refs, 'question \"E Schedule — Boomilever\"')
+        check(($r['data']['needsConfirmation'] ?? false) && str_contains($refs, 'question “B Schedule — Boomilever”') && str_contains($refs, 'question “E Schedule — Boomilever”')
             && str_contains($refs, 'Shared timeslots (it keeps its timeslots, and its places are no longer shared with the deleted question)'), 'delete preview: ' . $refs);
         $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['c']['boom'], 'confirm_data_loss' => 1]);
         check(($r['success'] ?? false) && sharedConfig($x['b']['boom'])['sharedWith'] === [$x['e']['boom']] && sharedConfig($x['e']['boom'])['sharedWith'] === [$x['b']['boom']],
             'after the delete: ' . json_encode([$r, sharedConfig($x['b']['boom']), sharedConfig($x['e']['boom'])]));
 
         $p = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => $x['e']['sched']], 'GET')['data'] ?? [];
-        check(str_contains(json_encode($p['references'] ?? null, JSON_UNESCAPED_UNICODE), 'question \"B Schedule — Boomilever\"'), 'form delete preview: ' . json_encode($p));
+        check(str_contains(json_encode($p['references'] ?? null, JSON_UNESCAPED_UNICODE), 'question “B Schedule — Boomilever”'), 'form delete preview: ' . json_encode($p));
         $r = adminJson($jar, $token, 'formdefinitions.deleteForm', ['form_id' => $x['e']['sched'], 'confirm_title' => 'E Schedule']);
         check(($r['success'] ?? false) && !isset(sharedConfig($x['b']['boom'])['sharedWith']) && sharedConfig($x['b']['boom'])['timeslots'] === $x['boomConfig']['timeslots'],
             'after the form delete: ' . json_encode([$r, sharedConfig($x['b']['boom'])]));
@@ -8940,7 +8940,7 @@ $T('[13c-1] shared timeslots in the definition export (format 10), import and du
         // A question the file lacks leaves the list, said so
         $page = html_entity_decode(importDefinition($jar, $token, json_encode($edit($data, 'it-shared-port-lost',
             fn ($code, $c) => $code === 'sched-b' ? ['sharedWith' => array_merge($c['sharedWith'], [999999])] + $c : $c))), ENT_QUOTES);
-        check(str_contains($page, 'Question "Boomilever": it shares its timeslots with a question that is not in the file. That question was left out of its shared timeslots.'), 'lost: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Question “Boomilever”: it shares its timeslots with a question that is not in the file. That question was left out of its shared timeslots; add it again in the question editor if needed.'), 'lost: ' . substr(strip_tags($page), 0, 400));
         [$lb, $lc] = [$boomOf('it-shared-port-lost', 'sched-b'), $boomOf('it-shared-port-lost', 'sched-c')];
         check(sharedConfig($lb)['sharedWith'] === [$lc], 'lost: ' . json_encode(sharedConfig($lb)));
 
@@ -8965,8 +8965,8 @@ $T('[13c-1] the save dialog says what a shared-timeslots save does: another ques
         $linked = array_merge($b, ['timeslots' => sharedSlots(['09:00', '09:30'], 1), 'sharedWith' => [$x['c']['boom']]]);
         $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($linked)])['data'] ?? [];
         $byTitle = array_column($d['impacts'] ?? [], 'lines', 'title');
-        check(($byTitle['Sharing timeslots with "C Schedule — Boomilever":'] ?? null) === ['Its timeslots, length and Timeslot Use are replaced by this question\'s.'], 'replace: ' . json_encode($d));
-        check(($byTitle['Removing timeslots that saved picks use:'] ?? null) === ['"B Schedule — Boomilever" at 10:00: 1 saved pick', '"C Schedule — Boomilever" at 10:00: 1 saved pick',
+        check(($byTitle['Sharing timeslots with “C Schedule — Boomilever”:'] ?? null) === ['Its timeslots, length and Timeslot Use are replaced by this question\'s.'], 'replace: ' . json_encode($d));
+        check(($byTitle['Removing timeslots that saved picks use:'] ?? null) === ['“B Schedule — Boomilever” at 10:00: 1 saved pick', '“C Schedule — Boomilever” at 10:00: 1 saved pick',
             'Those picks stay as they were. Editing such an entry needs another time: the removed one is refused.'], 'picks: ' . json_encode($d));
         // Same timeslots: nothing to say about joining
         $same = array_merge($b, ['sharedWith' => [$x['c']['boom']]]);
@@ -8982,7 +8982,7 @@ $T('[13c-1] the save dialog says what a shared-timeslots save does: another ques
         // Leaving
         unset($linked['sharedWith']);
         $d = adminJson($jar, $token, 'formfields.saveImpact', ['jform' => $jform($linked)])['data'] ?? [];
-        check(array_column($d['impacts'] ?? [], 'lines', 'title') === ['No longer sharing timeslots with "C Schedule — Boomilever":' => [
+        check(array_column($d['impacts'] ?? [], 'lines', 'title') === ['No longer sharing timeslots with “C Schedule — Boomilever”:' => [
             'It keeps its copy of the timeslots. From now on each question counts its own places: a timeslot takes up to its capacity on each question, not on both together.']], 'leave: ' . json_encode($d));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
@@ -9052,8 +9052,8 @@ $T('[13c-2] Apply on one tab writes every form solved together (the dialog lists
         $page = sharedSolverPage($jar, $x, 'b');
         check(preg_match('#<dialog id="applyProposalDialog".*?</dialog>#s', $page, $d) === 1, 'no apply dialog');
         $dialog = preg_replace('/\s+/', ' ', strip_tags($d[0]));
-        check(str_contains($dialog, 'Apply writes the proposal of every form solved together.') && str_contains($dialog, 'Writes into the teams\' "B Schedule" entries:')
-            && str_contains($dialog, 'Writes into the teams\' "C Schedule" entries:'), 'dialog: ' . $dialog);
+        check(str_contains($dialog, 'Apply writes the proposal of every form solved together.') && str_contains($dialog, 'Writes into the teams\' “B Schedule” entries:')
+            && str_contains($dialog, 'Writes into the teams\' “C Schedule” entries:'), 'dialog: ' . $dialog);
         $after = solverApply($jar, $token, $x['t'], $x['b']['sched'], fingerprintOf($page));
         check(str_contains($after, 'Proposal applied to 4 teams of 2 forms solved together') || str_contains($after, 'Proposal applied to 3 teams of 2 forms solved together'),
             'message: ' . substr(preg_replace('/\s+/', ' ', strip_tags($after)), 0, 700));
@@ -9090,10 +9090,10 @@ $T('[13c-2] the pin dialog counts every form\'s teams in a shared timeslot, and 
         $config['fieldRefs']['studentEventsFieldId'] = 0;
         q("UPDATE jos_regforms_form_definitions SET schedule_config = '" . json_encode($config) . "' WHERE id = {$x['c']['sched']}");
         $page = sharedSolverPage($jar, $x, 'b');
-        check(str_contains($page, '"C Schedule": Set the Team Number and Student Events fields in the schedule configuration of "C Schedule"') && !str_contains($page, 'id="applyProposalBtn"'),
+        check(str_contains($page, '“C Schedule”: Set the Team Number Field and the Student Events Field in the schedule configuration of “C Schedule”') && !str_contains($page, 'id="applyProposalBtn"'),
             'B blocked: ' . substr(preg_replace('/\s+/', ' ', strip_tags($page)), 0, 900));
         $r = http('POST', '/administrator/index.php?option=com_regforms', ['task' => 'schedulesolver.apply', 'id' => $x['t'], 'form_id' => $x['b']['sched'], 'fingerprint' => str_repeat('0', 64), $token => 1], [], $jar);
-        check(str_contains(html_entity_decode(sharedSolverPage($jar, $x, 'b'), ENT_QUOTES), 'The proposal was not applied: "C Schedule": Set the Team Number'), 'Apply refused');
+        check(str_contains(html_entity_decode(sharedSolverPage($jar, $x, 'b'), ENT_QUOTES), 'The proposal was not applied: “C Schedule”: Set the Team Number'), 'Apply refused');
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']}");
     }
@@ -9128,7 +9128,7 @@ $T('[13c-3] Timeslot Use: Cluster is stored on save, written to the questions sh
 
         $before = sharedConfig($x['e']['boom']);
         $page = sharedSave($jar, $token, $x, 'e', ['timePreference' => 'clustered'] + $before);
-        check(str_contains($page, 'Field "Boomilever": Timeslot Use must be "spread" or "cluster", not "clustered".'), 'save refused: ' . substr(strip_tags($page), 0, 400));
+        check(str_contains($page, 'Question “Boomilever”: Timeslot Use must be Spread or Cluster, not "clustered". Choose one of them.'), 'save refused: ' . substr(strip_tags($page), 0, 400));
         check(sharedConfig($x['e']['boom']) === $before, 'stored anyway');
 
         // Import: the same refusal; a shared pair that disagrees is refused like different timeslots
@@ -9144,7 +9144,7 @@ $T('[13c-3] Timeslot Use: Cluster is stored on save, written to the questions sh
         sharedLink([$x['b']['boom'], $x['c']['boom']]);
         $data = json_decode(http('POST', '/administrator/index.php?option=com_regforms&task=tournament.export&id=' . $x['t'], [$token => 1], [], $jar)['body'], true);
         foreach ([
-            'a value' => [fn ($code, $c) => $code === 'sched-e' ? ['timePreference' => 'tight'] + $c : $c, 'Field "Boomilever": Timeslot Use must be "spread" or "cluster", not "tight".'],
+            'a value' => [fn ($code, $c) => $code === 'sched-e' ? ['timePreference' => 'tight'] + $c : $c, 'Question “Boomilever”: Timeslot Use must be Spread or Cluster, not "tight". Choose one of them.'],
             'shared pair differs' => [fn ($code, $c) => $code === 'sched-b' ? ['timePreference' => 'cluster'] + $c : $c, 'share timeslots but their timeslots, length or Timeslot Use differ'],
         ] as $what => [$fn, $message]) {
             $page = html_entity_decode(importDefinition($jar, $token, json_encode($edit($data, 'it-shared-use-bad', $fn))), ENT_QUOTES);
@@ -9234,7 +9234,7 @@ $T('[N51] setup check: one warning per missing piece in tree order, Ignore / Sto
         $all = ['questions:team', 'team-field:team', 'confirmation:team', 'questions:family', 'schedule-refs:sched', 'timeslots:sched:relay'];
         check(n51Keys($p) === [$all, []], 'warnings: ' . json_encode(n51Keys($p)));
         check(str_contains($p, 'N51 Sched</strong> has no Team Number Field set in its schedule configuration.')
-            && str_contains($p, 'N51 Sched</strong> has a Schedule question with no timeslots: "Relay".')
+            && str_contains($p, 'N51 Sched</strong> has a Schedule question with no timeslots: “Relay”.')
             && str_contains($p, 'Setup check: <span id="setupCheckCount">6 things</span>'), 'wording');
         check(str_contains($p, 'task=emailtemplate.add&form_definition_id=' . $x['team']), 'Add email button');
         preg_match_all('/data-form-def-id="(\d+)" data-role="([a-z_]+)"/', $p, $m);
@@ -9254,7 +9254,7 @@ $T('[N51] setup check: one warning per missing piece in tree order, Ignore / Sto
         $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'team-field:team', 'ignore' => 0]);
         check($j['success'] && n51Keys($page()) === [$all, []], 'stop ignoring');
         $j = adminJson($jar, $token, 'tournaments.setupIgnore', ['tournament_id' => $x['t'], 'key' => 'no spaces allowed', 'ignore' => 1]);
-        check(!$j['success'] && str_contains($j['message'], 'Not a setup check warning'), 'bad key: ' . json_encode($j));
+        check(!$j['success'] && str_contains($j['message'], 'is not a setup check warning'), 'bad key: ' . json_encode($j));
 
         // A fixed warning goes away: the division gets a question, a team field and a confirmation email
         $now = date('Y-m-d H:i:s');
@@ -9431,7 +9431,7 @@ $T('[N24 tournament editor] sections and Advanced settings, the public address (
         $url = rtrim($GLOBALS['cfg']['site'], '/') . '/registration/it-n24-editor';
         check(str_contains($p, '<code>' . $url . '</code>') && str_contains($p, 'data-copy="' . $url . '"') && preg_match('#<a class="btn btn-sm rf-btn" href="' . preg_quote($url, '#') . '" target="_blank" rel="noopener"#', $p), 'public address');
         // P3: status help in families' words, and what saving as Open does while the check is on
-        check(str_contains($p, '<strong>Draft</strong>: Families see "page not found".') && str_contains($p, 'Saving as <strong>Open</strong> asks first'), 'status help');
+        check(str_contains($p, '<strong>Draft</strong>: Families see “page not found”.') && str_contains($p, 'Saving as <strong>Open</strong> asks first'), 'status help');
         // P6: the sender fields show what an empty field uses
         check(preg_match('/id="jform_email_from"[^>]*placeholder="[^"@ ]+@[^" ]+ \(site\)"/', $p) && preg_match('/id="jform_email_from_name"[^>]*placeholder="[^"]+ \(site\)"/', $p)
             && preg_match('/id="jform_email_reply_to"[^>]*placeholder="([^"]+ \(site\)|None: replies go to the From address)"/', $p), 'sender placeholders');
@@ -9527,24 +9527,24 @@ $T('[P11 form type and moves] a fixed Form Type is refused; a form is not attach
         check(str_contains($page, 'The form was not saved. The Form Type stays Sub-form') && $row($x['student'])['relationship_type'] === 'sub_form', 'type saved');
         // Not below itself
         $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['family']]);
-        check(in_array('"N51 Family" is attached below this form, so this form cannot be attached to it.', $d['refusals'] ?? [], true), 'below itself: ' . json_encode($d));
+        check(in_array('“N51 Family” is attached below this form, so this form cannot be attached to it.', $d['refusals'] ?? [], true), 'below itself: ' . json_encode($d));
         editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['family']]);
         check((int) $row($x['student'])['parent_form_id'] === $x['team'], 'attached below itself');
         // A move: asks, names what moves with it, then the attached form follows
         $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
-        check(($d['refusals'] ?? null) === [] && in_array(['title' => 'Attaching "N51 Student" to "N51 Sched":', 'lines' => ['These attached forms move with it: "N51 Family".']], $d['impacts'] ?? [], true), 'move impact: ' . json_encode($d));
+        check(($d['refusals'] ?? null) === [] && in_array(['title' => 'Attaching “N51 Student” to “N51 Sched”:', 'lines' => ['These attached forms move with it: “N51 Family”.']], $d['impacts'] ?? [], true), 'move impact: ' . json_encode($d));
         check(!array_filter($impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['team']])['impacts'] ?? [], fn ($i) => str_starts_with($i['title'], 'Attaching')), 'no move, no impact');
         editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
         check((int) $row($x['student'])['parent_form_id'] === $x['sched'] && (int) $row($x['family'])['parent_form_id'] === $x['student'], 'moved');
         $d = $impact($x['family'], ['title' => 'N51 Family', 'code' => 'family', 'relationship_type' => 'linked', 'parent_form_id' => $x['team'], 'tournament_id' => $x['t']]);
-        check(in_array(['title' => 'Attaching "N51 Family" to "N51 Team":', 'lines' => ['No other form is attached to it, so it moves alone.']], $d['impacts'] ?? [], true), 'moves alone: ' . json_encode($d));
+        check(in_array(['title' => 'Attaching “N51 Family” to “N51 Team”:', 'lines' => ['No other form is attached to it, so it moves alone.']], $d['impacts'] ?? [], true), 'moves alone: ' . json_encode($d));
         editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['team']]);
         check((int) $row($x['student'])['parent_form_id'] === $x['team'], 'moved back');
         // Entries below it: the move is refused (a test entry counts too)
         $now = date('Y-m-d H:i:s');
         ins('regforms_submissions', ['uuid' => 'it-p11-' . bin2hex(random_bytes(8)), 'tournament_id' => $x['t'], 'form_definition_id' => $x['family'], 'status' => 'submitted', 'is_test' => 1, 'created' => $now, 'modified' => $now]);
         $d = $impact($x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]);
-        check(in_array('This form and the forms below it have 1 entry, made under an entry of "N51 Team". A form with entries stays where it is.', $d['refusals'] ?? [], true), 'entries: ' . json_encode($d));
+        check(in_array('This form and the forms below it have 1 entry, made under an entry of “N51 Team”. A form with entries stays where it is.', $d['refusals'] ?? [], true), 'entries: ' . json_encode($d));
         $page = html_entity_decode(editorApply($jar, $token, 'formdefinition', $x['student'], $student + ['relationship_type' => 'sub_form', 'parent_form_id' => $x['sched']]), ENT_QUOTES);
         check(str_contains($page, 'A form with entries stays where it is.') && (int) $row($x['student'])['parent_form_id'] === $x['team'], 'moved with entries');
     } finally {
@@ -9666,7 +9666,7 @@ $T('[P23 P22 question types] a Rating question is refused by the editor and the 
     $save = fn (int $id, array $jform) => html_entity_decode(editorApply($jar, $token, 'formfield', $id, $jform + ['form_definition_id' => $x['family']], '&form_definition_id=' . $x['family']), ENT_QUOTES);
     try {
         $page = $save(0, ['field_type' => 'RATING', 'label' => 'Stars', 'name' => 'stars', 'required' => 1, 'field_config' => '{"min":1,"max":5}']);
-        check(str_contains($page, 'the type "RATING" is not offered any more') && rowCount('form_fields', "form_definition_id = {$x['family']} AND name = 'stars'") === 0, 'Rating saved');
+        check(str_contains($page, 'the type “RATING” is not offered any more') && rowCount('form_fields', "form_definition_id = {$x['family']} AND name = 'stars'") === 0, 'Rating saved');
         $save(0, ['field_type' => 'SECTION_HEADER', 'label' => 'Part two', 'name' => 'part-two', 'required' => 1]);
         check((int) (one("SELECT required FROM jos_regforms_form_fields WHERE form_definition_id = {$x['family']} AND name = 'part-two'")['required'] ?? -1) === 0, 'section header saved required');
         // The editor posts a schedule timeslot without a day; the stored day comes back from the row (data-day), here posted as stored
@@ -9679,7 +9679,7 @@ $T('[P23 P22 question types] a Rating question is refused by the editor and the 
         $data['tournament']['slug'] = 'it-p23-imp';
         $data['form_definitions'][0]['fields'][] = ['field_type' => 'RATING', 'label' => 'Old stars', 'name' => 'old-stars', 'required' => 0, 'sort_order' => 9];
         $out = html_entity_decode(importDefinition($jar, $token, json_encode($data)), ENT_QUOTES);
-        check(str_contains($out, 'question "Old stars" has the type "RATING", which is not offered any more') && one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-p23-imp'") === null,
+        check(str_contains($out, 'question “Old stars” has the type “RATING”, which is not offered any more') && one("SELECT id FROM jos_regforms_tournaments WHERE slug = 'it-p23-imp'") === null,
             'Rating imported: ' . substr(strip_tags($out), 0, 300));
     } finally {
         q("DELETE FROM jos_regforms_tournaments WHERE id = {$x['t']} OR slug LIKE 'it-p23-imp%'");

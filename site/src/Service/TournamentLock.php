@@ -15,7 +15,8 @@ use Joomla\Database\DatabaseInterface;
  */
 final class TournamentLock
 {
-    public const MESSAGE = 'This tournament is hidden, so nothing in it can be changed or deleted. Change its status first.';
+    /** The refusal (admin language file). */
+    public const MESSAGE_KEY = 'COM_REGFORMS_ERR_TOURNAMENT_HIDDEN';
 
     /** How a record of each kind reaches its tournament. */
     private const KINDS = [
@@ -39,7 +40,7 @@ final class TournamentLock
             throw new \RuntimeException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
         if ($status === TournamentStatus::HIDDEN) {
-            throw new \RuntimeException(self::MESSAGE);
+            throw new \RuntimeException(Text::_(self::MESSAGE_KEY));
         }
     }
 
@@ -64,7 +65,7 @@ final class TournamentLock
     {
         foreach (array_unique(array_filter($tournamentIds)) as $id) {
             if (self::status($db, $id) === TournamentStatus::HIDDEN) {
-                return self::MESSAGE;
+                return Text::_(self::MESSAGE_KEY);
             }
         }
 
