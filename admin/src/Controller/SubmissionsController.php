@@ -4,19 +4,18 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Controller\AdminController;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Response\JsonResponse;
 use Joomla\CMS\Language\Text;
-use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Model\SubmissionimportModel;
 use Joomla\Component\Regforms\Administrator\Service\CsvCells;
 use Joomla\Component\Regforms\Administrator\Service\CsvImportFile;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Component\Regforms\Site\Service\BounceCheck;
-use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\EmailLog;
 use Joomla\Component\Regforms\Site\Service\SubmissionTree;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
@@ -36,7 +35,7 @@ class SubmissionsController extends AdminController
      */
     public function getChildren(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -59,7 +58,7 @@ class SubmissionsController extends AdminController
      */
     public function getFieldValues(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -82,7 +81,7 @@ class SubmissionsController extends AdminController
      */
     public function getHistory(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -103,7 +102,7 @@ class SubmissionsController extends AdminController
      */
     public function getEmails(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -136,7 +135,7 @@ class SubmissionsController extends AdminController
         try {
             $result = (new BounceCheck(Factory::getContainer()->get(DatabaseInterface::class), ComponentHelper::getParams('com_regforms')))->run();
         } catch (\Throwable $e) {
-            $result = ['status' => BounceCheck::ERROR, 'message' => 'The bounce check failed (ref ' . ErrorLog::error('Check now failed', $e) . ').'];
+            $result = ['status' => BounceCheck::ERROR, 'message' => RegformsHelper::failure('COM_REGFORMS_BOUNCE_CHECK_FAILED', 'Check now failed', $e)];
         }
         $this->setRedirect($back, $result['message'], match ($result['status']) {
             BounceCheck::OK => 'message',
@@ -150,7 +149,7 @@ class SubmissionsController extends AdminController
      */
     public function deleteEntryPreview(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
         $this->deleteEndpoint(fn (SubmissionTree $tree, int $id) => ['summary' => $tree->deletionSummary($id)]);
     }
 
@@ -159,7 +158,7 @@ class SubmissionsController extends AdminController
      */
     public function deleteEntry(): void
     {
-        Session::checkToken('post') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('post');
         $this->deleteEndpoint(fn (SubmissionTree $tree, int $id) => ['deleted' => $tree->delete([$id])]);
     }
 
@@ -184,7 +183,7 @@ class SubmissionsController extends AdminController
                     ->where($db->quoteName('id') . ' = ' . $id)
             )->loadResult();
             if (!$exists) {
-                throw new \RuntimeException('Submission not found.');
+                throw new \RuntimeException(Text::_('COM_REGFORMS_GONE_ENTRY'));
             }
             TournamentLock::assertEditableFor($db, 'submission', $id);
             echo new JsonResponse($action(new SubmissionTree($db), $id));
@@ -200,7 +199,7 @@ class SubmissionsController extends AdminController
      */
     public function getFormTree(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
@@ -223,7 +222,7 @@ class SubmissionsController extends AdminController
      */
     public function exportCsv(): void
     {
-        Session::checkToken('post') or die('Invalid Token');
+        $this->checkToken();
 
         $app = Factory::getApplication();
         $tournamentId = $app->getInput()->getInt('tournament_id', 0);
@@ -231,7 +230,7 @@ class SubmissionsController extends AdminController
         $includeMetadata = (bool) $app->getInput()->getInt('include_metadata', 0);
 
         if (!$tournamentId) {
-            $app->enqueueMessage('No tournament specified.', 'error');
+            $app->enqueueMessage(Text::_('COM_REGFORMS_GONE_TOURNAMENT'), 'error');
             $this->setRedirect('index.php?option=com_regforms&view=submissions');
             return;
         }

@@ -107,7 +107,7 @@ class SchedulesolverController extends BaseController
         header('Cache-Control: no-cache, no-store, must-revalidate');
         try {
             if (!Session::checkToken('get')) {
-                throw new ValidationException(Text::_('JINVALID_TOKEN_NOTICE'));
+                throw new ValidationException(Text::_('JINVALID_TOKEN'));
             }
             $in = $app->getInput();
             $id = $in->getInt('id', 0);

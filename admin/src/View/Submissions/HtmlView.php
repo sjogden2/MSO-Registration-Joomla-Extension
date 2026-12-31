@@ -68,7 +68,7 @@ class HtmlView extends BaseHtmlView
         $this->tournament = $db->setQuery($query)->loadObject();
 
         if (!$this->tournament) {
-            Factory::getApplication()->enqueueMessage('Tournament not found.', 'error');
+            Factory::getApplication()->enqueueMessage(\Joomla\CMS\Language\Text::_('COM_REGFORMS_GONE_TOURNAMENT'), 'error');
             Factory::getApplication()->redirect('index.php?option=com_regforms&view=submissions');
             return;
         }
@@ -103,6 +103,10 @@ class HtmlView extends BaseHtmlView
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin-submissions');
         $wa->useScript('com_regforms.admin-submissions');
+        \Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::useAdminDialog(Factory::getApplication()->getDocument());
+        foreach (['COM_REGFORMS_ENTRIES_LOAD_FAILED', 'COM_REGFORMS_EXPORT_NO_FORM', 'COM_REGFORMS_EXPORT_NO_FORM_TITLE'] as $key) {
+            \Joomla\CMS\Language\Text::script($key);
+        }
 
         Factory::getApplication()->getDocument()->addScriptOptions('com_regforms', [
             'baseUrl' => 'index.php?option=com_regforms',

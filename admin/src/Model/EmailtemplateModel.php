@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\Factory;
@@ -239,7 +240,7 @@ class EmailtemplateModel extends AdminModel
         $original = $db->setQuery($query)->loadObject();
 
         if (!$original) {
-            throw new \RuntimeException('Email template not found.');
+            throw new \RuntimeException(Text::_('COM_REGFORMS_GONE_TEMPLATE'));
         }
 
         $table = $this->getTable();

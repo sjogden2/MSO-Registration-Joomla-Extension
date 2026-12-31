@@ -575,10 +575,11 @@ The four editors (tournament, form definition, field, email template) share one 
 - **Start state.**
   - A form redisplayed after a rejected save starts dirty: what is shown is not what is stored.
   - A new record starts clean and becomes saveable as soon as anything is entered.
-- **Leaving with unsaved changes asks first:** links on the page (Add Field, Edit, Add ▾ …), a
-  reload or the browser's back button, and toolbar actions that leave the page (Duplicate, Delete test
-  entries). **Close does not ask**: it is the explicit way to discard changes. Save, Close and Export
-  JSON never trigger the leave prompt.
+- **Leaving with unsaved changes asks first:** links on the page (Add Question, Edit, Add ▾ …) and toolbar
+  actions that leave the page (Duplicate, Delete test entries) in the message dialog (*Leave without saving?*,
+  Stay / Leave); a reload or the browser's back button in the browser's own prompt (a page cannot replace it).
+  **Close does not ask**: it is the explicit way to discard changes. Save, Close and Export Tournament
+  Definition never trigger the leave prompt.
 - **Impact check before saving** (field, form definition and tournament editors). Before a save is sent,
   the editor asks the server what it would change (`<controller>s.saveImpact`, `admin/src/Service/SaveImpact.php`).
   When something is affected, a dialog lists it:
@@ -600,6 +601,35 @@ The four editors (tournament, form definition, field, email template) share one 
   the server refuses it too. A save with no impact goes through without a dialog. The email template editor
   has no impact check; its placeholders are validated on save (above).
 
+### Messages and dialogs
+
+Every message, refusal and confirmation of the admin opens in one dialog (P48, 1.77.0; `media/js/admin-dialog.js`,
+`RegForms.AdminDialog.alert()` / `.confirm()`, loaded by `RegformsHelper::useAdminDialog()`, which `useDirtyForm()`
+calls): the `.regforms-admin-dialog` of the page dialogs, a title, the text or a list, and a closing line that says
+what to do next. The browser's `alert()` and `confirm()` are not used (an integration test fails on one in the admin
+scripts); only the browser's own leave-page prompt on reload remains.
+
+- **Buttons.** An alert has *Close*; a confirmation *Cancel* and an OK that names the action (*Delete question*,
+  *Leave*, *Save anyway*), red when it destroys or discards. A destructive OK never has the focus, so Enter does not
+  delete.
+- **One wording per event, each with the next step** (language file, *Messages and dialogs*):
+
+  | Event | Message |
+  |---|---|
+  | Expired or missing form token (every JSON task, `RegformsHelper::requireJsonToken()`) | Joomla's *…invalid security token. Please refresh the page and try again.* Page tasks keep Joomla's own check |
+  | A record that is gone (tournament, form, question, email template, entry) | *This … was not found: it may have been deleted in another window.* + where to see the current list |
+  | A delete or duplicate the server refuses | Title *“Name” was not deleted* / *was not duplicated*, the server's reason (it says what to change) |
+  | The server cannot be reached, or answers with something else | The same title, the reason, *Reload the page and try again.* |
+  | An unexpected error (logged) | What failed, *Reload the page and try again. If it happens again, send reference … to whoever maintains the site.* (`RegformsHelper::failure()`) |
+  | Save refused by an editor's own checks | *This cannot be saved yet*, the list, *Fix these and save again.* |
+
+- **Deleting tournaments** (Tournaments list): the confirmation names what goes with them (forms, questions, email
+  templates, every entry with its history and email log) and points to Hidden for keeping a finished one; the result
+  says the same.
+- Each opened dialog fires `regforms:message` on `document`; the browser tests record and answer the dialogs through it.
+
+Messages built by services (save checks, imports, the solver's reasons) are not yet in the language file (P48b).
+
 ### Hidden tournaments
 
 A **hidden** tournament is locked: nothing in it can be changed or deleted until its status changes. The
@@ -607,7 +637,7 @@ server refuses every write ([SECURITY.md](SECURITY.md#tournament-status)); the e
 
 | Screen | While hidden |
 |---|---|
-| Tournament editor | Notice. Title, slug, notes, sender and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export Definition; no Delete test entries |
+| Tournament editor | Notice. Title, slug, notes, sender and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export Tournament Definition; no Delete test entries |
 | Form definition, field and email template editors | Notice. Everything disabled (the rich-text body read-only); toolbar Close only. Lists: no Add, Delete, Duplicate or drag; row links are **View** |
 | Submissions (one tournament) | Notice. Entries can be expanded and exported; no Delete |
 
@@ -632,9 +662,11 @@ something else is refused, naming the other change.
   `formdefinitions.deleteForm`, POST + token for the delete). Refused while the tournament is
   **hidden** (`TournamentLock`; the locked editor shows no Delete). The form row and the rows beneath it disappear without a reload, so
   unsaved tournament edits stay.
-- **Field** (form definition editor, trash on the field's row). A first confirmation is always asked. A
-  second one appears when the field has saved answers or when references to it would break; it states
-  the answer count and lists those references:
+- **Question** (form definition editor, trash on the question's row; one confirmation since 1.77.0, P48). The page
+  first asks the server what the delete takes (`formfields.deleteField` with `preview=1`, which deletes nothing; a
+  question other questions depend on is refused there, naming them), then one dialog states the answer count and
+  lists the references that break; *Delete question* deletes it at once. The task still refuses an unconfirmed
+  delete of a question with answers or references (`needsConfirmation`), for any other caller. The references:
   - schedule field references to the field;
   - questions of other forms that share their timeslots with it (they keep the timeslots and leave its list; the
     same for the form delete dialog);

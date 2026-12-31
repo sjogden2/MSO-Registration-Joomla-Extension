@@ -9896,6 +9896,76 @@ $T('[P44 P45 P46 P47 exports, imports, reminders, options] the definition and en
     check(str_contains($page, 'data-copy="curl -sS') && (str_contains($page, 'placeholder="Not set"') || str_contains($page, 'placeholder="Saved (not shown)')), 'copy button / secret hints');
 });
 
+$T('[P48 messages] one wording per event: an expired token says to reload, missing records say what to do, a question delete is previewed first, the tournament delete names what goes with it', function () {
+    $A = '/administrator/index.php?option=com_regforms';
+    $text = fn (string $html) => preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace('#<script[^>]*>.*?</script>#s', '', $html)), ENT_QUOTES));
+    $reload = 'The most recent request was denied because it had an invalid security token. Please refresh the page and try again.';
+    [$jar, $token] = adminSession();
+    $x = importFixture('p48');
+    try {
+        $idOf = fn (string $uuid) => (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '$uuid'")['id'];
+        $bus = $idOf($x['bus']);
+        $car = $idOf($x['car']);
+        // Expired or missing token: every JSON task answers in JSON with Joomla's "refresh the page" message (no bare "Invalid Token")
+        foreach ([['submissions.getChildren', 'GET', ['submission_id' => $bus]], ['submissions.deleteEntry', 'POST', ['submission_id' => $car]],
+            ['formdefinitions.deleteFormPreview', 'GET', ['form_id' => $x['perm']]], ['reminders.send', 'POST', []],
+            ['formfields.deleteField', 'POST', ['field_id' => $x['f_company']]], ['emailtemplate.duplicateTemplate', 'POST', ['template_id' => 1]]] as [$task, $method, $params]) {
+            $url = "$A&task=$task&format=json";
+            $r = $method === 'GET' ? http('GET', $url . '&' . http_build_query($params), null, [], $jar) : http('POST', $url, $params, [], $jar);
+            $j = json_decode($r['body'], true);
+            check(is_array($j) && $j['success'] === false && $j['message'] === $reload, "$task without a token: HTTP {$r['status']} " . substr($r['body'], 0, 200));
+        }
+        check(rowCount('submissions', 'id = ' . $car) === 1 && rowCount('form_fields', 'id = ' . $x['f_company']) === 1, 'a refused request wrote');
+
+        // Records that are gone: what happened and what to do
+        $gone = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => 99999999]);
+        check($gone['message'] === 'This question was not found: it may have been deleted in another window. Reload the page to see the current questions.', 'question: ' . json_encode($gone));
+        $gone = adminJson($jar, $token, 'emailtemplate.deleteTemplate', ['template_id' => 99999999]);
+        check(str_starts_with($gone['message'], 'This email template was not found:'), 'template: ' . json_encode($gone));
+        $gone = adminJson($jar, $token, 'submissions.deleteEntryPreview', ['submission_id' => 99999999], 'GET');
+        check($gone['message'] === 'This entry was not found: it may have been deleted in another window. Reload the page to see the current entries.', 'entry: ' . json_encode($gone));
+        $gone = adminJson($jar, $token, 'formdefinitions.deleteFormPreview', ['form_id' => 99999999], 'GET');
+        check(str_starts_with($gone['message'], 'This form was not found:'), 'form: ' . json_encode($gone));
+        http('GET', "$A&view=submissions&tournament_id=99999999", null, [], $jar);
+        check(str_contains($text(http('GET', "$A&view=submissions", null, [], $jar)['body']),
+            'This tournament was not found: it may have been deleted in another window. Open Tournaments to see the current list.'), 'tournament');
+
+        // Deleting a question: preview=1 states what goes and deletes nothing; the answers go only when confirmed
+        $p = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_grid'], 'preview' => 1]);
+        check($p['success'] === true && $p['data']['answerCount'] === 1 && is_array($p['data']['references']) && rowCount('form_fields', 'id = ' . $x['f_grid']) === 1,
+            'preview: ' . json_encode($p));
+        $dep = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_company'], 'preview' => 1]);
+        check($dep['success'] === false && str_starts_with($dep['message'], 'This question was not deleted: other questions depend on it. Change them first.'), 'dependants: ' . json_encode($dep));
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_grid']]);
+        check($r['success'] === false && $r['data']['needsConfirmation'] === true && $r['message'] === 'Not deleted yet: the question has saved answers (1) or references that would break (0). Confirm to delete it.',
+            'unconfirmed: ' . json_encode($r));
+        $r = adminJson($jar, $token, 'formfields.deleteField', ['field_id' => $x['f_grid'], 'confirm_data_loss' => 1]);
+        check($r['success'] === true && $r['message'] === 'Question deleted.' && rowCount('form_fields', 'id = ' . $x['f_grid']) === 0, 'confirmed: ' . json_encode($r));
+
+        // The editors load the message dialog and its words; no browser alert() is left in the admin scripts
+        http('GET', "$A&task=formdefinition.edit&id={$x['team']}", null, [], $jar);
+        $fd = http('GET', "$A&view=formdefinition&layout=edit&id={$x['team']}", null, [], $jar)['body'];
+        check(str_contains($fd, 'admin-dialog.js') && str_contains($fd, '"COM_REGFORMS_DELETE_QUESTION_TITLE"')
+            && str_contains($fd, '"COM_REGFORMS_LEAVE_TITLE":"Leave without saving?"'), 'form editor: dialog or its words missing');
+        foreach (glob(dirname(__DIR__, 2) . '/media/js/*.js') as $js) {
+            if (in_array(basename($js), ['dialogs.js', 'form-app.js', 'admin-dialog.js'], true) || str_ends_with($js, '.min.js')) {
+                continue;   // the public form's scripts, and the dialog itself (its alert() and confirm())
+            }
+            check(!preg_match('/(?<![\w.])(?:window\.)?(?:alert|confirm)\(/', (string) file_get_contents($js)), basename($js) . ' calls alert() or confirm()');
+        }
+
+        // The tournaments list: Delete names what goes with a tournament, and says so after
+        $list = http('GET', "$A&view=tournaments", null, [], $jar)['body'];
+        check(str_contains(html_entity_decode($list, ENT_QUOTES), 'Delete the ticked tournaments? Their forms, questions, email templates and every entry'), 'delete confirmation');
+        $r = http('POST', $A, ['task' => 'tournaments.delete', 'cid' => [$x['t']], $token => 1], [], $jar);
+        check(rowCount('tournaments', 'id = ' . $x['t']) === 0 && rowCount('form_definitions', 'tournament_id = ' . $x['t']) === 0 && rowCount('submissions', 'tournament_id = ' . $x['t']) === 0,
+            'tournament delete: HTTP ' . $r['status']);
+        check(str_contains($text(http('GET', "$A&view=tournaments", null, [], $jar)['body']), 'Tournament deleted, with its forms, questions, email templates and entries.'), 'delete message');
+    } finally {
+        importCleanup($x);
+    }
+});
+
 // ───────────────────────────── runner ─────────────────────────────
 
 $pass = $fail = 0;

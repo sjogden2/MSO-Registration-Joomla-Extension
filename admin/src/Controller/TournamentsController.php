@@ -72,7 +72,7 @@ class TournamentsController extends AdminController
      */
     public function import(): void
     {
-        Session::checkToken() or die('Invalid Token');
+        $this->checkToken();
 
         $app = Factory::getApplication();
         $redirect = Route::_('index.php?option=com_regforms&view=tournaments', false);

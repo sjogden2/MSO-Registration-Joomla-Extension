@@ -61,84 +61,85 @@ document.addEventListener('DOMContentLoaded', () => {
         const token = fieldsList.dataset.token;
         initDragDrop(fieldsList, '.field-row');
 
-        // Delete field buttons
+        // Delete question: a preview first (formfields.deleteField with preview=1: the saved answers and the references that
+        // break; a question others depend on is refused there), one dialog that states them, then the delete
         fieldsList.querySelectorAll('.field-delete-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const fieldId = btn.dataset.fieldId;
-                if (!confirm('Are you sure you want to delete this field?')) return;
-
-                // First attempt without confirm_data_loss: the server refuses if answers exist and
-                // reports how many, so the admin confirms the data loss explicitly.
-                const sendDelete = (confirmDataLoss) => {
-                    const formData = new URLSearchParams();
-                    formData.append('field_id', fieldId);
-                    formData.append(token, 1);
-                    if (confirmDataLoss) formData.append('confirm_data_loss', '1');
-
-                    return fetch(baseUrl + '&task=formfields.deleteField&format=json', {
-                        method: 'POST',
-                        body: formData,
-                    }).then(r => RegForms.parseJsonResponse(r));
+                const name = titleOf(btn);
+                const send = (extra) => {
+                    const formData = new URLSearchParams({ field_id: fieldId, [token]: 1, ...extra });
+                    return fetch(baseUrl + '&task=formfields.deleteField&format=json', { method: 'POST', body: formData })
+                        .then(r => RegForms.parseJsonResponse(r));
                 };
-
-                sendDelete(false)
-                .then(json => {
-                    if (!json.success && json.data?.needsConfirmation) {
-                        const n = json.data.answerCount;
-                        const refs = json.data.references || [];
-                        const parts = [];
-                        if (n > 0) {
-                            parts.push('This field has ' + n + ' saved answer(s) in existing submissions.\n\nDeleting the field PERMANENTLY DELETES those answers.');
-                        }
+                request(send({ preview: 1 }), 'COM_REGFORMS_NOT_DELETED_TITLE', name)
+                    .then((data) => {
+                        if (!data) return null;
+                        const n = data.answerCount || 0;
+                        const refs = data.references || [];
+                        const content = document.createDocumentFragment();
+                        const para = (text) => { const p = document.createElement('p'); p.textContent = text; content.append(p); };
+                        para(t(n === 0 ? 'COM_REGFORMS_DELETE_QUESTION_ANSWERS_0' : (n === 1 ? 'COM_REGFORMS_DELETE_QUESTION_ANSWERS_1' : 'COM_REGFORMS_DELETE_QUESTION_ANSWERS'), n));
                         if (refs.length) {
-                            parts.push('These references will stop working:\n' + refs.map((r) => '• ' + r.where + ': ' + r.what).join('\n'));
+                            para(t('COM_REGFORMS_DELETE_QUESTION_REFERENCES'));
+                            const ul = document.createElement('ul');
+                            refs.forEach((r) => { const li = document.createElement('li'); li.textContent = r.where + ': ' + r.what; ul.append(li); });
+                            content.append(ul);
                         }
-                        if (!confirm(parts.join('\n\n') + '\n\nContinue?')) {
-                            return null;
-                        }
-                        return sendDelete(true);
-                    }
-                    return json;
-                })
-                .then(json => {
-                    if (!json) return;
-                    if (json.success) {
+                        return RegForms.AdminDialog.confirm({
+                            id: 'deleteQuestionDialog', title: t('COM_REGFORMS_DELETE_QUESTION_TITLE', name), content,
+                            after: t('COM_REGFORMS_DELETE_AT_ONCE'), ok: t('COM_REGFORMS_DELETE_QUESTION_OK'), danger: true,
+                        });
+                    })
+                    .then((go) => go ? request(send({ confirm_data_loss: 1 }), 'COM_REGFORMS_NOT_DELETED_TITLE', name) : null)
+                    .then((data) => {
+                        if (!data) return;
                         btn.closest('.field-row').remove();
                         RegForms.DirtyForm.forget('jform[field_order][]', fieldId);   // deleted already: not an unsaved change
-                    } else {
-                        alert('Delete failed: ' + json.message);
-                    }
-                })
-                .catch(err => alert('Delete error: ' + err.message));
+                    });
             });
         });
+    }
+
+    /** The name in a row (its title), for the dialogs. */
+    function titleOf(btn) {
+        return (btn.closest('.rf-item-row')?.querySelector('.rf-item-title')?.textContent || '').trim();
+    }
+
+    /**
+     * A JSON request's data, or null after a message: a refusal shows the server's message (it says what to do); a
+     * failure to reach the server or read its answer adds "Reload the page and try again".
+     */
+    function request(promise, titleKey, name) {
+        return promise
+            .then((json) => {
+                if (json.success) return json.data || {};
+                RegForms.AdminDialog.alert({ title: t(titleKey, name), text: json.message });
+                return null;
+            }, (err) => {
+                RegForms.AdminDialog.alert({ title: t(titleKey, name), text: err.message, after: t('COM_REGFORMS_ERR_RELOAD') });
+                return null;
+            });
     }
 
     // --- Email Template delete buttons (on form definition edit page) ---
     document.querySelectorAll('.email-template-delete-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const templateId = btn.dataset.templateId;
-            if (!confirm('Are you sure you want to delete this email template?')) return;
-
+            const name = titleOf(btn);
             const token = document.querySelector('#formFieldsList')?.dataset.token || '';
-
-            const formData = new URLSearchParams();
-            formData.append('template_id', templateId);
-            if (token) formData.append(token, 1);
-
-            fetch(baseUrl + '&task=emailtemplate.deleteTemplate&format=json', {
-                method: 'POST',
-                body: formData,
-            })
-            .then(r => RegForms.parseJsonResponse(r))
-            .then(json => {
-                if (json.success) {
-                    btn.closest('.email-template-row').remove();
-                } else {
-                    alert('Delete failed: ' + json.message);
-                }
-            })
-            .catch(err => alert('Delete error: ' + err.message));
+            RegForms.AdminDialog.confirm({
+                id: 'deleteTemplateDialog', title: t('COM_REGFORMS_DELETE_TEMPLATE_TITLE', name), text: t('COM_REGFORMS_DELETE_TEMPLATE_TEXT'),
+                after: t('COM_REGFORMS_DELETE_AT_ONCE'), ok: t('COM_REGFORMS_DELETE_TEMPLATE_OK'), danger: true,
+            }).then((go) => {
+                if (!go) return null;
+                const formData = new URLSearchParams({ template_id: templateId });
+                if (token) formData.append(token, 1);
+                return request(fetch(baseUrl + '&task=emailtemplate.deleteTemplate&format=json', { method: 'POST', body: formData })
+                    .then(r => RegForms.parseJsonResponse(r)), 'COM_REGFORMS_NOT_DELETED_TITLE', name);
+            }).then((data) => {
+                if (data) btn.closest('.email-template-row').remove();
+            });
         });
     });
 
@@ -146,27 +147,15 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.email-template-duplicate-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const templateId = btn.dataset.templateId;
-
             const token = document.querySelector('#formFieldsList')?.dataset.token || '';
-
-            const formData = new URLSearchParams();
-            formData.append('template_id', templateId);
+            const formData = new URLSearchParams({ template_id: templateId });
             if (token) formData.append(token, 1);
-
-            fetch(baseUrl + '&task=emailtemplate.duplicateTemplate&format=json', {
-                method: 'POST',
-                body: formData,
-            })
-            .then(r => RegForms.parseJsonResponse(r))
-            .then(json => {
-                if (json.success) {
-                    // Redirect to edit the new copy
-                    window.location.href = baseUrl + '&task=emailtemplate.edit&id=' + json.data.newId;
-                } else {
-                    alert('Duplicate failed: ' + json.message);
-                }
-            })
-            .catch(err => alert('Duplicate error: ' + err.message));
+            request(fetch(baseUrl + '&task=emailtemplate.duplicateTemplate&format=json', { method: 'POST', body: formData })
+                .then(r => RegForms.parseJsonResponse(r)), 'COM_REGFORMS_NOT_DUPLICATED_TITLE', titleOf(btn))
+                .then((data) => {
+                    // Edit the new copy
+                    if (data) window.location.href = baseUrl + '&task=emailtemplate.edit&id=' + data.newId;
+                });
         });
     });
 
@@ -226,7 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     btn.textContent = t(ignore ? 'COM_REGFORMS_SETUP_STOP_IGNORING' : 'COM_REGFORMS_SETUP_IGNORE');
                     refresh();
                 })
-                .catch((err) => alert(t('COM_REGFORMS_SETUP_NOT_CHANGED', err.message)))
+                .catch((err) => RegForms.AdminDialog.alert({ title: t('COM_REGFORMS_SETUP_NOT_CHANGED'), text: err.message, after: t('COM_REGFORMS_ERR_RELOAD') }))
                 .finally(() => { btn.disabled = false; });
         });
     }

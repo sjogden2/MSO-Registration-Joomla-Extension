@@ -329,7 +329,8 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 opened(false);
-                alert('Failed to load the attached entries: ' + err.message);
+                RegForms.AdminDialog.alert({ title: Joomla.Text._('COM_REGFORMS_ENTRIES_LOAD_FAILED'),
+                    text: err.message, after: Joomla.Text._('COM_REGFORMS_ERR_RELOAD') });
             });
     }
 
@@ -833,7 +834,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const formIds = Array.from(checked).map(cb => parseInt(cb.value));
 
             if (formIds.length === 0) {
-                alert('Please select at least one form to export.');
+                RegForms.AdminDialog.alert({ title: Joomla.Text._('COM_REGFORMS_EXPORT_NO_FORM_TITLE'), text: Joomla.Text._('COM_REGFORMS_EXPORT_NO_FORM') });
                 return;
             }
 

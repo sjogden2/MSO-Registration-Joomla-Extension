@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
@@ -61,7 +62,7 @@ class SchedulesolverModel extends BaseDatabaseModel
 
         $tournament = $this->loadTournament($tournamentId);
         if (!$tournament) {
-            throw new ValidationException('Tournament not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
 
         // The form asked for, else the first single-select schedule form, else the first schedule form

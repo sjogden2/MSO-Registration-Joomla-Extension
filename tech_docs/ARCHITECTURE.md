@@ -158,6 +158,7 @@ com_regforms/
     │   ├── emailtemplate-editor.js      # Admin email template editor: recipients, placeholder insert/copy, validation
     │   ├── team-list.js                 # RegForms.TeamList: the editor's twin of TeamList.php
     │   ├── event-names.js               # RegForms.EventNames: schedule event-name dropdowns (flagged non-choices)
+    │   ├── admin-dialog.js              # Admin message dialog: every alert, refusal and confirmation (RegForms.AdminDialog)
     │   ├── dirty-form.js                # Admin editors' save state: Save only when changed, leave warnings, save-impact dialog
     │   ├── admin-submissions.js         # Admin submissions accordion, column sorting, delete and CSV export dialogs
     │   ├── admin-reminders.js           # Reminders page: ticks, preview, sending in batches with progress

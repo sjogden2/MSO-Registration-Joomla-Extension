@@ -4,14 +4,13 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
-use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Model\RemindersModel;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
-use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
 
@@ -24,7 +23,7 @@ class RemindersController extends BaseController
     /** AJAX (GET): the email one invitation makes for one entry */
     public function preview(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
         $in = Factory::getApplication()->getInput();
         $this->json(fn (RemindersModel $m) => $m->preview($in->getInt('tournament_id', 0), $in->getInt('linked_form_id', 0),
             $in->getInt('template_id', 0), $in->getInt('entry_id', 0), $in->getBool('prefix', false), $in->getCmd('who', RemindersModel::MISSING)));
@@ -33,7 +32,7 @@ class RemindersController extends BaseController
     /** AJAX (POST): send the ticked invitations to a batch of entries */
     public function send(): void
     {
-        Session::checkToken('post') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('post');
         $in = Factory::getApplication()->getInput();
         $tournamentId = $in->getInt('tournament_id', 0);
         $this->json(function (RemindersModel $m) use ($in, $tournamentId) {
@@ -61,7 +60,7 @@ class RemindersController extends BaseController
         } catch (ValidationException $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         } catch (\Throwable $e) {
-            echo new JsonResponse(null, 'Reminders failed (reference ' . ErrorLog::error('Reminders failed', $e) . ').', true);
+            echo new JsonResponse(null, RegformsHelper::failure('COM_REGFORMS_REMINDERS_FAILED', 'Reminders failed', $e), true);
         }
         $app->close();
     }

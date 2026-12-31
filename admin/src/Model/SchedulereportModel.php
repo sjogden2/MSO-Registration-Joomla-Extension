@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleReport;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
@@ -34,7 +35,7 @@ class SchedulereportModel extends BaseDatabaseModel
 
         $tournament = $solver->loadTournament($tournamentId);
         if (!$tournament) {
-            throw new ValidationException('Tournament not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_GONE_TOURNAMENT'));
         }
         $forms = $solver->findScheduleForms($tournamentId);
         $form = null;

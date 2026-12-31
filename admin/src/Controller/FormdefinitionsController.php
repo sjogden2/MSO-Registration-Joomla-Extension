@@ -4,16 +4,15 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
-use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionReferences;
 use Joomla\Component\Regforms\Administrator\Service\DefinitionSnapshot;
 use Joomla\Component\Regforms\Administrator\Service\SaveImpact;
 use Joomla\Component\Regforms\Administrator\Service\TeamRegistrations;
-use Joomla\Component\Regforms\Site\Service\ErrorLog;
 use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
 use Joomla\Database\DatabaseInterface;
@@ -34,7 +33,7 @@ class FormdefinitionsController extends BaseController
      */
     public function teamRegistrations(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
         $input = $app->getInput();
@@ -44,7 +43,7 @@ class FormdefinitionsController extends BaseController
         } catch (\InvalidArgumentException $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         } catch (\Throwable $e) {
-            echo new JsonResponse(null, 'Registered teams could not be read (reference ' . ErrorLog::error('Team registrations could not be read', $e) . ').', true);
+            echo new JsonResponse(null, RegformsHelper::failure('COM_REGFORMS_TEAMS_NOT_READ', 'Team registrations could not be read', $e), true);
         }
         $app->close();
     }
@@ -55,7 +54,7 @@ class FormdefinitionsController extends BaseController
      */
     public function deleteFormPreview(): void
     {
-        Session::checkToken('get') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('get');
         $this->deleteFormEndpoint(fn (DefinitionReferences $refs, int $formId, DatabaseInterface $db) => $refs->formDeletion($formId, $db));
     }
 
@@ -65,15 +64,14 @@ class FormdefinitionsController extends BaseController
      */
     public function deleteForm(): void
     {
-        Session::checkToken('post') or die('Invalid Token');
+        RegformsHelper::requireJsonToken('post');
         $this->deleteFormEndpoint(function (DefinitionReferences $refs, int $formId, DatabaseInterface $db) {
             $preview = $refs->formDeletion($formId, $db);
             if ($preview['refusals']) {
-                throw new \RuntimeException('Nothing was deleted: questions outside this form are shown only for answers to its questions. '
-                    . 'Change or remove their show rules first. ' . implode(' ', $preview['refusals']));
+                throw new \RuntimeException(Text::sprintf('COM_REGFORMS_DELETE_FORM_RULES_REFUSED', implode(' ', $preview['refusals'])));
             }
             if (Factory::getApplication()->getInput()->getString('confirm_title', '') !== $preview['title']) {
-                throw new \RuntimeException('The typed title does not match the form\'s title; nothing was deleted.');
+                throw new \RuntimeException(Text::_('COM_REGFORMS_DELETE_FORM_TITLE_MISMATCH'));
             }
             $tournamentId = DefinitionSnapshot::tournamentOfForm($db, $formId);
             $def = new DefinitionSnapshot($db, $tournamentId);
@@ -106,7 +104,7 @@ class FormdefinitionsController extends BaseController
             $formId = $app->getInput()->getInt('form_id', 0);
             $tournamentId = DefinitionSnapshot::tournamentOfForm($db, $formId);
             if (!$tournamentId) {
-                throw new \RuntimeException('Form not found.');
+                throw new \RuntimeException(Text::_('COM_REGFORMS_GONE_FORM'));
             }
             TournamentLock::assertEditable($db, $tournamentId);
             echo new JsonResponse($action(new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)), $formId, $db));

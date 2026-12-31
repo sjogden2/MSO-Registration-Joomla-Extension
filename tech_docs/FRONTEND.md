@@ -253,9 +253,17 @@ A stored answer is only checked once it changes, as on the server.
 ### form-builder.js (Admin)
 
 - Drag-and-drop reordering of fields and forms: rows move in the page; the editor's Save stores the order (`jform[field_order][]` / `jform[form_order][]`, N25).
-- Quick-edit and delete buttons per field.
+- Delete buttons per question (a `preview=1` request first, then one confirmation stating the answers and references).
 - Form definition tree visualization.
 - AJAX handlers for email template actions (delete, duplicate) — uses `fetch` POST with CSRF token, returns JSON.
+- Its confirmations and failures open in the admin message dialog.
+
+### admin-dialog.js (Admin)
+
+- `RegForms.AdminDialog.alert({ title, text, lines, after, content })` and `.confirm({ …, ok, danger })` (a promise of
+  the answer): the admin's one dialog for messages and confirmations, instead of `alert()` / `confirm()` (P48). Words
+  from `RegformsHelper::useAdminDialog()`; fires `regforms:message` on `document` when one opens.
+  Rules: [ADMIN.md](ADMIN.md#messages-and-dialogs).
 
 ### form-definition-editor.js (Admin)
 

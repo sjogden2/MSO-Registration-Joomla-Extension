@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Administrator\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\Component\Regforms\Administrator\Helper\RegformsHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Controller\BaseController;
@@ -25,11 +26,12 @@ class FormfieldsController extends BaseController
     }
 
     /**
-     * Delete a field via AJAX.
+     * Delete a question via AJAX. preview=1 deletes nothing and returns what the delete takes (saved answers) and
+     * breaks (references), for the confirmation; without confirm_data_loss a question with either is not deleted.
      */
     public function deleteField(): void
     {
-        $this->checkToken();
+        RegformsHelper::requireJsonToken();
 
         if (!Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')) {
             echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
@@ -42,7 +44,7 @@ class FormfieldsController extends BaseController
         $fieldId = $app->getInput()->getInt('field_id', 0);
 
         if (!$fieldId) {
-            echo new JsonResponse(null, 'Invalid field ID.', true);
+            echo new JsonResponse(null, Text::_('COM_REGFORMS_GONE_QUESTION'), true);
             $app->close();
             return;
         }
@@ -68,28 +70,32 @@ class FormfieldsController extends BaseController
         // Show rules (#6) and answers from an earlier form (#78): a question others depend on is not deleted until they change
         $dependants = $tournamentId ? DependencyCheck::deleteRefusals($db, $tournamentId, [$fieldId]) : [];
         if ($dependants) {
-            echo new JsonResponse(['dependants' => $dependants], 'This question was not deleted: other questions depend on it. '
-                . 'Change them first. ' . implode(' ', $dependants), true);
+            echo new JsonResponse(['dependants' => $dependants], Text::sprintf('COM_REGFORMS_QUESTION_DEPENDED_ON', implode(' ', $dependants)), true);
             $app->close();
             return;
         }
         $references = $tournamentId ? (new DefinitionReferences(new DefinitionSnapshot($db, $tournamentId)))->fieldDeletion($fieldId, $db) : [];
 
+        if ($app->getInput()->getBool('preview', false)) {
+            echo new JsonResponse(['answerCount' => $answerCount, 'references' => $references]);
+            $app->close();
+            return;
+        }
         if (($answerCount > 0 || $references) && !$app->getInput()->getBool('confirm_data_loss', false)) {
             echo new JsonResponse(['answerCount' => $answerCount, 'references' => $references, 'needsConfirmation' => true],
-                'This field has ' . $answerCount . ' saved answer(s) and ' . count($references) . ' reference(s) that would break.', true);
+                Text::sprintf('COM_REGFORMS_QUESTION_NEEDS_CONFIRMATION', $answerCount, count($references)), true);
             $app->close();
             return;
         }
 
         $table = $this->getModel('Formfield')->getTable();
         if (!$table->delete($fieldId)) {
-            echo new JsonResponse(null, 'Delete failed: ' . $table->getError(), true);
+            echo new JsonResponse(null, $table->getError() ?: Text::_('COM_REGFORMS_GONE_QUESTION'), true);
             $app->close();
             return;
         }
 
-        echo new JsonResponse(['answersDeleted' => $answerCount], 'Field deleted.');
+        echo new JsonResponse(['answersDeleted' => $answerCount], Text::_('COM_REGFORMS_QUESTION_DELETED'));
         $app->close();
     }
 
@@ -98,7 +104,7 @@ class FormfieldsController extends BaseController
      */
     public function saveField(): void
     {
-        $this->checkToken();
+        RegformsHelper::requireJsonToken();
 
         if (!Factory::getApplication()->getIdentity()->authorise('core.edit', 'com_regforms')) {
             echo new JsonResponse(null, Text::_('JERROR_ALERTNOAUTHOR'), true);
