@@ -1,5 +1,6 @@
 <?php
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Service\FailureNotice;
 use PHPUnit\Framework\TestCase;
 
@@ -25,7 +26,7 @@ class FailureNoticeTest extends TestCase
     public function testTheDefaultTextUsesEveryExtraPlaceholder(): void
     {
         foreach (array_keys(FailureNotice::PLACEHOLDERS) as $name) {
-            $this->assertStringContainsString('[[' . $name . ']]', FailureNotice::DEFAULT_SUBJECT . FailureNotice::DEFAULT_BODY);
+            $this->assertStringContainsString('[[' . $name . ']]', Text::_(FailureNotice::DEFAULT_SUBJECT_KEY) . Text::_(FailureNotice::DEFAULT_BODY_KEY));
         }
     }
 }

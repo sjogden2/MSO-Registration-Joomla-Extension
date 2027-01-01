@@ -2,6 +2,7 @@
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Uri\Uri;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
@@ -88,7 +89,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             <div class="sub-form-entry">
                 <h2 class="subFormTitle">__TITLE__</h2>
                 <?= renderQuestions($sfStructure['questions'], '__PREFIX__', true) ?>
-                <button class="deleteStudentButton deleteBtn" type="button">Remove <?= $this->escape($sf['title']) ?></button>
+                <button class="deleteStudentButton deleteBtn" type="button"><?= $this->escape(Text::sprintf('COM_REGFORMS_FORM_REMOVE', $sf['title'])) ?></button>
             </div>
         </template>
         <?php endif; ?>
@@ -103,7 +104,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         <h2 class="subFormTitle"><?= $this->escape($sf['title']) ?> <?= $idx + 1 ?></h2>
                         <?= renderQuestions($entry['questions'], $entryPrefix) ?>
                         <?php if (!$isLocked) : ?>
-                        <button class="deleteStudentButton deleteBtn" type="button">Remove <?= $this->escape($sf['title']) ?></button>
+                        <button class="deleteStudentButton deleteBtn" type="button"><?= $this->escape(Text::sprintf('COM_REGFORMS_FORM_REMOVE', $sf['title'])) ?></button>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
@@ -121,20 +122,20 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <?php if (!$isLocked) : ?>
         <?php foreach ($subForms as $sf) : ?>
             <button id="addSubFormBtn_<?= $sf['id'] ?>" type="button" disabled>
-                Add <?= $this->escape($sf['title']) ?>
+                <?= $this->escape(Text::sprintf('COM_REGFORMS_FORM_ADD', $sf['title'])) ?>
             </button>
         <?php endforeach; ?>
     <?php endif; ?>
     <?php if ($isEdit) : ?>
         <?php if ($isLive) : ?>
-            <button id="cancelBtn" type="button" class="cancelBtn">Cancel</button>
+            <button id="cancelBtn" type="button" class="cancelBtn"><?= Text::_('COM_REGFORMS_FORM_CANCEL') ?></button>
         <?php else : ?>
-            <button id="backBtn" type="button" class="cancelBtn">Back</button>
+            <button id="backBtn" type="button" class="cancelBtn"><?= Text::_('COM_REGFORMS_FORM_BACK') ?></button>
         <?php endif; ?>
     <?php endif; ?>
     <?php if ($isLive) : ?>
         <button id="submitBtn" type="button" onclick="validateSubmission(event)" <?= !empty($subForms) ? 'disabled' : '' ?>>
-            <?= $isEdit ? 'Save Changes' : 'Submit' ?>
+            <?= Text::_($isEdit ? 'COM_REGFORMS_FORM_SAVE_CHANGES' : 'COM_REGFORMS_SUBMIT') ?>
         </button>
     <?php endif; ?>
 </div>

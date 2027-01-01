@@ -2,6 +2,7 @@
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Component\Regforms\Site\Service\ShownAnswers;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
@@ -20,7 +21,7 @@ $baseUrl = Uri::root(true) . '/index.php?option=com_regforms&slug=' . urlencode(
 $divisionUuid = $data['uuid'];
 // Entries always link to their form page; it is read-only unless the tournament accepts writes
 $canWrite = $this->canWrite;
-$editLabel = $canWrite ? 'View/Edit' : 'View';
+$editLabel = $this->escape(Text::_($canWrite ? 'COM_REGFORMS_SUMMARY_VIEW_EDIT' : 'COM_REGFORMS_SUMMARY_VIEW'));
 $statusNotice = TournamentStatus::notice($this->displayMode);
 
 $jsConfig = [
@@ -54,9 +55,9 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
 <?php endif; ?>
 
 <?php if (array_filter($data['subFormGroups'], fn ($g) => !empty($g['entries']))) : ?>
-<div class="summary-view-switch" role="group" aria-label="Show entries as" hidden>
-    <button type="button" class="btn" data-view="table" aria-pressed="true">Table</button>
-    <button type="button" class="btn" data-view="list" aria-pressed="false">List</button>
+<div class="summary-view-switch" role="group" aria-label="<?= $this->escape(Text::_('COM_REGFORMS_SUMMARY_SHOW_AS')) ?>" hidden>
+    <button type="button" class="btn" data-view="table" aria-pressed="true"><?= Text::_('COM_REGFORMS_SUMMARY_TABLE') ?></button>
+    <button type="button" class="btn" data-view="list" aria-pressed="false"><?= Text::_('COM_REGFORMS_SUMMARY_LIST') ?></button>
 </div>
 <?php endif; ?>
 
@@ -75,21 +76,21 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
     <div class="summary-actions">
         <a href="<?= $this->escape(summaryEditUrl($baseUrl, $data['uuid'], $divisionUuid)) ?>" class="btn btn-edit"><?= $editLabel ?></a>
         <?php if ($canWrite) : ?>
-            <button type="button" class="btn btn-resend" data-uuid="<?= $this->escape($data['uuid']) ?>">Resend Email</button>
+            <button type="button" class="btn btn-resend" data-uuid="<?= $this->escape($data['uuid']) ?>"><?= Text::_('COM_REGFORMS_SUMMARY_RESEND') ?></button>
         <?php endif; ?>
     </div>
 
     <?php if (!empty($data['linkedForms'])) : ?>
         <div class="summary-linked-forms">
-            <h3>Linked Forms</h3>
+            <h3><?= Text::_('COM_REGFORMS_SUMMARY_LINKED_FORMS') ?></h3>
             <ul>
                 <?php foreach ($data['linkedForms'] as $lf) : ?>
                     <li>
                         <?= $this->escape($lf['formTitle']) ?>:
                         <?php if ($lf['submitted']) : ?>
-                            <span class="status-submitted">Submitted (<?= $this->escape($lf['status']) ?>)</span>
+                            <span class="status-submitted"><?= $this->escape(Text::sprintf('COM_REGFORMS_SUMMARY_SUBMITTED_STATUS', $lf['status'])) ?></span>
                         <?php else : ?>
-                            <span class="status-not-submitted">Not submitted</span>
+                            <span class="status-not-submitted"><?= Text::_('COM_REGFORMS_SUMMARY_NOT_SUBMITTED') ?></span>
                         <?php endif; ?>
                     </li>
                 <?php endforeach; ?>
@@ -127,7 +128,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
                         <?php foreach ($linkedFormTitles as $lfTitle) : ?>
                             <th><?= $this->escape($lfTitle) ?></th>
                         <?php endforeach; ?>
-                        <th>Actions</th>
+                        <th><?= Text::_('COM_REGFORMS_SUMMARY_ACTIONS') ?></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -152,9 +153,9 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
                             ?>
                                 <td>
                                     <?php if ($lf && $lf['submitted']) : ?>
-                                        <span class="status-submitted">Submitted</span>
+                                        <span class="status-submitted"><?= Text::_('COM_REGFORMS_SUMMARY_SUBMITTED') ?></span>
                                     <?php else : ?>
-                                        <span class="status-not-submitted">Not submitted</span>
+                                        <span class="status-not-submitted"><?= Text::_('COM_REGFORMS_SUMMARY_NOT_SUBMITTED') ?></span>
                                     <?php endif; ?>
                                 </td>
                             <?php endforeach; ?>
@@ -162,8 +163,8 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
                                 <div class="actions-cell">
                                     <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $divisionUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
                                     <?php if ($canWrite) : ?>
-                                        <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
-                                        <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
+                                        <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>"><?= Text::_('COM_REGFORMS_SUMMARY_RESEND') ?></button>
+                                        <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>"><?= Text::_('COM_REGFORMS_SUMMARY_DELETE') ?></button>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -206,7 +207,7 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
                             <?php endforeach; ?>
                             <?php foreach ($entry['linkedForms'] as $lf) : ?>
                                 <dt><?= $this->escape($lf['formTitle']) ?></dt>
-                                <dd><?php if ($lf['submitted']) : ?><span class="status-submitted">Submitted</span><?php else : ?><span class="status-not-submitted">Not submitted</span><?php endif; ?></dd>
+                                <dd><?php if ($lf['submitted']) : ?><span class="status-submitted"><?= Text::_('COM_REGFORMS_SUMMARY_SUBMITTED') ?></span><?php else : ?><span class="status-not-submitted"><?= Text::_('COM_REGFORMS_SUMMARY_NOT_SUBMITTED') ?></span><?php endif; ?></dd>
                             <?php endforeach; ?>
                             <?php foreach ($entry['subFormGroups'] ?? [] as $nestedGroup) :
                                 if (empty($nestedGroup['entries'])) {
@@ -220,20 +221,20 @@ function summaryEditUrl(string $baseUrl, string $uuid, string $divisionUuid): st
                         <div class="summary-actions">
                             <a href="<?= $this->escape(summaryEditUrl($baseUrl, $entry['uuid'], $divisionUuid)) ?>" class="btn btn-edit btn-sm"><?= $editLabel ?></a>
                             <?php if ($canWrite) : ?>
-                                <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Resend Email</button>
-                                <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>">Delete</button>
+                                <button type="button" class="btn btn-resend btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>"><?= Text::_('COM_REGFORMS_SUMMARY_RESEND') ?></button>
+                                <button type="button" class="btn btn-delete btn-sm" data-uuid="<?= $this->escape($entry['uuid']) ?>"><?= Text::_('COM_REGFORMS_SUMMARY_DELETE') ?></button>
                             <?php endif; ?>
                         </div>
                     </section>
                 <?php endforeach; ?>
             </div>
         <?php else : ?>
-            <p>No entries yet.</p>
+            <p><?= Text::_('COM_REGFORMS_SUMMARY_NO_ENTRIES') ?></p>
         <?php endif; ?>
 
         <?php if ($canWrite) : ?>
             <div class="summary-actions">
-                <a href="<?= $this->escape($baseUrl . '&form=' . (int) $group['formDefinitionId'] . '&linked_to=' . urlencode($data['uuid']) . '&return_to=' . urlencode($divisionUuid)) ?>" class="btn btn-add">Add <?= $this->escape($group['formTitle']) ?></a>
+                <a href="<?= $this->escape($baseUrl . '&form=' . (int) $group['formDefinitionId'] . '&linked_to=' . urlencode($data['uuid']) . '&return_to=' . urlencode($divisionUuid)) ?>" class="btn btn-add"><?= $this->escape(Text::sprintf('COM_REGFORMS_FORM_ADD', $group['formTitle'])) ?></a>
             </div>
         <?php endif; ?>
     </div>
@@ -253,18 +254,18 @@ document.addEventListener('DOMContentLoaded', function() {
     function showSuccessDialog(message) {
         const { dialog, header, body, actions } = constructDialog();
         const title = document.createElement('h2');
-        title.textContent = 'Success';
+        title.textContent = RegForms.t('COM_REGFORMS_SUMMARY_SUCCESS');
         header.append(title);
         body.append(document.createTextNode(message));
         const closeBtn = document.createElement('button');
-        closeBtn.textContent = 'Close';
+        closeBtn.textContent = RegForms.t('COM_REGFORMS_CLOSE');
         closeBtn.onclick = () => dialog.close();
         actions.append(closeBtn);
         dialog.showModal();
     }
 
     function resendEmail(submissionUuid) {
-        loadingScreen.setLoading(true, 'Sending Email...');
+        loadingScreen.setLoading(true, RegForms.t('COM_REGFORMS_SUMMARY_SENDING'));
 
         fetch(SummaryConfig.ajaxUrl + '&task=form.resendEmail', {
             method: 'POST',
@@ -280,19 +281,19 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(json => {
             loadingScreen.setLoading(false);
             if (json.success) {
-                showSuccessDialog('Email sent successfully.');
+                showSuccessDialog(json.message || RegForms.t('COM_REGFORMS_EMAIL_RESENT'));
             } else {
-                openErrorDialog('Failed to send email: ' + json.message, JSON.stringify(json));
+                openErrorDialog(RegForms.t('COM_REGFORMS_SUMMARY_SEND_FAILED', json.message), JSON.stringify(json));
             }
         })
         .catch(err => {
             loadingScreen.setLoading(false);
-            openErrorDialog('Failed to send email: ' + err.message, err.stack);
+            openErrorDialog(RegForms.t('COM_REGFORMS_SUMMARY_SEND_FAILED', err.message), err.stack);
         });
     }
 
     function deleteSubmission(submissionUuid) {
-        loadingScreen.setLoading(true, 'Deleting entry...');
+        loadingScreen.setLoading(true, RegForms.t('COM_REGFORMS_SUMMARY_DELETING'));
 
         fetch(SummaryConfig.ajaxUrl + '&task=form.delete', {
             method: 'POST',
@@ -310,12 +311,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (json.success) {
                 window.location.reload();
             } else {
-                openErrorDialog('Failed to delete entry: ' + json.message, JSON.stringify(json));
+                openErrorDialog(RegForms.t('COM_REGFORMS_SUMMARY_DELETE_FAILED', json.message), JSON.stringify(json));
             }
         })
         .catch(err => {
             loadingScreen.setLoading(false);
-            openErrorDialog('Failed to delete entry: ' + err.message, err.stack);
+            openErrorDialog(RegForms.t('COM_REGFORMS_SUMMARY_DELETE_FAILED', err.message), err.stack);
         });
     }
 
@@ -342,7 +343,7 @@ document.addEventListener('DOMContentLoaded', function() {
         btn.addEventListener('click', () => {
             const uuid = btn.dataset.uuid;
             openConfirmDialog(
-                'Are you sure you want to resend the email? Emails are automatically sent when you edit your registration submission, so you may not need to send again.',
+                RegForms.t('COM_REGFORMS_SUMMARY_CONFIRM_RESEND'),
                 () => resendEmail(uuid)
             );
         });
@@ -352,7 +353,7 @@ document.addEventListener('DOMContentLoaded', function() {
         btn.addEventListener('click', () => {
             const uuid = btn.dataset.uuid;
             openConfirmDialog(
-                'Are you sure you want to delete this entry? This action cannot be undone.',
+                RegForms.t('COM_REGFORMS_SUMMARY_CONFIRM_DELETE'),
                 () => deleteSubmission(uuid)
             );
         });

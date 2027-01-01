@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
@@ -48,7 +49,7 @@ class SubmissionValidator
     public static function assertUuid(mixed $value): string
     {
         if (!is_string($value) || !self::isUuid($value)) {
-            throw new ValidationException('Invalid submission identifier.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         return $value;
@@ -71,7 +72,7 @@ class SubmissionValidator
 
         $formDef = $this->formDefCache[$formDefId];
         if (!$formDef || (int) $formDef->tournament_id !== $tournamentId) {
-            throw new ValidationException('This form does not belong to this registration.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         return $formDef;
@@ -259,7 +260,7 @@ class SubmissionValidator
 
         foreach ($payloadFields as $entry) {
             if (!is_array($entry)) {
-                throw new ValidationException('Malformed form data.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
 
             $fieldId = (int) ($entry['fieldId'] ?? 0);
@@ -270,17 +271,17 @@ class SubmissionValidator
 
             $field = $fields[$fieldId] ?? null;
             if (!$field) {
-                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+                throw new ValidationException(Text::_('COM_REGFORMS_FORM_CHANGED'));
             }
             if (in_array($field->field_type, self::DISPLAY_ONLY_TYPES, true)) {
-                throw new ValidationException('Malformed form data.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
             if ($this->oneCopyMode($field) === 'display') {
                 // Display only has no answer; a page from before the question became Display only still sends one
-                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+                throw new ValidationException(Text::_('COM_REGFORMS_FORM_CHANGED'));
             }
             if (array_key_exists($fieldId, $values)) {
-                throw new ValidationException('Duplicate answer for "' . $field->label . '".');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_DUPLICATE', $field->label));
             }
 
             $answer = $entry['answer'] ?? '';
@@ -288,12 +289,12 @@ class SubmissionValidator
                 $answer = implode(' | ', array_map('strval', $answer));
             }
             if (!is_scalar($answer)) {
-                throw new ValidationException('Malformed answer for "' . $field->label . '".');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_MALFORMED', $field->label));
             }
             $answer = (string) $answer;
 
             if (mb_strlen($answer) > self::MAX_VALUE_LENGTH) {
-                throw new ValidationException('The answer for "' . $field->label . '" is too long.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_TOO_LONG', $field->label));
             }
 
             $values[$fieldId] = $answer;
@@ -319,7 +320,7 @@ class SubmissionValidator
                 // A Write back answer is checked as the question it fills from (its choices and format rules)
                 $checked = $this->oneCopyMode($fields[$fieldId]) === 'writeback' ? $this->writeBackField($fields[$fieldId]) : $fields[$fieldId];
                 if ($checked === null) {
-                    throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+                    throw new ValidationException(Text::_('COM_REGFORMS_FORM_CHANGED'));
                 }
                 try {
                     $this->validateValue($checked, $answer);
@@ -348,9 +349,9 @@ class SubmissionValidator
             }
             if (trim($values[$fieldId] ?? '') === '') {
                 if ($soft === null) {
-                    throw new ValidationException('"' . $field->label . '" is required.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_IS_REQUIRED', $field->label));
                 }
-                $soft[$fieldId] = '"' . $field->label . '" is required.';
+                $soft[$fieldId] = Text::sprintf('COM_REGFORMS_VALID_IS_REQUIRED', $field->label);
             }
         }
 
@@ -373,52 +374,52 @@ class SubmissionValidator
 
     private function validateValue(object $field, string $answer): void
     {
-        $label = '"' . $field->label . '"';
+        $label = $field->label;
         $options = array_map('strval', $field->optionsList);
         $config = $field->config;
 
         switch ($field->field_type) {
             case 'EMAIL':
                 if (!filter_var(trim($answer), FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n]/', $answer)) {
-                    throw new ValidationException($label . ' must be a valid email address.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_EMAIL', $label));
                 }
                 break;
 
             case 'NUMBER':
                 if (!is_numeric(trim($answer))) {
-                    throw new ValidationException($label . ' must be a number.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_NUMBER', $label));
                 }
                 $num = (float) $answer;
                 if (isset($config['min']) && $config['min'] !== '' && $num < (float) $config['min']) {
-                    throw new ValidationException($label . ' must be at least ' . $config['min'] . '.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_MIN', $label, $config['min']));
                 }
                 if (isset($config['max']) && $config['max'] !== '' && $num > (float) $config['max']) {
-                    throw new ValidationException($label . ' must be at most ' . $config['max'] . '.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_MAX', $label, $config['max']));
                 }
                 break;
 
             case 'PHONE':
                 if (!preg_match('/^\+?[\d\s\-\(\)]{7,20}$/', trim($answer))) {
-                    throw new ValidationException($label . ' must be a valid phone number.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_PHONE', $label));
                 }
                 break;
 
             case 'DATE':
                 if (!$this->matchesDate($answer, ['!Y-m-d'])) {
-                    throw new ValidationException($label . ' must be a valid date.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_DATE', $label));
                 }
                 break;
 
             case 'DATETIME':
                 if (!$this->matchesDate($answer, ['!Y-m-d\TH:i', '!Y-m-d\TH:i:s'])) {
-                    throw new ValidationException($label . ' must be a valid date and time.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_DATETIME', $label));
                 }
                 break;
 
             case 'TIME':
             case 'DURATION':
                 if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $answer)) {
-                    throw new ValidationException($label . ' must be a valid time.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_TIME', $label));
                 }
                 break;
 
@@ -426,13 +427,13 @@ class SubmissionValidator
             case 'LIST':
             case 'DROPDOWN':
                 if (!in_array($answer, $options, true)) {
-                    throw new ValidationException($label . ': "' . $answer . '" is not one of the choices.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_NOT_CHOICE', $label, $answer));
                 }
                 break;
 
             case MultiColumn::TYPE:
                 if (MultiColumn::answerToStored(MultiColumn::table($config), $answer) === null) {
-                    throw new ValidationException($label . ': "' . MultiColumn::keyOf(MultiColumn::table($config), $answer) . '" is not one of the choices.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_NOT_CHOICE', $label, MultiColumn::keyOf(MultiColumn::table($config), $answer)));
                 }
                 break;
 
@@ -441,11 +442,11 @@ class SubmissionValidator
                 $parts = array_map('trim', explode('|', $answer));
                 foreach ($parts as $part) {
                     if (!in_array($part, $options, true)) {
-                        throw new ValidationException($label . ': "' . $part . '" is not one of the choices.');
+                        throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_NOT_CHOICE', $label, $part));
                     }
                 }
                 if (count($parts) !== count(array_unique($parts))) {
-                    throw new ValidationException($label . ' contains a duplicate choice.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_DUPLICATE_CHOICE', $label));
                 }
                 break;
 
@@ -453,7 +454,7 @@ class SubmissionValidator
                 $min = (int) ($config['min'] ?? 1);
                 $max = (int) ($config['max'] ?? 5);
                 if (!ctype_digit($answer) || (int) $answer < $min || (int) $answer > $max) {
-                    throw new ValidationException($label . ' must be between ' . $min . ' and ' . $max . '.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_BETWEEN', $label, $min, $max));
                 }
                 break;
 
@@ -476,15 +477,15 @@ class SubmissionValidator
         $seen = [];
         foreach (self::parseGridAnswer($answer, $rows, $isCheckbox) as [$row, $cols]) {
             if ($row === null) {
-                throw new ValidationException('"' . $field->label . '" contains an unknown row.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_UNKNOWN_ROW', $field->label));
             }
             if (isset($seen[$row])) {
-                throw new ValidationException('"' . $field->label . '" answers a row twice.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_ROW_TWICE', $field->label));
             }
             $seen[$row] = true;
             foreach ($cols as $col) {
                 if (!in_array($col, $columns, true)) {
-                    throw new ValidationException('"' . $field->label . '": "' . $col . '" is not one of the choices.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_VALID_NOT_CHOICE', $field->label, $col));
                 }
             }
         }

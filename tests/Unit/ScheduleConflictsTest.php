@@ -41,7 +41,7 @@ class ScheduleConflictsTest extends TestCase
         $this->assertCount(1, $c);
         $this->assertSame(['field' => 10, 'slot' => 'Mon 09:00', 'students' => ['Ann'], 'allowed' => false,
             'with' => ['kind' => 'block', 'name' => 'Written Advocacy', 'abbreviation' => 'WA', 'startTime' => 'Mon 09:00']], $c[0]);
-        $this->assertSame('"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann', ScheduleConflicts::describe($c[0], self::fields()));
+        $this->assertSame('“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann', ScheduleConflicts::describe($c[0], self::fields()));
         $this->assertSame(['10|Mon 09:00'], ScheduleConflicts::keys($c[0]));
         // 09:20 starts as the block event ends: touching is not overlapping (passing time stays a warning)
         $this->assertSame([], $find('Mon 09:20'));

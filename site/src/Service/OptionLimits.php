@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
@@ -81,7 +82,7 @@ final class OptionLimits
                 if (isset($limits[$opt]) && (int) $limits[$opt] > 0 && ($counts[$opt] ?? 0) >= (int) $limits[$opt]) {
                     $shown = $table !== null ? MultiColumn::text($table, $opt) : $opt;
                     throw new ValidationException(
-                        'The option "' . $shown . '" has reached its capacity limit and can no longer be selected.'
+                        Text::sprintf('COM_REGFORMS_OPTION_FULL', $shown)
                     );
                 }
             }

@@ -97,8 +97,8 @@ class SubmissionValidatorTest extends TestCase
     public static function rejectedProvider(): array
     {
         return [
-            'required missing' => [[2 => 'a@example.org'], '"Name" is required'],
-            'required blank' => [[1 => '   '], '"Name" is required'],
+            'required missing' => [[2 => 'a@example.org'], '“Name” is required'],
+            'required blank' => [[1 => '   '], '“Name” is required'],
             'bad email' => [[1 => 'A', 2 => 'not-an-email'], 'valid email'],
             'email header injection' => [[1 => 'A', 2 => "a@example.org\r\nBcc: x@y.z"], 'valid email'],
             'number below min' => [[1 => 'A', 3 => '4'], 'at least 5'],
@@ -106,7 +106,7 @@ class SubmissionValidatorTest extends TestCase
             'unknown choice' => [[1 => 'A', 4 => 'XL'], 'not one of the choices'],
             'unknown checkbox choice' => [[1 => 'A', 5 => 'Oral Argument | Hacking'], 'not one of the choices'],
             'field from another form' => [[1 => 'A', 999 => 'x'], 'form has changed'],
-            'display-only field' => [[1 => 'A', 6 => 'x'], 'Malformed'],
+            'display-only field' => [[1 => 'A', 6 => 'x'], 'could not be read'],
             'grid unknown row' => [[1 => 'A', 7 => 'Row C: Yes'], 'unknown row'],
             'grid unknown column' => [[1 => 'A', 7 => 'Row A: Maybe'], 'not one of the choices'],
             'bad date' => [[1 => 'A', 9 => '2010-02-30'], 'valid date'],

@@ -21,5 +21,5 @@ $selected = isset($question['answer']) ? explode(' | ', $question['answer']) : [
             <div><?= htmlspecialchars($question['scaleLabelHigh'], ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
     </div>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

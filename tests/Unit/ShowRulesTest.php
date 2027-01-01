@@ -48,9 +48,9 @@ class ShowRulesTest extends TestCase
 
     public function testDescribe(): void
     {
-        $this->assertSame('Shown when "Student Grade" is "5th grade"', ShowRules::describe(['fieldId' => 1, 'op' => 'is', 'value' => '5th grade'], 'Student Grade'));
-        $this->assertSame('Shown when "Events" does not include "Rocks"', ShowRules::describe(['fieldId' => 1, 'op' => 'excludes', 'value' => 'Rocks'], 'Events'));
-        $this->assertSame('Shown when "Events" matches exactly "Rocks" + "Birds"', ShowRules::describe(['fieldId' => 1, 'op' => 'matches', 'value' => ['Rocks', 'Birds']], 'Events'));
+        $this->assertSame('Shown when “Student Grade” is “5th grade”', ShowRules::describe(['fieldId' => 1, 'op' => 'is', 'value' => '5th grade'], 'Student Grade'));
+        $this->assertSame('Shown when “Events” does not include “Rocks”', ShowRules::describe(['fieldId' => 1, 'op' => 'excludes', 'value' => 'Rocks'], 'Events'));
+        $this->assertSame('Shown when “Events” matches exactly “Rocks” + “Birds”', ShowRules::describe(['fieldId' => 1, 'op' => 'matches', 'value' => ['Rocks', 'Birds']], 'Events'));
     }
 
 

@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ImapException;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Registry\Registry;
@@ -43,7 +44,7 @@ final class BounceCheck
     {
         $p = $this->params;
         if (!(int) $p->get('bounce_enabled', 0)) {
-            return self::result(self::OFF, 'Reading bounces is off (Options → Bounce Mailbox).');
+            return self::result(self::OFF, Text::_('COM_REGFORMS_BOUNCE_OFF'));
         }
         $settings = [
             'host' => trim((string) $p->get('bounce_host', 'imap.gmail.com')),
@@ -53,23 +54,23 @@ final class BounceCheck
             'folder' => trim((string) $p->get('bounce_folder', 'INBOX')) ?: 'INBOX',
         ];
         if ($settings['host'] === '' || $settings['user'] === '' || $settings['password'] === '') {
-            return $this->failed('The bounce mailbox is not set up: Options → Bounce Mailbox needs the server, the user and its app password.');
+            return $this->failed(Text::_('COM_REGFORMS_BOUNCE_NOT_SET_UP'));
         }
         if (!$this->anyTournamentShown()) {
-            return self::result(self::IDLE, 'Every tournament is hidden: the bounce mailbox is not read.');
+            return self::result(self::IDLE, Text::_('COM_REGFORMS_BOUNCE_ALL_HIDDEN'));
         }
 
         $db = $this->db;
         $lock = $db->quote(substr('regforms_' . $db->getPrefix() . 'bounces', 0, 64));
         if ((int) $db->setQuery('SELECT GET_LOCK(' . $lock . ', 0)')->loadResult() !== 1) {
-            return self::result(self::BUSY, 'Another check is reading the bounce mailbox; this one stopped.');
+            return self::result(self::BUSY, Text::_('COM_REGFORMS_BOUNCE_BUSY'));
         }
         try {
             return $this->read($settings);
         } catch (ImapException $e) {
             return $this->failed($e->getMessage());
         } catch (\Throwable $e) {
-            return $this->failed('The bounce check failed (ref ' . ErrorLog::error('Bounce check failed', $e) . ').');
+            return $this->failed(Text::sprintf('COM_REGFORMS_BOUNCE_FAILED', ErrorLog::error('Bounce check failed', $e)));
         } finally {
             try {
                 $db->setQuery('SELECT RELEASE_LOCK(' . $lock . ')')->execute();
@@ -330,35 +331,22 @@ final class BounceCheck
     /** What a run found, in one sentence */
     public static function summary(array $c): string
     {
-        $n = fn (int $count, string $one, string $many) => $count . ' ' . ($count === 1 ? $one : $many);
-        $parts = [$n($c['stored'], 'bounce stored', 'bounces stored')];
-        if ($c['already']) {
-            $parts[] = $n($c['already'], 'already stored', 'already stored');
+        $n = fn (int $count, string $key) => Text::plural('COM_REGFORMS_BOUNCE_N_' . $key, $count);
+        $parts = [$n($c['stored'], 'STORED')];
+        foreach (['already' => 'ALREADY', 'delays' => 'DELAYS', 'notOurs' => 'NOT_OURS', 'hidden' => 'HIDDEN', 'notified' => 'NOTIFIED',
+            'noticeFailed' => 'NOTICE_FAILED', 'tooOld' => 'TOO_OLD', 'tooLarge' => 'TOO_LARGE'] as $count => $key) {
+            if ($c[$count] ?? 0) {
+                $parts[] = $n($c[$count], $key);
+            }
         }
-        if ($c['delays']) {
-            $parts[] = $n($c['delays'], 'delay notice ignored', 'delay notices ignored');
+        $out = [Text::sprintf('COM_REGFORMS_BOUNCE_SUMMARY', $n($c['read'], 'READ'), $n($c['reports'], 'REPORTS'), implode(', ', $parts))];
+        if ($c['firstRead']) {
+            $out[] = Text::_('COM_REGFORMS_BOUNCE_FIRST_READ');
         }
-        if ($c['notOurs']) {
-            $parts[] = $n($c['notOurs'], 'report about other mail', 'reports about other mail');
-        }
-        if ($c['hidden']) {
-            $parts[] = $n($c['hidden'], 'report about a hidden tournament', 'reports about hidden tournaments');
-        }
-        if ($c['notified'] ?? 0) {
-            $parts[] = $n($c['notified'], 'notice sent', 'notices sent');
-        }
-        if ($c['noticeFailed'] ?? 0) {
-            $parts[] = $n($c['noticeFailed'], 'notice could not be sent', 'notices could not be sent');
-        }
-        if ($c['tooOld'] ?? 0) {
-            $parts[] = $n($c['tooOld'], 'bounce too old to notify', 'bounces too old to notify');
-        }
-        if ($c['tooLarge']) {
-            $parts[] = $n($c['tooLarge'], 'message too large to read', 'messages too large to read');
+        if ($c['more']) {
+            $out[] = Text::_('COM_REGFORMS_BOUNCE_MORE');
         }
 
-        return 'Read ' . $n($c['read'], 'message', 'messages') . ' (' . $n($c['reports'], 'delivery report', 'delivery reports') . '): '
-            . implode(', ', $parts) . '.' . ($c['firstRead'] ? ' First read of this mailbox folder.' : '')
-            . ($c['more'] ? ' More to read: the next run continues.' : '');
+        return implode(' ', $out);
     }
 }

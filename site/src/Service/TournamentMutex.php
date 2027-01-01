@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
@@ -14,7 +15,8 @@ use Joomla\Database\DatabaseInterface;
  */
 final class TournamentMutex
 {
-    public const BUSY = 'The registration system is busy. Please try again in a moment.';
+    /** The refusal when the lock is not free in time (a language key). */
+    public const BUSY_KEY = 'COM_REGFORMS_BUSY';
 
     /** Run $fn while holding the tournament's lock; waits up to 15 s for it, then refuses with BUSY. */
     public static function run(DatabaseInterface $db, int $tournamentId, callable $fn): mixed
@@ -22,7 +24,7 @@ final class TournamentMutex
         $lockName = $db->quote(self::name($db->getPrefix(), $tournamentId));
 
         if ((int) $db->setQuery('SELECT GET_LOCK(' . $lockName . ', 15)')->loadResult() !== 1) {
-            throw new ValidationException(self::BUSY);
+            throw new ValidationException(Text::_(self::BUSY_KEY));
         }
 
         try {

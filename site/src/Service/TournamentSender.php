@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Mail\Mail;
 
 /**
@@ -38,16 +39,14 @@ final class TournamentSender
             return null;
         }
         if (!self::isAddress($from)) {
-            return 'The From address "' . $from . '" is not a valid email address.';
+            return Text::sprintf('COM_REGFORMS_SENDER_FROM_INVALID', $from);
         }
         if (!$domains) {
-            return 'There is no sender domain to check the From address against: set the site\'s From email '
-                . '(Global Configuration → Server → Mail) or Registration Forms → Options → Sender domains.';
+            return Text::_('COM_REGFORMS_SENDER_NO_DOMAIN');
         }
         $domain = strtolower(substr($from, strrpos($from, '@') + 1));
         if (!in_array($domain, $domains, true)) {
-            return 'This site cannot send email as ' . $domain . ' addresses — put the address in Reply-To instead. '
-                . 'Allowed sender domains: ' . implode(', ', $domains) . ' (Registration Forms → Options → Sender domains).';
+            return Text::sprintf('COM_REGFORMS_SENDER_DOMAIN', $domain, implode(', ', $domains));
         }
 
         return null;
@@ -58,12 +57,12 @@ final class TournamentSender
         $replyTo = trim($replyTo);
 
         return $replyTo === '' || self::isAddress($replyTo) ? null
-            : 'The Reply-To address "' . $replyTo . '" is not a valid email address.';
+            : Text::sprintf('COM_REGFORMS_SENDER_REPLY_TO_INVALID', $replyTo);
     }
 
     public static function nameError(string $name): ?string
     {
-        return mb_strlen(trim($name)) > self::NAME_MAX ? 'The sender name can have at most ' . self::NAME_MAX . ' characters.' : null;
+        return mb_strlen(trim($name)) > self::NAME_MAX ? Text::sprintf('COM_REGFORMS_SENDER_NAME_LONG', self::NAME_MAX) : null;
     }
 
     /**

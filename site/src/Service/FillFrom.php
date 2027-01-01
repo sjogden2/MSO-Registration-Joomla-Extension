@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -13,8 +14,14 @@ use Joomla\Database\DatabaseInterface;
  */
 final class FillFrom
 {
-    /** mode => what the admin sees (design, "Revision 2026-12-11") */
-    public const MODES = ['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'];
+    /** mode => the language key of what the admin sees (design, "Revision 2026-12-11") */
+    public const MODES = ['start' => 'COM_REGFORMS_FILL_START', 'display' => 'COM_REGFORMS_FILL_DISPLAY', 'writeback' => 'COM_REGFORMS_FILL_WRITEBACK'];
+
+    /** mode => its name */
+    public static function modeNames(): array
+    {
+        return array_map(fn ($key) => Text::_($key), self::MODES);
+    }
 
     /** Choice types: a value fills only when each of its choices is one of the question's (the validator's rule). */
     private const SINGLE_CHOICE = ['MULTIPLE_CHOICE', 'LIST', 'DROPDOWN'];

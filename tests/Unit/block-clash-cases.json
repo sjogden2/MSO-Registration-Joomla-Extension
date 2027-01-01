@@ -540,7 +540,7 @@
                 }
             ],
             "team": "team 4701",
-            "message": "\"Rockets\" (Sat 9:00 AM) and \"Birds\" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options."
+            "message": "“Rockets” (Sat 9:00 AM) and “Birds” (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options."
         },
         {
             "clashes": [
@@ -558,7 +558,7 @@
                 }
             ],
             "team": "your team",
-            "message": "\"Rockets\" (1:05 PM) and \"Birds\" (12:30 PM) overlap for your team, so a student cannot take both. \"Fish\" (12:15 AM) and \"Birds\" (12:30 PM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options."
+            "message": "“Rockets” (1:05 PM) and “Birds” (12:30 PM) overlap for your team, so a student cannot take both. “Fish” (12:15 AM) and “Birds” (12:30 PM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options."
         }
     ]
 }

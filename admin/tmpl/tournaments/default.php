@@ -74,7 +74,7 @@ $statusDescriptions = RegformsHelper::getStatusDescriptions();
                                             <?php echo $this->escape($item->title); ?>
                                         </a>
                                         <?php $frontendUrl = $this->escape(rtrim(Uri::root(), '/') . '/registration/' . $item->slug); ?>
-                                        <div class="small text-muted d-flex align-items-center gap-1">
+                                        <div class="small text-muted d-flex align-items-center gap-1 rf-card-url">
                                             <?php $hint = RegformsHelper::managerViewHint((string) $item->status); ?>
                                             <a href="<?php echo $frontendUrl; ?>" target="_blank" rel="noopener"<?php echo $hint ? ' title="' . $this->escape($hint) . '"' : ''; ?>><?php echo $frontendUrl; ?></a>
                                             <button type="button" class="btn btn-sm rf-btn rf-icon-btn copy-url-btn"

@@ -39,5 +39,5 @@ if (!empty($question['answer'])) {
             </tr>
         <?php endforeach; ?>
     </table>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

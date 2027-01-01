@@ -92,21 +92,21 @@ final class SharedSlotsTest extends TestCase
 
         $this->assertSame(['Shared timeslots: question 99 is not a schedule question of this tournament. Remove it from the list.'],
             SharedSlots::problems(10, 2, [99], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "D Schedule — Boomilever" is on a form without a schedule configuration with Single Timeslot Selection.'],
+        $this->assertSame(['Shared timeslots: “D Schedule — Boomilever” is on a form without a schedule configuration with Single Timeslot Selection.'],
             SharedSlots::problems(10, 2, [30], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "D Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],
+        $this->assertSame(['Shared timeslots: “D Schedule” has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],
             SharedSlots::problems(30, 6, [20], $fields, $forms));
         // Same form, or another form under the same root form
-        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "B Schedule — Boomilever" are in the same division "Division B". Each division can share one question.'],
+        $this->assertSame(['Shared timeslots: “B Schedule — Bridge” and “B Schedule — Boomilever” are in the same division “Division B”. Each division can share one question.'],
             SharedSlots::problems(10, 2, [11], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "C Extra Schedule — Boomilever" and "C Schedule — Boomilever" are in the same division "Division C". Each division can share one question.'],
+        $this->assertSame(['Shared timeslots: “C Extra Schedule — Boomilever” and “C Schedule — Boomilever” are in the same division “Division C”. Each division can share one question.'],
             SharedSlots::problems(10, 2, [20, 40], $fields, $forms));
-        $this->assertSame(['Shared timeslots: "B Schedule — Bridge" and "this question" are in the same division "Division B". Each division can share one question.'],
+        $this->assertSame(['Shared timeslots: “B Schedule — Bridge” and “this question” are in the same division “Division B”. Each division can share one question.'],
             SharedSlots::problems(0, 2, [11], $fields, $forms));
 
         // A question of another group: refused until it leaves it; the question's own group is fine
         $grouped = $this->fields([20 => ['sharedWith' => [11]], 11 => ['sharedWith' => [20]]]);
-        $this->assertSame(['Shared timeslots: "C Schedule — Boomilever" already shares timeslots with "B Schedule — Bridge". Remove it from that list first.'],
+        $this->assertSame(['Shared timeslots: “C Schedule — Boomilever” already shares timeslots with “B Schedule — Bridge”. Remove it from that list first.'],
             SharedSlots::problems(10, 2, [20], $grouped, $forms));
         $this->assertSame([], SharedSlots::problems(11, 2, [20], $grouped, $forms), 'its own group');
         $three = $this->fields([10 => ['sharedWith' => [20, 40]], 20 => ['sharedWith' => [10, 40]], 40 => ['sharedWith' => [10, 20]]]);
@@ -182,13 +182,13 @@ final class SharedSlotsTest extends TestCase
     {
         $forms = $this->forms();
         $this->assertSame([], SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10]]]), $forms));
-        $this->assertSame(['Shared timeslots: "B Schedule — Boomilever" lists "C Schedule — Boomilever", whose own list does not match.'],
+        $this->assertSame(['Shared timeslots: “B Schedule — Boomilever” lists “C Schedule — Boomilever”, whose own list does not match.'],
             SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]]]), $forms));
-        $this->assertSame(['Shared timeslots: "B Schedule — Boomilever" and "C Schedule — Boomilever" share timeslots but their timeslots, length or Timeslot Use differ.',
-            'Shared timeslots: "C Schedule — Boomilever" and "B Schedule — Boomilever" share timeslots but their timeslots, length or Timeslot Use differ.'],
+        $this->assertSame(['Shared timeslots: “B Schedule — Boomilever” and “C Schedule — Boomilever” share timeslots but their timeslots, length or Timeslot Use differ.',
+            'Shared timeslots: “C Schedule — Boomilever” and “B Schedule — Boomilever” share timeslots but their timeslots, length or Timeslot Use differ.'],
             SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]], 20 => ['sharedWith' => [10], 'length' => 20]]), $forms));
-        $this->assertSame(['Shared timeslots: "D Schedule — Boomilever" is on a form without a schedule configuration with Single Timeslot Selection.',
-            'Shared timeslots: "D Schedule" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],
+        $this->assertSame(['Shared timeslots: “D Schedule — Boomilever” is on a form without a schedule configuration with Single Timeslot Selection.',
+            'Shared timeslots: “D Schedule” has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.'],
             SharedSlots::consistency($this->fields([10 => ['sharedWith' => [30]], 30 => ['sharedWith' => [10]]]), $forms));
         // Only the groups asked for
         $this->assertSame([], SharedSlots::consistency($this->fields([10 => ['sharedWith' => [20]]]), $forms, [11]));

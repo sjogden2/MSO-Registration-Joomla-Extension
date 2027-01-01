@@ -22,7 +22,7 @@ class FillFromTest extends TestCase
 
     public function testDisplayOnlyAndWriteBackAreOneCopy(): void
     {
-        $this->assertSame(['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'], FillFrom::MODES);
+        $this->assertSame(['start' => 'Starting value', 'display' => 'Display only', 'writeback' => 'Write back'], FillFrom::modeNames());
         $this->assertFalse(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'start']));
         $this->assertTrue(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'display']));
         $this->assertTrue(FillFrom::isOneCopy(['fieldId' => 1, 'mode' => 'writeback']));

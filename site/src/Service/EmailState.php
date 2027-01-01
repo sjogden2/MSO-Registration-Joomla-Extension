@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -60,7 +61,7 @@ final class EmailState
     }
 
     /**
-     * Joomla-free core. $logs ordered by id; $recipients and $bounces keyed by log id (bounces ordered by id).
+     * Joomla-free core (apart from its words, Text). $logs ordered by id; $recipients and $bounces keyed by log id (bounces ordered by id).
      *
      * An item: entry, key, address, kind (field | fixed | tournament | report | legacy), field_id, state (failed |
      * bounced), notice (FailureNotice outcome or null), reason, when (UTC), log_id, subject.
@@ -179,7 +180,7 @@ final class EmailState
     {
         $reason = trim((string) $b['reason']);
         if ($b['recipient_id'] === null && $b['kind'] === 'failure') {
-            return $b['address'] . ' is not an address this email went to' . ($reason !== '' ? ': ' . $reason : '.');
+            return $reason !== '' ? Text::sprintf('COM_REGFORMS_EMAIL_NOT_OURS_BECAUSE', $b['address'], $reason) : Text::sprintf('COM_REGFORMS_EMAIL_NOT_OURS', $b['address']);
         }
 
         return $reason;
@@ -197,40 +198,42 @@ final class EmailState
             return null;
         }
         $time ??= fn (string $utc) => $utc . ' UTC';
-        $rank = ['Notification failed' => 0, 'Email failed' => 1, 'Bounced' => 2, 'Email failed · notified' => 3, 'Bounced · notified' => 4];
-        $label = null;
+        // worst first: the language keys of the chip labels
+        $rank = ['NOTICE_FAILED', 'FAILED', 'BOUNCED', 'FAILED_NOTIFIED', 'BOUNCED_NOTIFIED'];
+        $worst = null;
         $tokens = [];
         $lines = [];
         foreach ($items as $i) {
             $notified = $i['notice'] === FailureNotice::SENT;
-            $own = $i['state'] === self::FAILED ? 'Email failed' : 'Bounced';
-            $l = $i['notice'] === FailureNotice::FAILED ? 'Notification failed' : $own . ($notified ? ' · notified' : '');
-            $label = $label === null || $rank[$l] < $rank[$label] ? $l : $label;
+            $own = $i['state'] === self::FAILED ? 'FAILED' : 'BOUNCED';
+            $l = array_search($i['notice'] === FailureNotice::FAILED ? 'NOTICE_FAILED' : $own . ($notified ? '_NOTIFIED' : ''), $rank, true);
+            $worst = $worst === null || $l < $worst ? $l : $worst;
             $tokens[$i['state']] = true;
             $tokens[$notified ? 'notified' : 'not-notified'] = true;
-            $lines[] = ($i['address'] !== '' ? $i['address'] : 'A delivery report') . ': ' . ($i['state'] === self::FAILED ? 'could not be sent' : 'bounced')
-                . ' ' . $time($i['when']) . ($i['reason'] !== '' ? ' (' . $i['reason'] . ')' : '') . ' · ' . self::noticeText($i['notice'], $i['kind']);
+            $line = Text::sprintf($i['state'] === self::FAILED ? 'COM_REGFORMS_EMAIL_LINE_FAILED' : 'COM_REGFORMS_EMAIL_LINE_BOUNCED',
+                $i['address'] !== '' ? $i['address'] : Text::_('COM_REGFORMS_EMAIL_A_REPORT'), $time($i['when']));
+            $lines[] = $line . ($i['reason'] !== '' ? ' (' . $i['reason'] . ')' : '') . ' · ' . self::noticeText($i['notice'], $i['kind']);
         }
 
-        return ['label' => $label, 'tone' => str_ends_with($label, '· notified') ? 'pending' : 'error', 'title' => implode("\n", $lines),
-            'tokens' => array_keys($tokens)];
+        return ['label' => Text::_('COM_REGFORMS_EMAIL_CHIP_' . $rank[$worst]), 'tone' => str_ends_with($rank[$worst], '_NOTIFIED') ? 'pending' : 'error',
+            'title' => implode("\n", $lines), 'tokens' => array_keys($tokens)];
     }
 
     /** What became of an item's notice, in words */
     public static function noticeText(?string $notice, string $kind = EmailLog::KIND_FIELD): string
     {
         return match ($notice) {
-            FailureNotice::SENT => 'notice sent',
-            FailureNotice::FAILED => 'the notice could not be sent',
-            FailureNotice::OFF => 'not notified: the template’s notice is off',
-            FailureNotice::NO_RECIPIENT => 'not notified: the notice had no address',
-            FailureNotice::TOO_OLD => 'not notified: read more than 48 hours after it arrived',
-            FailureNotice::NO_TEMPLATE => 'not notified: the template was deleted',
-            FailureNotice::DUPLICATE => 'already reported',
+            FailureNotice::SENT => Text::_('COM_REGFORMS_EMAIL_NOTICE_SENT'),
+            FailureNotice::FAILED => Text::_('COM_REGFORMS_EMAIL_NOTICE_FAILED'),
+            FailureNotice::OFF => Text::_('COM_REGFORMS_EMAIL_NOTICE_OFF'),
+            FailureNotice::NO_RECIPIENT => Text::_('COM_REGFORMS_EMAIL_NOTICE_NO_ADDRESS'),
+            FailureNotice::TOO_OLD => Text::_('COM_REGFORMS_EMAIL_NOTICE_TOO_OLD'),
+            FailureNotice::NO_TEMPLATE => Text::_('COM_REGFORMS_EMAIL_NOTICE_NO_TEMPLATE'),
+            FailureNotice::DUPLICATE => Text::_('COM_REGFORMS_EMAIL_NOTICE_DUPLICATE'),
             default => match ($kind) {
-                EmailLog::KIND_FIXED, EmailLog::KIND_TOURNAMENT => 'not notified: a tournament address',
-                self::KIND_REPORT => 'not notified: open the report in the bounce mailbox',
-                default => 'not notified',
+                EmailLog::KIND_FIXED, EmailLog::KIND_TOURNAMENT => Text::_('COM_REGFORMS_EMAIL_NOTICE_TOURNAMENT'),
+                self::KIND_REPORT => Text::_('COM_REGFORMS_EMAIL_NOTICE_REPORT'),
+                default => Text::_('COM_REGFORMS_EMAIL_NOTICE_NONE'),
             },
         };
     }

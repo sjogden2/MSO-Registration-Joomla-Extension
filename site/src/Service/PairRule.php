@@ -4,9 +4,11 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * The pair rule (plan Phase 13a, N46): how the times of a main team and its alternate team in a paired event may
- * relate. Joomla-free; one function for the solver's hard rule, the rule check of a proposal and of pins, the
+ * relate. Joomla-free apart from its wording (Text); one function for the solver's hard rule, the rule check of a proposal and of pins, the
  * Schedule report and the public page's server check (tech_docs/MAINTENANCE.md, "Adding a Schedule Solver rule").
  *
  * Two times either overlap (share at least a quarter of the event) or not, and the alternate starts at or after the
@@ -56,12 +58,14 @@ final class PairRule
     /** A combination in words, for messages. */
     public static function describe(string $scenario): string
     {
-        return [
-            'overlapAfter' => 'overlap, alternate after main',
-            'apartAfter' => 'no overlap, alternate after main',
-            'overlapBefore' => 'overlap, alternate before main',
-            'apartBefore' => 'no overlap, alternate before main',
-        ][$scenario] ?? $scenario;
+        $key = [
+            'overlapAfter' => 'COM_REGFORMS_PAIR_SCENARIO_OVERLAP_AFTER',
+            'apartAfter' => 'COM_REGFORMS_PAIR_SCENARIO_APART_AFTER',
+            'overlapBefore' => 'COM_REGFORMS_PAIR_SCENARIO_OVERLAP_BEFORE',
+            'apartBefore' => 'COM_REGFORMS_PAIR_SCENARIO_APART_BEFORE',
+        ][$scenario] ?? null;
+
+        return $key !== null ? Text::_($key) : $scenario;
     }
 
     /** Whether the two times follow the rule when $allow is ticked. */

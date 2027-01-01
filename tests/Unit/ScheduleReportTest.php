@@ -92,9 +92,9 @@ class ScheduleReportTest extends TestCase
 
         $row = $build(self::fields());
         $this->assertSame([
-            'conflict: "Oral Argument" at Mon 09:00 overlaps "Mock Trial" at Mon 09:00 for Ben',
-            'conflict: "Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann',
-            'conflict: "Oral Argument" at Mon 09:00 overlaps the block event Spelling at Mon 09:10 for Ann',
+            'conflict: “Oral Argument” at Mon 09:00 overlaps “Mock Trial” at Mon 09:00 for Ben',
+            'conflict: “Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann',
+            'conflict: “Oral Argument” at Mon 09:00 overlaps the block event Spelling at Mon 09:10 for Ann',
             'conflict: The block event Written Advocacy (WA) at Mon 09:00 overlaps the block event Spelling at Mon 09:10 for Ann',
         ], self::lines($row));
         $this->assertSame([3, 1, 0, 2, 2], array_map(fn ($c) => count($c['flags']), array_values($row['cells'])));
@@ -110,7 +110,7 @@ class ScheduleReportTest extends TestCase
     {
         $lines = fn (array $answers, array $fields = []) => self::lines(ScheduleReport::build(self::fields($fields), [], 'single_select', [self::team($answers)])['teams'][0]);
         // Oral 09:00-09:15, Mock at 09:20: 5 min apart, Mock's 10 min passing time applies
-        $this->assertSame(['passing: "Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:20 are 5 min apart for Ben; passing time needs 10 min'],
+        $this->assertSame(['passing: “Oral Argument” at Mon 09:00 and “Mock Trial” at Mon 09:20 are 5 min apart for Ben; passing time needs 10 min'],
             $lines([10 => 'Mon 09:00:selected', 11 => 'Mon 09:20:selected']));
         $this->assertSame([], $lines([10 => 'Mon 09:00:selected', 11 => 'Mon 09:25:selected']), '10 min apart');
         $this->assertSame([], $lines([10 => 'Mon 09:00:selected', 11 => 'Mon 09:15:selected'], [10 => ['passingTime' => 0], 11 => ['passingTime' => 0]]), 'touching, no passing time');
@@ -125,7 +125,7 @@ class ScheduleReportTest extends TestCase
         $this->assertSame('Mon 09:00 Preferred, Mon 09:22 If needed', $row['cells']['f10']['text']);
         $this->assertSame('Mon 09:20 Available', $row['cells']['f11']['text']);
         // 09:00 overlaps Ann's block event; Oral/Mock marks are not placements, and marks get no passing time
-        $this->assertSame(['conflict: "Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann'], self::lines($row));
+        $this->assertSame(['conflict: “Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann'], self::lines($row));
         $this->assertSame('', ScheduleReport::availabilityText('Mon 09:00:not_available'));
     }
 
@@ -137,7 +137,7 @@ class ScheduleReportTest extends TestCase
         ]);
         $this->assertSame([
             ['Ann', ['f10' => 'Mon 09:10', 'f11' => '', 'f12' => '', 'b0' => 'Mon 09:00', 'b1' => ''],
-                ['"Oral Argument" at Mon 09:10 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann']],
+                ['“Oral Argument” at Mon 09:10 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann']],
             ['Ben', ['f10' => '', 'f11' => 'No time picked', 'f12' => '', 'b0' => '', 'b1' => 'Mon 09:10'], []],
             ['Cy', ['f10' => '', 'f11' => 'Not submitted', 'f12' => '', 'b0' => 'Not scheduled', 'b1' => ''], []],
         ], array_map(fn ($s) => [$s['name'], $s['cells'], $s['lines']], $r['students']));
@@ -161,8 +161,8 @@ class ScheduleReportTest extends TestCase
         ], ScheduleReport::studentsCsv($r, null));
 
         $r = ScheduleReport::build(self::fields(), [], 'single_select', [self::team([10 => 'Mon 09:00:selected', 11 => 'Mon 09:00:selected'])]);
-        $this->assertSame('"Oral Argument" at Mon 09:00 overlaps "Mock Trial" at Mon 09:00 for Ben', ScheduleReport::teamsCsv($r, null)[1][5]);
-        $this->assertSame(['"Oral Argument" at Mon 09:00 overlaps "Mock Trial" at Mon 09:00 for Ben'], [ScheduleReport::studentsCsv($r, null)[2][5]]);
+        $this->assertSame('“Oral Argument” at Mon 09:00 overlaps “Mock Trial” at Mon 09:00 for Ben', ScheduleReport::teamsCsv($r, null)[1][5]);
+        $this->assertSame(['“Oral Argument” at Mon 09:00 overlaps “Mock Trial” at Mon 09:00 for Ben'], [ScheduleReport::studentsCsv($r, null)[2][5]]);
         $this->assertSame('', ScheduleReport::studentsCsv($r, null)[1][5], 'Ann is not in Mock Trial');
     }
 

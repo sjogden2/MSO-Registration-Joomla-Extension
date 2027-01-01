@@ -77,7 +77,7 @@
             },
             "problems": [
                 "Every column needs a label.",
-                "Column \"Team Number\" needs a code: lowercase letters, numbers and hyphens."
+                "Column “Team Number” needs a code: lowercase letters, numbers and hyphens."
             ]
         },
         {
@@ -104,7 +104,7 @@
                 "rows": []
             },
             "problems": [
-                "The column code \"x\" is used by more than one column."
+                "The column code “x” is used by more than one column."
             ]
         },
         {
@@ -156,7 +156,7 @@
                 ]
             },
             "problems": [
-                "Rows 1 and 3 have no value in the key column \"Team Number\"."
+                "Rows 1 and 3 have no value in the key column “Team Number”."
             ]
         },
         {
@@ -187,7 +187,7 @@
                 ]
             },
             "problems": [
-                "Row 2 has no value in the key column \"Team Number\"."
+                "Row 2 has no value in the key column “Team Number”."
             ]
         },
         {
@@ -226,7 +226,7 @@
                 ]
             },
             "problems": [
-                "Row 4 has no value in the key column \"Team Number\"."
+                "Row 4 has no value in the key column “Team Number”."
             ]
         },
         {
@@ -291,8 +291,8 @@
                 ]
             },
             "problems": [
-                "The key column \"Team Number\" must be unique: \"30\" is in rows 1 and 3.",
-                "The key column \"Team Number\" must be unique: \"31\" is in rows 2, 4 and 5."
+                "The key column “Team Number” must be unique: “30” is in rows 1 and 3.",
+                "The key column “Team Number” must be unique: “31” is in rows 2, 4 and 5."
             ]
         },
         {
@@ -352,7 +352,7 @@
                 ]
             },
             "problems": [
-                "The key column \"School\" must be unique: \"Oakbrook\" is in rows 1 and 2."
+                "The key column “School” must be unique: “Oakbrook” is in rows 1 and 2."
             ]
         },
         {
@@ -376,7 +376,7 @@
                 ]
             },
             "problems": [
-                "Row 2, column \"School\" is longer than 255 characters."
+                "Row 2, column “School” is longer than 255 characters."
             ]
         }
     ],

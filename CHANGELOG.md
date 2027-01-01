@@ -2,6 +2,43 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.81.0] - Unreleased
+
+The public form's words and the messages of the services it shares with the admin come from the site language file
+(plan Phase 10, site language); the admin's page title fits the header at every width.
+
+### Changed
+- **The site language file holds the public side** (tech_docs/ARCHITECTURE.md, "Language files"):
+  - the form page, the summary page, their dialogs and the schedule widget (slot states, notes, tooltips, the pair
+    rule's wording);
+  - the server's refusals on the public form (answers, timeslots, capacity, pairs, block-event clashes, limits);
+  - the messages of the services the admin shares: team lists, pairs and their settings, shared timeslots, conflict
+    lines, the multi-column table check, sender checks, email states and their chips, the bounce check and the mailbox
+    client, Conditional summaries, Prefill mode names, and the default Failures and bounces notice.
+  The admin loads the site file too (a new admin dispatcher). Scripts read keys through `RegForms.t` (`media/js/text.js`),
+  and each page registers the keys of the scripts it loads (`ScriptText`).
+- **Names in these messages are in typographic quotes** (“Team”), as in the admin's.
+- **Refusals a normal page never gets say what to do:** a request the server cannot read answers *This request could not
+  be read. Reload the page and try again.* (was *Malformed form data.*, *Missing submission UUID.* and the like); a
+  missing entry, form or schedule question says *… was not found. Reload the page and try again.*; a link to a missing
+  registration, form or entry says *… was not found: check the link.*
+- **Wording with a next step:**
+  - a timeslot that is not one of the question's: *“Oral Argument”: 10:00 is not one of its timeslots. Reload the page
+    and pick the time again.* (was *invalid timeslot 10:00*);
+  - a full timeslot ends with *Choose another time.*;
+  - an answer sent twice or unreadable, and a grid row that is unknown or answered twice, end with *Reload the page and
+    try again.*;
+  - *Paired events: question 9 is not a schedule question of this form.* ends with *Untick it and save again.*;
+  - pair settings that cannot be read: *The pair settings could not be read. Reload the page and try again.*;
+  - a failed bounce check: *The bounce check failed (ref …). The site's error log has the details.*
+- The public page's loading line reads *Loading…* (the admin's wording).
+- **The admin's page title in the header** wraps between words, keeps clear of the phone toolbar's gear and of the
+  header buttons, and no longer widens a phone page or breaks mid-word beside the open menu; below 1400 px the header
+  buttons show their icons only (their words stay their accessible names). tech_docs/ADMIN.md, "Lists of items".
+
+### Fixed
+- On a 320 px phone the Tournaments list's public address wraps inside its card instead of widening the page.
+
 ## [1.80.0] - Unreleased
 
 The admin's remaining hard-coded words move to the language file (plan Phase 10, leftovers after P48b and P4). The

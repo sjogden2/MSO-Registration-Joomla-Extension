@@ -17,6 +17,7 @@ use Joomla\Component\Regforms\Administrator\Service\FormStructure;
 use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\SolverConfig;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\ScriptText;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Database\DatabaseInterface;
 
@@ -77,7 +78,7 @@ class HtmlView extends BaseHtmlView
                 $source = $check->fields[$f['fill']['fieldId']] ?? null;
                 $sources[$id] = [
                     'chip' => $source ? Text::sprintf('COM_REGFORMS_FD_CHIP_PREFILL', $check->formTitle($source['form'])) : '',
-                    'text' => $source ? (FillFrom::MODES[$f['fill']['mode']] ?? $f['fill']['mode']) . ' from "' . $source['label'] . '" (' . $check->formTitle($source['form']) . ')' : '',
+                    'text' => $source ? Text::sprintf('COM_REGFORMS_FD_PREFILL_FROM', FillFrom::modeNames()[$f['fill']['mode']] ?? $f['fill']['mode'], $source['label'], $check->formTitle($source['form'])) : '',
                     'problem' => $problems['fill'][$id] ?? null,
                 ];
             }
@@ -143,6 +144,7 @@ class HtmlView extends BaseHtmlView
 
         $wa = $this->getDocument()->getWebAssetManager();
         $wa->useScript('com_regforms.form-definition-editor');
+        ScriptText::register('team-list', 'form-definition-editor');
 
         $this->getDocument()->addScriptOptions('com_regforms', [
             'baseUrl' => 'index.php?option=com_regforms',

@@ -63,9 +63,9 @@ RegForms.BlockClash = (function () {
 
     /** The refusal: one sentence per clash, then whom to contact. team: "team 15" or "your team". */
     function message(clashes, team) {
-        return clashes.map((c) => '"' + c.first + '" (' + timeLabel(c.firstStart) + ') and "' + c.second + '" ('
-            + timeLabel(c.secondStart) + ') overlap for ' + team + ', so a student cannot take both.')
-            .concat(['Contact your tournament director to discuss your options.']).join(' ');
+        return clashes.map((c) => RegForms.t('COM_REGFORMS_BLOCK_CLASH_PAIR', c.first, timeLabel(c.firstStart), c.second,
+            timeLabel(c.secondStart), team))
+            .concat([RegForms.t('COM_REGFORMS_BLOCK_CLASH_CONTACT')]).join(' ');
     }
 
     return { blocksFor, find, message, timeLabel };

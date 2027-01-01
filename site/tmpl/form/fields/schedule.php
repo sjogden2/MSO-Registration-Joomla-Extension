@@ -19,7 +19,7 @@ $existingAnswer = $question['answer'] ?? '';
 
     <div class="schedule-loading">
         <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-        Loading schedule data...
+        <?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_SCHED_LOADING') ?>
     </div>
 
     <div class="schedule-container regforms-hidden">
@@ -27,11 +27,11 @@ $existingAnswer = $question['answer'] ?? '';
     </div>
 
     <div class="schedule-empty-state regforms-hidden">
-        <p class="text-muted">No students are signed up for this event.</p>
+        <p class="text-muted"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_SCHED_NO_STUDENTS') ?></p>
     </div>
 
     <div class="schedule-error regforms-hidden">
-        <p class="text-danger">Failed to load schedule data. Please refresh and try again.</p>
+        <p class="text-danger"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_SCHED_LOAD_FAILED') ?></p>
     </div>
 
     <input type="text"

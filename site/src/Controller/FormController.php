@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Controller\BaseController;
 use Joomla\CMS\Response\JsonResponse;
@@ -71,7 +72,7 @@ class FormController extends BaseController
             $editUuid = $input->getString('edit_uuid', '');
 
             if (!$fieldId || (!$parentUuid && !$editUuid)) {
-                throw new ValidationException('Missing field_id or parent_uuid.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
 
             // Managers also get draft tournaments' data (test mode); a read, so no token needed
@@ -91,7 +92,7 @@ class FormController extends BaseController
 
             $uuid = Factory::getApplication()->getInput()->getString('submission_uuid', '');
             if ($uuid === '') {
-                throw new ValidationException('Missing submission UUID.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
 
             $this->getFormModel()->deleteSubmission($uuid, $this->isManagerWrite());
@@ -111,7 +112,7 @@ class FormController extends BaseController
 
             $uuid = Factory::getApplication()->getInput()->getString('submission_uuid', '');
             if ($uuid === '') {
-                throw new ValidationException('Missing submission UUID.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
 
             $this->throttle('resend-ip', $this->clientIp(), self::RESEND_IP_LIMIT, self::RESEND_IP_WINDOW);
@@ -120,7 +121,7 @@ class FormController extends BaseController
             $sent = $this->getFormModel()->resendSubmissionEmail($uuid, $this->isManagerWrite());
 
             return ['status' => 'OK', 'sent' => $sent];
-        }, 'Email sent successfully.');
+        }, Text::_('COM_REGFORMS_EMAIL_RESENT'));
     }
 
     /**
@@ -142,7 +143,7 @@ class FormController extends BaseController
             $ref = ErrorLog::error('Unhandled error in ' . $this->getTask(), $e);
             $response = new JsonResponse(
                 null,
-                'Something went wrong while processing your request. Please try again, or contact the organisers and quote reference ' . $ref . '.',
+                Text::sprintf('COM_REGFORMS_ERR_UNEXPECTED', $ref),
                 true
             );
         }
@@ -186,7 +187,7 @@ class FormController extends BaseController
     private function requirePost(): void
     {
         if (Factory::getApplication()->getInput()->getMethod() !== 'POST') {
-            throw new ValidationException('This request must be sent with POST.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
     }
 
@@ -194,7 +195,7 @@ class FormController extends BaseController
     {
         $data = json_decode(Factory::getApplication()->getInput()->json->getRaw(), true);
         if (!is_array($data) || empty($data)) {
-            throw new ValidationException('Invalid payload.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         return $data;
@@ -211,12 +212,12 @@ class FormController extends BaseController
             ->hit($bucket, $key, $limit, $window);
 
         if ($retryAfter > 0) {
-            throw new ValidationException('Too many requests. Please wait ' . $this->humanSeconds($retryAfter) . ' and try again.');
+            throw new ValidationException(Text::sprintf('COM_REGFORMS_ERR_THROTTLED', $this->humanSeconds($retryAfter)));
         }
     }
 
     private function humanSeconds(int $seconds): string
     {
-        return $seconds < 90 ? $seconds . ' seconds' : (int) ceil($seconds / 60) . ' minutes';
+        return $seconds < 90 ? Text::plural('COM_REGFORMS_N_SECONDS', $seconds) : Text::plural('COM_REGFORMS_N_MINUTES', (int) ceil($seconds / 60));
     }
 }

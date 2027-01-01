@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
@@ -110,7 +111,7 @@ final class PairCheck
                 continue;   // no number, or entered twice: the first entry is the team
             }
             $text = $keys->table($teamFieldId) !== null ? $keys->text($teamFieldId, (string) $row->value) : '';
-            $out[$key] = ['label' => $text !== '' ? $text : 'team ' . $number, 'division' => (int) $row->id, 'entry' => null, 'picks' => []];
+            $out[$key] = ['label' => $text !== '' ? $text : Text::sprintf('COM_REGFORMS_TEAM_N', $number), 'division' => (int) $row->id, 'entry' => null, 'picks' => []];
             $keyOfDivisionEntry[(int) $row->id] = $key;
         }
         if ($keyOfDivisionEntry) {
@@ -170,7 +171,7 @@ final class PairCheck
             $start = $time !== null ? ScheduleConflicts::minutes($time) : null;
             // A partner not registered yet: its row of a multi-column team field (13b step 4), else "team <number>"
             $row = $partner === null && $keys->table($teamFieldId) !== null ? $keys->text($teamFieldId, $p['partner']) : '';
-            $label = $partner['label'] ?? ($row !== '' && $row !== $p['partner'] ? $row : 'team ' . $p['partner']);
+            $label = $partner['label'] ?? ($row !== '' && $row !== $p['partner'] ? $row : Text::sprintf('COM_REGFORMS_TEAM_N', $p['partner']));
             $out[] = ['role' => $p['role'], 'partner' => $label, 'partnerTime' => $time,
                 'partnerStart' => $start, 'partnerEnd' => $start !== null ? $start + $length : null];
         }
@@ -221,12 +222,12 @@ final class PairCheck
                 if (PairRule::allowed($m, $m + $length, $a, $a + $length, $length, $pairing['allow'])) {
                     continue;
                 }
-                $what = '"' . $label . '" at ' . $pick . ' breaks the pair rule with ' . $partner['label'] . ' (' . $theirs . ', paired event)';
+                $what = Text::sprintf('COM_REGFORMS_PAIR_BREAK', $label, $pick, $partner['label'], $theirs);
                 if (!$pairing['coachesMayBreak']) {
-                    throw new ValidationException($what . '. Choose another time.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_PAIR_BREAK_REFUSED', $what));
                 }
                 if ($accepted !== null && !in_array($id . '|' . $pick, $accepted, true)) {
-                    throw new ValidationException($what . '. It was not confirmed: reload the page, check the times and submit again.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_PAIR_BREAK_UNCONFIRMED', $what));
                 }
             }
         }
@@ -266,8 +267,7 @@ final class PairCheck
                 }
                 $out[] = ['fieldId' => $id, 'main' => TeamList::key($p['main']), 'alternate' => TeamList::key($p['alternate']),
                     'mainEntry' => $main['entry'], 'altEntry' => $alt['entry'],
-                    'text' => '"' . ($labels[$id] ?? $id) . '": main ' . $main['label'] . ' at ' . $mt . ', alternate ' . $alt['label'] . ' at ' . $at
-                        . ' (' . PairRule::describe($scenario) . ', not allowed)'];
+                    'text' => Text::sprintf('COM_REGFORMS_PAIR_BREAK_STORED', $labels[$id] ?? $id, $main['label'], $mt, $alt['label'], $at, PairRule::describe($scenario))];
             }
         }
 

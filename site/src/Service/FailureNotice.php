@@ -35,11 +35,9 @@ final class FailureNotice
     /** Another report of the same failure was notified already */
     public const DUPLICATE = 'duplicate';
 
-    public const DEFAULT_SUBJECT = 'Email not delivered: [[failedSubject]]';
-    public const DEFAULT_BODY = '<p>An email from the registration system could not be delivered.</p>'
-        . '<p><strong>To:</strong> [[failedAddress]]<br><strong>Subject:</strong> [[failedSubject]]<br>'
-        . '<strong>When:</strong> [[failedAt]]<br><strong>Reason:</strong> [[failureReason]]</p>'
-        . '<p>Please check the address. To correct it, open the registration: [[editURL]]</p>';
+    /** The notice a new template starts with: language keys */
+    public const DEFAULT_SUBJECT_KEY = 'COM_REGFORMS_NOTICE_DEFAULT_SUBJECT';
+    public const DEFAULT_BODY_KEY = 'COM_REGFORMS_NOTICE_DEFAULT_BODY';
 
     /**
      * Whether a bounce may be notified: read ($readAt) within MAX_AGE_HOURS of arriving ($arrivedAt), both UTC

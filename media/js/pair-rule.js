@@ -31,23 +31,23 @@
     }
 
     // What "your time" must do against the other team's, by the ticked set (a = overlapAfter, b = apartAfter,
-    // c = overlapBefore) and the reader's role. {t}: the other team's time, or "theirs" before they have picked.
+    // c = overlapBefore) and the reader's role: the language key, with _MAIN or _ALTERNATE. %s: the other team's time,
+    // or "theirs" before they have picked.
     const RULES = {
-        'a,c': { main: 'overlap {t} by at least a quarter of the event', alternate: 'overlap {t} by at least a quarter of the event' },
-        'a,b': { main: 'start at or before {t}', alternate: 'start at or after {t}' },
-        'a,b,c': { main: 'overlap {t} by at least a quarter of the event, or start before it', alternate: 'overlap {t} by at least a quarter of the event, or start after it' },
-        'a': { main: 'overlap {t} by at least a quarter of the event and start at or before it', alternate: 'overlap {t} by at least a quarter of the event and start at or after it' },
-        'b': { main: 'start before {t} and share less than a quarter of the event with it', alternate: 'start after {t} and share less than a quarter of the event with it' },
-        'c': { main: 'overlap {t} by at least a quarter of the event and start after it', alternate: 'overlap {t} by at least a quarter of the event and start before it' },
-        'b,c': { main: 'start before {t} sharing less than a quarter of the event with it, or overlap it by at least a quarter and start after it',
-            alternate: 'start after {t} sharing less than a quarter of the event with it, or overlap it by at least a quarter and start before it' },
+        'a,c': 'COM_REGFORMS_PAIR_RULE_AC',
+        'a,b': 'COM_REGFORMS_PAIR_RULE_AB',
+        'a,b,c': 'COM_REGFORMS_PAIR_RULE_ABC',
+        'a': 'COM_REGFORMS_PAIR_RULE_A',
+        'b': 'COM_REGFORMS_PAIR_RULE_B',
+        'c': 'COM_REGFORMS_PAIR_RULE_C',
+        'b,c': 'COM_REGFORMS_PAIR_RULE_BC',
     };
 
     /** The rule as the page states it: "overlap 10:40 AM by at least a quarter of the event". */
     function rule(allow, role, t) {
         const set = [allow.overlapAfter && 'a', allow.apartAfter && 'b', allow.overlapBefore && 'c'].filter(Boolean).join(',');
         const r = RULES[set];
-        return r ? r[role === 'main' ? 'main' : 'alternate'].replace('{t}', t) : 'not be scheduled with it (no combination of times is allowed)';
+        return r ? RegForms.t(r + (role === 'main' ? '_MAIN' : '_ALTERNATE'), t) : RegForms.t('COM_REGFORMS_PAIR_RULE_NONE');
     }
 
     window.RegForms = window.RegForms || {};

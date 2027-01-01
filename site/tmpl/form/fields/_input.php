@@ -19,5 +19,5 @@ $ariaDescribedBy = ($hasHelp ? $qId . '-help ' : '') . $qId . '-error';
     <?php else : ?>
         <input type="<?= $inputType ?>" id="<?= $qId ?>" name="<?= $qId ?>"<?= $required ? ' required' : '' ?><?= $answer !== '' ? ' value="' . $answer . '"' : '' ?><?= !empty($extraAttrs) ? ' ' . $extraAttrs : '' ?> aria-describedby="<?= $ariaDescribedBy ?>">
     <?php endif; ?>
-    <p class="questionError" id="<?= $qId ?>-error">Something went wrong.</p>
+    <p class="questionError" id="<?= $qId ?>-error"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

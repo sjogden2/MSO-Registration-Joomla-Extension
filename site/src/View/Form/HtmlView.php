@@ -4,11 +4,13 @@ namespace Joomla\Component\Regforms\Site\View\Form;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Exception\RouteNotFoundException;
 use Joomla\CMS\Session\Session;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
+use Joomla\Component\Regforms\Site\Service\ScriptText;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
@@ -68,7 +70,7 @@ class HtmlView extends BaseHtmlView
         $this->tournament = $model->getTournament($tournamentSlug ?: $tournamentId);
         $isManager = (bool) $app->getIdentity()->authorise('core.manage', 'com_regforms');
         if (!$this->tournament || !TournamentStatus::isPublic($this->tournament->status, $isManager)) {
-            throw new RouteNotFoundException('Tournament not found.');
+            throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_TOURNAMENT'));
         }
         $this->displayMode = TournamentStatus::displayMode($this->tournament->status, $isManager);
         $this->canWrite = TournamentStatus::acceptsWrites($this->tournament->status, $isManager);
@@ -79,14 +81,14 @@ class HtmlView extends BaseHtmlView
         // Summary mode — show submission overview
         if ($this->isSummary) {
             if (!SubmissionValidator::isUuid($summaryUuid)) {
-                throw new RouteNotFoundException('Submission not found.');
+                throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_ENTRY'));
             }
             $this->summaryData = $model->getSummaryData($this->tournament->id, $summaryUuid);
             if (empty($this->summaryData)) {
-                throw new RouteNotFoundException('Submission not found.');
+                throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_ENTRY'));
             }
 
-            $app->getDocument()->setTitle($this->tournament->title . ' - Submission Summary');
+            $app->getDocument()->setTitle(Text::sprintf('COM_REGFORMS_SUMMARY_PAGE_TITLE', $this->tournament->title));
 
             /** @var \Joomla\CMS\WebAsset\WebAssetManager $wa */
             $wa = $app->getDocument()->getWebAssetManager();
@@ -94,6 +96,7 @@ class HtmlView extends BaseHtmlView
             $wa->useStyle('com_regforms.summary');
             $wa->useScript('com_regforms.dialogs');
             $wa->useScript('com_regforms.fetch-utils');
+            ScriptText::register('dialogs', 'summary');
 
             parent::display('summary');
             return;
@@ -108,7 +111,7 @@ class HtmlView extends BaseHtmlView
             // deliberately not exposed: a link to a child entry must not reveal its ancestors.
             $submission = $model->getSubmissionByUuid($this->submissionUuid);
             if (!$submission || (int) $submission->tournament_id !== (int) $this->tournament->id) {
-                throw new RouteNotFoundException('Submission not found.');
+                throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_ENTRY'));
             }
             $this->formDefinitionId = (int) $submission->form_definition_id;
             $this->fkValue = '';
@@ -127,7 +130,7 @@ class HtmlView extends BaseHtmlView
             if (!$parent || (int) $parent->tournament_id !== (int) $this->tournament->id
                 || !$childDef || $childDef->relationship_type === 'division'
                 || (int) $childDef->parent_form_id !== (int) $parent->form_definition_id) {
-                throw new RouteNotFoundException('Form not found.');
+                throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_FORM'));
             }
 
             // A linked form that has already been submitted redirects to its summary page
@@ -147,7 +150,7 @@ class HtmlView extends BaseHtmlView
             $divisionDef = $model->getDivisionFormDefinition($this->tournament->id);
             $this->formDefinitionId = $divisionDef ? (int) $divisionDef->id : 0;
             if (!$divisionDef) {
-                throw new RouteNotFoundException('Form not found.');
+                throw new RouteNotFoundException(Text::_('COM_REGFORMS_NOTFOUND_FORM'));
             }
 
             if ($this->canWrite) {
@@ -200,6 +203,7 @@ class HtmlView extends BaseHtmlView
             return;
         }
         $wa->useScript('com_regforms.form-app');
+        ScriptText::register('dialogs', 'validation', 'team-list', 'block-clash', 'multi-column', 'form-app');
 
         // Load schedule script if this form has SCHEDULE fields
         $hasScheduleFields = false;
@@ -212,6 +216,7 @@ class HtmlView extends BaseHtmlView
         if ($hasScheduleFields) {
             $wa->useStyle('com_regforms.schedule-timeline');
             $wa->useScript('com_regforms.schedule-timeline');
+            ScriptText::register('pair-rule', 'schedule-timeline');
         }
 
         parent::display($tpl);

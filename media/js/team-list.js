@@ -27,16 +27,16 @@ RegForms.TeamList = (function () {
                 const from = parseInt(m[1], 10);
                 const to = parseInt(m[2], 10);
                 if (to < from) {
-                    errors.push('"' + item + '" is a range that runs backwards; write it as ' + m[2] + '-' + m[1] + '.');
+                    errors.push(RegForms.t('COM_REGFORMS_TEAMLIST_BACKWARDS', item, m[2], m[1]));
                 } else if (to - from + 1 > MAX_RANGE) {
-                    errors.push('"' + item + '" covers more than ' + MAX_RANGE + ' teams.');
+                    errors.push(RegForms.t('COM_REGFORMS_TEAMLIST_TOO_WIDE', item, MAX_RANGE));
                 } else {
                     const width = (m[1][0] === '0' && m[1].length === m[2].length) ? m[1].length : 0;
                     for (let n = from; n <= to; n++) add(width ? String(n).padStart(width, '0') : String(n));
                     return;
                 }
             } else if (/\s/.test(item)) {
-                errors.push('"' + item + '" contains a space; separate team ids with commas.');
+                errors.push(RegForms.t('COM_REGFORMS_TEAMLIST_SPACE', item));
             }
             add(item);
         });

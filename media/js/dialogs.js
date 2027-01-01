@@ -17,7 +17,7 @@ RegForms.Dialogs = (function () {
         loadingText.classList.add('loadingText');
         spinner.classList.add('spinner');
 
-        const setLoading = (loading = true, message = 'Loading...') => {
+        const setLoading = (loading = true, message = RegForms.t('COM_REGFORMS_LOADING')) => {
             loadingText.textContent = message;
             if (loading) {
                 backdrop.classList.add('loadingActive');
@@ -50,7 +50,7 @@ RegForms.Dialogs = (function () {
         return { dialog, header, body, actions };
     }
 
-    function constructExpandableSection(labelText = 'Expandable Section') {
+    function constructExpandableSection(labelText) {
         const toggle = document.createElement('div');
         const checkbox = document.createElement('input');
         const label = document.createElement('label');
@@ -90,11 +90,11 @@ RegForms.Dialogs = (function () {
         const { dialog, header, body, actions } = constructDialog();
 
         const closeButton = document.createElement('button');
-        closeButton.textContent = 'Close';
+        closeButton.textContent = RegForms.t('COM_REGFORMS_CLOSE');
         closeButton.onclick = () => dialog.close();
 
         const submitButton = document.createElement('button');
-        submitButton.textContent = 'Submit';
+        submitButton.textContent = RegForms.t('COM_REGFORMS_SUBMIT');
         submitButton.onclick = (e) => {
             if (e?.preventDefault) e.preventDefault();
             dialog.close();
@@ -102,7 +102,7 @@ RegForms.Dialogs = (function () {
         };
 
         const title = document.createElement('h2');
-        title.textContent = 'Are you sure you want to submit?';
+        title.textContent = RegForms.t('COM_REGFORMS_FORM_CONFIRM_SUBMIT');
         header.append(title);
 
         actions.append(closeButton, submitButton);
@@ -112,9 +112,9 @@ RegForms.Dialogs = (function () {
             body.replaceChildren(bodyContent instanceof Node ? bodyContent : document.createTextNode(
                 typeof bodyContent === 'string' ? bodyContent : ''
             ));
-            title.textContent = opts.title || 'Are you sure you want to submit?';
-            submitButton.textContent = opts.submitLabel || 'Submit';
-            closeButton.textContent = opts.closeLabel || 'Close';
+            title.textContent = opts.title || RegForms.t('COM_REGFORMS_FORM_CONFIRM_SUBMIT');
+            submitButton.textContent = opts.submitLabel || RegForms.t('COM_REGFORMS_SUBMIT');
+            closeButton.textContent = opts.closeLabel || RegForms.t('COM_REGFORMS_CLOSE');
             if (altSubmitFn) {
                 submitButton.onclick = (e) => {
                     if (e?.preventDefault) e.preventDefault();
@@ -130,14 +130,14 @@ RegForms.Dialogs = (function () {
 
     function constructErrorDialog() {
         const { dialog, header, body, actions } = constructDialog();
-        const expandable = constructExpandableSection('Developer Information');
+        const expandable = constructExpandableSection(RegForms.t('COM_REGFORMS_DEV_INFO'));
 
         const closeButton = document.createElement('button');
-        closeButton.textContent = 'Close';
+        closeButton.textContent = RegForms.t('COM_REGFORMS_CLOSE');
         closeButton.onclick = () => dialog.close();
 
         const title = document.createElement('h2');
-        title.textContent = 'An unexpected error occurred';
+        title.textContent = RegForms.t('COM_REGFORMS_ERROR_TITLE');
         header.append(title);
 
         actions.append(expandable.toggle, closeButton, expandable.container);

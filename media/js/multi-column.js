@@ -42,40 +42,40 @@ RegForms.MultiColumn = (function () {
         if (list.length > 5) return list.slice(0, 5).join(', ') + ', \u2026';
         const last = list[list.length - 1];
 
-        return list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + last : String(last);
+        return list.length > 1 ? RegForms.t('COM_REGFORMS_LIST_AND', list.slice(0, -1).join(', '), last) : String(last);
     }
 
     /** Why the table may not be stored: [string, ...] (the server's wording). */
     function problems(t) {
         const out = [];
         const columns = t.columns || [];
-        if (!columns.length) return ['Add at least one column.'];
-        if (columns.length > MAX_COLUMNS) out.push('A question can have at most ' + MAX_COLUMNS + ' columns.');
-        const label = (c) => (c.label !== '' ? c.label : '(no label)');
+        if (!columns.length) return [RegForms.t('COM_REGFORMS_MCOL_NO_COLUMNS')];
+        if (columns.length > MAX_COLUMNS) out.push(RegForms.t('COM_REGFORMS_MCOL_MAX_COLUMNS', MAX_COLUMNS));
+        const label = (c) => (c.label !== '' ? c.label : RegForms.t('COM_REGFORMS_MCOL_NO_LABEL_NAME'));
         const ids = new Set();
         const codes = new Map();
-        if (columns.some((c) => c.label === '')) out.push('Every column needs a label.');
+        if (columns.some((c) => c.label === '')) out.push(RegForms.t('COM_REGFORMS_MCOL_LABEL_MISSING'));
         columns.forEach((c) => {
-            if (c.id < 1 || ids.has(c.id)) out.push('Column "' + label(c) + '" has a missing or repeated id; reload the editor.');
+            if (c.id < 1 || ids.has(c.id)) out.push(RegForms.t('COM_REGFORMS_MCOL_BAD_ID', label(c)));
             ids.add(c.id);
             if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.code)) {
-                out.push('Column "' + label(c) + '" needs a code: lowercase letters, numbers and hyphens.');
+                out.push(RegForms.t('COM_REGFORMS_MCOL_BAD_CODE', label(c)));
             } else {
                 codes.set(c.code, (codes.get(c.code) || 0) + 1);
             }
         });
-        codes.forEach((count, code) => { if (count > 1) out.push('The column code "' + code + '" is used by more than one column.'); });
+        codes.forEach((count, code) => { if (count > 1) out.push(RegForms.t('COM_REGFORMS_MCOL_CODE_REPEATED', code)); });
         const key = column(t, t.key || 0);
-        if (!key) out.push('Choose the key column.');
+        if (!key) out.push(RegForms.t('COM_REGFORMS_MCOL_NO_KEY'));
         const rows = t.rows || [];
-        if (rows.length > MAX_ROWS) out.push('A question can have at most ' + MAX_ROWS + ' rows.');
+        if (rows.length > MAX_ROWS) out.push(RegForms.t('COM_REGFORMS_MCOL_MAX_ROWS', MAX_ROWS));
         let offender = null;
         rows.some((row, n) => !isBlank(row) && columns.some((c) => {
             const cell = String(row[c.id] == null ? '' : row[c.id]);
             if (length(cell) > MAX_CELL) {
-                offender = 'Row ' + (n + 1) + ', column "' + label(c) + '" is longer than ' + MAX_CELL + ' characters.';
+                offender = RegForms.t('COM_REGFORMS_MCOL_CELL_LONG', n + 1, label(c), MAX_CELL);
             } else if (/[\x00-\x1f\x7f]/.test(cell)) {
-                offender = 'Row ' + (n + 1) + ', column "' + label(c) + '" contains a line break or tab.';
+                offender = RegForms.t('COM_REGFORMS_MCOL_CELL_BREAK', n + 1, label(c));
             }
 
             return offender !== null;
@@ -93,15 +93,15 @@ RegForms.MultiColumn = (function () {
                 seen.get(k).push(n + 1);
             });
             if (blank.length) {
-                out.push((blank.length === 1 ? 'Row ' + blank[0] + ' has' : 'Rows ' + numbers(blank) + ' have') + ' no value in the key column "' + key.label + '".');
+                out.push(RegForms.t(blank.length === 1 ? 'COM_REGFORMS_MCOL_KEY_BLANK_1' : 'COM_REGFORMS_MCOL_KEY_BLANK', numbers(blank), key.label));
             }
             const repeated = Array.from(seen.values()).filter((list) => list.length > 1);
             repeated.some((list, i) => {
                 if (i === 5) {
-                    out.push('And ' + (repeated.length - 5) + ' more repeated values in the key column "' + key.label + '".');
+                    out.push(RegForms.t('COM_REGFORMS_MCOL_KEY_MORE', repeated.length - 5, key.label));
                     return true;
                 }
-                out.push('The key column "' + key.label + '" must be unique: "' + String(rows[list[0] - 1][key.id]).trim() + '" is in rows ' + numbers(list) + '.');
+                out.push(RegForms.t('COM_REGFORMS_MCOL_KEY_REPEATED', key.label, String(rows[list[0] - 1][key.id]).trim(), numbers(list)));
 
                 return false;
             });

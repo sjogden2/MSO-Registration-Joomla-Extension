@@ -120,7 +120,7 @@
             if (cfg.teamFieldId) {
                 const team = (primary.querySelector('.question[data-field-id="' + cfg.teamFieldId + '"] input, .question[data-field-id="' + cfg.teamFieldId + '"] select')?.value || '').trim();
                 blocks = RegForms.BlockClash.blocksFor(cfg.blockEvents, team);
-                label = 'team ' + team;
+                label = RegForms.t('COM_REGFORMS_TEAM_N', team);
             }
             const sel = '.question[data-field-id="' + cfg.eventsFieldId + '"]';
             document.querySelectorAll('#primaryQuestions ' + sel + ', .sub-form-list .sub-form-entry ' + sel).forEach(qEl => {
@@ -231,24 +231,24 @@
             if (st.count > 0) hasSubForms = true;
             if (st.count < st.maxInstances) {
                 st.addBtn.disabled = false;
-                st.addBtn.textContent = 'Add ' + st.title;
+                st.addBtn.textContent = RegForms.t('COM_REGFORMS_FORM_ADD', st.title);
             } else {
                 st.addBtn.disabled = true;
-                st.addBtn.textContent = 'Maximum ' + st.title + ' Reached';
+                st.addBtn.textContent = RegForms.t('COM_REGFORMS_FORM_ADD_MAX', st.title);
             }
         }
         if (submitBtn) submitBtn.disabled = !hasSubForms;
     }
 
     function getDialogText() {
-        if (isEdit) return 'Are you sure you want to save your changes?';
+        if (isEdit) return RegForms.t('COM_REGFORMS_FORM_CONFIRM_SAVE');
         const parts = [];
         for (const sfId in subFormState) {
             const st = subFormState[sfId];
             if (st.count > 0) parts.push(st.count + ' ' + st.title);
         }
-        if (parts.length) return 'You are about to submit with ' + parts.join(', ') + '. You will be able to edit your registration later.';
-        return 'Are you sure you want to submit?';
+        if (parts.length) return RegForms.t('COM_REGFORMS_FORM_CONFIRM_SUBMIT_WITH', parts.join(', '));
+        return RegForms.t('COM_REGFORMS_FORM_CONFIRM_SUBMIT');
     }
 
     // --- Wire up buttons ---
@@ -263,7 +263,7 @@
     window.validateSubmission = function (e) {
         if (e?.preventDefault) e.preventDefault();
         if (!isLive) return;
-        setLoading(true, 'Validating form entries');
+        setLoading(true, RegForms.t('COM_REGFORMS_FORM_VALIDATING'));
         const responses = collectResponses();
         if (!form.checkValidity()) {
             setLoading(false);
@@ -293,23 +293,23 @@
             content.append(intro, list);
         };
         if (conflicts.length) {
-            section('These times overlap another event for a student. The events allow it, but the student cannot be in two places at once:', conflicts, 'schedule-conflict-list');
+            section(RegForms.t('COM_REGFORMS_FORM_CONFLICTS_INTRO'), conflicts, 'schedule-conflict-list');
         }
         if (pairBreaks.length) {
-            section('These times break the pair rule with the paired team. You must then change that team\'s time so both times follow the rule:', pairBreaks, 'schedule-pair-break-list');
+            section(RegForms.t('COM_REGFORMS_FORM_PAIR_BREAKS_INTRO'), pairBreaks, 'schedule-pair-break-list');
         }
         const outro = document.createElement('p');
         outro.textContent = getDialogText();
         content.append(outro);
-        const title = conflicts.length && pairBreaks.length ? 'Submit with schedule conflicts and a broken pair rule?'
-            : conflicts.length ? 'Submit with schedule conflicts?' : 'Submit with a broken pair rule?';
-        openSubmitDialog(content, null, { title: title, submitLabel: 'Submit anyway', closeLabel: 'Go back' });
+        const title = RegForms.t(conflicts.length && pairBreaks.length ? 'COM_REGFORMS_FORM_SUBMIT_BOTH'
+            : conflicts.length ? 'COM_REGFORMS_FORM_SUBMIT_CONFLICTS' : 'COM_REGFORMS_FORM_SUBMIT_PAIR_BREAK');
+        openSubmitDialog(content, null, { title: title, submitLabel: RegForms.t('COM_REGFORMS_FORM_SUBMIT_ANYWAY'), closeLabel: RegForms.t('COM_REGFORMS_FORM_GO_BACK') });
     };
 
     async function submitFormData(form) {
         if (!isLive) return;
         try {
-            setLoading(true, 'Validating form entries');
+            setLoading(true, RegForms.t('COM_REGFORMS_FORM_VALIDATING'));
             const responses = collectResponses();
             if (!form.checkValidity()) {
                 setLoading(false);
@@ -317,7 +317,7 @@
                 return;
             }
 
-            setLoading(true, isEdit ? 'Saving changes...' : 'Submitting form. Please wait...');
+            setLoading(true, RegForms.t(isEdit ? 'COM_REGFORMS_FORM_SAVING' : 'COM_REGFORMS_FORM_SUBMITTING'));
 
             const payload = {
                 tournament_id: config.tournamentId,
@@ -384,17 +384,17 @@
                 summaryUrl.searchParams.delete('return_to');
                 summaryUrl.searchParams.set('edit', ownUuid);
                 showWarnings(warnings, () => {
-                    setLoading(true, 'Saved. Opening your summary...');
+                    setLoading(true, RegForms.t('COM_REGFORMS_FORM_OPENING_SUMMARY'));
                     window.location.href = summaryUrl.toString();
                 });
             } else {
                 resetCaptcha();
-                throw new Error(json.message || 'Submission failed.');
+                throw new Error(json.message || RegForms.t('COM_REGFORMS_FORM_FAILED'));
             }
         } catch (err) {
             console.error(err);
             setLoading(false);
-            openErrorDialog('Submission failed: ' + err.message, err.stack || JSON.stringify(err));
+            openErrorDialog(RegForms.t('COM_REGFORMS_FORM_FAILED_BECAUSE', err.message), err.stack || JSON.stringify(err));
         }
     }
 
@@ -407,7 +407,7 @@
         }
         const { dialog, header, body, actions } = constructDialog();
         const title = document.createElement('h2');
-        title.textContent = 'Saved — but an email could not be sent';
+        title.textContent = RegForms.t('COM_REGFORMS_FORM_EMAIL_WARNING_TITLE');
         header.append(title);
         warnings.forEach(w => {
             const p = document.createElement('p');
@@ -415,7 +415,7 @@
             body.append(p);
         });
         const closeBtn = document.createElement('button');
-        closeBtn.textContent = 'OK';
+        closeBtn.textContent = RegForms.t('COM_REGFORMS_OK');
         closeBtn.onclick = () => dialog.close();
         dialog.addEventListener('close', () => { if (onClose) onClose(); });
         actions.append(closeBtn);

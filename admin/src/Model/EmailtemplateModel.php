@@ -68,7 +68,7 @@ class EmailtemplateModel extends AdminModel
         }
 
         // The Failures and bounces section starts from the default text (FailureNotice) while it has none
-        foreach (['failure_subject' => FailureNotice::DEFAULT_SUBJECT, 'failure_body' => FailureNotice::DEFAULT_BODY] as $key => $default) {
+        foreach (['failure_subject' => Text::_(FailureNotice::DEFAULT_SUBJECT_KEY), 'failure_body' => Text::_(FailureNotice::DEFAULT_BODY_KEY)] as $key => $default) {
             if (is_object($data) && trim((string) ($data->$key ?? '')) === '') {
                 $data->$key = $default;
             } elseif (is_array($data) && trim((string) ($data[$key] ?? '')) === '') {

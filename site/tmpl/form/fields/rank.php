@@ -25,7 +25,7 @@ if (isset($question['answer']) && $question['answer'] !== '') {
     <?php if (!empty($question['helpText'])) : ?>
         <p class="helpText"><?= htmlspecialchars($question['helpText'], ENT_QUOTES, 'UTF-8') ?></p>
     <?php endif; ?>
-    <p class="rankHint">Drag items to reorder your preferences.</p>
+    <p class="rankHint"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_RANK_HINT') ?></p>
     <ol class="rankList" id="<?= $qId ?>-rankList">
         <?php foreach ($options as $i => $option) :
             $escaped = htmlspecialchars($option, ENT_QUOTES, 'UTF-8');
@@ -36,7 +36,7 @@ if (isset($question['answer']) && $question['answer'] !== '') {
             </li>
         <?php endforeach; ?>
     </ol>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>
 <script>
 (function() {

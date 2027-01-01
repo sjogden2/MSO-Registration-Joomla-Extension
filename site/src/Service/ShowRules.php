@@ -4,18 +4,32 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * Show rules (#6): "Show only when <source question> is / is not / includes / does not include <option>",
  * stored as field_config.showWhen. On a multi-column question (13b step 5) the rule names a column too
  * ("column": its id) and tests that column's cell of the answer's row; the readers attach the source's table
- * ("table") so matches() can find the cell. Joomla-free; the twin media/js/show-rules.js is held to the same cases
+ * ("table") so matches() can find the cell. Joomla-free apart from its wording (Text); the twin media/js/show-rules.js is held to the same cases
  * (tests/Unit/show-rule-cases.json). Design: tech_docs/design/dependent-fields.md.
  */
 final class ShowRules
 {
+    /** Condition => the language key of its wording */
+    public const OPS = ['is' => 'COM_REGFORMS_RULE_OP_IS', 'is_not' => 'COM_REGFORMS_RULE_OP_IS_NOT', 'includes' => 'COM_REGFORMS_RULE_OP_INCLUDES',
+        'excludes' => 'COM_REGFORMS_RULE_OP_EXCLUDES', 'matches' => 'COM_REGFORMS_RULE_OP_MATCHES', 'not_matches' => 'COM_REGFORMS_RULE_OP_NOT_MATCHES'];
+
+    /** A condition's wording ("does not include"); an unknown one as it is */
+    public static function opName(string $op): string
+    {
+        return isset(self::OPS[$op]) ? Text::_(self::OPS[$op]) : $op;
+    }
+
     /** Condition => wording */
-    public const OPS = ['is' => 'is', 'is_not' => 'is not', 'includes' => 'includes', 'excludes' => 'does not include',
-        'matches' => 'matches exactly', 'not_matches' => 'does not match exactly'];
+    public static function opNames(): array
+    {
+        return array_map(fn ($key) => Text::_($key), self::OPS);
+    }
 
     /** Conditions whose value is a set of choices (the ticked boxes, in any order) */
     public const SET_OPS = ['matches', 'not_matches'];
@@ -216,15 +230,15 @@ final class ShowRules
         return $out;
     }
 
-    /** 'Shown when "Student Grade" is "5th grade"' */
+    /** 'Shown when “Student Grade” is “5th grade”' */
     public static function describe(array $rule, string $sourceLabel): string
     {
-        return 'Shown when "' . $sourceLabel . '" ' . (self::OPS[$rule['op']] ?? $rule['op']) . ' ' . self::valueText($rule['value']);
+        return Text::sprintf('COM_REGFORMS_RULE_SHOWN_WHEN', $sourceLabel, self::opName((string) $rule['op']), self::valueText($rule['value']));
     }
 
-    /** "Rocks" or "Rocks" + "Birds" */
+    /** “Rocks” or “Rocks” + “Birds” */
     public static function valueText(mixed $value): string
     {
-        return implode(' + ', array_map(fn ($v) => '"' . $v . '"', (array) $value));
+        return implode(' + ', array_map(fn ($v) => Text::sprintf('COM_REGFORMS_QUOTED', $v), (array) $value));
     }
 }
