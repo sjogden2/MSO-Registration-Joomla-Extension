@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\Database\DatabaseInterface;
 
@@ -19,13 +20,13 @@ final class EmailLog
     /** A failure notice (FailureNotice): counted, but never the entry's last email (summary(), EmailState) */
     public const NOTICE = 'notice';
 
-    /** How each source reads in the Emails dialog */
+    /** How each source reads in the Emails dialog: language keys */
     public const SOURCE_LABELS = [
-        'submit' => 'Submitted',
-        'edit' => 'Edited',
-        'resend' => 'Resend (summary page)',
-        'reminder' => 'Reminder',
-        'notice' => 'Failure notice',
+        'submit' => 'COM_REGFORMS_EMAIL_SOURCE_SUBMIT',
+        'edit' => 'COM_REGFORMS_EMAIL_SOURCE_EDIT',
+        'resend' => 'COM_REGFORMS_EMAIL_SOURCE_RESEND',
+        'reminder' => 'COM_REGFORMS_EMAIL_SOURCE_REMINDER',
+        'notice' => 'COM_REGFORMS_EMAIL_SOURCE_NOTICE',
     ];
 
     public function __construct(private DatabaseInterface $db)
@@ -220,7 +221,7 @@ final class EmailLog
 
         return array_map(fn ($r) => [
             'when' => $r->sent_at,
-            'how' => self::SOURCE_LABELS[$r->source] ?? $r->source,
+            'how' => isset(self::SOURCE_LABELS[$r->source]) ? Text::_(self::SOURCE_LABELS[$r->source]) : $r->source,
             'subject' => $r->subject,
             'about' => $r->source === self::NOTICE ? $r->about : null,
             'to' => $r->recipients,

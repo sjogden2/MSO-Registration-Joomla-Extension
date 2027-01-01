@@ -4,6 +4,8 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * The team-id lists of block-event timeslots (`schedule_config.blockEvents[].timeslots[].teams`), e.g.
  * "1-15, 22, 63-87" (tech_docs/DATABASE.md, "Schedule configuration"). One parser for the schedule
@@ -41,9 +43,9 @@ final class TeamList
             if (preg_match(self::RANGE, $item, $m)) {
                 [$from, $to] = [(int) $m[1], (int) $m[2]];
                 if ($to < $from) {
-                    $errors[] = '"' . $item . '" is a range that runs backwards; write it as ' . $m[2] . '-' . $m[1] . '.';
+                    $errors[] = Text::sprintf('COM_REGFORMS_TEAMLIST_BACKWARDS', $item, $m[2], $m[1]);
                 } elseif ($to - $from + 1 > self::MAX_RANGE) {
-                    $errors[] = '"' . $item . '" covers more than ' . self::MAX_RANGE . ' teams.';
+                    $errors[] = Text::sprintf('COM_REGFORMS_TEAMLIST_TOO_WIDE', $item, self::MAX_RANGE);
                 } else {
                     // "08-11" keeps its padding (08, 09, 10, 11)
                     $width = ($m[1][0] === '0' && strlen($m[1]) === strlen($m[2])) ? strlen($m[1]) : 0;
@@ -53,7 +55,7 @@ final class TeamList
                     continue;
                 }
             } elseif (preg_match('/\s/', $item)) {
-                $errors[] = '"' . $item . '" contains a space; separate team ids with commas.';
+                $errors[] = Text::sprintf('COM_REGFORMS_TEAMLIST_SPACE', $item);
             }
             $add($item);
         }
@@ -119,15 +121,15 @@ final class TeamList
             if (!is_array($be) || !is_array($be['timeslots'] ?? null)) {
                 continue;
             }
-            $name = trim((string) ($be['fullName'] ?? '')) ?: trim((string) ($be['abbreviation'] ?? '')) ?: 'block event ' . ($i + 1);
+            $name = trim((string) ($be['fullName'] ?? '')) ?: trim((string) ($be['abbreviation'] ?? '')) ?: Text::sprintf('COM_REGFORMS_TEAMLIST_BLOCK_N', $i + 1);
             foreach ($be['timeslots'] as $ts) {
                 foreach (is_array($ts) ? self::parse((string) ($ts['teams'] ?? ''))['errors'] : [] as $error) {
-                    $errors[] = $name . ' at ' . self::slotLabel($ts) . ': ' . $error;
+                    $errors[] = Text::sprintf('COM_REGFORMS_TEAMLIST_SLOT_ERROR', $name, self::slotLabel($ts), $error);
                 }
             }
             foreach (self::duplicatesAcrossSlots($be['timeslots']) as $team => $slots) {
                 $last = array_pop($slots);
-                $errors[] = 'Team ' . $team . ' is in ' . $name . ' at ' . implode(', ', $slots) . ' and ' . $last . '.';
+                $errors[] = Text::sprintf('COM_REGFORMS_TEAMLIST_TWICE', $team, $name, implode(', ', $slots), $last);
             }
         }
 

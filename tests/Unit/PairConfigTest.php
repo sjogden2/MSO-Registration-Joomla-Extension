@@ -31,13 +31,13 @@ final class PairConfigTest extends TestCase
         $this->assertSame([], PairConfig::errors(['pairs' => [['main' => '29', 'alternate' => '30']], 'fieldIds' => [5], 'allow' => ['overlapAfter' => true]], $q));
         $this->assertSame(['Pair 1: enter both teams.', 'Pair 2: a team cannot be paired with itself.'],
             PairConfig::errors(['pairs' => [['main' => '12', 'alternate' => ''], ['main' => '012', 'alternate' => '12']]], $q));
-        $this->assertSame(['Paired events: question 9 is not a schedule question of this form.'], PairConfig::errors(['fieldIds' => [5, 9]], $q));
+        $this->assertSame(['Paired events: question 9 is not a schedule question of this form. Untick it and save again.'], PairConfig::errors(['fieldIds' => [5, 9]], $q));
         $this->assertSame(['Paired events: tick at least one allowed combination of times.'],
             PairConfig::errors(['pairs' => [['main' => '1', 'alternate' => '2']], 'fieldIds' => [5], 'allow' => []], $q));
         // Nothing ticked is fine while there is nothing paired
         $this->assertSame([], PairConfig::errors(['pairs' => [['main' => '1', 'alternate' => '2']], 'fieldIds' => [], 'allow' => []], $q));
         $this->assertSame([], PairConfig::errors(['pairs' => [], 'fieldIds' => [5], 'allow' => []], $q));
-        $this->assertSame(['The pair settings are not valid (not lists).'], PairConfig::errors(['pairs' => 'x'], $q));
+        $this->assertSame(['The pair settings could not be read. Reload the page and try again.'], PairConfig::errors(['pairs' => 'x'], $q));
     }
 
     public function testTheOldSettingsAreConverted(): void

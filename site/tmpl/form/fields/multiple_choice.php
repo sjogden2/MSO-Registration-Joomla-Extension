@@ -24,5 +24,5 @@ $optionCounts = $question['optionCounts'] ?? [];
             </div>
         <?php endforeach; ?>
     </div>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

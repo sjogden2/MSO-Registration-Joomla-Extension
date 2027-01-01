@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -28,7 +29,7 @@ final class SharedSlots
     /** Why the questions of a form cannot share timeslots (it has no schedule configuration with single selection). */
     public static function formProblem(string $formTitle): string
     {
-        return 'Shared timeslots: "' . $formTitle . '" has no schedule configuration with Single Timeslot Selection, so its questions cannot share timeslots.';
+        return Text::sprintf('COM_REGFORMS_SHARED_FORM', $formTitle);
     }
 
     /** The other questions a question's config lists (ids, unique, in order). */
@@ -146,34 +147,32 @@ final class SharedSlots
             return [];
         }
         $problems = [];
-        $title = fn (int $form) => '"' . ($forms[$form]['title'] ?? '') . '"';
         if (empty($forms[$formId]['single'])) {
             $problems[] = self::formProblem((string) ($forms[$formId]['title'] ?? ''));
         }
-        $divisions = [self::division($formId, $forms) => $id ? self::name($id, $fields, $forms) : 'this question'];
+        $divisions = [self::division($formId, $forms) => $id ? self::name($id, $fields, $forms) : Text::_('COM_REGFORMS_SHARED_THIS_QUESTION')];
         $before = $id ? self::group($id, $fields[$id]['config'] ?? []) : [$id];
         foreach ($wanted as $w) {
             $f = $fields[$w] ?? null;
             if ($f === null || $f['type'] !== 'SCHEDULE') {
-                $problems[] = 'Shared timeslots: question ' . $w . ' is not a schedule question of this tournament. Remove it from the list.';
+                $problems[] = Text::sprintf('COM_REGFORMS_SHARED_NOT_SCHEDULE', $w);
                 continue;
             }
-            $name = '"' . self::name($w, $fields, $forms) . '"';
+            $name = self::name($w, $fields, $forms);
             if (empty($forms[$f['form']]['single'])) {
-                $problems[] = 'Shared timeslots: ' . $name . ' is on a form without a schedule configuration with Single Timeslot Selection.';
+                $problems[] = Text::sprintf('COM_REGFORMS_SHARED_NOT_SINGLE', $name);
             }
             $division = self::division($f['form'], $forms);
             if (isset($divisions[$division])) {
-                $problems[] = 'Shared timeslots: ' . $name . ' and "' . $divisions[$division] . '" are in the same division ' . $title($division)
-                    . '. Each division can share one question.';
+                $problems[] = Text::sprintf('COM_REGFORMS_SHARED_SAME_DIVISION', $name, $divisions[$division], $forms[$division]['title'] ?? '');
             } else {
                 $divisions[$division] = self::name($w, $fields, $forms);
             }
             // A question of another group joins only by leaving it first: its list is edited there
             $others = array_diff(self::group($w, $f['config']), $before, $wanted);
             if ($others) {
-                $problems[] = 'Shared timeslots: ' . $name . ' already shares timeslots with "'
-                    . implode('", "', array_map(fn ($o) => self::name($o, $fields, $forms), $others)) . '". Remove it from that list first.';
+                $problems[] = Text::sprintf('COM_REGFORMS_SHARED_ELSEWHERE', $name,
+                    implode('”, “', array_map(fn ($o) => self::name($o, $fields, $forms), $others)));
             }
         }
 
@@ -286,11 +285,9 @@ final class SharedSlots
                     continue;   // problems() names it
                 }
                 if ($sorted(self::group($o, $fields[$o]['config'])) !== $group) {
-                    $problems[] = 'Shared timeslots: "' . self::name($id, $fields, $forms) . '" lists "' . self::name($o, $fields, $forms)
-                        . '", whose own list does not match.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_SHARED_LIST_MISMATCH', self::name($id, $fields, $forms), self::name($o, $fields, $forms));
                 } elseif (!self::same($f['config'], $fields[$o]['config'])) {
-                    $problems[] = 'Shared timeslots: "' . self::name($id, $fields, $forms) . '" and "' . self::name($o, $fields, $forms)
-                        . '" share timeslots but their timeslots, length or Timeslot Use differ.';
+                    $problems[] = Text::sprintf('COM_REGFORMS_SHARED_DIFFER', self::name($id, $fields, $forms), self::name($o, $fields, $forms));
                 }
             }
             array_push($problems, ...self::problems($id, $f['form'], $others, $fields, $forms));

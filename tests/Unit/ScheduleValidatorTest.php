@@ -109,7 +109,7 @@ class ScheduleValidatorTest extends TestCase
     public function testUnknownSlotRejected(): void
     {
         $this->expectException(ValidationException::class);
-        $this->expectExceptionMessageMatches('/invalid timeslot/');
+        $this->expectExceptionMessageMatches('/is not one of its timeslots/');
         $this->validator([])->validateScheduleSelection(
             [5 => 'Tue 10:00:selected'],
             $this->formDef('single_select'),

@@ -15,6 +15,7 @@ use Joomla\Component\Regforms\Administrator\Service\ScheduleEvents;
 use Joomla\Component\Regforms\Administrator\Service\DependencyCheck;
 use Joomla\Component\Regforms\Administrator\Service\WriteBackWarnings;
 use Joomla\Component\Regforms\Site\Service\FillFrom;
+use Joomla\Component\Regforms\Site\Service\ScriptText;
 use Joomla\Component\Regforms\Site\Service\SharedSlots;
 use Joomla\Component\Regforms\Site\Service\ShowRules;
 use Joomla\Component\Regforms\Site\Service\TournamentLock;
@@ -125,6 +126,7 @@ class HtmlView extends BaseHtmlView
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin');
         $wa->useScript('com_regforms.formfield-editor');
+        ScriptText::register('multi-column');
         RegformsHelper::useDirtyForm($this->getDocument(), 'formfield', 'formfields.saveImpact');
         foreach ([...self::SCRIPT_KEYS, ...ScheduleEvents::SCRIPT_KEYS] as $key) {
             Text::script($key);
@@ -173,7 +175,7 @@ class HtmlView extends BaseHtmlView
         }
         $blocked = isset($check->scheduleRefs[$fieldId]) ? Text::sprintf('COM_REGFORMS_Q_COND_BLOCKED', $check->scheduleRefs[$fieldId]) : null;
 
-        return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::OPS, 'blocked' => $blocked];
+        return ['rule' => is_array($rule) ? $rule : null, 'sources' => $sources, 'ops' => ShowRules::opNames(), 'blocked' => $blocked];
     }
 
     /**
@@ -210,7 +212,7 @@ class HtmlView extends BaseHtmlView
         // Write back to an email that receives emails, or to the Team number field (#80, decision 5): warned, not refused
         $warnings = (new WriteBackWarnings($db, DefinitionSnapshot::tournamentOfForm($db, $formId)))->sources($formId);
 
-        return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::MODES, 'warnings' => (object) $warnings];
+        return ['fill' => $fill, 'sources' => $sources, 'modes' => FillFrom::modeNames(), 'warnings' => (object) $warnings];
     }
 
     /**

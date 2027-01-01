@@ -68,6 +68,12 @@ next, each led by its column name from `data-label`. The header row keeps only t
 and the count links are at least 24 px there. Grids of two-dimensional data (Schedule Report, Solver) are not lists:
 they keep the table and scroll inside it.
 
+**The page title in the header** (1.81.0): Atum keeps the title on one line and gives its buttons half the header from
+768 px up, so a long title (“Schedule Report: …”) widened a phone page or broke mid-word beside the open menu. On the
+component's pages the title wraps between words (a word breaks only when it is wider than the whole line), keeps clear
+of the phone toolbar's gear, the header buttons take their own width, and below 1400 px they show their icons only;
+their words stay in the page as their accessible names. The Joomla logo keeps its size.
+
 | Part | Markup | Notes |
 |---|---|---|
 | Drag handle | `span.drag-handle` | only if the list is sortable (fields, forms; email templates have no order) |
@@ -644,9 +650,10 @@ Messages built by services and models (save checks and save dialogs, the tournam
 solver's reasons and warnings, reminders) come from the language file too (P48b, 1.78.0), each saying what to do next
 where there is something to do; names in them are in typographic quotes (“Team”). Services that run without Joomla
 (the CSV import readers, the solver and its settings check, the Problems panel) use only Joomla's `Text` for this.
-Not yet: the messages of the services shared with the public form (`site/src/Service`: pairs, team lists, shared
-timeslots, the pair rule's wording, sender checks), which belong to the site language file, and the multi-column
-table check its editor repeats word for word.
+The messages of the services shared with the public form (`site/src/Service`: pairs, team lists, shared timeslots,
+the pair rule's wording, sender checks, the multi-column table check) come from the site language file, which the
+admin loads too (1.81.0; tech_docs/ARCHITECTURE.md, "Language files"). The editors that repeat a check in the browser
+(team lists, pairs, the multi-column table) read the same keys, so the two say the same words.
 
 ### Hidden tournaments
 

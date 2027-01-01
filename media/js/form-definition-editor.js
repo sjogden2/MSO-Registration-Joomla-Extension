@@ -363,12 +363,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const c = readPairing();
         const problems = [];
         c.pairs.forEach(function(p, i) {
-            const what = 'Pair ' + (i + 1);
-            if (p.main === '' || p.alternate === '') problems.push(what + ': enter both teams.');
-            else if (RegForms.TeamList.key(p.main) === RegForms.TeamList.key(p.alternate)) problems.push(what + ': a team cannot be paired with itself.');
+            if (p.main === '' || p.alternate === '') problems.push(RegForms.t('COM_REGFORMS_PAIRS_BOTH_TEAMS', i + 1));
+            else if (RegForms.TeamList.key(p.main) === RegForms.TeamList.key(p.alternate)) problems.push(RegForms.t('COM_REGFORMS_PAIRS_SAME_TEAM', i + 1));
         });
         if (c.pairs.length && c.fieldIds.length && !c.allow.overlapAfter && !c.allow.apartAfter && !c.allow.overlapBefore) {
-            problems.push('Paired events: tick at least one allowed combination of times.');
+            problems.push(RegForms.t('COM_REGFORMS_PAIRS_NO_COMBINATION'));
         }
         return problems;
     }
@@ -386,7 +385,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function readBlockEvents() {
         return Array.from(document.querySelectorAll('.block-event-entry')).map(function(card, i) {
             const fullName = card.querySelector('.be-fullName')?.value?.trim() || '';
-            const name = fullName || card.querySelector('.be-abbreviation')?.value?.trim() || 'block event ' + (i + 1);
+            const name = fullName || card.querySelector('.be-abbreviation')?.value?.trim() || RegForms.t('COM_REGFORMS_TEAMLIST_BLOCK_N', i + 1);
             const rows = Array.from(card.querySelectorAll('.timeslot-row')).map(function(row) {
                 return {
                     row: row,
@@ -412,11 +411,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const problems = [];
         readBlockEvents().forEach(function(be) {
             be.rows.forEach(function(r) {
-                r.parsed.errors.forEach(function(err) { problems.push(be.name + ' at ' + r.label + ': ' + err); });
+                r.parsed.errors.forEach(function(err) { problems.push(RegForms.t('COM_REGFORMS_TEAMLIST_SLOT_ERROR', be.name, r.label, err)); });
             });
             be.slotsOf.forEach(function(labels, team) {
                 if (labels.length > 1) {
-                    problems.push('Team ' + team + ' is in ' + be.name + ' at ' + labels.slice(0, -1).join(', ') + ' and ' + labels[labels.length - 1] + '.');
+                    problems.push(RegForms.t('COM_REGFORMS_TEAMLIST_TWICE', team, be.name, labels.slice(0, -1).join(', '), labels[labels.length - 1]));
                 }
             });
         });

@@ -4,9 +4,11 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * The multi-column question (plan Phase 13b, N48): a dropdown whose choices are rows of several columns
- * (School Name — Team Number — Main/Alternate). Joomla-free; its browser twin is media/js/multi-column.js, held
+ * (School Name — Team Number — Main/Alternate). Joomla-free apart from its messages (Text); its browser twin is media/js/multi-column.js, held
  * to the same cases (tests/Unit/multi-column-cases.json). Rules: tech_docs/DATABASE.md ("Multi-column question").
  *
  * The question's table lives in field_config.table:
@@ -81,51 +83,51 @@ final class MultiColumn
         $out = [];
         $columns = $table['columns'] ?? [];
         if (!$columns) {
-            return ['Add at least one column.'];
+            return [Text::_('COM_REGFORMS_MCOL_NO_COLUMNS')];
         }
         if (count($columns) > self::MAX_COLUMNS) {
-            $out[] = 'A question can have at most ' . self::MAX_COLUMNS . ' columns.';
+            $out[] = Text::sprintf('COM_REGFORMS_MCOL_MAX_COLUMNS', self::MAX_COLUMNS);
         }
         $ids = [];
         $codes = [];
-        $label = fn (array $c) => $c['label'] !== '' ? $c['label'] : '(no label)';
+        $label = fn (array $c) => $c['label'] !== '' ? $c['label'] : Text::_('COM_REGFORMS_MCOL_NO_LABEL_NAME');
         if (array_filter($columns, fn ($c) => $c['label'] === '')) {
-            $out[] = 'Every column needs a label.';
+            $out[] = Text::_('COM_REGFORMS_MCOL_LABEL_MISSING');
         }
         foreach ($columns as $c) {
             if ($c['id'] < 1 || isset($ids[$c['id']])) {
-                $out[] = 'Column "' . $label($c) . '" has a missing or repeated id; reload the editor.';
+                $out[] = Text::sprintf('COM_REGFORMS_MCOL_BAD_ID', $label($c));
             }
             $ids[$c['id']] = true;
             if (!preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $c['code'])) {
-                $out[] = 'Column "' . $label($c) . '" needs a code: lowercase letters, numbers and hyphens.';
+                $out[] = Text::sprintf('COM_REGFORMS_MCOL_BAD_CODE', $label($c));
             } else {
                 $codes[$c['code']] = ($codes[$c['code']] ?? 0) + 1;
             }
         }
         foreach ($codes as $code => $count) {
             if ($count > 1) {
-                $out[] = 'The column code "' . $code . '" is used by more than one column.';
+                $out[] = Text::sprintf('COM_REGFORMS_MCOL_CODE_REPEATED', $code);
             }
         }
         $key = self::column($table, (int) ($table['key'] ?? 0));
         if ($key === null) {
-            $out[] = 'Choose the key column.';
+            $out[] = Text::_('COM_REGFORMS_MCOL_NO_KEY');
         }
         $rows = $table['rows'] ?? [];
         if (count($rows) > self::MAX_ROWS) {
-            $out[] = 'A question can have at most ' . self::MAX_ROWS . ' rows.';
+            $out[] = Text::sprintf('COM_REGFORMS_MCOL_MAX_ROWS', self::MAX_ROWS);
         }
         // A cell: one line, not longer than a column can hold (the first offender is named)
         foreach ($rows as $n => $row) {
             foreach ($columns as $c) {
                 $cell = (string) ($row[$c['id']] ?? '');
                 if (mb_strlen($cell) > self::MAX_CELL) {
-                    $out[] = 'Row ' . ($n + 1) . ', column "' . $label($c) . '" is longer than ' . self::MAX_CELL . ' characters.';
+                    $out[] = Text::sprintf('COM_REGFORMS_MCOL_CELL_LONG', $n + 1, $label($c), self::MAX_CELL);
                     break 2;
                 }
                 if (preg_match('/[\x00-\x1f\x7f]/', $cell)) {
-                    $out[] = 'Row ' . ($n + 1) . ', column "' . $label($c) . '" contains a line break or tab.';
+                    $out[] = Text::sprintf('COM_REGFORMS_MCOL_CELL_BREAK', $n + 1, $label($c));
                     break 2;
                 }
             }
@@ -161,18 +163,17 @@ final class MultiColumn
             $seen[self::compareKey($value)][] = $n + 1;
         }
         if ($blank) {
-            $out[] = (count($blank) === 1 ? 'Row ' . $blank[0] . ' has' : 'Rows ' . self::numbers($blank) . ' have')
-                . ' no value in the key column "' . $key['label'] . '".';
+            $out[] = Text::sprintf(count($blank) === 1 ? 'COM_REGFORMS_MCOL_KEY_BLANK_1' : 'COM_REGFORMS_MCOL_KEY_BLANK', self::numbers($blank), $key['label']);
         }
         $repeated = array_filter($seen, fn ($rows) => count($rows) > 1);
         $shown = 0;
         foreach ($repeated as $rows) {
             if ($shown++ === 5) {
-                $out[] = 'And ' . (count($repeated) - 5) . ' more repeated values in the key column "' . $key['label'] . '".';
+                $out[] = Text::sprintf('COM_REGFORMS_MCOL_KEY_MORE', count($repeated) - 5, $key['label']);
                 break;
             }
             $value = trim((string) ($table['rows'][$rows[0] - 1][$key['id']] ?? ''));
-            $out[] = 'The key column "' . $key['label'] . '" must be unique: "' . $value . '" is in rows ' . self::numbers($rows) . '.';
+            $out[] = Text::sprintf('COM_REGFORMS_MCOL_KEY_REPEATED', $key['label'], $value, self::numbers($rows));
         }
 
         return $out;
@@ -186,7 +187,7 @@ final class MultiColumn
         }
         $last = array_pop($numbers);
 
-        return $numbers ? implode(', ', $numbers) . ' and ' . $last : (string) $last;
+        return $numbers ? Text::sprintf('COM_REGFORMS_LIST_AND', implode(', ', $numbers), $last) : (string) $last;
     }
 
     /** Key values are unique ignoring case and surrounding spaces ("Oak" and "oak " are one row to a person). */

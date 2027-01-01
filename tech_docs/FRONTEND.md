@@ -164,6 +164,21 @@ appear only when it accepts writes.
 
 All frontend JS modules are wrapped in the `RegForms` namespace (IIFE pattern) to eliminate global scope pollution. Dialog functions are namespaced under `RegForms.Dialogs`.
 
+### Language strings in scripts
+
+- `text.js` (`com_regforms.text`, needs `core`): `RegForms.t(key, ...args)` reads a key through `Joomla.Text` and fills
+  in `%s`, `%d` and `%1$s`; `RegForms.tn(key, n, ...)` takes `KEY_1` when `n` is 1 and the file has it. Every script
+  that calls them declares `com_regforms.text` as a dependency.
+- `site/src/Service/ScriptText.php` lists the keys of each script (`KEYS`); a page calls
+  `ScriptText::register('form-app', …)` for the scripts it loads (the form page, the summary page, the form and
+  question editors). `tests/Unit/ScriptTextTest.php` holds the lists to the scripts: a key a script reads and its list
+  lacks fails, and so does a script that reads keys without a list.
+- The keys are in the site language file (tech_docs/ARCHITECTURE.md, "Language files"). The twins of the server checks
+  (`team-list.js`, `block-clash.js`, `pair-rule.js`, `multi-column.js`) read the keys their PHP twin uses, so the shared
+  case files (`tests/Unit/*-cases.json`) hold both to the same words.
+- The browser suite reports a `COM_REGFORMS_…` key shown on any page (text, title, placeholder, aria-label, alt) as a
+  console error, so its "no JavaScript errors" test fails on a key a page forgot to register.
+
 ### form-app.js
 
 Frontend form orchestration. Handles template cloning for sub-form entries, validation event wiring, and form submission. Does not create DOM elements — works with server-rendered HTML and `<template>` clones. Posts only in the `live` and `test` display modes.

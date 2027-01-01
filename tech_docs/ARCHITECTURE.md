@@ -24,7 +24,7 @@ com_regforms/
 │   │   ├── formfield.xml
 │   │   └── emailtemplate.xml
 │   ├── language/en-GB/
-│   │   ├── com_regforms.ini             # Admin language strings (~90 keys)
+│   │   ├── com_regforms.ini             # Admin language strings (the admin loads the site file too)
 │   │   └── com_regforms.sys.ini         # System strings (menu labels)
 │   ├── sql/
 │   │   ├── install.mysql.sql            # Schema: every table
@@ -97,7 +97,7 @@ com_regforms/
 │           ├── default.php              # Tournaments with a schedule form
 │           └── default_solve.php        # Proposal grid, warnings, Apply dialog
 ├── site/
-│   ├── language/en-GB/com_regforms.ini
+│   ├── language/en-GB/com_regforms.ini  # Public pages and the site services' messages
 │   ├── services/provider.php
 │   ├── src/
 │   │   ├── Controller/
@@ -178,6 +178,25 @@ com_regforms/
 ```
 
 ---
+
+## Language files
+
+Two files, both `en-GB/com_regforms.ini`:
+
+- **`site/language`**: everything the public pages show (form, summary page, dialogs, the schedule widget), and the
+  messages of the services in `site/src/Service`, which the admin runs too (pairs, team lists, shared timeslots, the
+  pair rule, sender checks, conflict lines, the multi-column table check, email states, bounces).
+- **`admin/language`**: the admin's own screens and messages.
+
+The public site loads the site file only. The admin loads both: `Administrator\Dispatcher\Dispatcher` adds the site
+file after the admin one, so a key is defined in one file only (`tests/Unit/ScriptTextTest.php` checks the site code's
+keys). Scripts read keys through `RegForms.t` (`media/js/text.js`); a page registers the keys of its scripts with
+`ScriptText::register()` (tech_docs/FRONTEND.md, "Language strings in scripts"). Names inside messages are in
+typographic quotes (“Team”); placeholders are positional (`%1$s`).
+
+Left in English on purpose: stored values (*Will not participate*, a bounce's reason as the report gave it), log
+titles, the one-off notes of the 1.26.0 and 1.59.0 conversions (`script.php`, old-format imports), and the technical
+detail `fetch-utils.js` adds to a failed request.
 
 ## Key Model Methods
 

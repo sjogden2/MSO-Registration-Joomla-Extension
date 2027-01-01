@@ -26,7 +26,7 @@ $optionCounts = $question['optionCounts'] ?? [];
         <?php endforeach; ?>
     </select>
     <?php if (!empty($question['staleText'])) : ?>
-        <p class="helpText multiColumnStale">Your saved answer, <?= htmlspecialchars($question['staleText'], ENT_QUOTES, 'UTF-8') ?>, is no longer on the list. Please choose again.</p>
+        <p class="helpText multiColumnStale"><?= htmlspecialchars(\Joomla\CMS\Language\Text::sprintf('COM_REGFORMS_MC_STALE', $question['staleText']), ENT_QUOTES, 'UTF-8') ?></p>
     <?php endif; ?>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

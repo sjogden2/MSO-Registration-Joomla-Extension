@@ -454,11 +454,39 @@
     overflow-wrap: anywhere;
 }
 
-/* Atum's page title stays on one line and widens a phone-width page past the screen (P38: "Schedule Report: <a long
-   tournament title>" at 390 px); on the component's pages it wraps */
+/* The page title in Atum's header. Atum keeps it on one line, and the header's buttons take half the header from
+   768 px up, so a long title widened a phone page (P38) or broke mid-word beside the open menu. On the component's
+   pages the title wraps between words and may shrink, keeps clear of the phone toolbar's gear, the buttons take only
+   their own width, and below 1400 px they show their icons only (the words stay their accessible names). */
+body.com_regforms .header .header-title,
+body.com_regforms .header .header-title > :has(> .container-title),
+body.com_regforms .header .container-title {
+    min-width: 0;
+}
 body.com_regforms .header .page-title {
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+}
+@media (max-width: 767.98px) {   /* keep the title clear of the toolbar's gear button at the right */
+    body.com_regforms .header .header-title {
+        padding-inline-end: 3.75rem;
+    }
+}
+@media (min-width: 768px) {
+    body.com_regforms .header-items {
+        width: auto;
+    }
+}
+@media (min-width: 768px) and (max-width: 1399.98px) {
+    body.com_regforms .header-items :is(a, button) > .header-item-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 /* Lists that turn into cards when they are narrow (P4: the tournaments list, whose table needs about 760 px). The
@@ -542,6 +570,10 @@ body.com_regforms .header .page-title {
     .rf-card-list .rf-list-count {
         display: inline-block;
         min-width: 1.5rem;
+    }
+    .rf-card-list .rf-card-url > a {   /* the address wraps on the narrowest phones (320 px) */
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
     .rf-card-list .copy-url-btn {   /* Atum's 4 px under a .btn lifts it off the centre of a two-line address */
         margin-bottom: 0;

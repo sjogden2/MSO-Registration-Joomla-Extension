@@ -147,7 +147,7 @@ class ImapClientTest extends TestCase
             $c->examine('Bounces');
             $this->fail('unknown folder opened');
         } catch (ImapException $e) {
-            $this->assertStringContainsString('Could not open the folder "Bounces"', $e->getMessage());
+            $this->assertStringContainsString('Could not open the folder “Bounces”', $e->getMessage());
         }
         $this->assertSame(['uidValidity' => 9, 'uidNext' => 1, 'exists' => 0], $c->examine('Empty'));
         $this->assertSame([], $c->uidsFrom(1));

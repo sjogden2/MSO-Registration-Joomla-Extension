@@ -4,11 +4,13 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * Schedule conflicts of one self-schedule entry (plan Phase 7, U10; tech_docs/ADMIN.md "Schedule conflicts"): a picked time
  * that overlaps one of the team's block events, or another question's pick, for a student who is in both. Passing
  * time is not a conflict (it stays a warning). A conflict is allowed when its question allows conflicts; between two
- * questions, when either does. Joomla-free: the server check, the import, the admin pages and the tests read it.
+ * questions, when either does. Joomla-free apart from its messages (Text): the server check, the import, the admin pages and the tests read it.
  */
 final class ScheduleConflicts
 {
@@ -177,10 +179,10 @@ final class ScheduleConflicts
     public static function describePlace(array $place, array $fields): string
     {
         if ($place['kind'] === 'block') {
-            return 'the block event ' . $place['name'] . ($place['abbreviation'] !== '' ? ' (' . $place['abbreviation'] . ')' : '') . ' at ' . $place['startTime'];
+            return self::blockAt($place['name'], $place['abbreviation'], $place['startTime']);
         }
 
-        return '"' . ($fields[$place['field']]['label'] ?? ('#' . $place['field'])) . '" at ' . $place['slot'];
+        return Text::sprintf('COM_REGFORMS_CLASH_QUESTION_AT', $fields[$place['field']]['label'] ?? ('#' . $place['field']), $place['slot']);
     }
 
     /** One line per clash of clashes(): an overlap ("… overlaps … for Ann") or passing time ("… are 5 min apart …"). */
@@ -190,10 +192,16 @@ final class ScheduleConflicts
         $b = self::describePlace($clash['b'], $fields);
         $who = implode(', ', $clash['students']);
         if ($clash['gap'] < 0) {
-            return ucfirst($a) . ' overlaps ' . $b . ' for ' . $who . ($clash['allowed'] ? ' (allowed)' : '');
+            return Text::sprintf($clash['allowed'] ? 'COM_REGFORMS_CLASH_OVERLAPS_ALLOWED' : 'COM_REGFORMS_CLASH_OVERLAPS', ucfirst($a), $b, $who);
         }
 
-        return ucfirst($a) . ' and ' . $b . ' are ' . $clash['gap'] . ' min apart for ' . $who . '; passing time needs ' . $clash['needed'] . ' min';
+        return Text::sprintf('COM_REGFORMS_CLASH_PASSING', ucfirst($a), $b, $clash['gap'], $who, $clash['needed']);
+    }
+
+    /** "the block event Robot Hockey (RH) at Sat 09:00" (without the brackets when there is no abbreviation). */
+    private static function blockAt(string $name, string $abbreviation, string $at): string
+    {
+        return $abbreviation !== '' ? Text::sprintf('COM_REGFORMS_CLASH_BLOCK_ABBR_AT', $name, $abbreviation, $at) : Text::sprintf('COM_REGFORMS_CLASH_BLOCK_AT', $name, $at);
     }
 
     /** The students in every one of $events, by key: key => name. */
@@ -221,21 +229,21 @@ final class ScheduleConflicts
         return $keys;
     }
 
-    /** "the block event Robot Hockey (RH) at Sat 09:00" / "\"Bridge\" at Sat 09:30", for messages and chips. */
+    /** "the block event Robot Hockey (RH) at Sat 09:00" / "“Bridge” at Sat 09:30", for messages and chips. */
     public static function describeWith(array $conflict, array $fields): string
     {
         $w = $conflict['with'];
         if ($w['kind'] === 'block') {
-            return 'the block event ' . $w['name'] . ($w['abbreviation'] !== '' ? ' (' . $w['abbreviation'] . ')' : '') . ' at ' . $w['startTime'];
+            return self::blockAt($w['name'], $w['abbreviation'], $w['startTime']);
         }
 
-        return '"' . ($fields[$w['field']]['label'] ?? ('#' . $w['field'])) . '" at ' . $w['slot'];
+        return Text::sprintf('COM_REGFORMS_CLASH_QUESTION_AT', $fields[$w['field']]['label'] ?? ('#' . $w['field']), $w['slot']);
     }
 
-    /** One line per conflict: "\"Bridge\" at Sat 09:00 overlaps … for Ann, Ben". */
+    /** One line per conflict: "“Bridge” at Sat 09:00 overlaps … for Ann, Ben". */
     public static function describe(array $conflict, array $fields): string
     {
-        return '"' . ($fields[$conflict['field']]['label'] ?? ('#' . $conflict['field'])) . '" at ' . $conflict['slot']
-            . ' overlaps ' . self::describeWith($conflict, $fields) . ' for ' . implode(', ', $conflict['students']);
+        return Text::sprintf('COM_REGFORMS_CLASH_OVERLAPS', Text::sprintf('COM_REGFORMS_CLASH_QUESTION_AT', $fields[$conflict['field']]['label'] ?? ('#' . $conflict['field']), $conflict['slot']),
+            self::describeWith($conflict, $fields), implode(', ', $conflict['students']));
     }
 }

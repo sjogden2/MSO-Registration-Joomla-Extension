@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Uri\Uri;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
@@ -86,12 +87,12 @@ class EmailService
         )->loadObject();
 
         if (!$submission) {
-            throw new ValidationException('Submission not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_ENTRY_GONE'));
         }
 
         $templates = $this->getTemplates((int) $submission->form_definition_id, 'on_submit');
         if (!$templates) {
-            throw new ValidationException('No email is configured for this form.');
+            throw new ValidationException(Text::_('COM_REGFORMS_EMAIL_NONE_CONFIGURED'));
         }
 
         $sent = 0;
@@ -110,7 +111,7 @@ class EmailService
             throw new ValidationException(implode(' ', array_unique($failures)));
         }
         if ($sent === 0) {
-            throw new ValidationException('No email was sent: this submission has no valid recipient email address.');
+            throw new ValidationException(Text::_('COM_REGFORMS_EMAIL_NO_RECIPIENT'));
         }
 
         return $sent;
@@ -333,7 +334,7 @@ class EmailService
             // The send failed as a whole, not one address: nobody is left out of the notice (tech_docs/EMAIL_SYSTEM.md)
             $notice = $this->notice($template, $submissionId, $tournamentId, $result['logId'], [
                 'failedAddress' => implode(', ', $result['to']),
-                'failureReason' => 'The site could not send it (reference ' . $result['ref'] . ' in the site\'s error log).',
+                'failureReason' => Text::sprintf('COM_REGFORMS_EMAIL_SITE_FAILED', $result['ref']),
                 'failedSubject' => $result['subject'],
                 'failedAt' => gmdate('Y-m-d H:i:s'),
             ], []);
@@ -436,7 +437,7 @@ class EmailService
             return ['status' => self::NO_RECIPIENT, 'message' => ''] + $out;
         }
 
-        $failMessage = 'The email "' . $subject . '" could not be sent. Please contact the organisers.';
+        $failMessage = Text::sprintf('COM_REGFORMS_EMAIL_NOT_SENT', $subject);
         $mailer = null;
 
         try {
@@ -480,7 +481,7 @@ class EmailService
             }
         } catch (\Throwable $e) {
             $ref = ErrorLog::error('Template ' . (int) $template->id . ($section ? ' failure notice' : '') . ' send failed for submission ' . $submissionId, $e);
-            $message = $failMessage . ' (ref ' . $ref . ')';
+            $message = Text::sprintf('COM_REGFORMS_EMAIL_NOT_SENT_REF', $failMessage, $ref);
             $out['logId'] = $log->record($tournamentId, $submissionId, (int) $template->id, $source, $subject, $logRows, self::FAILED, $message,
                 $mailer?->getLastMessageID(), $noticeFor);
             return ['status' => self::FAILED, 'message' => $message, 'ref' => $ref] + $out;
@@ -589,7 +590,7 @@ class EmailService
                 $childSubmissions = $this->getChildSubmissionsByFormCode($submissionId, $formCode);
 
                 if (empty($childSubmissions)) {
-                    return '<p><em>No entries.</em></p>';
+                    return '<p><em>' . self::escapeValue(Text::_('COM_REGFORMS_EMAIL_NO_ENTRIES')) . '</em></p>';
                 }
 
                 // The summary page's table (ShownAnswers::table)

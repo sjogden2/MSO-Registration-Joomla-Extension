@@ -8,5 +8,5 @@ $value = (string) ($question['displayValue'] ?? '');
         <p class="helpText" id="<?= $qId ?>-help"><?= htmlspecialchars($question['helpText'], ENT_QUOTES, 'UTF-8') ?></p>
     <?php endif; ?>
     <p class="displayAnswer" aria-labelledby="<?= $qId ?>-title"><?= htmlspecialchars($value !== '' ? $value : "\u{2014}", ENT_QUOTES, 'UTF-8') ?></p>
-    <p class="questionError" id="<?= $qId ?>-error">Something went wrong.</p>
+    <p class="questionError" id="<?= $qId ?>-error"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>

@@ -4,13 +4,14 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ImapException;
 
 /**
  * A read-only IMAP client over TLS for the bounce mailbox (plan Phase 12). Pure PHP: the host has no `imap` extension
  * and PHP 8.4 dropped it from core. It sends only these commands: LOGIN, EXAMINE (the folder opens read-only), UID
  * SEARCH, UID FETCH with BODY.PEEK (nothing is marked read), LOGOUT. Nothing is ever deleted, moved or flagged.
- * Joomla-free; tech_docs/EMAIL_SYSTEM.md "Bounces".
+ * Joomla-free apart from its messages (Text); tech_docs/EMAIL_SYSTEM.md "Bounces".
  *
  * Errors are ImapException with a message for the admin; the password never appears in one.
  */
@@ -47,16 +48,16 @@ final class ImapClient
             restore_error_handler();
         }
         if (!$stream) {
-            $why = str_contains($error, 'certificate') ? 'its TLS certificate could not be verified'
+            $why = str_contains($error, 'certificate') ? Text::_('COM_REGFORMS_IMAP_BAD_CERT')
                 : trim($errstr !== '' && $errstr !== 'Unknown error' ? $errstr : (string) preg_replace('/^.*?\):\s*/', '', strtok($error, "\n")));
-            throw new ImapException('Could not connect to ' . $this->host . ':' . $this->port . ' (' . ($why !== '' ? $why : 'no answer') . ').');
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_NO_CONNECT', $this->host, $this->port, $why !== '' ? $why : Text::_('COM_REGFORMS_IMAP_NO_ANSWER')));
         }
         stream_set_timeout($stream, $this->timeout);
         $this->stream = $stream;
         $greeting = $this->line();
         if (!preg_match('/^\* (OK|PREAUTH)\b/i', $greeting)) {
             $this->close();
-            throw new ImapException($this->host . ' did not greet as an IMAP server: ' . self::clip($greeting));
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_NOT_IMAP', $this->host, self::clip($greeting)));
         }
     }
 
@@ -64,13 +65,12 @@ final class ImapClient
     {
         foreach ([$user, $password] as $value) {
             if (preg_match('/[^\x20-\x7e]/', $value)) {
-                throw new ImapException('The bounce mailbox user and password may only contain plain ASCII characters.');
+                throw new ImapException(Text::_('COM_REGFORMS_IMAP_LOGIN_ASCII'));
             }
         }
         [$status, , $text] = $this->command('LOGIN ' . self::quote($user) . ' ' . self::quote($password), true);
         if ($status !== 'OK') {
-            throw new ImapException('Sign-in refused by ' . $this->host . ': ' . self::clip($text)
-                . ' (Gmail: use an app password, and check that IMAP is on for the account.)');
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_LOGIN_REFUSED', $this->host, self::clip($text)));
         }
     }
 
@@ -82,11 +82,11 @@ final class ImapClient
     public function examine(string $folder): array
     {
         if ($folder === '' || preg_match('/[^\x20-\x7e]/', $folder)) {
-            throw new ImapException('The bounce folder name may only contain plain ASCII characters.');
+            throw new ImapException(Text::_('COM_REGFORMS_IMAP_FOLDER_ASCII'));
         }
         [$status, $untagged, $text] = $this->command('EXAMINE ' . self::quote($folder));
         if ($status !== 'OK') {
-            throw new ImapException('Could not open the folder "' . $folder . '": ' . self::clip($text));
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_NO_FOLDER', $folder, self::clip($text)));
         }
         $out = ['uidValidity' => 0, 'uidNext' => null, 'exists' => 0];
         foreach ($untagged as [$line]) {
@@ -99,7 +99,7 @@ final class ImapClient
             }
         }
         if ($out['uidValidity'] === 0) {
-            throw new ImapException('The server did not give the folder\'s UIDVALIDITY.');
+            throw new ImapException(Text::_('COM_REGFORMS_IMAP_NO_UIDVALIDITY'));
         }
 
         return $out;
@@ -171,7 +171,7 @@ final class ImapClient
     {
         [$status, $untagged, $text] = $this->command('UID SEARCH ' . $criteria);
         if ($status !== 'OK') {
-            throw new ImapException('Search failed: ' . self::clip($text));
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_SEARCH_FAILED', self::clip($text)));
         }
         $uids = [];
         foreach ($untagged as [$line]) {
@@ -196,7 +196,7 @@ final class ImapClient
         }
         [$status, $untagged, $text] = $this->command('UID FETCH ' . implode(',', $uids) . ' (' . $items . ')');
         if ($status !== 'OK') {
-            throw new ImapException('Fetch failed: ' . self::clip($text));
+            throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_FETCH_FAILED', self::clip($text)));
         }
         $out = [];
         foreach ($untagged as [$line, $literals]) {
@@ -217,11 +217,11 @@ final class ImapClient
     private function command(string $command, bool $secret = false): array
     {
         if (!$this->stream) {
-            throw new ImapException('Not connected.');
+            throw new ImapException(Text::_('COM_REGFORMS_IMAP_NOT_CONNECTED'));
         }
         $tag = 'A' . (++$this->tag);
         if (@fwrite($this->stream, $tag . ' ' . $command . "\r\n") === false) {
-            throw new ImapException('The connection to ' . $this->host . ' was lost' . ($secret ? '.' : ' while sending ' . strtok($command, ' ') . '.'));
+            throw new ImapException($secret ? Text::sprintf('COM_REGFORMS_IMAP_LOST', $this->host) : Text::sprintf('COM_REGFORMS_IMAP_LOST_SENDING', $this->host, strtok($command, ' ')));
         }
         $untagged = [];
         while (true) {
@@ -240,7 +240,7 @@ final class ImapClient
             }
             if (str_starts_with($line, '* BYE') && !str_starts_with($command, 'LOGOUT')) {
                 $this->close();
-                throw new ImapException($this->host . ' closed the connection: ' . self::clip(substr($line, 5)));
+                throw new ImapException(Text::sprintf('COM_REGFORMS_IMAP_CLOSED_BY', $this->host, self::clip(substr($line, 5))));
             }
             $untagged[] = [$line, $literals];
         }
@@ -252,7 +252,7 @@ final class ImapClient
         if ($line === false) {
             $timedOut = $this->stream && (stream_get_meta_data($this->stream)['timed_out'] ?? false);
             $this->close();
-            throw new ImapException($timedOut ? $this->host . ' did not answer within ' . $this->timeout . ' seconds.' : 'The connection to ' . $this->host . ' was closed.');
+            throw new ImapException($timedOut ? Text::sprintf('COM_REGFORMS_IMAP_TIMEOUT', $this->host, $this->timeout) : Text::sprintf('COM_REGFORMS_IMAP_CLOSED', $this->host));
         }
 
         return rtrim($line, "\r\n");
@@ -266,7 +266,7 @@ final class ImapClient
             if ($chunk === false || $chunk === '') {
                 $timedOut = $this->stream && (stream_get_meta_data($this->stream)['timed_out'] ?? false);
                 $this->close();
-                throw new ImapException($timedOut ? $this->host . ' did not answer within ' . $this->timeout . ' seconds.' : 'The connection to ' . $this->host . ' was closed.');
+                throw new ImapException($timedOut ? Text::sprintf('COM_REGFORMS_IMAP_TIMEOUT', $this->host, $this->timeout) : Text::sprintf('COM_REGFORMS_IMAP_CLOSED', $this->host));
             }
             $data .= $chunk;
         }

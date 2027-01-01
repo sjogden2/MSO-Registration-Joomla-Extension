@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Model;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Captcha\Captcha;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\MVC\Model\BaseDatabaseModel;
@@ -219,7 +220,7 @@ class FormModel extends BaseDatabaseModel
             $captcha = Captcha::getInstance($plugin, ['namespace' => 'com_regforms']);
         } catch (\RuntimeException $e) {
             $ref = ErrorLog::error('Captcha plugin "' . $plugin . '" could not be loaded', $e);
-            throw new ValidationException('Registration is temporarily unavailable. Please contact the organisers (reference ' . $ref . ').');
+            throw new ValidationException(Text::sprintf('COM_REGFORMS_UNAVAILABLE', $ref));
         }
 
         return $captcha;
@@ -240,7 +241,7 @@ class FormModel extends BaseDatabaseModel
         }
 
         if (!$ok) {
-            throw new ValidationException('Please complete the CAPTCHA check and try again.');
+            throw new ValidationException(Text::_('COM_REGFORMS_CAPTCHA_FAILED'));
         }
     }
 
@@ -256,7 +257,7 @@ class FormModel extends BaseDatabaseModel
     {
         $formDef = $this->getFormDefinitionById($formDefId);
         if (!$formDef) {
-            return ['error' => 'Form definition not found.'];
+            return ['error' => Text::_('COM_REGFORMS_ERR_FORM_GONE')];
         }
 
         $validator = $this->getSubmissionValidator();
@@ -530,18 +531,18 @@ class FormModel extends BaseDatabaseModel
         $tournamentId = (int) ($data['tournament_id'] ?? 0);
 
         if (!$tournamentId) {
-            throw new ValidationException('Missing tournament_id.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         // Verify tournament is open
         $tournament = $this->getTournament($tournamentId);
         if (!$tournament || !TournamentStatus::acceptsWrites($tournament->status, $isManager)) {
-            throw new ValidationException('This registration is not currently accepting submissions.');
+            throw new ValidationException(Text::_('COM_REGFORMS_NOT_ACCEPTING_SUBMISSIONS'));
         }
 
         $sections = $data['sections'] ?? [];
         if (empty($sections) || !is_array($sections) || count($sections) > self::MAX_SECTIONS) {
-            throw new ValidationException('No form sections provided.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         $validator = $this->getSubmissionValidator();
@@ -568,18 +569,18 @@ class FormModel extends BaseDatabaseModel
             try {
                 foreach ($sections as $section) {
                     if (!is_array($section)) {
-                        throw new ValidationException('Malformed form data.');
+                        throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
                     }
 
                     $formDef = $validator->getFormDefinition($tournamentId, (int) ($section['form_definition_id'] ?? 0));
                     $uuid = SubmissionValidator::assertUuid($section['uuid'] ?? '');
                     $fields = $section['fields'] ?? [];
                     if (!is_array($fields) || count($fields) > self::MAX_FIELDS_PER_SECTION) {
-                        throw new ValidationException('Malformed form data.');
+                        throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
                     }
 
                     if (isset($uuidToId[$uuid]) || $this->getSubmissionIdByUuid($uuid)) {
-                        throw new ValidationException('This form has already been submitted.');
+                        throw new ValidationException(Text::_('COM_REGFORMS_ALREADY_SUBMITTED'));
                     }
 
                     $parentSubmissionId = $this->resolveParentForNewSection(
@@ -592,7 +593,7 @@ class FormModel extends BaseDatabaseModel
 
                     if ($formDef->relationship_type === 'linked'
                         && $this->getLinkedSubmission((int) $parentSubmissionId, (int) $formDef->id)) {
-                        throw new ValidationException('"' . FormName::shown($formDef) . '" has already been submitted for this registration.');
+                        throw new ValidationException(Text::sprintf('COM_REGFORMS_FORM_ALREADY_SUBMITTED', FormName::shown($formDef)));
                     }
 
                     if ($formDef->relationship_type === 'sub_form') {
@@ -602,7 +603,7 @@ class FormModel extends BaseDatabaseModel
                             ? 0
                             : count($this->getChildSubmissionsByFormDef((int) $parentSubmissionId, (int) $formDef->id));
                         if ($existing + $pendingChildren[$key] > (int) $formDef->max_instances) {
-                            throw new ValidationException('No more than ' . (int) $formDef->max_instances . ' "' . FormName::shown($formDef) . '" entries are allowed.');
+                            throw new ValidationException(Text::sprintf('COM_REGFORMS_MAX_ENTRIES', (int) $formDef->max_instances, FormName::shown($formDef)));
                         }
                     }
 
@@ -692,7 +693,7 @@ class FormModel extends BaseDatabaseModel
     {
         if ($formDef->relationship_type === 'division') {
             if (!empty($parentUuid)) {
-                throw new ValidationException('Malformed form data.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
             }
             return null;
         }
@@ -705,14 +706,14 @@ class FormModel extends BaseDatabaseModel
         } else {
             $parent = $this->getSubmissionByUuid($parentUuid);
             if (!$parent || (int) $parent->tournament_id !== $tournamentId) {
-                throw new ValidationException('The registration this form belongs to was not found.');
+                throw new ValidationException(Text::_('COM_REGFORMS_PARENT_REGISTRATION_GONE'));
             }
             $parentFormDefId = (int) $parent->form_definition_id;
             $parentId = (int) $parent->id;
         }
 
         if ($parentFormDefId !== (int) $formDef->parent_form_id) {
-            throw new ValidationException('This form does not belong to that registration.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         return $parentId;
@@ -751,7 +752,7 @@ class FormModel extends BaseDatabaseModel
             $copy = $copies[$fieldId] ?? null;
             $target = $copy ? $answers->entryAbove($submissionId, $copy['form']) : 0;
             if (!$target) {
-                throw new ValidationException('The form has changed since this page was loaded. Please reload the page and try again.');
+                throw new ValidationException(Text::_('COM_REGFORMS_FORM_CHANGED'));
             }
             $byTarget[$target][$copy['source']] = $value;
         }
@@ -819,7 +820,7 @@ class FormModel extends BaseDatabaseModel
                     : ($editUuid ? (int) ($this->getSubmissionByUuid($editUuid)->parent_submission_id ?? 0) : 0);
                 $above = $aboveId ? $this->ruleCleanup()->chainAnswers($aboveId) : [];
             }
-            $out[] = ['eventsFieldId' => $cfg['eventsFieldId'], 'teamFieldId' => 0, 'teamLabel' => 'your team',
+            $out[] = ['eventsFieldId' => $cfg['eventsFieldId'], 'teamFieldId' => 0, 'teamLabel' => Text::_('COM_REGFORMS_YOUR_TEAM'),
                 'blocks' => BlockClash::blocksFor($cfg['blockEvents'], (new TeamKeys($this->getDatabase()))->of((int) $cfg['teamFieldId'], (string) ($above[$cfg['teamFieldId']] ?? '')))];
         }
 
@@ -868,13 +869,13 @@ class FormModel extends BaseDatabaseModel
     {
         $submission = $this->getSubmissionByUuid($uuid);
         if (!$submission) {
-            throw new ValidationException('Submission not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_ENTRY_GONE'));
         }
         if (!TournamentStatus::acceptsWrites($submission->tournament_status, $isManager)) {
-            throw new ValidationException('This registration is not currently accepting changes.');
+            throw new ValidationException(Text::_('COM_REGFORMS_NOT_ACCEPTING_CHANGES'));
         }
         if ($submission->relationship_type !== 'sub_form') {
-            throw new ValidationException('Only individual entries can be deleted.');
+            throw new ValidationException(Text::_('COM_REGFORMS_DELETE_ONLY_ENTRIES'));
         }
 
         (new SubmissionTree($this->getDatabase()))->delete([(int) $submission->id]);
@@ -896,15 +897,15 @@ class FormModel extends BaseDatabaseModel
             }
         }
         if (!is_array($fields) || count($fields) > self::MAX_FIELDS_PER_SECTION) {
-            throw new ValidationException('Malformed form data.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_BAD_REQUEST'));
         }
 
         $submission = $this->getSubmissionByUuid($uuid);
         if (!$submission) {
-            throw new ValidationException('Submission not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_ENTRY_GONE'));
         }
         if (!TournamentStatus::acceptsWrites($submission->tournament_status, $isManager)) {
-            throw new ValidationException('This registration is no longer accepting edits.');
+            throw new ValidationException(Text::_('COM_REGFORMS_NOT_ACCEPTING_EDITS'));
         }
 
         $validator = $this->getSubmissionValidator();
@@ -1128,10 +1129,10 @@ class FormModel extends BaseDatabaseModel
     {
         $submission = $this->getSubmissionByUuid($submissionUuid);
         if (!$submission) {
-            throw new ValidationException('Submission not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_ENTRY_GONE'));
         }
         if (!TournamentStatus::allowsResend($submission->tournament_status, $isManager)) {
-            throw new ValidationException('This registration is not open.');
+            throw new ValidationException(Text::_('COM_REGFORMS_NOT_OPEN'));
         }
 
         return $this->getEmailService()->resendSubmissionEmail((int) $submission->id);

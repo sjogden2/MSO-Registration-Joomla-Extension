@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -56,17 +57,16 @@ final class PairConfig
     {
         foreach (['pairs', 'fieldIds'] as $key) {
             if (array_key_exists($key, $pairing) && !is_array($pairing[$key])) {
-                return ['The pair settings are not valid (not lists).'];
+                return [Text::_('COM_REGFORMS_PAIRS_NOT_LISTS')];
             }
         }
         $errors = [];
         $pairs = self::of(['pairing' => $pairing])['pairs'];
         foreach ($pairs as $i => $p) {
-            $what = 'Pair ' . ($i + 1);
             if ($p['main'] === '' || $p['alternate'] === '') {
-                $errors[] = $what . ': enter both teams.';
+                $errors[] = Text::sprintf('COM_REGFORMS_PAIRS_BOTH_TEAMS', $i + 1);
             } elseif (TeamList::key($p['main']) === TeamList::key($p['alternate'])) {
-                $errors[] = $what . ': a team cannot be paired with itself.';
+                $errors[] = Text::sprintf('COM_REGFORMS_PAIRS_SAME_TEAM', $i + 1);
             }
         }
         $ids = [];
@@ -74,11 +74,11 @@ final class PairConfig
             $id = is_numeric($id) ? (int) $id : 0;
             $ids[] = $id;
             if (!isset($questions[$id])) {
-                $errors[] = 'Paired events: question ' . $id . ' is not a schedule question of this form.';
+                $errors[] = Text::sprintf('COM_REGFORMS_PAIRS_NOT_SCHEDULE', $id);
             }
         }
         if ($pairs && $ids && PairRule::noneAllowed(PairRule::allow($pairing['allow'] ?? null))) {
-            $errors[] = 'Paired events: tick at least one allowed combination of times.';
+            $errors[] = Text::_('COM_REGFORMS_PAIRS_NO_COMBINATION');
         }
 
         return $errors;

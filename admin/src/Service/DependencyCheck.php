@@ -149,7 +149,7 @@ final class DependencyCheck
             return Text::sprintf('COM_REGFORMS_DEP_RULE_SOURCE_TYPE', $source['label']);
         }
         if (!in_array($rule['op'], $ops, true)) {
-            return Text::sprintf('COM_REGFORMS_DEP_RULE_OP', ShowRules::OPS[$rule['op']], $source['label'], implode('” or “', array_map(fn ($o) => ShowRules::OPS[$o], $ops)));
+            return Text::sprintf('COM_REGFORMS_DEP_RULE_OP', ShowRules::opName($rule['op']), $source['label'], implode('” or “', array_map(fn ($o) => ShowRules::opName($o), $ops)));
         }
         // A multi-column question: the rule tests one of its columns (13b step 5)
         if ($source['table'] !== null) {
@@ -246,7 +246,7 @@ final class DependencyCheck
             return Text::sprintf('COM_REGFORMS_DEP_FILL_COLUMNS', $source['label']);
         }
         if (!isset(FillFrom::MODES[$mode])) {
-            return Text::sprintf('COM_REGFORMS_DEP_FILL_MODE', implode('”, “', FillFrom::MODES));
+            return Text::sprintf('COM_REGFORMS_DEP_FILL_MODE', implode('”, “', FillFrom::modeNames()));
         }
         if (FillFrom::isOneCopy(['fieldId' => $sourceId, 'mode' => $mode])) {
             // One copy: the answer lives on the question it comes from, never on another copy
@@ -372,7 +372,7 @@ final class DependencyCheck
             $source = is_array($raw) ? (int) ($raw['fieldId'] ?? 0) : 0;
             if (isset($gone[$source])) {
                 $out[] = Text::sprintf('COM_REGFORMS_DEP_SHOWN_ONLY_WHEN', $field['label'], $this->formTitle($field['form']),
-                    $this->ruleSourceLabel($raw + ['fieldId' => $source]) ?? $this->fields[$source]['label'], ShowRules::OPS[$raw['op'] ?? ''] ?? '…', ShowRules::valueText($raw['value'] ?? ''));
+                    $this->ruleSourceLabel($raw + ['fieldId' => $source]) ?? $this->fields[$source]['label'], isset(ShowRules::OPS[$raw['op'] ?? '']) ? ShowRules::opName($raw['op']) : '…', ShowRules::valueText($raw['value'] ?? ''));
             }
             $filled = (int) ($field['fill']['fieldId'] ?? 0);
             if (isset($gone[$filled])) {

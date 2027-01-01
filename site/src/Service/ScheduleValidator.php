@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\Component\Regforms\Site\Exception\ValidationException;
 use Joomla\Database\DatabaseInterface;
 
@@ -128,7 +129,7 @@ class ScheduleValidator
         $fieldDef = $db->setQuery($query)->loadObject();
 
         if (!$fieldDef || $fieldDef->field_type !== 'SCHEDULE') {
-            throw new ValidationException('Invalid schedule field.');
+            throw new ValidationException(Text::_('COM_REGFORMS_SCHED_NO_QUESTION'));
         }
 
         $fieldConfig = $fieldDef->field_config ? json_decode($fieldDef->field_config, true) : [];
@@ -136,7 +137,7 @@ class ScheduleValidator
         // 2. Load the form definition and its schedule_config
         $formDef = $getFormDefinitionById((int) $fieldDef->form_definition_id);
         if (!$formDef) {
-            throw new ValidationException('Form definition not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_FORM_GONE'));
         }
 
         // Schedule data is visible only where the tournament's pages are
@@ -147,7 +148,7 @@ class ScheduleValidator
                 ->where($db->quoteName('id') . ' = ' . (int) $formDef->tournament_id)
         )->loadResult();
         if (!TournamentStatus::isPublic($status, $isManager)) {
-            throw new ValidationException('Invalid schedule field.');
+            throw new ValidationException(Text::_('COM_REGFORMS_SCHED_NO_QUESTION'));
         }
 
         $schedConfig = self::scheduleConfigOf($formDef);
@@ -159,20 +160,20 @@ class ScheduleValidator
         if ($editSubmissionUuid) {
             $edit = $this->loadSubmission(SubmissionValidator::assertUuid($editSubmissionUuid));
             if (!$edit || (int) $edit->form_definition_id !== (int) $formDef->id) {
-                throw new ValidationException('Submission not found.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_ENTRY_GONE'));
             }
             $excludeSubId = (int) $edit->id;
             $parentSubmissionId = (int) $edit->parent_submission_id;
         } else {
             $parent = $this->loadSubmission(SubmissionValidator::assertUuid($parentSubmissionUuid));
             if (!$parent || (int) $parent->form_definition_id !== (int) $formDef->parent_form_id) {
-                throw new ValidationException('Parent submission not found.');
+                throw new ValidationException(Text::_('COM_REGFORMS_ERR_PARENT_GONE'));
             }
             $parentSubmissionId = (int) $parent->id;
         }
 
         if (!$parentSubmissionId) {
-            throw new ValidationException('Parent submission not found.');
+            throw new ValidationException(Text::_('COM_REGFORMS_ERR_PARENT_GONE'));
         }
 
         // 4. The team: its students in this event, and the block events they are in (at the team's times)
@@ -421,7 +422,7 @@ class ScheduleValidator
             $team = (new TeamKeys($this->db))->of((int) $cfg['teamFieldId'], (string) ($parentAnswers[$cfg['teamFieldId']] ?? $values[$cfg['teamFieldId']] ?? ''));
             $clashes = BlockClash::find(BlockClash::blocksFor($cfg['blockEvents'], $team), $events);
             if ($clashes) {
-                throw new ValidationException(BlockClash::message($clashes, 'team ' . $team));
+                throw new ValidationException(BlockClash::message($clashes, Text::sprintf('COM_REGFORMS_TEAM_N', $team)));
             }
         }
     }
@@ -618,7 +619,7 @@ class ScheduleValidator
 
             $parts = array_map('trim', explode('|', $answer));
             if ($variant === 'single_select' && count($parts) > 1) {
-                throw new ValidationException('"' . $fieldDef->label . '": choose only one timeslot.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_ONE_SLOT', $fieldDef->label));
             }
 
             $alreadyHeld = array_keys(self::tallySlotValues([(string) ($previousValues[$fieldId] ?? '')]));
@@ -627,16 +628,16 @@ class ScheduleValidator
             foreach ($parts as $part) {
                 $colonPos = strrpos($part, ':');
                 if ($colonPos === false) {
-                    throw new ValidationException('"' . $fieldDef->label . '": invalid timeslot selection.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_BAD_SELECTION', $fieldDef->label));
                 }
                 $slot = trim(substr($part, 0, $colonPos));
                 $state = trim(substr($part, $colonPos + 1));
 
                 if (!isset($timeslotCapacity[$slot])) {
-                    throw new ValidationException('"' . $fieldDef->label . '": invalid timeslot ' . $slot . '.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_BAD_SLOT', $fieldDef->label, $slot));
                 }
                 if (!in_array($state, $allowedStates, true)) {
-                    throw new ValidationException('"' . $fieldDef->label . '": invalid selection for ' . $slot . '.');
+                    throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_BAD_STATE', $fieldDef->label, $slot));
                 }
 
                 $capacity = $variant === 'availability' ? 0 : $timeslotCapacity[$slot];
@@ -644,7 +645,7 @@ class ScheduleValidator
                     $counts ??= $this->getScheduleSlotUsageCounts((int) $fieldId, $excludeSubmissionId);
                     if (($counts[$slot] ?? 0) >= $capacity) {
                         throw new ValidationException(
-                            'The timeslot "' . $slot . '" has reached its capacity and can no longer be selected.'
+                            Text::sprintf('COM_REGFORMS_SCHED_SLOT_FULL', $slot)
                         );
                     }
                 }
@@ -686,11 +687,10 @@ class ScheduleValidator
                 continue;
             }
             if (!$c['allowed']) {
-                throw new ValidationException(ScheduleConflicts::describe($c, $fields) . '. Choose another time.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_CONFLICT_REFUSED', ScheduleConflicts::describe($c, $fields)));
             }
             if ($accepted !== null && !array_intersect($keys, $accepted)) {
-                throw new ValidationException(ScheduleConflicts::describe($c, $fields)
-                    . '. This question allows it, but it was not confirmed: reload the page, check the times and submit again.');
+                throw new ValidationException(Text::sprintf('COM_REGFORMS_SCHED_CONFLICT_UNCONFIRMED', ScheduleConflicts::describe($c, $fields)));
             }
         }
     }

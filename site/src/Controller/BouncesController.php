@@ -4,6 +4,7 @@ namespace Joomla\Component\Regforms\Site\Controller;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Controller\BaseController;
@@ -37,26 +38,25 @@ class BouncesController extends BaseController
 
         try {
             if (strlen($key) < self::MIN_KEY_LENGTH) {
-                $this->send(403, false, 'The bounce check URL is not set up: Options → Bounce Mailbox needs a Cron Key of at least '
-                    . self::MIN_KEY_LENGTH . ' characters.');
+                $this->send(403, false, Text::sprintf('COM_REGFORMS_BOUNCE_URL_NOT_SET_UP', self::MIN_KEY_LENGTH));
             }
             // An address over the wrong-key limit is refused before its key is compared, the right key included
             $throttle = new Throttle($db);
             $ip = IpHelper::getIp();
             if ($throttle->blocked('bounce_key', $ip, self::WRONG_KEY_LIMIT, self::WRONG_KEY_WINDOW) > 0) {
-                $this->send(429, false, 'Too many requests with a wrong key. Try again later.');
+                $this->send(429, false, Text::_('COM_REGFORMS_BOUNCE_URL_TOO_MANY'));
             }
             if (!hash_equals($key, $sent)) {
                 if ($throttle->hit('bounce_key', $ip, self::WRONG_KEY_LIMIT, self::WRONG_KEY_WINDOW) > 0) {
-                    $this->send(429, false, 'Too many requests with a wrong key. Try again later.');
+                    $this->send(429, false, Text::_('COM_REGFORMS_BOUNCE_URL_TOO_MANY'));
                 }
-                $this->send(403, false, 'Missing or wrong X-RegForms-Key header.');
+                $this->send(403, false, Text::_('COM_REGFORMS_BOUNCE_URL_WRONG_KEY'));
             }
             $result = (new BounceCheck($db, $params))->run();
             $this->send($result['status'] === BounceCheck::ERROR ? 500 : 200, $result['status'] !== BounceCheck::ERROR, $result['message'],
                 ['status' => $result['status'], 'counts' => $result['counts']]);
         } catch (\Throwable $e) {
-            $this->send(500, false, 'The bounce check failed (ref ' . ErrorLog::error('Bounce check URL failed', $e) . ').');
+            $this->send(500, false, Text::sprintf('COM_REGFORMS_BOUNCE_FAILED', ErrorLog::error('Bounce check URL failed', $e)));
         }
     }
 

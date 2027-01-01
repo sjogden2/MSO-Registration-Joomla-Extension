@@ -78,21 +78,21 @@ document.addEventListener('DOMContentLoaded', function () {
     // Colours are CSS variables from vars.css ([back, font, border]), so light and dark mode need no
     // code here; readTheme() resolves them to the plain colours DayPilot needs.
     const SLOT_CONFIG = {
-        selected:      { text: 'Selected', icon: ' \u2713', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
-        preferred:     { text: 'Preferred', icon: ' \u2713', tokens: ['--rf-schedule-preferred', '--rf-text-white', '--rf-schedule-preferred-border'] },
-        available:     { text: 'Available', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
-        if_needed:     { text: 'If Needed', icon: ' ~', tokens: ['--rf-schedule-if-needed', '--rf-schedule-if-needed-text', '--rf-schedule-if-needed-border'] },
-        not_available: { text: 'If Needed', icon: ' \u00D7', tokens: ['--rf-schedule-blocked', '--rf-text-white', '--rf-schedule-blocked-border'] },
-        conflicted:    { text: 'Conflicted', tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
-        cross_blocked: { text: 'Blocked by Self-Schedule', tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
+        selected:      { text: RegForms.t('COM_REGFORMS_SCHED_STATE_SELECTED'), icon: ' \u2713', tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
+        preferred:     { text: RegForms.t('COM_REGFORMS_SCHED_STATE_PREFERRED'), icon: ' \u2713', tokens: ['--rf-schedule-preferred', '--rf-text-white', '--rf-schedule-preferred-border'] },
+        available:     { text: RegForms.t('COM_REGFORMS_SCHED_STATE_AVAILABLE'), tokens: ['--rf-accent', '--rf-text-white', '--rf-accent-hover'] },
+        if_needed:     { text: RegForms.t('COM_REGFORMS_SCHED_STATE_IF_NEEDED'), icon: ' ~', tokens: ['--rf-schedule-if-needed', '--rf-schedule-if-needed-text', '--rf-schedule-if-needed-border'] },
+        not_available: { text: RegForms.t('COM_REGFORMS_SCHED_STATE_IF_NEEDED'), icon: ' \u00D7', tokens: ['--rf-schedule-blocked', '--rf-text-white', '--rf-schedule-blocked-border'] },
+        conflicted:    { text: RegForms.t('COM_REGFORMS_SCHED_STATE_CONFLICTED'), tokens: ['--rf-schedule-conflicted', '--rf-schedule-disabled-text', '--rf-schedule-conflicted-border'] },
+        cross_blocked: { text: RegForms.t('COM_REGFORMS_SCHED_STATE_CROSS_BLOCKED'), tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
         // U10: overlaps a block event or another question's pick, and this question allows it (confirmed on submit)
-        conflict_allowed: { text: 'Conflict \u2014 allowed', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
+        conflict_allowed: { text: RegForms.t('COM_REGFORMS_SCHED_STATE_CONFLICT_ALLOWED'), icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
         // Phase 13a: breaks the pair rule with the paired team's pick (clickable when coaches may break it, else not)
-        pair_break:    { text: 'Breaks the pair rule', icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
-        pair_blocked:  { text: 'Not allowed (paired event)', tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
-        passing:       { text: 'Overlapping Passing-time', tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
-        full:          { text: 'Full', tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
-        open:          { text: 'Open', tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
+        pair_break:    { text: RegForms.t('COM_REGFORMS_SCHED_STATE_PAIR_BREAK'), icon: ' !', tokens: ['--rf-schedule-conflict-allowed', '--rf-schedule-conflict-allowed-text', '--rf-schedule-conflict-allowed-border'] },
+        pair_blocked:  { text: RegForms.t('COM_REGFORMS_SCHED_STATE_PAIR_BLOCKED'), tokens: ['--rf-schedule-cross-blocked', '--rf-schedule-disabled-text', '--rf-schedule-cross-blocked-border'] },
+        passing:       { text: RegForms.t('COM_REGFORMS_SCHED_STATE_PASSING'), tokens: ['--rf-schedule-passing-slot-bg', '--rf-accent', '--rf-schedule-cross-blocked-border'] },
+        full:          { text: RegForms.t('COM_REGFORMS_SCHED_STATE_FULL'), tokens: ['--rf-schedule-full', '--rf-schedule-disabled-text', '--rf-schedule-full-border'] },
+        open:          { text: RegForms.t('COM_REGFORMS_SCHED_STATE_OPEN'), tokens: ['--rf-accent-light', '--rf-accent', '--rf-schedule-open-border'] },
     };
 
     /**
@@ -403,7 +403,8 @@ document.addEventListener('DOMContentLoaded', function () {
                         conflictedStudents.push(s.name);
                         var key = bi.fullName + '@' + bi.start;
                         blockConflicts[key] = blockConflicts[key] || {
-                            text: 'the block event ' + bi.fullName + (bi.abbreviation ? ' (' + bi.abbreviation + ')' : '') + ' at ' + formatMinutes(bi.start),
+                            text: bi.abbreviation ? RegForms.t('COM_REGFORMS_CLASH_BLOCK_ABBR_AT', bi.fullName, bi.abbreviation, formatMinutes(bi.start))
+                                : RegForms.t('COM_REGFORMS_CLASH_BLOCK_AT', bi.fullName, formatMinutes(bi.start)),
                             keys: [widget.fieldId + '|' + ts.startTime],
                             names: [],
                         };
@@ -418,7 +419,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (ts.capacity > 0 && ts.usedCount >= ts.capacity) {
                 slotStates.add('full');
-                slotTooltip = 'Full';
+                slotTooltip = RegForms.t('COM_REGFORMS_SCHED_STATE_FULL');
             }
 
             var warnings = [];
@@ -433,7 +434,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (warnings.length > 0) {
                 slotStates.add('passing');
                 if (resolveState(variant, slotStates) === 'passing') {
-                    slotTooltip = 'Passing time overlap: ' + warnings.join(', ');
+                    slotTooltip = RegForms.t('COM_REGFORMS_SCHED_TIP_PASSING', warnings.join(', '));
                 }
             }
 
@@ -712,16 +713,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /** The note above a paired event's grid: the paired team, and its time once it has picked one. */
     function pairNote(widget, pr) {
-        const other = pr.role === 'main' ? 'alternate' : 'main';
         if (pr.partnerStart === null || pr.partnerStart === undefined) {
-            return 'Paired event: your ' + other + ' team is ' + pr.partner + '. Your time must '
-                + RegForms.PairRule.rule(widget.pairAllow, pr.role, 'theirs') + '. Whichever team picks first can pick any time.';
+            return RegForms.t(pr.role === 'main' ? 'COM_REGFORMS_SCHED_PAIR_OPEN_MAIN' : 'COM_REGFORMS_SCHED_PAIR_OPEN_ALTERNATE', pr.partner,
+                RegForms.PairRule.rule(widget.pairAllow, pr.role, RegForms.t('COM_REGFORMS_SCHED_PAIR_THEIRS')));
         }
         const t = formatMinutes(pr.partnerStart);
-        return 'Paired event: ' + pr.partner + ' picked ' + t + '. Your time must ' + RegForms.PairRule.rule(widget.pairAllow, pr.role, t) + '; '
-            + (widget.pairMayBreak
-                ? 'other times are marked; you can still pick one, but you must then move ' + pr.partner + '.'
-                : 'other times are greyed out. To move both teams: first move one to a time that still follows the rule with the other\'s, then move the other.');
+        return RegForms.t(widget.pairMayBreak ? 'COM_REGFORMS_SCHED_PAIR_PICKED_MAY_BREAK' : 'COM_REGFORMS_SCHED_PAIR_PICKED',
+            pr.partner, t, RegForms.PairRule.rule(widget.pairAllow, pr.role, t));
     }
 
     /** A selected time that breaks the pair rule (allowed with a warning): say what must happen next. */
@@ -730,8 +728,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const lines = [];
         takenEvents(widget).forEach((evt) => {
             (evt._pairBreaks || []).forEach((b) => {
-                lines.push('This time breaks the pair rule with ' + b.partner + ' (' + b.time + '). You must change ' + b.partner
-                    + '\'s time so both times follow the rule.');
+                lines.push(RegForms.t('COM_REGFORMS_SCHED_PAIR_BREAK_NOTE', b.partner, b.time));
             });
         });
         widget.pairBreakEl.textContent = lines.join('\n');
@@ -746,14 +743,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const state = resolveState(widget.variant, evt._states);
         const blocks = blockedBy(widget, evt);
         if (state === 'pair_blocked' || state === 'pair_break') {
-            evt.toolTip = evt._pairBreaks.map((b) => (state === 'pair_blocked' ? 'Not allowed with ' + b.partner + '\'s ' + b.time + ' (paired event)'
-                : 'Breaks the pair rule with ' + b.partner + ' (' + b.time + ')')).join('; ');
+            evt.toolTip = evt._pairBreaks.map((b) => RegForms.t(state === 'pair_blocked' ? 'COM_REGFORMS_SCHED_TIP_PAIR_BLOCKED' : 'COM_REGFORMS_SCHED_TIP_PAIR_BREAK',
+                b.partner, b.time)).join('; ');
             return;
         }
         evt.toolTip = blocks.length
-            ? 'Not available: ' + blocks.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
+            ? RegForms.t('COM_REGFORMS_SCHED_TIP_NOT_AVAILABLE', blocks.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; '))
             : all.length && !VARIANT_STATES[widget.variant].BLOCKED.includes(state)
-                ? 'Conflict \u2014 allowed: ' + all.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; ')
+                ? RegForms.t('COM_REGFORMS_SCHED_TIP_CONFLICT_ALLOWED', all.map((c) => c.text + ' (' + c.names.join(', ') + ')').join('; '))
                 : evt._baseTooltip;
     }
 
@@ -770,13 +767,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const blocks = blockedBy(widget, evt);
         const time = formatMinutes(evt._startMin);
         if (resolveState(widget.variant, evt._states) === 'pair_blocked') {
-            widget.blockedEl.textContent = evt._pairBreaks.map((b) => time + ' is not allowed with ' + b.partner + '\'s ' + b.time + ' (paired event).').join('\n');
+            widget.blockedEl.textContent = evt._pairBreaks.map((b) => RegForms.t('COM_REGFORMS_SCHED_NOTE_PAIR_BLOCKED', time, b.partner, b.time)).join('\n');
             widget.blockedEl.hidden = false;
             return;
         }
         widget.blockedEl.textContent = blocks.length
-            ? time + ' is not available: it overlaps ' + blocks.map((c) => c.text + ' for ' + c.names.join(', ')).join('; and ') + '.'
-            : time + ' is full.';
+            ? RegForms.t('COM_REGFORMS_SCHED_NOTE_NOT_AVAILABLE', time,
+                blocks.map((c) => RegForms.t('COM_REGFORMS_SCHED_FOR', c.text, c.names.join(', '))).join(RegForms.t('COM_REGFORMS_SCHED_AND_JOIN')))
+            : RegForms.t('COM_REGFORMS_SCHED_NOTE_FULL', time);
         widget.blockedEl.hidden = false;
     }
 
@@ -792,8 +790,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const lines = [];
         takenEvents(widget).forEach((evt) => {
             evt._blockConflicts.concat(evt._crossConflicts).forEach((c) => {
-                lines.push('Selected time ' + formatMinutes(evt._startMin) + ' overlaps ' + c.text + ' for ' + c.names.join(', ')
-                    + '. Allowed; you confirm it when you submit.');
+                lines.push(RegForms.t('COM_REGFORMS_SCHED_NOTE_CONFLICT', formatMinutes(evt._startMin), c.text, c.names.join(', ')));
             });
         });
         widget.conflictEl.textContent = lines.join('\n');
@@ -806,8 +803,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const lines = getWidgetSelectedEvents(widget)
             .filter((evt) => evt._passingWarnings.length > 0
                 && getCurrentSelectedState(widget.variant, evt._states) !== 'not_available')
-            .map((evt) => 'Selected time ' + formatMinutes(evt._startMin)
-                + ' overlaps passing time for: ' + evt._passingWarnings.join(', '));
+            .map((evt) => RegForms.t('COM_REGFORMS_SCHED_NOTE_PASSING', formatMinutes(evt._startMin), evt._passingWarnings.join(', ')));
         widget.warningEl.textContent = lines.join('\n');
         widget.warningEl.hidden = lines.length === 0;
     }
@@ -840,7 +836,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     Object.values(widget.slotEvents).forEach((evt) => {
                         if (!overlaps(evt._startMin, evt._endMin, other._startMin, other._endMin)) return;
                         const clash = {
-                            text: '"' + w.title + '" at ' + formatMinutes(other._startMin),
+                            text: RegForms.t('COM_REGFORMS_CLASH_QUESTION_AT', w.title, formatMinutes(other._startMin)),
                             keys: [widget.fieldId + '|' + evt._startTime, w.fieldId + '|' + other._startTime],
                             names: shared,
                         };
@@ -906,7 +902,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     evt._blockConflicts.concat(evt._crossConflicts).forEach((c) => {
                         // A conflict between two questions shows in both: list it once
                         if (c.keys.length > 1 && out.some((o) => o.keys.slice().sort().join(' ') === c.keys.slice().sort().join(' '))) return;
-                        out.push({ keys: c.keys, text: '"' + w.title + '" at ' + formatMinutes(evt._startMin) + ' overlaps ' + c.text + ' for ' + c.names.join(', ') });
+                        out.push({ keys: c.keys, text: RegForms.t('COM_REGFORMS_CLASH_OVERLAPS', RegForms.t('COM_REGFORMS_CLASH_QUESTION_AT', w.title, formatMinutes(evt._startMin)),
+                            c.text, c.names.join(', ')) });
                     });
                 });
             });
@@ -923,7 +920,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (ruleHidden(w) || !w.dp) return;
                 takenEvents(w).forEach((evt) => {
                     (evt._pairBreaks || []).forEach((b) => {
-                        out.push({ keys: b.keys, text: '"' + w.title + '" at ' + formatMinutes(evt._startMin) + ' breaks the pair rule with ' + b.partner + ' (' + b.time + ')' });
+                        out.push({ keys: b.keys, text: RegForms.t('COM_REGFORMS_CLASH_PAIR_BREAK', RegForms.t('COM_REGFORMS_CLASH_QUESTION_AT', w.title, formatMinutes(evt._startMin)),
+                            b.partner, b.time) });
                     });
                 });
             });

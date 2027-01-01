@@ -43,6 +43,17 @@
             ]
         },
         {
+            "name": "com_regforms.text",
+            "type": "script",
+            "uri": "com_regforms/text.js",
+            "dependencies": [
+                "core"
+            ],
+            "attributes": {
+                "defer": true
+            }
+        },
+        {
             "name": "com_regforms.fetch-utils",
             "type": "script",
             "uri": "com_regforms/fetch-utils.js",
@@ -56,7 +67,10 @@
             "uri": "com_regforms/validation.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.text"
+            ]
         },
         {
             "name": "com_regforms.dialogs",
@@ -64,7 +78,10 @@
             "uri": "com_regforms/dialogs.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.text"
+            ]
         },
         {
             "name": "com_regforms.submit-responses",
@@ -94,6 +111,7 @@
             "type": "script",
             "uri": "com_regforms/block-clash.js",
             "dependencies": [
+                "com_regforms.text",
                 "com_regforms.team-list"
             ],
             "attributes": {
@@ -105,6 +123,7 @@
             "type": "script",
             "uri": "com_regforms/form-app.js",
             "dependencies": [
+                "com_regforms.text",
                 "com_regforms.fetch-utils",
                 "com_regforms.dialogs",
                 "com_regforms.submit-responses",
@@ -154,6 +173,7 @@
             "type": "script",
             "uri": "com_regforms/schedule-timeline.js",
             "dependencies": [
+                "com_regforms.text",
                 "com_regforms.form-app",
                 "com_regforms.daypilot-scheduler",
                 "com_regforms.pair-rule"
@@ -188,7 +208,10 @@
             "uri": "com_regforms/pair-rule.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.text"
+            ]
         },
         {
             "name": "com_regforms.team-list",
@@ -196,7 +219,10 @@
             "uri": "com_regforms/team-list.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.text"
+            ]
         },
         {
             "name": "com_regforms.multi-column",
@@ -204,7 +230,10 @@
             "uri": "com_regforms/multi-column.js",
             "attributes": {
                 "defer": true
-            }
+            },
+            "dependencies": [
+                "com_regforms.text"
+            ]
         },
         {
             "name": "com_regforms.multi-column-editor",
@@ -226,6 +255,7 @@
                 "defer": true
             },
             "dependencies": [
+                "com_regforms.text",
                 "core",
                 "com_regforms.dirty-form",
                 "com_regforms.team-list",

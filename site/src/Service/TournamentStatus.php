@@ -4,6 +4,8 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * What a tournament's status allows on the public site. Every status check on the site goes
  * through here; the rules are documented in tech_docs/SECURITY.md ("Tournament status").
@@ -61,9 +63,9 @@ final class TournamentStatus
     public static function notice(?string $mode): string
     {
         return match ($mode) {
-            self::MODE_TEST => 'Draft — test mode: entries you submit are saved as test entries and emails are sent. Delete them before opening registration.',
-            self::MODE_LOCKED => 'Registration is closed — entries can be viewed but not changed.',
-            self::MODE_MANAGER => 'Registration is closed — you are editing as a manager.',
+            self::MODE_TEST => Text::_('COM_REGFORMS_STATUS_NOTICE_TEST'),
+            self::MODE_LOCKED => Text::_('COM_REGFORMS_STATUS_NOTICE_LOCKED'),
+            self::MODE_MANAGER => Text::_('COM_REGFORMS_STATUS_NOTICE_MANAGER'),
             default => '',
         };
     }

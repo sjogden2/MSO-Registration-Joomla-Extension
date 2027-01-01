@@ -70,6 +70,41 @@ function ADMIN_MESSAGES() {
 }
 const answerMessages = (page, answer) => page.evaluate((a) => sessionStorage.setItem('rfAnswer', a), answer);
 
+/**
+ * A language key shown instead of its words (a key missing from the language file the page loads, or a script whose
+ * keys the page did not register): reported as a console error, so the suite's "no JavaScript errors" test fails.
+ * Text, and the title / placeholder / aria-label / alt attributes, as pages load and change.
+ */
+function RAW_KEYS() {
+    const re = /COM_REGFORMS_[A-Z0-9_]{3,}/;
+    const seen = new Set();
+    const report = (where, text) => {
+        const m = String(text).match(re);
+        if (m && !seen.has(m[0])) {
+            seen.add(m[0]);
+            console.error('untranslated language key ' + m[0] + ' in ' + where + ' on ' + location.pathname + location.search);
+        }
+    };
+    const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+    const scan = (node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+            if (!node.parentElement || !node.parentElement.closest('script, style, template, textarea')) report('text', node.nodeValue);
+            return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE || node.closest('script, style, template')) return;
+        ATTRS.forEach((a) => node.hasAttribute(a) && report(a, node.getAttribute(a)));
+        node.querySelectorAll('*').forEach((el) => ATTRS.forEach((a) => el.hasAttribute(a) && report(a, el.getAttribute(a))));
+        const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) scan(t);
+    };
+    new MutationObserver((list) => list.forEach((m) => {
+        if (m.type === 'attributes') report(m.attributeName, m.target.getAttribute(m.attributeName) || '');
+        else if (m.type === 'characterData') scan(m.target);
+        else m.addedNodes.forEach(scan);
+    })).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    document.addEventListener('DOMContentLoaded', () => document.body && scan(document.body));
+}
+
 function collectErrors(page, sink) {
     page.on('pageerror', (e) => sink.push('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') sink.push('console: ' + m.text()); });
@@ -82,6 +117,7 @@ function collectErrors(page, sink) {
     browser.newContext = async (options) => {
         const c = await newContext(options);
         await c.addInitScript(ADMIN_MESSAGES);
+        await c.addInitScript(RAW_KEYS);
         return c;
     };
     const ctx = await browser.newContext();
@@ -354,6 +390,7 @@ function collectErrors(page, sink) {
         await page.locator('.summary-actions .btn-resend').first().click();
         await confirmDialog(page);
         await page.waitForSelector('dialog[open] >> text=Email sent successfully.', { timeout: 15000 });
+        assert(await page.locator('dialog[open] h2').innerText() === 'Success', 'success dialog title: ' + await page.locator('dialog[open] h2').innerText());
         await page.locator('dialog[open] button', { hasText: 'Close' }).click();
         // immediate second resend hits the per-submission cooldown
         await page.locator('.summary-actions .btn-resend').first().click();
@@ -1494,7 +1531,7 @@ function collectErrors(page, sink) {
         const p = await ctx.newPage();
         const errs = [];
         collectErrors(p, errs);
-        const msg = '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options.';
+        const msg = '“Rockets” (Sat 9:00 AM) and “Birds” (Sat 9:15 AM) overlap for team 4701, so a student cannot take both. Contact your tournament director to discuss your options.';
         try {
             await p.goto(`${SITE}/registration/${x.slug}`);
             await p.fill('#primary-q0', '4701');
@@ -1529,8 +1566,8 @@ function collectErrors(page, sink) {
             await own.waitFor();
             assert(!(await own.evaluate((q) => q.classList.contains('invalid'))), 'unchanged stored clash flagged');
             await own.locator('input[value="Fish"]').check();
-            assert(await own.locator('.questionError').innerText() === '"Rockets" (Sat 9:00 AM) and "Birds" (Sat 9:15 AM) overlap for your team, so a student cannot take both. '
-                + '"Birds" (Sat 9:15 AM) and "Fish" (Sat 9:30 AM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options.',
+            assert(await own.locator('.questionError').innerText() === '“Rockets” (Sat 9:00 AM) and “Birds” (Sat 9:15 AM) overlap for your team, so a student cannot take both. '
+                + '“Birds” (Sat 9:15 AM) and “Fish” (Sat 9:30 AM) overlap for your team, so a student cannot take both. Contact your tournament director to discuss your options.',
                 'changed clash on the student page: ' + await own.locator('.questionError').innerText());
             await own.locator('input[value="Fish"]').uncheck();
             assert(!(await own.evaluate((q) => q.classList.contains('invalid'))), 'back to the stored answer: still flagged');
@@ -1756,7 +1793,7 @@ function collectErrors(page, sink) {
         await teams(1, 0).fill('3-1');
         await admin.evaluate(() => { window.__rfMessages.length = 0; Joomla.submitbutton('formdefinition.apply'); });
         alerts = await admin.evaluate(() => window.__rfMessages);
-        assert(alerts.length === 1 && alerts[0].includes('Rocks at 11:00: "3-1" is a range that runs backwards; write it as 1-3.'), 'reversed: ' + json(alerts));
+        assert(alerts.length === 1 && alerts[0].includes('Rocks at 11:00: “3-1” is a range that runs backwards; write it as 1-3.'), 'reversed: ' + json(alerts));
         // Fixed: saves, the range is stored as typed, and 63 now counts in its slot
         await teams(1, 0).fill('1-3');
         await Promise.all([admin.waitForNavigation(), admin.evaluate(() => { Joomla.submitbutton('formdefinition.apply'); })]);
@@ -1797,10 +1834,10 @@ function collectErrors(page, sink) {
             // Another question's pick: Ben's Mock Trial at 9:30 blocks Oral Argument 9:30
             await slot(x.f_mock, '9:30 AM').click();
             assert(/dp-evt-slot--cross_blocked/.test(await slot(x.f_oral, '9:30 AM').getAttribute('class')), 'Oral 9:30 not blocked by the Mock Trial pick');
-            assert(await slot(x.f_oral, '9:30 AM').getAttribute('title') === 'Not available: "Mock Trial" at 9:30 AM (Ben)',
+            assert(await slot(x.f_oral, '9:30 AM').getAttribute('title') === 'Not available: “Mock Trial” at 9:30 AM (Ben)',
                 'cross tooltip: ' + json(await slot(x.f_oral, '9:30 AM').getAttribute('title')));
             await slot(x.f_oral, '9:30 AM').click();
-            assert(await note(x.f_oral).innerText() === '9:30 AM is not available: it overlaps "Mock Trial" at 9:30 AM for Ben.',
+            assert(await note(x.f_oral).innerText() === '9:30 AM is not available: it overlaps “Mock Trial” at 9:30 AM for Ben.',
                 'cross note: ' + json(await note(x.f_oral).innerText()));
             assert(await value(x.f_oral) === '', 'a cross-blocked slot was picked');
             // A free slot: picked, and the note goes away
@@ -1846,9 +1883,9 @@ function collectErrors(page, sink) {
             assert(/dp-evt-slot--conflict_allowed/.test(await slot(x.f_mock, '9:00 AM').getAttribute('class')), 'Mock Trial 9:00 not an allowed conflict: ' + await slot(x.f_mock, '9:00 AM').getAttribute('class'));
             await slot(x.f_mock, '9:00 AM').click();
             const note = (field) => page.locator(`.schedule-question[data-field-id="${field}"] .schedule-conflict-note`).innerText();
-            assert(await note(x.f_oral) === 'Selected time 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann. Allowed; you confirm it when you submit.\nSelected time 9:00 AM overlaps "Mock Trial" at 9:00 AM for Ben. Allowed; you confirm it when you submit.',
+            assert(await note(x.f_oral) === 'Selected time 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann. Allowed; you confirm it when you submit.\nSelected time 9:00 AM overlaps “Mock Trial” at 9:00 AM for Ben. Allowed; you confirm it when you submit.',
                 'Oral note: ' + json(await note(x.f_oral)));
-            assert(await note(x.f_mock) === 'Selected time 9:00 AM overlaps "Oral Argument" at 9:00 AM for Ben. Allowed; you confirm it when you submit.', 'Mock note: ' + json(await note(x.f_mock)));
+            assert(await note(x.f_mock) === 'Selected time 9:00 AM overlaps “Oral Argument” at 9:00 AM for Ben. Allowed; you confirm it when you submit.', 'Mock note: ' + json(await note(x.f_mock)));
 
             // Submit: the dialog lists them once each, in question order; Go back keeps the page
             await page.click('#submitBtn');
@@ -1856,7 +1893,7 @@ function collectErrors(page, sink) {
             await dialog.waitFor({ timeout: 10000 });
             assert(await dialog.locator('h2').innerText() === 'Submit with schedule conflicts?', 'title: ' + await dialog.locator('h2').innerText());
             const items = await dialog.locator('ul.schedule-conflict-list li').allInnerTexts();
-            assert(json(items) === json(['"Oral Argument" at 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann', '"Oral Argument" at 9:00 AM overlaps "Mock Trial" at 9:00 AM for Ben']), 'items: ' + json(items));
+            assert(json(items) === json(['“Oral Argument” at 9:00 AM overlaps the block event Written Advocacy (WA) at 9:00 AM for Ann', '“Oral Argument” at 9:00 AM overlaps “Mock Trial” at 9:00 AM for Ben']), 'items: ' + json(items));
             await dialog.locator('button', { hasText: 'Go back' }).click();
             assert(!(await page.locator('dialog[open]').count()) && page.url() === url, 'Go back left the page');
             // Submit anyway: saved with both picks
@@ -1925,7 +1962,7 @@ function collectErrors(page, sink) {
             const dialog = page.locator('dialog[open]');
             await dialog.waitFor({ timeout: 10000 });
             assert(await dialog.locator('h2').innerText() === 'Submit with a broken pair rule?', 'title: ' + await dialog.locator('h2').innerText());
-            assert(json(await dialog.locator('ul.schedule-pair-break-list li').allInnerTexts()) === json(['"Bridge" at 11:40 AM breaks the pair rule with team 4 (10:20 AM)']), 'items');
+            assert(json(await dialog.locator('ul.schedule-pair-break-list li').allInnerTexts()) === json(['“Bridge” at 11:40 AM breaks the pair rule with team 4 (10:20 AM)']), 'items');
             await confirmDialog(page, 'Submit anyway');
             const uuid = await waitForSummary(page);
             assert(JSON.parse(run('--answers', uuid))[x.f_bridge] === '11:40:selected', 'not stored');
@@ -1990,7 +2027,7 @@ function collectErrors(page, sink) {
             await admin.goto(`${SITE}/administrator/index.php?option=com_regforms&view=submissions&tournament_id=${x.t}`);
             await admin.locator(`#divisionSubmissionsTable tr[data-submission-id="${x.team_id}"] .toggle-expand`).click();
             await admin.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
-            const want = '"Oral Argument" at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann "A" <img src=x onerror=alert(1)> (allowed)';
+            const want = '“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann "A" <img src=x onerror=alert(1)> (allowed)';
             const titles = await admin.locator('.regforms-conflict').evaluateAll((els) => els.map((e) => e.title));
             assert(JSON.stringify(titles) === JSON.stringify([want, want]), 'titles: ' + JSON.stringify(titles));
             assert(!(await admin.locator('#divisionSubmissionsTable img[src="x"]').count()) && !alerted, 'markup from a name was rendered');
@@ -2063,7 +2100,7 @@ function collectErrors(page, sink) {
             await admin.selectOption('#reportFilter', 'any');
             assert(JSON.stringify(await visible('#scheduleReportTable tbody tr')) === '["1","3"]' && (await visible('#reportFlags tbody tr')).length === 5, 'any flag');
             assert(await admin.locator(`#scheduleReportTable td[data-col="f${x.f_mock}"] [data-flag="passing"]`).getAttribute('title')
-                === '"Oral Argument" at Mon 09:00 and "Mock Trial" at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min', 'chip title');
+                === '“Oral Argument” at Mon 09:00 and “Mock Trial” at Mon 09:30 are 15 min apart for Ben; passing time needs 20 min', 'chip title');
             for (const [label, type, lines] of [['Export Schedule by Team', 'teams', 4], ['Export Schedule by Student', 'students', 5]]) {
                 const [dl] = await Promise.all([admin.waitForEvent('download'), admin.locator('#toolbar a', { hasText: label }).click()]);
                 const text = require('fs').readFileSync(await dl.path(), 'utf8');
@@ -2705,6 +2742,80 @@ function collectErrors(page, sink) {
             assert(await admin.locator('#tournamentList thead th').allInnerTexts().then((t) => t.map((x) => x.trim()).join('|')) === 'Title|Status|Forms|Entries|Created|ID', 'column names');
         } finally {
             await admin.setViewportSize(size);
+        }
+    });
+
+    await test('admin: the page title in the header wraps between words, clear of the gear and the header buttons, without sideways scroll, with the menu open or folded; below 1400 px the buttons show icons and keep their names (Phase 10)', async () => {
+        const size = admin.viewportSize();
+        const long = 'Schedule Report: Elementary Team Registration Macomb County 2026';
+        // The menu as this session left it, and as a new session has it (Atum remembers it per browser)
+        const fctx = await browser.newContext();
+        const fresh = await fctx.newPage();
+        collectErrors(fresh, jsErrors);
+        await fresh.goto(SITE + '/administrator/');
+        await fresh.fill('#mod-login-username', process.env.ADMIN_USER);
+        await fresh.fill('#mod-login-password', process.env.ADMIN_PASS);
+        await Promise.all([fresh.waitForNavigation(), fresh.click('#btn-login-submit')]);
+        const state = (p) => p.evaluate((text) => {
+            const title = document.querySelector('.header .page-title');
+            const node = [...title.childNodes].reverse().find((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim() !== '');
+            node.nodeValue = ' ' + text;
+            const range = document.createRange();
+            const split = [];
+            const cs = getComputedStyle(title);
+            const room = title.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            for (const m of node.nodeValue.matchAll(/\S+/g)) {
+                range.setStart(node, m.index);
+                range.setEnd(node, m.index + m[0].length);
+                const rects = [...range.getClientRects()];
+                const width = rects.reduce((w, r) => w + r.width, 0);
+                // a word breaks only when it is wider than the title's whole line
+                if (new Set(rects.map((r) => Math.round(r.top))).size > 1 && width <= room + 1) split.push(m[0]);
+            }
+            range.selectNodeContents(node);
+            const words = range.getBoundingClientRect();
+            const shown = (el) => el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+            const gear = document.querySelector('.toggler-toolbar');
+            const items = document.querySelector('.header-items');
+            const inRow = items && getComputedStyle(items).position !== 'fixed';
+            // the words of the header's buttons (the menu of more items is hidden, so it counts none)
+            const labels = [...document.querySelectorAll('.header-items :is(a, button) > .header-item-text')]
+                .filter((el) => el.textContent.trim() !== '' && !el.closest('.header-more'));
+            return {
+                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                split,
+                words: [Math.round(words.left), Math.round(words.right)],
+                logo: Math.round(document.querySelector('.header .logo').getBoundingClientRect().width),
+                gear: shown(gear) ? Math.round(gear.getBoundingClientRect().left) : null,
+                clearOfGear: !shown(gear) || words.right <= gear.getBoundingClientRect().left,
+                clearOfItems: !inRow || words.right <= items.getBoundingClientRect().left,
+                labels: labels.length,
+                labelsShown: labels.filter((el) => el.getBoundingClientRect().width > 1).length,
+            };
+        }, long);
+        try {
+            for (const [who, p] of [['this session', admin], ['a new session', fresh]]) {
+                for (const width of [320, 390, 768, 1024, 1440]) {
+                    await p.setViewportSize({ width, height: 800 });
+                    await p.goto(`${SITE}/administrator/index.php?option=com_regforms&view=tournaments`);
+                    // Atum folds its menu away after load on narrow screens, and its logo shrinks in a 0.3 s transition:
+                    // measure once the page has settled
+                    await p.waitForFunction(() => document.querySelector('.header .logo').getAnimations().length === 0
+                        && document.documentElement.scrollWidth <= document.documentElement.clientWidth, null, { timeout: 3000 }).catch(() => {});
+                    const s = await state(p);
+                    const at = `${who}, ${width}`;
+                    assert(s.scroll <= 0, `${at}: page scrolls sideways by ${s.scroll} px`);
+                    assert(s.split.length === 0, `${at}: words broken across lines: ` + s.split.join(', '));
+                    assert(s.clearOfGear && s.clearOfItems, `${at}: title under a header button: ` + JSON.stringify(s));
+                    assert(s.logo >= 40, `${at}: the Joomla logo is squeezed to ${s.logo} px`);
+                    if (width >= 768) {
+                        assert(s.labels > 0 && s.labelsShown === (width >= 1400 ? s.labels : 0), `${at}: header button words ` + JSON.stringify(s));
+                    }
+                }
+            }
+        } finally {
+            await admin.setViewportSize(size);
+            await fctx.close();
         }
     });
 
@@ -3717,13 +3828,13 @@ function collectErrors(page, sink) {
         // A repeated key blocks Save, with the server's words; nothing is sent
         const cell = admin.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(2);
         await cell.fill('7');
-        assert((await mcProblems()).join(' ') === 'The key column "Team Number" must be unique: "7" is in rows 1 and 2.', 'problems: ' + JSON.stringify(await mcProblems()));
+        assert((await mcProblems()).join(' ') === 'The key column “Team Number” must be unique: “7” is in rows 1 and 2.', 'problems: ' + JSON.stringify(await mcProblems()));
         await admin.evaluate(() => { window.__rfMessages.length = 0; });
         const url = admin.url();
         await admin.evaluate(() => { Joomla.submitbutton('formfield.apply'); });
         await admin.waitForFunction(() => window.__rfMessages.length > 0, null, { timeout: 5000 });
         const alerts = await admin.evaluate(() => window.__rfMessages);
-        assert(alerts.join(' ').includes('must be unique: "7" is in rows 1 and 2.') && admin.url() === url, 'Save not blocked: ' + JSON.stringify(alerts));
+        assert(alerts.join(' ').includes('must be unique: “7” is in rows 1 and 2.') && admin.url() === url, 'Save not blocked: ' + JSON.stringify(alerts));
         await cell.fill('12');
         // Removing a column asks first when it holds data; the key column hands the key to the first column
         await answerMessages(admin, 'accept');
@@ -3859,7 +3970,7 @@ function collectErrors(page, sink) {
             // A form without Single Timeslot Selection: the section says so and offers nothing
             await edit('d');
             const blocked = admin.locator('#sharedSlotsBlocked');
-            assert(await blocked.isVisible() && (await blocked.innerText()).includes('"D Schedule" has no schedule configuration with Single Timeslot Selection')
+            assert(await blocked.isVisible() && (await blocked.innerText()).includes('“D Schedule” has no schedule configuration with Single Timeslot Selection')
                 && await admin.locator('#sharedSlotsAdd').isHidden(), 'blocked: ' + await blocked.innerText());
             await toolbar('formfield.cancel');
         } finally {
@@ -3939,7 +4050,9 @@ function collectErrors(page, sink) {
 
     await test('no JavaScript errors on any page', async () => {
         // the captcha test's deliberate rejection is logged by form-app.js
-        const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check/.test(e));
+        // "Blocked script execution in 'about:…'": the suite's own init scripts (ADMIN_MESSAGES, RAW_KEYS) refused in a
+        // sandboxed preview frame (an email's srcdoc), which is what the sandbox is for
+        const relevant = jsErrors.filter((e) => !/favicon|404 \(Not Found\)|CAPTCHA check|Blocked script execution in 'about:(blank|srcdoc)'/.test(e));
         assert(relevant.length === 0, relevant.join(' | '));
     });
 

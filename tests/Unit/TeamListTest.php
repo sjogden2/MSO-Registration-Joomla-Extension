@@ -77,7 +77,7 @@ class TeamListTest extends TestCase
         ];
         $this->assertSame([
             'Team 12 is in Oral Argument at 9:00 and 9:30.',
-            'Rocks at 11:00: "5-3" is a range that runs backwards; write it as 3-5.',
+            'Rocks at 11:00: “5-3” is a range that runs backwards; write it as 3-5.',
         ], TeamList::blockEventErrors($events));
     }
 

@@ -4,10 +4,12 @@ namespace Joomla\Component\Regforms\Site\Service;
 
 defined('_JEXEC') or die;
 
+use Joomla\CMS\Language\Text;
+
 /**
  * Block-event clashes on the events question (N8): two events a student ticks whose block-event times for the team
  * overlap. Refused on the public form, on the server (also for managers and the CSV import) and live on the page.
- * Overlap only: passing time is not checked (block schedules are placed to avoid it). Joomla-free; the twin
+ * Overlap only: passing time is not checked (block schedules are placed to avoid it). Joomla-free apart from its messages (Text); the twin
  * media/js/block-clash.js is held to the same cases (tests/Unit/block-clash-cases.json). Rules: tech_docs/FRONTEND.md.
  */
 final class BlockClash
@@ -63,9 +65,9 @@ final class BlockClash
     /** The refusal: one sentence per clash, then whom to contact. $team: "team 15" or "your team". */
     public static function message(array $clashes, string $team): string
     {
-        $parts = array_map(fn ($c) => '"' . $c['first'] . '" (' . self::timeLabel($c['firstStart']) . ') and "' . $c['second'] . '" ('
-            . self::timeLabel($c['secondStart']) . ') overlap for ' . $team . ', so a student cannot take both.', $clashes);
-        $parts[] = 'Contact your tournament director to discuss your options.';
+        $parts = array_map(fn ($c) => Text::sprintf('COM_REGFORMS_BLOCK_CLASH_PAIR', $c['first'], self::timeLabel($c['firstStart']), $c['second'],
+            self::timeLabel($c['secondStart']), $team), $clashes);
+        $parts[] = Text::_('COM_REGFORMS_BLOCK_CLASH_CONTACT');
 
         return implode(' ', $parts);
     }

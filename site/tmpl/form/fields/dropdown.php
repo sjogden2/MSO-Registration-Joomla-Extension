@@ -22,5 +22,5 @@ $optionCounts = $question['optionCounts'] ?? [];
             <option value="<?= $escaped ?>"<?= in_array($option, $selected) ? ' selected' : '' ?><?= $isFull && !in_array($option, $selected) ? ' disabled' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
-    <p class="questionError">Something went wrong.</p>
+    <p class="questionError"><?= \Joomla\CMS\Language\Text::_('COM_REGFORMS_FIELD_ERROR') ?></p>
 </div>
