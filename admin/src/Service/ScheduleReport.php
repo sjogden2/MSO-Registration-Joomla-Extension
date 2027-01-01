@@ -26,7 +26,8 @@ final class ScheduleReport
     /** Flag types in the order they are shown and counted. */
     public const FLAGS = [self::MISSING, self::CONFLICT, self::CONFLICT_ACCEPTED, self::PAIR_RULE, self::PASSING];
 
-    private const STATES = ['preferred' => 'Preferred', 'available' => 'Available', 'if_needed' => 'If needed'];
+    /** availability state => the language key of its name */
+    private const STATES = ['preferred' => 'COM_REGFORMS_AVAIL_PREFERRED', 'available' => 'COM_REGFORMS_AVAIL_AVAILABLE', 'if_needed' => 'COM_REGFORMS_AVAIL_IF_NEEDED'];
 
     /**
      * @param array  $fields      fieldId => ['label', 'fullName', 'abbreviation', 'length', 'passingTime', 'allow',
@@ -87,7 +88,7 @@ final class ScheduleReport
                 $takers = $has(trim((string) $f['fullName']));
                 $cell = ['text' => '', 'state' => 'none', 'noStudent' => !$takers, 'flags' => []];
                 if (isset($team['notShown'][$id])) {
-                    $cell = ['text' => 'Not shown', 'state' => 'not_shown', 'reason' => (string) $team['notShown'][$id]] + $cell;
+                    $cell = ['text' => Text::_('COM_REGFORMS_REPORT_CELL_NOT_SHOWN'), 'state' => 'not_shown', 'reason' => (string) $team['notShown'][$id]] + $cell;
                 } elseif ($raw === ScheduleValidator::NOT_PARTICIPATING) {
                     $cell = ['text' => $raw, 'state' => 'not_participating'] + $cell;
                 } elseif ($picks[$id]) {
@@ -154,9 +155,9 @@ final class ScheduleReport
                     } elseif ($cells[$key]['text'] !== '') {
                         $out[$key] = $cells[$key]['text'];
                     } elseif ($col['kind'] === 'block') {
-                        $out[$key] = 'Not scheduled';
+                        $out[$key] = Text::_('COM_REGFORMS_REPORT_CELL_NOT_SCHEDULED');
                     } else {
-                        $out[$key] = $submitted ? 'No time picked' : 'Not submitted';
+                        $out[$key] = Text::_($submitted ? 'COM_REGFORMS_REPORT_CELL_NO_TIME' : 'COM_REGFORMS_REPORT_CELL_NOT_SUBMITTED');
                     }
                 }
                 $studentRows[] = ['number' => (string) $team['number'], 'label' => $team['label'] ?? null, 'name' => (string) $st['name'],
@@ -175,7 +176,7 @@ final class ScheduleReport
             $colon = strrpos($part, ':');
             $state = $colon === false ? '' : trim(substr($part, $colon + 1));
             if (isset(self::STATES[$state])) {
-                $out[] = trim(substr($part, 0, $colon)) . ' ' . self::STATES[$state];
+                $out[] = trim(substr($part, 0, $colon)) . ' ' . Text::_(self::STATES[$state]);
             }
         }
 
@@ -190,9 +191,11 @@ final class ScheduleReport
      */
     public static function teamsCsv(array $report, ?string $labelTitle): array
     {
-        $rows = [array_merge(['Team number'], $labelTitle !== null ? [$labelTitle] : [], ['Self-schedule'], self::headers($report['columns']), ['Flags'])];
+        $rows = [array_merge([Text::_('COM_REGFORMS_REPORT_CSV_TEAM_NUMBER')], $labelTitle !== null ? [$labelTitle] : [], [Text::_('COM_REGFORMS_REPORT_CSV_SELF_SCHEDULE')],
+            self::headers($report['columns']), [Text::_('COM_REGFORMS_REPORT_CSV_FLAGS')])];
         foreach ($report['teams'] as $t) {
-            $rows[] = array_merge([$t['number']], $labelTitle !== null ? [(string) $t['label']] : [], [$t['entryId'] ? 'Submitted' : 'Not submitted'],
+            $rows[] = array_merge([$t['number']], $labelTitle !== null ? [(string) $t['label']] : [],
+                [Text::_($t['entryId'] ? 'COM_REGFORMS_REPORT_CSV_SUBMITTED' : 'COM_REGFORMS_REPORT_CELL_NOT_SUBMITTED')],
                 array_values(array_map(fn ($c) => $c['text'], $t['cells'])), [implode('; ', array_column($t['lines'], 'text'))]);
         }
 
@@ -202,7 +205,8 @@ final class ScheduleReport
     /** The report as CSV rows, one per student: the team, the student, their time in each of their events, their clashes. */
     public static function studentsCsv(array $report, ?string $labelTitle): array
     {
-        $rows = [array_merge(['Team number'], $labelTitle !== null ? [$labelTitle] : [], ['Student'], self::headers($report['columns']), ['Flags'])];
+        $rows = [array_merge([Text::_('COM_REGFORMS_REPORT_CSV_TEAM_NUMBER')], $labelTitle !== null ? [$labelTitle] : [], [Text::_('COM_REGFORMS_REPORT_CSV_STUDENT')],
+            self::headers($report['columns']), [Text::_('COM_REGFORMS_REPORT_CSV_FLAGS')])];
         foreach ($report['students'] as $s) {
             $rows[] = array_merge([$s['number']], $labelTitle !== null ? [(string) $s['label']] : [], [$s['name']], array_values($s['cells']), [implode('; ', $s['lines'])]);
         }

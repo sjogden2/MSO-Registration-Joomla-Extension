@@ -12,16 +12,22 @@ use Joomla\CMS\Language\Text;
  */
 final class SubmissionProblems
 {
-    /** kind => [chip label, chip class]; an email problem takes its chip's own label and tone */
+    /** kind => [language key of the chip label, chip class]; an email problem takes its chip's own label and tone */
     public const KINDS = [
-        'conflict'          => ['Schedule conflict', 'rf-error'],
-        'conflict-accepted' => ['Conflict accepted', 'rf-pending'],
-        'block-clash'       => ['Block clash', 'rf-error'],
-        'pair-rule'         => ['Pair rule', 'rf-pending'],
-        'email'             => ['Email failed or bounced', 'rf-error'],
-        'duplicate'         => ['Duplicate', 'rf-error'],
-        'not-on-list'       => ['Not on the list', 'rf-pending'],
+        'conflict'          => ['COM_REGFORMS_PROBLEM_KIND_CONFLICT', 'rf-error'],
+        'conflict-accepted' => ['COM_REGFORMS_PROBLEM_KIND_CONFLICT_ACCEPTED', 'rf-pending'],
+        'block-clash'       => ['COM_REGFORMS_PROBLEM_KIND_BLOCK_CLASH', 'rf-error'],
+        'pair-rule'         => ['COM_REGFORMS_PROBLEM_KIND_PAIR_RULE', 'rf-pending'],
+        'email'             => ['COM_REGFORMS_PROBLEM_KIND_EMAIL', 'rf-error'],
+        'duplicate'         => ['COM_REGFORMS_PROBLEM_KIND_DUPLICATE', 'rf-error'],
+        'not-on-list'       => ['COM_REGFORMS_PROBLEM_KIND_NOT_ON_LIST', 'rf-pending'],
     ];
+
+    /** The chip label of a kind. */
+    public static function label(string $kind): string
+    {
+        return Text::_(self::KINDS[$kind][0]);
+    }
 
     /**
      * The problems of one division row.
@@ -36,7 +42,7 @@ final class SubmissionProblems
     {
         $out = [];
         $add = function (string $kind, string $text, ?string $label = null, ?string $class = null) use (&$out): void {
-            $out[] = ['kind' => $kind, 'label' => $label ?? self::KINDS[$kind][0], 'class' => $class ?? self::KINDS[$kind][1], 'text' => $text];
+            $out[] = ['kind' => $kind, 'label' => $label ?? self::label($kind), 'class' => $class ?? self::KINDS[$kind][1], 'text' => $text];
         };
 
         if ($status === 'duplicate') {

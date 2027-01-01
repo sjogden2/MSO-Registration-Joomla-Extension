@@ -107,7 +107,7 @@ class FormfieldTable extends Table
             }
             // ... and not a question the schedule reads as a student name or events (it can be the team number)
             if ((int) $this->id && ($ref = DependencyCheck::load($db, DefinitionSnapshot::tournamentOfForm($db, (int) $this->form_definition_id))->scheduleRefs[(int) $this->id] ?? null)
-                && $ref !== DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId']) {
+                && $ref !== Text::_(DefinitionReferences::SCHEDULE_REFS['teamNumberFieldId'])) {
                 $this->setError(Text::sprintf('COM_REGFORMS_ERR_QUESTION_SCHEDULE_REF_MULTI', $ref));
                 return false;
             }

@@ -88,7 +88,7 @@ class FormdefinitionTable extends Table
         }
 
         if (empty($this->title)) {
-            $this->title = 'New Form';
+            $this->title = Text::_('COM_REGFORMS_NEW_FORM_TITLE');
         }
 
         // Auto-generate or sanitize code (URL-safe, matching field code format)

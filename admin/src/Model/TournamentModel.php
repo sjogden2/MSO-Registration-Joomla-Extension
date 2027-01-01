@@ -628,7 +628,7 @@ class TournamentModel extends AdminModel
         try {
             $table = $this->getTable();
             $table->id = null;
-            $table->title = ($tournamentData['title'] ?? 'Imported Tournament') . ' (Import)';
+            $table->title = Text::sprintf('COM_REGFORMS_IMPORTED_TITLE', $tournamentData['title'] ?? Text::_('COM_REGFORMS_IMPORTED_TOURNAMENT'));
             $table->slug = $slug;
             $table->notes = (string) ($tournamentData['notes'] ?? ((int) ($data['version'] ?? 1) < 13 ? ($tournamentData['description'] ?? '') : ''));
             $table->status = 'draft'; // Always import as draft

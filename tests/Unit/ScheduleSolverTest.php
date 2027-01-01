@@ -324,7 +324,7 @@ class ScheduleSolverTest extends TestCase
             'pairEvents' => ['Nope'],
         ]);
         $this->assertSame(['build' => '09:00', 'test' => '10:00'], $r['proposals'][1]);
-        $this->assertSame(["Paired event 'Nope' not present on the schedule."], $r['pairingWarnings']);
+        $this->assertSame(['The paired event “Nope” is not on the schedule: untick it in the pair settings, or add its Schedule question.'], $r['pairingWarnings']);
     }
 
     public function testAnOptionalEventNeverTakesARequiredEventsTime(): void

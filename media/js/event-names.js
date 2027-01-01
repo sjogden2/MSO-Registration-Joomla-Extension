@@ -23,8 +23,8 @@ RegForms.EventNames = (function () {
         select.textContent = '';
         const blank = document.createElement('option');
         blank.value = '';
-        blank.textContent = options === null ? '— Set the Student Events Field first —'
-            : (options.length ? '— Select event —' : '— The Student Events Field has no choices —');
+        blank.textContent = t(options === null ? 'COM_REGFORMS_EVENT_PICK_NO_FIELD'
+            : (options.length ? 'COM_REGFORMS_EVENT_PICK' : 'COM_REGFORMS_EVENT_PICK_NO_CHOICES'));
         select.appendChild(blank);
         (options || []).forEach((name) => {
             const opt = document.createElement('option');
@@ -36,7 +36,7 @@ RegForms.EventNames = (function () {
         if (missing) {
             const opt = document.createElement('option');
             opt.value = current;
-            opt.textContent = '⚠ ' + current + ' (not a choice)';
+            opt.textContent = t('COM_REGFORMS_EVENT_NOT_A_CHOICE_OPTION', current);
             opt.dataset.missing = '1';
             select.insertBefore(opt, blank.nextSibling);
         }
@@ -54,8 +54,8 @@ RegForms.EventNames = (function () {
         if (missing && !chip) {
             chip = document.createElement('span');
             chip.className = 'badge rf-chip rf-error mt-1 ' + MISSING_CHIP;   // under the select, which keeps its width
-            chip.textContent = 'Not a choice';
-            chip.title = 'The schedule matches this name to the students\' event choices by text, and no choice has it. Pick one of the choices.';
+            chip.textContent = t('COM_REGFORMS_EVENT_NOT_A_CHOICE');
+            chip.title = t('COM_REGFORMS_EVENT_NOT_A_CHOICE_TITLE');
             wrap.appendChild(chip);
         } else if (!missing && chip) {
             chip.remove();

@@ -83,7 +83,7 @@ class HtmlView extends BaseHtmlView
             Text::script($key);
         }
         RegformsHelper::useDirtyForm($this->getDocument(), 'tournament', 'tournaments.saveImpact', ['tournament.export'],
-            $this->locked ? RegformsHelper::LOCKED_SAVE_REASON : null);
+            $this->locked ? Text::_(RegformsHelper::LOCKED_SAVE_REASON_KEY) : null);
         parent::display($tpl);
     }
 

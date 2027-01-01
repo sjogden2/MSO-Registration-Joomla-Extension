@@ -33,6 +33,9 @@ class HtmlView extends BaseHtmlView
 
     /** The language strings media/js/formfield-editor.js and multi-column-editor.js build with. */
     private const SCRIPT_KEYS = [
+        'COM_REGFORMS_MC_N_ROWS',
+        'COM_REGFORMS_MC_N_ROWS_1',
+        'COM_REGFORMS_MC_CODE_PLACEHOLDER',
         'COM_REGFORMS_Q_SCHED_PASSING',
         'COM_REGFORMS_MC_CELL',
         'COM_REGFORMS_MC_COLUMN_CODE',

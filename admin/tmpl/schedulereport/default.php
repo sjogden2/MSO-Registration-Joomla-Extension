@@ -88,7 +88,7 @@ foreach ($report['teams'] ?? [] as $t) {
                     <?php endforeach; ?>
                     <option value="<?php echo ScheduleReport::NOT_SUBMITTED; ?>"><?php echo Text::_('COM_REGFORMS_SCHEDULEREPORT_NOT_SUBMITTED'); ?> (<?php echo Text::plural('COM_REGFORMS_SCHEDULEREPORT_N_TEAMS', $teamsWith[ScheduleReport::NOT_SUBMITTED]); ?>)</option>
                 </select>
-                <span class="small text-muted" id="reportShowing" aria-live="polite"></span>
+                <span class="small text-muted" id="reportShowing" aria-live="polite" data-template="<?php echo $this->escape(Text::_('COM_REGFORMS_REPORT_SHOWING')); ?>"></span>
             </div>
 
             <?php if ($teamsWith['any']) : ?>

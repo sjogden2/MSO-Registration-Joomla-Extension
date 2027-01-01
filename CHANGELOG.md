@@ -2,6 +2,31 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.80.0] - Unreleased
+
+The admin's remaining hard-coded words move to the language file (plan Phase 10, leftovers after P48b and P4). The
+English stays the same except where noted.
+
+### Changed
+- **From the language file now:**
+  - the hidden-tournament Save tooltip and the *Show hidden tournaments (n)* switch;
+  - the title of an imported definition without a title, and a new form's default title;
+  - the names of the schedule's question references (*Team number field* …);
+  - the field names in the hidden-tournament refusal, and the Conditional summary *Shown only for some answers*;
+  - the Schedule Report's cell words and its CSV headers;
+  - the Problems kinds (the panel's counts and the Problem filter);
+  - the event-name dropdowns (*— Select event —*, *⚠ … (not a choice)*, the *Not a choice* chip);
+  - the multi-column row count and code placeholder, the *Showing n of m* line of the Schedule Report, *BCC* on the
+    Reminders page, and the example text in the option-paste and grid boxes.
+- **Next steps added:**
+  - The Schedule Solver's repeated-timeslot warning ends with *Remove the repeated time from the question.*
+  - The solver's warning for a paired event that has no Schedule question now reads *The paired event “…” is not on the
+    schedule: untick it in the pair settings, or add its Schedule question.* (was *Paired event '…' not present on
+    the schedule.*).
+
+### Removed
+- `RegformsHelper::getEntityTypes()`, which nothing called.
+
 ## [1.79.0] - Unreleased
 
 The Tournaments list on a phone (plan Phase 10, P4). `tech_docs/ADMIN.md` "Lists of items".
