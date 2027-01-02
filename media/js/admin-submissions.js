@@ -1,6 +1,7 @@
 /**
- * Admin Submissions — hierarchical accordion view with AJAX expansion,
- * linked-form values dialog, and CSV export with form selector.
+ * Admin Submissions (plan Phase 10 redesign): the division table (sort, filters in the URL hash, More filters, cut
+ * answers), the side panel that shows any entry (task getEntry), and the dialogs (history, emails, delete, export,
+ * import). tech_docs/ADMIN.md "Submissions".
  */
 document.addEventListener('DOMContentLoaded', function () {
     const config = window.SubmissionsConfig;
@@ -8,17 +9,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const scriptOptions = Joomla.getOptions('com_regforms') || {};
     const baseUrl = scriptOptions.baseUrl || 'index.php?option=com_regforms';
+    const t = (key, ...args) => { let i = 0; return Joomla.Text._(key).replace(/%(?:(\d+)\$)?[sd]/g, (m, n) => String(args[n ? n - 1 : i++])); };
 
     const summaryUrl = (uuid) =>
         config.siteRoot + '/registration/' + encodeURIComponent(config.slug) + '?edit=' + encodeURIComponent(uuid);
-
     const linkedUrl = (uuid, formId) =>
         config.siteRoot + '/registration/' + encodeURIComponent(config.slug) + '?linked_to=' + encodeURIComponent(uuid) + '&form=' + encodeURIComponent(formId);
-
-    // Cache for loaded children so we don't re-fetch on toggle
-    const childCache = {};
-
-    // ── Helpers ──────────────────────────────────────────────────
 
     // Text and attribute values: quotes too (innerHTML of a text node leaves them, which ends a title="…" early)
     function escapeHtml(str) {
@@ -26,357 +22,53 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function ajax(task, params) {
-        const qs = new URLSearchParams({
-            task: 'submissions.' + task,
-            format: 'json',
-            [config.token]: 1,
-            ...params,
-        });
+        const qs = new URLSearchParams({ task: 'submissions.' + task, format: 'json', [config.token]: 1, ...params });
         return fetch(baseUrl + '&' + qs.toString())
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
-                if (!json.success) throw new Error(json.message || Joomla.Text._('COM_REGFORMS_ERR_REQUEST_FAILED'));
+                if (!json.success) throw new Error(json.message || t('COM_REGFORMS_ERR_REQUEST_FAILED'));
                 return json.data;
             });
     }
 
-    const TEST_BADGE = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
+    const loading = () => '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(t('COM_REGFORMS_LOADING')) + '</div>';
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-    function deleteButton(id) {
-        return config.canDelete
-            ? `<button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="${id}" title="Delete entry" aria-label="Delete entry">
-                   <span class="icon-trash" aria-hidden="true"></span>
-               </button>`
-            : '';
-    }
+    // ── Chips (as the table's, default_tournament.php) and the completion wording ──
 
-    // ── Linked completion badge ─────────────────────────────────
+    const chip = (cls, text, title = '', extra = '') =>
+        `<span class="badge rf-chip ${cls}"${extra}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(text)}</span>`;
 
-    // Change history (#81): shown when the entry has any
-    function historyButton(id, count) {
-        if (!count) return '';
-        const label = `Change history (${count})`;
-        return `<button type="button" class="btn btn-sm rf-btn rf-icon-btn history-btn" data-submission-id="${id}" title="${label}" aria-label="${label}">
-                    <span class="icon-clock" aria-hidden="true"></span>
-                </button>`;
-    }
-
-    // Schedule conflicts (U10): amber when the questions allow every one, red otherwise; the title lists them
-    function conflictChip(flag) {
-        if (!flag) return '';
-        const title = escapeHtml(flag.lines.join('\n'));
-        return flag.accepted
-            ? `<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="${title}">Conflict accepted</span>`
-            : `<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="${title}">Schedule conflict</span>`;
-    }
-
-    // Block-event clashes (N8) stored before the refusal; the title lists them
-    function clashChip(lines) {
-        if (!lines) return '';
-        return `<span class="badge rf-chip rf-error regforms-block-clash" title="${escapeHtml(lines.join('\n'))}">Block clash</span>`;
-    }
-
-    // Edited by the family (N40): a label; the title gives the last edit
-    function editedChip(flag) {
-        if (!flag) return '';
-        return `<span class="badge rf-chip rf-tag regforms-edited" title="${escapeHtml(flag.title)}">Edited</span>`;
-    }
-
-    // Email log (U8): shown when the entry has any. Failed and bounced addresses (EmailState::flag, built on the server):
-    // red until someone was told, amber when notified; the title lists every address
-    function emailFlagChip(flag) {
-        if (!flag) return '';
-        return `<span class="badge rf-chip rf-${flag.tone === 'pending' ? 'pending' : 'error'} regforms-email-flag" title="${escapeHtml(flag.title)}">${escapeHtml(flag.label)}</span>`;
-    }
-    function emailsButton(id, count) {
-        if (!count) return '';
-        const label = `Emails (${count})`;
-        return `<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="${id}" title="${label}" aria-label="${label}">
-                    <span class="icon-envelope" aria-hidden="true"></span>
-                </button>`;
-    }
-
-    function formatDate(iso) {
-        if (!iso) return '';
-        const d = new Date(iso.replace(' ', 'T') + 'Z');
-        if (isNaN(d)) return escapeHtml(iso);
-        return d.toLocaleString();
-    }
-
-    // A linked form's cell (same as the division table's, default_tournament.php): Submitted / Missing when an
-    // entry has at most one, else submitted/expected; a dash when there is nothing to submit
-    function linkedCell(form, counts) {
-        const c = counts || { done: 0, expected: 0 };
-        if (c.expected === 0) return '<td class="text-center" data-linked-state="none"><span class="text-muted">&mdash;</span></td>';
-        const done = c.done === c.expected;
-        const text = form.single ? (done ? 'Submitted' : 'Missing') : `${c.done}/${c.expected}`;
-        return `<td class="text-center" data-linked-state="${done ? 'done' : 'missing'}"><span class="badge rf-chip ${done ? 'rf-done' : 'rf-pending'}">${text}</span></td>`;
-    }
-
-    // ── Table layout (N37): headers wrap (3 lines), answers 2 lines; a cut answer opens the row at it ──
-
-    const th = (text, kind, attrs = '') =>
-        `<th scope="col" class="rf-col-${kind}"${attrs}><span class="rf-th-text" title="${escapeHtml(text)}">${escapeHtml(text)}</span></th>`;
-    const answerCell = (text) => `<td class="rf-answer"><div class="rf-clamp">${escapeHtml(text)}</div></td>`;
-
-    // The entry's own answers, in full, from its row (label: the column's header): the start of its expanded row
-    function answersSection(row) {
-        const heads = row.closest('table').tHead.rows[0].cells;
-        const items = [];
-        Array.from(row.cells).forEach((td, i) => {
-            if (!td.classList.contains('rf-answer')) return;
-            const text = td.textContent.trim();
-            if (text === '') return;
-            const label = heads[i].querySelector('.rf-th-text')?.title ?? heads[i].textContent.trim();
-            items.push(`<div class="rf-answer-item" data-answer-col="${i}"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd></div>`);
-        });
-        return items.length
-            ? `<div class="rf-answers-section mb-3"><h6 class="text-muted">Answers</h6><dl class="rf-answers">${items.join('')}</dl></div>`
-            : '';
-    }
-
-    // Mark the answers that do not fit in 2 lines: they become a button that shows them in full
-    function markCut(scope) {
-        scope.querySelectorAll('td.rf-answer > .rf-clamp').forEach((div) => {
-            if (div.offsetParent === null) return;   // in a closed row: measured when it opens
-            const cut = div.scrollHeight > div.clientHeight + 1;
-            div.parentElement.classList.toggle('rf-cut', cut);
-            if (cut) {
-                div.setAttribute('role', 'button');
-                div.tabIndex = 0;
-                div.title = 'Cut off: show in full';
-            } else {
-                div.removeAttribute('role');
-                div.removeAttribute('tabindex');
-                div.removeAttribute('title');
-            }
-        });
-    }
-
-    // Open a row's details (if closed) and bring one of its answers into view
-    function openAt(td) {
-        const row = td.closest('tr.submission-row');
-        const col = Array.from(row.cells).indexOf(td);
-        const btn = row.querySelector(':scope > td > .toggle-expand');
-        const next = row.nextElementSibling;
-        const isOpen = next && next.classList.contains('expanded-row') && !next.classList.contains('regforms-hidden');
-        (isOpen ? Promise.resolve() : handleToggle(btn)).then(() => {
-            const item = row.nextElementSibling?.querySelector(`:scope > td > .rf-answers-section .rf-answer-item[data-answer-col="${col}"]`);
-            if (!item) return;
-            // The Answers start at the row's left edge: scroll the tables (a nested one and the division's) back to it, and the
-            // page to the answer. The item is display: contents (no box), so measure its label.
-            for (let box = item.closest('.table-responsive'); box; box = box.parentElement.closest('.table-responsive')) {
-                box.scrollTo({ left: 0, behavior: 'smooth' });
-            }
-            const label = item.firstElementChild.getBoundingClientRect();
-            window.scrollBy({ top: label.top - window.innerHeight / 2, behavior: 'smooth' });
-            item.classList.remove('rf-answer-target');
-            void item.offsetWidth;   // restart the highlight
-            item.classList.add('rf-answer-target');
-        });
-    }
-
-    document.addEventListener('click', (e) => {
-        const div = e.target.closest('.submissions-hierarchy td.rf-cut > .rf-clamp');
-        if (div) openAt(div.parentElement);
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        const div = e.target.closest?.('.submissions-hierarchy td.rf-cut > .rf-clamp');
-        if (!div) return;
-        e.preventDefault();
-        openAt(div.parentElement);
-    });
-    let resizeTimer = null;
-    window.addEventListener('resize', () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => document.querySelectorAll('.submissions-hierarchy table').forEach(markCut), 150);
-    });
-
-    // ── Render expanded children ────────────────────────────────
-
-    function renderChildren(data, parentUuid, depth) {
-        const parts = [];
-
-        // Linked forms
-        if (data.linkedForms && data.linkedForms.length > 0) {
-            parts.push('<div class="linked-forms-section mb-3">');
-            parts.push('<h6 class="text-muted">Linked Forms</h6>');
-            parts.push('<ul class="list-unstyled ms-2">');
-            for (const lf of data.linkedForms) {
-                const statusHtml = lf.submitted
-                    ? `<span class="badge rf-chip rf-done">Submitted</span>
-                       <button type="button" class="btn btn-sm rf-btn rf-icon-btn ms-1 view-values-btn"
-                               data-submission-id="${lf.submissionId}" data-submission-uuid="${escapeHtml(lf.submissionUuid)}" title="View values" aria-label="View values">
-                           <span class="icon-eye" aria-hidden="true"></span>
-                       </button>`
-                    : '<span class="badge rf-chip rf-pending">Not submitted</span>';
-                // Atum draws the new-tab glyph on a[target=_blank]
-                const linkHtml = `<a href="${escapeHtml(linkedUrl(parentUuid, lf.formDefinitionId))}" target="_blank"
-                           class="btn btn-sm rf-btn rf-icon-btn" title="Form link" aria-label="Form link"></a>`
-                const dateHtml = lf.submitted
-                    ? ` <small class="text-muted ms-2">Created: ${escapeHtml(formatDate(lf.created))}${lf.modified && lf.modified !== lf.created ? ' &middot; Modified: ' + escapeHtml(formatDate(lf.modified)) : ''}</small>`
-                    : '';
-                const testHtml = (lf.submitted && lf.isTest ? ' ' + TEST_BADGE : '') + (lf.emailFlag ? ' ' + emailFlagChip(lf.emailFlag) : '')
-                    + (lf.scheduleConflict ? ' ' + conflictChip(lf.scheduleConflict) : '') + (lf.blockClash ? ' ' + clashChip(lf.blockClash) : '') + (lf.edited ? ' ' + editedChip(lf.edited) : '');
-                const delHtml = lf.submitted ? ' ' + historyButton(lf.submissionId, lf.historyCount) + emailsButton(lf.submissionId, lf.emailCount) + deleteButton(lf.submissionId) : '';
-                parts.push(`<li class="mb-1"><strong>${escapeHtml(lf.formTitle)}:</strong> ${statusHtml}${testHtml} ${linkHtml}${delHtml}${dateHtml}</li>`);
-            }
-            parts.push('</ul></div>');
+    function entryChips(e) {
+        let out = e.isTest ? chip('rf-pending regforms-test-badge', t('COM_REGFORMS_SUBMISSIONS_TEST'), t('COM_REGFORMS_SUBMISSIONS_TEST_TITLE')) : '';
+        if (e.emailFlag) out += chip(`rf-${e.emailFlag.tone === 'pending' ? 'pending' : 'error'} regforms-email-flag`, e.emailFlag.label, e.emailFlag.title);
+        if (e.scheduleConflict) {
+            out += e.scheduleConflict.accepted
+                ? chip('rf-pending regforms-conflict', t('COM_REGFORMS_PROBLEM_KIND_CONFLICT_ACCEPTED'), e.scheduleConflict.lines.join('\n'), ' data-conflict="accepted"')
+                : chip('rf-error regforms-conflict', t('COM_REGFORMS_PROBLEM_KIND_CONFLICT'), e.scheduleConflict.lines.join('\n'), ' data-conflict="refused"');
         }
-
-        // Sub-form groups
-        for (const group of (data.subFormGroups || [])) {
-            parts.push(`<div class="subform-group mb-3">`);
-            parts.push(`<h6 class="text-muted">${escapeHtml(group.formTitle)} (${group.entries.length})</h6>`);
-
-            if (group.entries.length > 0) {
-                parts.push('<div class="table-responsive">');
-                parts.push('<table class="table table-sm table-bordered nested-table rf-rows-middle">');
-                parts.push('<thead><tr>');
-                parts.push('<th class="w-1"><span class="visually-hidden">Expand</span></th>');
-                parts.push(th('Flags', 'chip'));
-                for (const lf of (group.linkedForms || [])) {
-                    parts.push(th(lf.title, 'chip'));
-                }
-                for (const f of group.fields) {
-                    parts.push(th(f.label, 'answer'));
-                }
-                parts.push('<th class="text-center">Sub-forms</th>');
-                parts.push('<th>Created</th>');
-                parts.push('<th>Modified</th>');
-                parts.push('<th class="text-center">Actions</th>');
-                parts.push('</tr></thead><tbody>');
-
-                for (const entry of group.entries) {
-                    parts.push(`<tr class="submission-row" data-submission-id="${entry.id}" data-uuid="${escapeHtml(entry.uuid)}">`);
-                    parts.push(`<td>
-                        <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
-                            <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
-                        </button>
-                    </td>`);
-                    parts.push(`<td class="rf-flags">${entry.isTest ? TEST_BADGE : ''}${emailFlagChip(entry.emailFlag)}${conflictChip(entry.scheduleConflict)}${clashChip(entry.blockClash)}${editedChip(entry.edited)}</td>`);
-                    for (const lf of (group.linkedForms || [])) {
-                        parts.push(linkedCell(lf, entry.linked[lf.id]));
-                    }
-                    for (const f of group.fields) {
-                        parts.push(answerCell(entry.values[f.label] ?? ''));
-                    }
-                    parts.push(`<td class="text-center">${entry.subFormCount > 0
-                        ? `<span class="badge rf-chip rf-tag">${entry.subFormCount}</span>`
-                        : '<span class="text-muted">0</span>'
-                    }</td>`);
-                    parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.created))}</td>`);
-                    parts.push(`<td class="small submissions-date">${escapeHtml(formatDate(entry.modified))}</td>`);
-                    parts.push(`<td class="text-center">
-                        <a href="${escapeHtml(summaryUrl(entry.uuid))}" target="_blank"
-                           class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
-                        ${historyButton(entry.id, entry.historyCount)}
-                        ${emailsButton(entry.id, entry.emailCount)}
-                        ${deleteButton(entry.id)}
-                    </td>`);
-                    parts.push('</tr>');
-                }
-                parts.push('</tbody></table>');
-                parts.push('</div>');
-            } else {
-                parts.push('<p class="text-muted ms-2">No entries.</p>');
-            }
-            parts.push('</div>');
-        }
-
-        return parts.join('');
+        if (e.blockClash) out += chip('rf-error regforms-block-clash', t('COM_REGFORMS_PROBLEM_KIND_BLOCK_CLASH'), e.blockClash.join('\n'));
+        if (e.edited) out += chip('rf-tag regforms-edited', t('COM_REGFORMS_SUBMISSIONS_EDITED'), e.edited.title);
+        return out;
     }
 
-    // ── Accordion expand/collapse ───────────────────────────────
-
-    // Open or close a row's details; resolves once they are shown (or hidden)
-    function handleToggle(btn) {
-        const row = btn.closest('.submission-row');
-        const submissionId = row.dataset.submissionId;
-        const uuid = row.dataset.uuid;
-        const icon = btn.querySelector('.toggle-icon');
-        const nextRow = row.nextElementSibling;
-        const opened = (open) => {
-            icon.className = open ? 'icon-chevron-down toggle-icon' : 'icon-chevron-right toggle-icon';
-            btn.setAttribute('aria-expanded', String(open));
-            btn.title = open ? 'Collapse' : 'Expand';
-            if (open) markCut(row.nextElementSibling);
-        };
-
-        // If already expanded, toggle visibility
-        if (nextRow && nextRow.classList.contains('expanded-row')) {
-            const isHidden = nextRow.classList.contains('regforms-hidden');
-            nextRow.classList.toggle('regforms-hidden');
-            opened(isHidden);
-            return Promise.resolve();
-        }
-
-        // If cached, insert from cache
-        if (childCache[submissionId]) {
-            insertExpandedRow(row, childCache[submissionId], uuid);
-            opened(true);
-            return Promise.resolve();
-        }
-
-        // Fetch via AJAX
-        icon.className = 'spinner-border spinner-border-sm toggle-icon';
-        return ajax('getChildren', { submission_id: submissionId })
-            .then(data => {
-                childCache[submissionId] = data;
-                insertExpandedRow(row, data, uuid);
-                opened(true);
-            })
-            .catch(err => {
-                opened(false);
-                RegForms.AdminDialog.alert({ title: Joomla.Text._('COM_REGFORMS_ENTRIES_LOAD_FAILED'),
-                    text: err.message, after: Joomla.Text._('COM_REGFORMS_ERR_RELOAD') });
-            });
+    // One wording everywhere: Submitted / Not submitted when at most one is expected, else "n of m submitted"
+    function doneChip(done, expected, single) {
+        if (!expected) return '<span class="text-muted">&mdash;</span>';
+        const ok = done === expected;
+        const text = single ? t(ok ? 'COM_REGFORMS_SUBMISSIONS_SUBMITTED' : 'COM_REGFORMS_SUBMISSIONS_NOT_SUBMITTED')
+            : t('COM_REGFORMS_SUBMISSIONS_N_OF_M_SUBMITTED', done, expected);
+        return chip(ok ? 'rf-done' : 'rf-pending', text);
     }
 
-    function insertExpandedRow(afterRow, data, uuid) {
-        const colCount = afterRow.children.length;
+    const iconButton = (label, icon, cls, attrs) =>
+        `<button type="button" class="btn btn-sm ${cls} rf-icon-btn" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${attrs}><span class="icon-${icon}" aria-hidden="true"></span></button>`;
+    // Atum draws the new-tab glyph on a[target=_blank]
+    const iconLink = (label, href) =>
+        `<a href="${escapeHtml(href)}" target="_blank" class="btn btn-sm rf-btn rf-icon-btn" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"></a>`;
 
-        const expandedTr = document.createElement('tr');
-        expandedTr.className = 'expanded-row';
-        const td = document.createElement('td');
-        td.colSpan = colCount;
-        td.className = 'expanded-cell';
-        td.innerHTML = answersSection(afterRow) + renderChildren(data, uuid);
-        expandedTr.appendChild(td);
-
-        afterRow.after(expandedTr);
-
-        // Bind toggle buttons inside the expanded row
-        expandedTr.querySelectorAll('.toggle-expand').forEach(innerBtn => {
-            innerBtn.addEventListener('click', () => handleToggle(innerBtn));
-        });
-
-        expandedTr.querySelectorAll('.delete-entry-btn').forEach(dBtn => {
-            dBtn.addEventListener('click', () => confirmDelete(parseInt(dBtn.dataset.submissionId)));
-        });
-
-        expandedTr.querySelectorAll('.history-btn').forEach(hBtn => {
-            hBtn.addEventListener('click', () => showHistoryDialog(parseInt(hBtn.dataset.submissionId)));
-        });
-
-        expandedTr.querySelectorAll('.emails-btn').forEach(eBtn => {
-            eBtn.addEventListener('click', () => showEmailsDialog(parseInt(eBtn.dataset.submissionId)));
-        });
-
-        // Bind view-values buttons
-        expandedTr.querySelectorAll('.view-values-btn').forEach(vBtn => {
-            vBtn.addEventListener('click', () => showValuesDialog(parseInt(vBtn.dataset.submissionId), vBtn.dataset.submissionUuid));
-        });
-    }
-
-    // Bind division-level toggle buttons
-    document.querySelectorAll('#divisionSubmissionsTable .toggle-expand').forEach(btn => {
-        btn.addEventListener('click', () => handleToggle(btn));
-    });
-
-    // ── URL hash: sort and filters (#sort=<column>.<asc|desc>&q=…&status=…) ──────────
-    // A reload or a copied link keeps both. The division tab is a query parameter (root_form_id).
+    // ── URL hash: sort, filters and the entry in the panel (#sort=<column>.<asc|desc>&q=…&entry=<id>) ──
+    // A reload or a copied link keeps them. The division tab is a query parameter (root_form_id).
 
     const hashState = new URLSearchParams(location.hash.replace(/^#/, ''));
 
@@ -385,24 +77,23 @@ document.addEventListener('DOMContentLoaded', function () {
         history.replaceState(null, '', location.pathname + location.search + (hash ? '#' + hash : ''));
     }
 
-    // ── Sorting (division table, client-side) ───────────────────────
-    // All division rows are on the page, so sorting is a reorder in the browser. An expanded
-    // row stays directly under its parent.
+    // ── Sorting: the division table (remembered in the hash) and the panel's tables (not remembered) ──
 
-    function initSorting(table) {
+    const sortKey = (tr, col) => {
+        const cell = tr.cells[col];
+        return cell ? (cell.dataset.sort ?? cell.textContent).trim() : '';
+    };
+
+    /**
+     * Header buttons that sort a table's body rows: ascending, descending, then back to the original order. $remember
+     * keeps the sort in the hash. Returns set(col, dir).
+     */
+    function sortable(table, { remember = false, initial = null } = {}) {
         const headCells = Array.from(table.tHead.rows[0].cells);
         const body = table.tBodies[0];
-        const rows = Array.from(body.querySelectorAll(':scope > tr.submission-row'));
+        const rows = Array.from(body.rows);
         rows.forEach((tr, i) => { tr.dataset.originalIndex = i; });
-        // Same comparison as the option sorter in the field editor
-        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-        const lastCol = headCells.length - 1;   // first = expand toggle, last = actions: not sortable
-        let state = null;                        // { col, dir } | null (original order)
-
-        const sortKey = (tr, col) => {
-            const td = tr.cells[col];
-            return (td.dataset.sort ?? td.textContent).trim();
-        };
+        let state = initial;
         const originalOrder = (a, b) => a.dataset.originalIndex - b.dataset.originalIndex;
 
         function compare(a, b) {
@@ -417,27 +108,22 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         function apply() {
-            const pairs = rows.map(tr => {
-                const next = tr.nextElementSibling;
-                return [tr, next && next.classList.contains('expanded-row') ? next : null];
-            });
-            pairs.sort((x, y) => compare(x[0], y[0]));
-            pairs.forEach(([tr, expanded]) => {
-                body.append(tr);
-                if (expanded) body.append(expanded);
-            });
+            rows.slice().sort(compare).forEach((tr) => body.append(tr));
             headCells.forEach((th, col) => {
-                if (!th.classList.contains('sortable')) return;
-                th.setAttribute('aria-sort', state && state.col === col
-                    ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+                if (th.classList.contains('sortable')) {
+                    th.setAttribute('aria-sort', state && state.col === col ? (state.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+                }
             });
-            if (state) hashState.set('sort', state.col + '.' + state.dir);
-            else hashState.delete('sort');
-            writeHash();
+            if (remember) {
+                if (state) hashState.set('sort', state.col + '.' + state.dir);
+                else hashState.delete('sort');
+                writeHash();
+            }
+            table.dispatchEvent(new CustomEvent('rf-sorted', { detail: state }));
         }
 
         headCells.forEach((th, col) => {
-            if (col === 0 || col === lastCol) return;
+            if (th.dataset.noSort !== undefined) return;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'sort-btn';
@@ -452,33 +138,291 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
 
-        const m = /^(\d+)\.(asc|desc)$/.exec(hashState.get('sort') || '');
-        if (m && Number(m[1]) > 0 && Number(m[1]) < lastCol) state = { col: Number(m[1]), dir: m[2] };
+        if (remember) {
+            const m = /^(\d+)\.(asc|desc)$/.exec(hashState.get('sort') || '');
+            if (m && Number(m[1]) < headCells.length) state = { col: Number(m[1]), dir: m[2] };
+        }
         apply();
+        return (col, dir) => { state = col === null ? null : { col, dir }; apply(); };
     }
+
+    // ── Cut answers (N37): 2 lines in the table; a cut one opens the entry in the panel at that answer ──
+
+    function markCut(scope) {
+        scope.querySelectorAll('td.rf-answer > .rf-clamp').forEach((div) => {
+            if (div.offsetParent === null) return;
+            const cut = div.scrollHeight > div.clientHeight + 1;
+            div.parentElement.classList.toggle('rf-cut', cut);
+            if (cut) {
+                div.setAttribute('role', 'button');
+                div.tabIndex = 0;
+                div.title = t('COM_REGFORMS_SUBMISSIONS_CUT');
+            } else {
+                div.removeAttribute('role');
+                div.removeAttribute('tabindex');
+                div.removeAttribute('title');
+            }
+        });
+    }
+
+    function openAt(td) {
+        const row = td.closest('tr.submission-row');
+        if (!row || !row.dataset.submissionId) return;
+        const head = row.closest('table').tHead.rows[0].cells[Array.from(row.cells).indexOf(td)];
+        const label = head.querySelector('.rf-th-text')?.title ?? head.textContent.trim();
+        openEntry(Number(row.dataset.submissionId), { answer: label });
+    }
+
+    document.addEventListener('click', (e) => {
+        const div = e.target.closest('#divisionSubmissionsTable td.rf-cut > .rf-clamp');
+        if (div) openAt(div.parentElement);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const div = e.target.closest?.('#divisionSubmissionsTable td.rf-cut > .rf-clamp');
+        if (!div) return;
+        e.preventDefault();
+        openAt(div.parentElement);
+    });
+
+    // ── The side panel: any entry, below the header and the toolbar; nothing in the table moves ──
+
+    const panel = document.getElementById('entryPanel');
+    const panelTitle = document.getElementById('entryPanelTitle');
+    const panelEyebrow = document.getElementById('entryPanelEyebrow');
+    const panelCrumbs = document.getElementById('entryPanelCrumbs');
+    const panelBody = document.getElementById('entryPanelBody');
+    const divisionTable = document.getElementById('divisionSubmissionsTable');
+    let current = null;        // the entry shown
+    let request = 0;           // the latest getEntry (an older answer is dropped)
+
+    const rowOf = (id) => divisionTable?.querySelector(`:scope > tbody > tr.submission-row[data-submission-id="${id}"]`);
+
+    // The division row the panel shows (or shows an entry under): marked in place
+    function markRow(id) {
+        divisionTable?.querySelectorAll(':scope > tbody > tr.rf-current').forEach((tr) => {
+            tr.classList.remove('rf-current');
+            tr.querySelector('.rf-open-entry')?.setAttribute('aria-expanded', 'false');
+        });
+        const tr = id ? rowOf(id) : null;
+        if (tr) {
+            tr.classList.add('rf-current');
+            tr.querySelector('.rf-open-entry')?.setAttribute('aria-expanded', 'true');
+        }
+    }
+
+    function openEntry(id, opts = {}) {
+        const mine = ++request;
+        const first = panel.hidden;
+        panel.hidden = false;
+        if (first) {
+            panelTitle.textContent = '';
+            panelEyebrow.textContent = '';
+            panelCrumbs.innerHTML = '';
+        }
+        panelBody.innerHTML = loading();
+        return ajax('getEntry', { submission_id: id })
+            .then((data) => {
+                if (mine !== request) return;
+                render(data, opts);
+            })
+            .catch((err) => {
+                if (mine !== request) return;
+                panelBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)} ${escapeHtml(t('COM_REGFORMS_ERR_RELOAD'))}</div>`;
+            });
+    }
+
+    function closePanel() {
+        if (panel.hidden) return;
+        request++;
+        panel.hidden = true;
+        const back = current ? rowOf(current.crumbs.length ? current.crumbs[0].id : current.id) : null;
+        current = null;
+        markRow(null);
+        hashState.delete('entry');
+        writeHash();
+        back?.querySelector('.rf-open-entry')?.focus();
+    }
+
+    document.getElementById('entryPanelClose')?.addEventListener('click', closePanel);
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !panel.hidden && !document.querySelector('dialog[open]')) closePanel();
+    });
+
+    function answerValue(a) {
+        const lines = a.lines || [];
+        if (!lines.length) return '<span class="text-muted">&mdash;</span>';
+        return lines.length === 1 ? escapeHtml(lines[0]) : '<ul>' + lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('') + '</ul>';
+    }
+
+    function render(d, opts) {
+        current = d;
+        panel.setAttribute('aria-label', d.title);
+        panelEyebrow.innerHTML = `<span>${escapeHtml(d.eyebrow)}</span> ${chip('rf-tag', d.role)}${entryChips({ isTest: d.isTest, edited: d.edited })}`;
+        panelTitle.textContent = d.title;
+        panelCrumbs.innerHTML = d.crumbs.length
+            ? d.crumbs.map((c) => `<li><button type="button" class="btn btn-sm btn-link" data-entry-id="${c.id}" title="${escapeHtml(c.title)}">${escapeHtml(c.title)}</button></li>`).join('')
+                + `<li aria-current="page" title="${escapeHtml(d.title)}"><span>${escapeHtml(d.title)}</span></li>`
+            : '';
+
+        const parts = [];
+        // The entry's own actions: words and icons
+        parts.push('<div class="rf-entry-actions">'
+            + `<a href="${escapeHtml(summaryUrl(d.uuid))}" target="_blank" class="btn btn-sm rf-btn">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_SUMMARY_PAGE'))}</a>`
+            + (d.historyCount ? `<button type="button" class="btn btn-sm rf-btn history-btn" data-submission-id="${d.id}"><span class="icon-clock" aria-hidden="true"></span> ${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_HISTORY_N', d.historyCount))}</button>` : '')
+            + (d.emailCount ? `<button type="button" class="btn btn-sm rf-btn emails-btn" data-submission-id="${d.id}"><span class="icon-envelope" aria-hidden="true"></span> ${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_EMAILS_N', d.emailCount))}</button>` : '')
+            + (config.canDelete ? `<button type="button" class="btn btn-sm rf-btn-danger delete-entry-btn rf-push" data-submission-id="${d.id}" data-ref="${escapeHtml(d.ref)}"><span class="icon-trash" aria-hidden="true"></span> ${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_DELETE_ENTRY'))}</button>` : '')
+            + '</div>');
+
+        // Its problems in words (a division entry: those of its row)
+        const problems = d.problems ?? config.problems[d.id] ?? [];
+        problems.forEach((p) => parts.push(`<div class="rf-problem-line" data-problem="${escapeHtml(p.kind)}">${chip(p.class, p.label)}<span>${escapeHtml(p.text)}</span></div>`));
+        parts.push(`<p class="rf-entry-meta">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_CREATED_MODIFIED', d.created, d.modified))}</p>`);
+
+        // Answers in full
+        parts.push(`<section class="rf-entry-part"><h3>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_ANSWERS'))}</h3>`
+            + (d.answers.length
+                ? '<dl class="rf-entry-answers">' + d.answers.map((a) => `<div class="rf-answer-item" data-answer="${escapeHtml(a.label)}"><dt>${escapeHtml(a.label)}`
+                    + (a.changed ? ' ' + chip('rf-tag', t('COM_REGFORMS_SUBMISSIONS_CHANGED'), t('COM_REGFORMS_SUBMISSIONS_CHANGED_TITLE')) : '')
+                    + `</dt><dd>${answerValue(a)}</dd></div>`).join('') + '</dl>'
+                : `<p class="text-muted">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_NO_ANSWERS'))}</p>`)
+            + '</section>');
+
+        // Linked forms: Form · Status · Modified · icon actions
+        if (d.linkedForms.length) {
+            parts.push(`<section class="rf-entry-part"><h3>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_LINKED_FORMS'))}</h3><div class="rf-sub-wrap"><table class="rf-sub-table" data-kind="linked">`
+                + `<thead><tr><th scope="col">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_FORM'))}</th><th scope="col">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_STATUS'))}</th>`
+                + `<th scope="col">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED'))}</th><th scope="col" data-no-sort><span class="visually-hidden">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_ACTIONS'))}</span></th></tr></thead><tbody>`
+                + d.linkedForms.map((lf) => {
+                    const acts = lf.submitted
+                        ? iconButton(t('COM_REGFORMS_SUBMISSIONS_OPEN_HERE'), 'chevron-right', 'rf-btn', `data-entry-id="${lf.submissionId}"`)
+                            + iconLink(t('COM_REGFORMS_SUBMISSIONS_SUMMARY_PAGE'), summaryUrl(lf.submissionUuid))
+                            + (config.canDelete ? iconButton(t('COM_REGFORMS_SUBMISSIONS_DELETE_ENTRY'), 'trash', 'rf-btn-danger delete-entry-btn', `data-submission-id="${lf.submissionId}" data-ref="${escapeHtml(lf.ref)}"`) : '')
+                        : iconLink(t('COM_REGFORMS_SUBMISSIONS_FORM_LINK'), linkedUrl(d.uuid, lf.formDefinitionId));
+                    return `<tr data-submission-id="${lf.submissionId ?? ''}"><td data-sort="${escapeHtml(lf.formTitle)}"><div class="rf-sub-name">${escapeHtml(lf.formTitle)}</div>`
+                        + `<div class="rf-chips">${lf.submitted ? entryChips(lf) : ''}</div></td>`
+                        + `<td data-label="${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_STATUS'))}" data-sort="${lf.submitted ? 1 : 0}">${doneChip(lf.submitted ? 1 : 0, 1, true)}</td>`
+                        + `<td class="rf-date"${lf.modifiedText ? ` data-label="${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED'))}"` : ''} data-sort="${escapeHtml(lf.modified ?? '')}">${escapeHtml(lf.modifiedText)}</td>`
+                        + `<td class="rf-sub-actions">${acts}</td></tr>`;
+                }).join('')
+                + '</tbody></table></div></section>');
+        }
+
+        // Each sub-form: name · its linked forms' status · Modified · icon actions
+        for (const g of d.subFormGroups) {
+            parts.push(`<section class="rf-entry-part"><h3>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_GROUP_N', g.formTitle, g.entries.length))}</h3>`);
+            if (!g.entries.length) {
+                parts.push(`<p class="text-muted">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_NO_ENTRIES'))}</p></section>`);
+                continue;
+            }
+            parts.push(`<div class="rf-sub-wrap"><table class="rf-sub-table" data-kind="sub-form"><thead><tr><th scope="col">${escapeHtml(g.nameLabel)}</th>`
+                + g.linkedForms.map((lf) => `<th scope="col">${escapeHtml(lf.title)}</th>`).join('')
+                + `<th scope="col">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED'))}</th><th scope="col" data-no-sort><span class="visually-hidden">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_ACTIONS'))}</span></th></tr></thead><tbody>`
+                + g.entries.map((en) => `<tr data-submission-id="${en.id}"><td data-sort="${escapeHtml(en.name)}"><div class="rf-sub-name">${escapeHtml(en.name)}</div><div class="rf-chips">${entryChips(en)}</div></td>`
+                    + g.linkedForms.map((lf) => {
+                        const c = en.linked[lf.id] || { done: 0, expected: 0 };
+                        return `<td data-label="${escapeHtml(lf.title)}" data-sort="${c.expected ? (c.done / c.expected).toFixed(6) : ''}">${doneChip(c.done, c.expected, lf.single)}</td>`;
+                    }).join('')
+                    + `<td class="rf-date" data-label="${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED'))}" data-sort="${escapeHtml(en.modified)}">${escapeHtml(en.modifiedText)}</td>`
+                    + '<td class="rf-sub-actions">' + iconButton(t('COM_REGFORMS_SUBMISSIONS_OPEN_HERE'), 'chevron-right', 'rf-btn', `data-entry-id="${en.id}"`)
+                    + iconLink(t('COM_REGFORMS_SUBMISSIONS_SUMMARY_PAGE'), summaryUrl(en.uuid))
+                    + (config.canDelete ? iconButton(t('COM_REGFORMS_SUBMISSIONS_DELETE_ENTRY'), 'trash', 'rf-btn-danger delete-entry-btn', `data-submission-id="${en.id}" data-ref="${escapeHtml(en.ref)}"`) : '')
+                    + '</td></tr>').join('')
+                + '</tbody></table></div></section>');
+        }
+
+        panelBody.innerHTML = parts.join('');
+        panelBody.scrollTop = 0;
+        panelBody.querySelectorAll('table.rf-sub-table').forEach((table) => sortable(table, { initial: { col: 0, dir: 'asc' } }));
+
+        markRow(d.crumbs.length ? d.crumbs[0].id : d.id);
+        hashState.set('entry', String(d.id));
+        writeHash();
+
+        const item = opts.answer ? Array.from(panelBody.querySelectorAll('.rf-answer-item')).find((el) => el.dataset.answer === opts.answer) : null;
+        if (item) {
+            item.scrollIntoView({ block: 'center' });
+            item.classList.remove('rf-answer-target');
+            void item.offsetWidth;   // restart the highlight
+            item.classList.add('rf-answer-target');
+        }
+        if (opts.focus !== false) panelTitle.focus({ preventScroll: true });
+    }
+
+    // Buttons in the table and the panel
+    document.addEventListener('click', (e) => {
+        const open = e.target.closest('#divisionSubmissionsTable .rf-open-entry');
+        if (open) {
+            openEntry(Number(open.closest('tr').dataset.submissionId));
+            return;
+        }
+        const go = e.target.closest('#entryPanel [data-entry-id]');
+        if (go) {
+            openEntry(Number(go.dataset.entryId));
+            return;
+        }
+        const del = e.target.closest('#entryPanel .delete-entry-btn');
+        if (del) confirmDelete(Number(del.dataset.submissionId), del.dataset.ref);
+        const hist = e.target.closest('#entryPanel .history-btn');
+        if (hist) showHistoryDialog(Number(hist.dataset.submissionId));
+        const mail = e.target.closest('#entryPanel .emails-btn');
+        if (mail) showEmailsDialog(Number(mail.dataset.submissionId));
+    });
 
     // ── Filters (division table, client-side; plan Phase 7, U4/U6) ──
     // Every row is on the page, so a filter hides rows. Keys (also in the hash): q (text anywhere in the row),
     // status (team status), linked-<form id> (done | missing: rows without anything to submit match neither),
     // field + answer (a choice question's answer; Checkboxes hold several), test (hide | only), email (failed | bounced |
-    // not-notified | notified: the row's data-email lists those of its addresses).
+    // not-notified | notified), edited (yes | no), problem (any | a kind). All but Search and Status sit behind More filters.
 
-    function initFilters(table) {
-        const bar = document.getElementById('submissionFilters');
-        if (!bar) return;
-        const controls = Array.from(bar.querySelectorAll('[data-filter-key]'));
+    function initFilters(table, sortTo) {
+        const wrap = document.getElementById('submissionFilters');
+        if (!wrap) return;
+        const controls = Array.from(wrap.querySelectorAll('[data-filter-key]'));
+        const more = document.getElementById('filterMore');
+        const morePanel = document.getElementById('filterMorePanel');
+        const moreCount = document.getElementById('filterMoreCount');
         const colOf = {};
-        Array.from(table.tHead.rows[0].cells).forEach((th, i) => { if (th.dataset.colKey) colOf[th.dataset.colKey] = i; });
-        const rows = Array.from(table.tBodies[0].querySelectorAll(':scope > tr.submission-row'));
+        Array.from(table.tHead.rows[0].cells).forEach((th, i) => {
+            if (th.dataset.colKey) colOf[th.dataset.colKey] = i;
+            if (th.dataset.colAlias) colOf[th.dataset.colAlias] = i;
+        });
+        const rows = Array.from(table.tBodies[0].rows);
         const question = document.getElementById('filterQuestion');
         const answer = document.getElementById('filterAnswer');
         const count = document.getElementById('filterCount');
+
+        more?.addEventListener('click', () => {
+            morePanel.hidden = !morePanel.hidden;
+            more.setAttribute('aria-expanded', String(!morePanel.hidden));
+        });
+
+        // Sort by (for cards, which have no headers): the ID, Status, each linked form, Modified (newest first)
+        const sortBy = document.getElementById('sortBy');
+        if (sortBy) {
+            sortBy.add(new Option(t('COM_REGFORMS_SUBMISSIONS_SORT_FORM_ORDER'), ''));
+            Array.from(table.tHead.rows[0].cells).forEach((th, i) => {
+                const key = th.dataset.colKey || '';
+                if (key === 'id' || key === 'status' || key.startsWith('linked-')) sortBy.add(new Option(th.textContent.trim(), i + '.asc'));
+                if (key === 'modified') sortBy.add(new Option(th.textContent.trim(), i + '.desc'));
+            });
+            sortBy.addEventListener('change', () => {
+                const [col, dir] = sortBy.value.split('.');
+                sortTo(sortBy.value ? Number(col) : null, dir);
+            });
+            table.addEventListener('rf-sorted', (e) => {
+                const v = e.detail ? e.detail.col + '.' + e.detail.dir : '';
+                sortBy.value = Array.from(sortBy.options).some((o) => o.value === v) ? v : '';
+            });
+            const s = hashState.get('sort') || '';
+            sortBy.value = Array.from(sortBy.options).some((o) => o.value === s) ? s : '';
+        }
 
         function fillAnswers() {
             if (!question || !answer) return;
             const field = (config.choiceFields || []).find((f) => String(f.id) === question.value);
             const keep = answer.value;
-            answer.replaceChildren(new Option('Any answer', ''));
+            answer.replaceChildren(new Option(t('COM_REGFORMS_SUBMISSIONS_ANY_ANSWER'), ''));
             (field ? field.options : []).forEach((o) => answer.add(new Option(o, o)));
             answer.disabled = !field;
             answer.value = field && field.options.includes(keep) ? keep : '';
@@ -496,10 +440,8 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.test === 'hide' && tr.dataset.test) return false;
             if (v.test === 'only' && !tr.dataset.test) return false;
             if (v.email && !(tr.dataset.email || '').split(' ').includes(v.email)) return false;
-            // edited (N40): yes | no (the row's data-edited)
             if (v.edited === 'yes' && !tr.dataset.edited) return false;
             if (v.edited === 'no' && tr.dataset.edited) return false;
-            // problem (N36): any | a kind (the row's data-problems lists its kinds)
             if (v.problem && !(v.problem === 'any' ? !!tr.dataset.problems : (tr.dataset.problems || '').split(' ').includes(v.problem))) return false;
             for (const [key, want] of Object.entries(v)) {
                 if (key.startsWith('linked-')) {
@@ -510,7 +452,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (v.field && v.answer) {
                 const td = tr.cells[colOf['field-' + v.field]];
                 const field = (config.choiceFields || []).find((f) => String(f.id) === v.field);
-                const text = td ? td.textContent.trim() : '';
+                const text = td ? (td.dataset.sort ?? td.textContent).trim() : '';
                 const got = field && field.multi ? text.split('|').map((s) => s.trim()) : [text];
                 if (!got.includes(v.answer)) return false;
             }
@@ -524,14 +466,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 const hide = !matches(tr, v);
                 tr.classList.toggle('regforms-hidden', hide);
                 shown += hide ? 0 : 1;
-                // An opened row's details follow it; a closed one's stay hidden
-                const next = tr.nextElementSibling;
-                if (next && next.classList.contains('expanded-row')) {
-                    const open = !!tr.querySelector('.toggle-icon.icon-chevron-down');
-                    next.classList.toggle('regforms-hidden', hide || !open);
-                }
             });
-            if (count) count.textContent = `Showing ${shown} of ${rows.length}`;
+            if (count) count.textContent = t('COM_REGFORMS_SUBMISSIONS_SHOWING', shown, rows.length);
+            const active = controls.filter((c) => c.value && morePanel?.contains(c) && c !== answer).length;
+            if (moreCount) {
+                moreCount.hidden = !active;
+                moreCount.textContent = String(active);
+            }
             markCut(table);
             controls.forEach((c) => {
                 if (c.value) hashState.set(c.dataset.filterKey, c.value);
@@ -558,32 +499,39 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('filterClear')?.addEventListener('click', () => set(new URLSearchParams()));
         // Problems panel (N36): show the row in the table (filters that hide it are cleared), highlighted
         document.querySelectorAll('.problem-jump').forEach((btn) => btn.addEventListener('click', () => {
-            const tr = table.querySelector(`:scope > tbody > tr.submission-row[data-submission-id="${btn.dataset.submissionId}"]`);
+            const tr = rowOf(btn.dataset.submissionId);
             if (!tr) return;
             if (tr.classList.contains('regforms-hidden')) set(new URLSearchParams());
             tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
             tr.classList.remove('rf-row-target');
             void tr.offsetWidth;   // restart the highlight
             tr.classList.add('rf-row-target');
-            tr.querySelector('.toggle-expand')?.focus({ preventScroll: true });
+            tr.querySelector('.rf-open-entry')?.focus({ preventScroll: true });
         }));
         document.querySelectorAll('.stat-filter-btn').forEach((btn) => btn.addEventListener('click', () => {
             set(new URLSearchParams(btn.dataset.filter));
-            bar.scrollIntoView({ block: 'start' });
+            wrap.scrollIntoView({ block: 'start' });
         }));
         set(hashState);
     }
 
-    const divisionTable = document.getElementById('divisionSubmissionsTable');
     if (divisionTable) {
-        initSorting(divisionTable);
-        initFilters(divisionTable);
+        const sortTo = sortable(divisionTable, { remember: true });
+        initFilters(divisionTable, sortTo);
         markCut(divisionTable);
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => markCut(divisionTable), 150);
+        });
     }
+    // The entry of a copied link or a reload
+    if (/^\d+$/.test(hashState.get('entry') || '')) openEntry(Number(hashState.get('entry')), { focus: false });
 
-    // ── Delete (entry + everything under it) ─────────────────────
+    // ── Delete (entry + everything under it), naming the entry (P41) ──
 
     const deleteDialog = document.getElementById('deleteDialog');
+    const deleteDialogTitle = document.getElementById('deleteDialogTitle');
     const deleteDialogBody = document.getElementById('deleteDialogBody');
     const deleteDialogConfirm = document.getElementById('deleteDialogConfirm');
     let pendingDeleteId = null;
@@ -591,30 +539,19 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('deleteDialogClose')?.addEventListener('click', () => deleteDialog.close());
     document.getElementById('deleteDialogCancel')?.addEventListener('click', () => deleteDialog.close());
 
-    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .history-btn').forEach(btn => {
-        btn.addEventListener('click', () => showHistoryDialog(parseInt(btn.dataset.submissionId)));
-    });
-
-    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .emails-btn').forEach(btn => {
-        btn.addEventListener('click', () => showEmailsDialog(parseInt(btn.dataset.submissionId)));
-    });
-
-    document.querySelectorAll('#divisionSubmissionsTable > tbody > tr > td > .delete-entry-btn').forEach(btn => {
-        btn.addEventListener('click', () => confirmDelete(parseInt(btn.dataset.submissionId)));
-    });
-
-    function confirmDelete(submissionId) {
+    function confirmDelete(submissionId, ref) {
         pendingDeleteId = submissionId;
         deleteDialogConfirm.disabled = true;
-        deleteDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
+        deleteDialogTitle.textContent = t('COM_REGFORMS_SUBMISSIONS_DELETE_NAMED', ref);
+        deleteDialogBody.innerHTML = loading();
         deleteDialog.showModal();
 
         ajax('deleteEntryPreview', { submission_id: submissionId })
             .then(data => {
                 const items = Object.entries(data.summary)
                     .map(([title, n]) => `<li>${n} &times; ${escapeHtml(title)}</li>`).join('');
-                deleteDialogBody.innerHTML = `<p>This permanently deletes the entry and everything under it, with all their answers:</p>
-                    <ul class="delete-summary">${items}</ul><p class="mb-0">This cannot be undone.</p>`;
+                deleteDialogBody.innerHTML = `<p>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_DELETE_BODY', ref))}</p>`
+                    + `<ul class="delete-summary">${items}</ul><p class="mb-0">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_DELETE_UNDONE'))}</p>`;
                 deleteDialogConfirm.disabled = false;
             })
             .catch(err => {
@@ -630,54 +567,21 @@ document.addEventListener('DOMContentLoaded', function () {
         })
             .then(r => RegForms.parseJsonResponse(r))
             .then(json => {
-                if (!json.success) throw new Error(json.message || Joomla.Text._('COM_REGFORMS_ERR_REQUEST_FAILED'));
+                if (!json.success) throw new Error(json.message || t('COM_REGFORMS_ERR_REQUEST_FAILED'));
+                // The panel comes back on the entry above the one deleted (none when it was the division entry)
+                if (current && current.id === pendingDeleteId) {
+                    if (current.crumbs.length) hashState.set('entry', String(current.crumbs[current.crumbs.length - 1].id));
+                    else hashState.delete('entry');
+                    writeHash();
+                }
                 window.location.reload();
             })
             .catch(err => {
-                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)} ${escapeHtml(Joomla.Text._('COM_REGFORMS_ERR_RELOAD'))}</div>`;
+                deleteDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)} ${escapeHtml(t('COM_REGFORMS_ERR_RELOAD'))}</div>`;
             });
     });
 
-    // ── Values Dialog (native <dialog>) ─────────────────────────
-
-    const valuesDialog = document.getElementById('valuesDialog');
-    const valuesDialogBody = document.getElementById('valuesDialogBody');
-    const valuesDialogEdit = document.getElementById('valuesDialogEdit');
-
-    document.getElementById('valuesDialogClose')?.addEventListener('click', () => valuesDialog.close());
-    document.getElementById('valuesDialogCloseBtn')?.addEventListener('click', () => valuesDialog.close());
-
-    function showValuesDialog(submissionId, uuid) {
-        // View/Edit opens the linked submission's public summary page
-        valuesDialogEdit.hidden = !uuid;
-        valuesDialogEdit.href = uuid ? summaryUrl(uuid) : '#';
-        valuesDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
-        valuesDialog.showModal();
-
-        Promise.all([ajax('getFieldValues', { submission_id: submissionId }), ajax('getHistory', { submission_id: submissionId })])
-            .then(([fields, history]) => {
-                if (!fields || fields.length === 0) {
-                    valuesDialogBody.innerHTML = '<p class="text-muted">No field values found.</p>';
-                    return;
-                }
-                let html = '<dl class="row mb-0">';
-                for (const f of fields) {
-                    const chip = f.changed ? ' <span class="badge rf-chip rf-tag" title="This answer was changed after it was first submitted">changed</span>' : '';
-                    html += `<dt class="col-sm-4">${escapeHtml(f.label)}${chip}</dt>`;
-                    html += `<dd class="col-sm-8">${escapeHtml(f.value || '\u2014')}</dd>`;
-                }
-                html += '</dl>';
-                if (history && history.length) {
-                    html += `<h6 class="mt-3">History (${history.length})</h6>` + renderHistory(history);
-                }
-                valuesDialogBody.innerHTML = html;
-            })
-            .catch(err => {
-                valuesDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
-            });
-    }
-
-    // ── History Dialog (#81) ─────────────────────────────────────
+    // ── History Dialog (#81) ──
 
     const historyDialog = document.getElementById('historyDialog');
     const historyDialogBody = document.getElementById('historyDialogBody');
@@ -685,31 +589,31 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('historyDialogClose')?.addEventListener('click', () => historyDialog.close());
     document.getElementById('historyDialogCloseBtn')?.addEventListener('click', () => historyDialog.close());
 
-    /** Newest first: When · Field · Before → After · By. No answer shows as an em dash. */
+    /** Newest first: When · Question · Before → After · By. No answer shows as an em dash. */
     function renderHistory(rows) {
         const cell = (v) => v === null || v === '' ? '<span class="text-muted">\u2014</span>' : escapeHtml(v);
-        let html = '<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table mb-0">'
-            + '<thead><tr><th>When</th><th>Field</th><th>Before</th><th>After</th><th>By</th></tr></thead><tbody>';
+        const head = ['WHEN', 'QUESTION', 'BEFORE', 'AFTER', 'BY'].map((k) => `<th>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_HISTORY_' + k))}</th>`).join('');
+        let html = `<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table mb-0"><thead><tr>${head}</tr></thead><tbody>`;
         for (const r of rows) {
-            html += `<tr><td class="small submissions-date">${escapeHtml(formatDate(r.when))}</td><td>${escapeHtml(r.field)}</td>`
+            html += `<tr><td class="small rf-date">${escapeHtml(r.whenText)}</td><td>${escapeHtml(r.field)}</td>`
                 + `<td>${cell(r.before)}</td><td>${cell(r.after)}</td><td class="small">${escapeHtml(r.by)}</td></tr>`;
         }
         return html + '</tbody></table></div>';
     }
 
     function showHistoryDialog(submissionId) {
-        historyDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
+        historyDialogBody.innerHTML = loading();
         historyDialog.showModal();
         ajax('getHistory', { submission_id: submissionId })
             .then(rows => {
-                historyDialogBody.innerHTML = rows && rows.length ? renderHistory(rows) : '<p class="text-muted">No changes recorded.</p>';
+                historyDialogBody.innerHTML = rows && rows.length ? renderHistory(rows) : `<p class="text-muted">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_NO_CHANGES'))}</p>`;
             })
             .catch(err => {
                 historyDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
             });
     }
 
-    // ── Emails Dialog (U8: the entry's email log) ────────────────
+    // ── Emails Dialog (U8: the entry's email log) ──
 
     const emailsDialog = document.getElementById('emailsDialog');
     const emailsDialogBody = document.getElementById('emailsDialogBody');
@@ -717,60 +621,59 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('emailsDialogClose')?.addEventListener('click', () => emailsDialog.close());
     document.getElementById('emailsDialogCloseBtn')?.addEventListener('click', () => emailsDialog.close());
 
-    const EMAIL_RESULT = {
-        sent: '<span class="badge rf-chip rf-done">Sent</span>',
-        failed: '<span class="badge rf-chip rf-error">Failed</span>',
-        no_recipient: '<span class="badge rf-chip rf-pending" title="No valid address in the recipient questions">No address</span>',
-    };
-    const ADDRESS_KIND = { field: '', fixed: 'fixed address', tournament: 'tournament BCC' };
+    const emailResult = (status) => ({
+        sent: chip('rf-done', t('COM_REGFORMS_SUBMISSIONS_EMAIL_SENT')),
+        failed: chip('rf-error', t('COM_REGFORMS_SUBMISSIONS_EMAIL_FAILED')),
+        no_recipient: chip('rf-pending', t('COM_REGFORMS_SUBMISSIONS_EMAIL_NO_ADDRESS'), t('COM_REGFORMS_SUBMISSIONS_EMAIL_NO_ADDRESS_TITLE')),
+    })[status] || escapeHtml(status);
+    const addressKind = (kind) => ({ fixed: t('COM_REGFORMS_SUBMISSIONS_EMAIL_FIXED'), tournament: t('COM_REGFORMS_SUBMISSIONS_EMAIL_TOURNAMENT_BCC') })[kind] || '';
 
     /** One address of an email: To/BCC, where it came from, and its bounce (red until someone was told, amber when notified) */
     function renderAddress(a) {
-        const how = [a.bcc ? 'BCC' : '', ADDRESS_KIND[a.kind] || ''].filter(Boolean).join(', ');
+        const how = [a.bcc ? t('COM_REGFORMS_SUBMISSIONS_EMAIL_BCC') : '', addressKind(a.kind)].filter(Boolean).join(', ');
         let html = `<span class="d-block rf-email-address">${escapeHtml(a.address)}${how ? ` <span class="text-muted">(${escapeHtml(how)})</span>` : ''}`;
         if (a.bounce) {
-            html += ` <span class="badge rf-chip rf-${a.bounce.notified ? 'pending' : 'error'} regforms-bounce">Bounced${a.bounce.notified ? ' · notified' : ''}</span>`
-                + `<span class="d-block small">${escapeHtml(formatDate(a.bounce.when))}${a.bounce.reason ? ' · ' + escapeHtml(a.bounce.reason) : ''} · ${escapeHtml(a.bounce.notice)}</span>`;
+            html += ' ' + chip(`rf-${a.bounce.notified ? 'pending' : 'error'} regforms-bounce`, t(a.bounce.notified ? 'COM_REGFORMS_SUBMISSIONS_BOUNCED_NOTIFIED' : 'COM_REGFORMS_SUBMISSIONS_BOUNCED'))
+                + `<span class="d-block small">${escapeHtml(a.bounce.whenText)}${a.bounce.reason ? ' · ' + escapeHtml(a.bounce.reason) : ''} · ${escapeHtml(a.bounce.notice)}</span>`;
         }
         return html + '</span>';
     }
 
     /** Newest first: When · How · Subject · To · Result · By */
     function renderEmails(rows) {
-        let html = '<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table rf-emails-table mb-0">'
-            + '<thead><tr><th>When</th><th>How</th><th>Subject</th><th>To</th><th>Result</th><th>By</th></tr></thead><tbody>';
+        const head = ['WHEN', 'HOW', 'SUBJECT', 'TO', 'RESULT', 'BY'].map((k) => `<th>${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_EMAILS_' + k))}</th>`).join('');
+        let html = `<div class="table-responsive"><table class="table table-sm rf-rows-middle rf-history-table rf-emails-table mb-0"><thead><tr>${head}</tr></thead><tbody>`;
         for (const r of rows) {
-            const result = (EMAIL_RESULT[r.status] || escapeHtml(r.status))
+            const result = emailResult(r.status)
                 + (r.error ? `<span class="d-block small">${escapeHtml(r.error)}</span>` : '')
                 + (r.notice ? `<span class="d-block small regforms-email-notice">${escapeHtml(r.notice.charAt(0).toUpperCase() + r.notice.slice(1))}</span>` : '');
             // Per address from 1.36.0; older rows have the To line only
             let to = (r.addresses || []).length ? r.addresses.map(renderAddress).join('')
                 : (r.to ? escapeHtml(r.to) : '<span class="text-muted">\u2014</span>');
             for (const rep of (r.reports || [])) {
-                to += `<span class="d-block"><span class="badge rf-chip rf-error regforms-bounce">Bounce report</span>`
-                    + `<span class="d-block small">${escapeHtml(formatDate(rep.when))} · ${escapeHtml(rep.address ? rep.address + ' is not an address this email went to' + (rep.reason ? ': ' + rep.reason : '') : rep.reason)}</span></span>`;
+                to += `<span class="d-block">${chip('rf-error regforms-bounce', t('COM_REGFORMS_SUBMISSIONS_BOUNCE_REPORT'))}`
+                    + `<span class="d-block small">${escapeHtml(rep.whenText)} · ${escapeHtml(rep.address ? t('COM_REGFORMS_SUBMISSIONS_BOUNCE_NOT_SENT_TO', rep.address) + (rep.reason ? ': ' + rep.reason : '') : rep.reason)}</span></span>`;
             }
-            const subject = escapeHtml(r.subject) + (r.about ? `<span class="d-block small text-muted">About: ${escapeHtml(r.about)}</span>` : '');
-            html += `<tr><td class="small submissions-date">${escapeHtml(formatDate(r.when))}</td><td class="small">${escapeHtml(r.how)}</td>`
-                + `<td>${subject}</td><td class="small">${to}</td>`
-                + `<td>${result}</td><td class="small">${escapeHtml(r.by || '')}</td></tr>`;
+            const subject = escapeHtml(r.subject) + (r.about ? `<span class="d-block small text-muted">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_EMAIL_ABOUT', r.about))}</span>` : '');
+            html += `<tr><td class="small rf-date">${escapeHtml(r.whenText)}</td><td class="small">${escapeHtml(r.how)}</td>`
+                + `<td>${subject}</td><td class="small">${to}</td><td>${result}</td><td class="small">${escapeHtml(r.by || '')}</td></tr>`;
         }
         return html + '</tbody></table></div>';
     }
 
     function showEmailsDialog(submissionId) {
-        emailsDialogBody.innerHTML = '<div class="text-center"><span class="spinner-border spinner-border-sm"></span> ' + escapeHtml(Joomla.Text._('COM_REGFORMS_LOADING')) + '</div>';
+        emailsDialogBody.innerHTML = loading();
         emailsDialog.showModal();
         ajax('getEmails', { submission_id: submissionId })
             .then(rows => {
-                emailsDialogBody.innerHTML = rows && rows.length ? renderEmails(rows) : '<p class="text-muted">No emails recorded.</p>';
+                emailsDialogBody.innerHTML = rows && rows.length ? renderEmails(rows) : `<p class="text-muted">${escapeHtml(t('COM_REGFORMS_SUBMISSIONS_NO_EMAILS'))}</p>`;
             })
             .catch(err => {
                 emailsDialogBody.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
             });
     }
 
-    // ── CSV Export Dialog (native <dialog>) ──────────────────────
+    // ── CSV Export Dialog: the forms by name and role (P42) ──
 
     const exportDialog = document.getElementById('exportDialog');
     const formTreeContainer = document.getElementById('formTreeContainer');
@@ -780,45 +683,55 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('exportDialogClose')?.addEventListener('click', () => exportDialog.close());
     document.getElementById('exportDialogCloseBtn')?.addEventListener('click', () => exportDialog.close());
 
-    function renderFormTree(nodes, depth) {
-        let html = `<ul${depth > 0 ? '' : ''}>`;
-        for (const node of nodes) {
-            const typeLabel = node.relationshipType !== 'division'
-                ? ` <span class="badge rf-chip rf-tag">${escapeHtml(node.relationshipType)}</span>`
-                : '';
-            html += `<li class="mb-1">
-                <label>
-                    <input type="checkbox" class="form-check-input form-tree-checkbox"
-                           value="${node.id}" checked>
-                    ${escapeHtml(node.title)}${typeLabel}
-                </label>`;
-            if (node.children && node.children.length > 0) {
-                html += renderFormTree(node.children, depth + 1);
-            }
-            html += '</li>';
-        }
-        html += '</ul>';
-        return html;
+    function renderFormTree(nodes) {
+        return '<ul>' + nodes.map((node) => `<li class="mb-1"><label><input type="checkbox" class="form-check-input form-tree-checkbox" value="${node.id}" checked> `
+            + `${escapeHtml(node.title)} ${chip('rf-tag', node.role)}</label>${node.children && node.children.length ? renderFormTree(node.children) : ''}</li>`).join('') + '</ul>';
     }
 
-    if (btnExportCsv) {
-        btnExportCsv.addEventListener('click', () => {
-            formTreeContainer.innerHTML = renderFormTree(config.formTree, 0);
-
-            // Wire up parent-child checkbox behavior
-            formTreeContainer.querySelectorAll('.form-tree-checkbox').forEach(cb => {
-                cb.addEventListener('change', () => {
-                    const li = cb.closest('li');
-                    const descendants = li.querySelectorAll('.form-tree-checkbox');
-                    descendants.forEach(d => { d.checked = cb.checked; });
-                });
+    btnExportCsv?.addEventListener('click', () => {
+        formTreeContainer.innerHTML = renderFormTree(config.formTree);
+        // Ticking a form ticks the forms under it
+        formTreeContainer.querySelectorAll('.form-tree-checkbox').forEach(cb => {
+            cb.addEventListener('change', () => {
+                cb.closest('li').querySelectorAll('.form-tree-checkbox').forEach(d => { d.checked = cb.checked; });
             });
-
-            exportDialog.showModal();
         });
-    }
+        exportDialog.showModal();
+    });
 
-    // ── CSV Import Dialog ───────────────────────────────────────
+    btnDownloadCsv?.addEventListener('click', () => {
+        const formIds = Array.from(formTreeContainer.querySelectorAll('.form-tree-checkbox:checked')).map(cb => parseInt(cb.value));
+        if (formIds.length === 0) {
+            RegForms.AdminDialog.alert({ title: t('COM_REGFORMS_EXPORT_NO_FORM_TITLE'), text: t('COM_REGFORMS_EXPORT_NO_FORM') });
+            return;
+        }
+        // Submit via a hidden POST form (CSRF token)
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'index.php';
+        form.classList.add('regforms-hidden');
+        const fields = {
+            option: 'com_regforms',
+            task: 'submissions.exportCsv',
+            tournament_id: config.tournamentId,
+            form_ids: JSON.stringify(formIds),
+            include_metadata: document.getElementById('includeMetadataCheckbox')?.checked ? 1 : 0,
+            [config.token]: 1,
+        };
+        for (const [key, value] of Object.entries(fields)) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = value;
+            form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+        exportDialog.close();
+    });
+
+    // ── CSV Import Dialog ──
 
     const importDialog = document.getElementById('importDialog');
     const btnImportCsv = document.getElementById('btnImportCsv');
@@ -826,46 +739,5 @@ document.addEventListener('DOMContentLoaded', function () {
         btnImportCsv.addEventListener('click', () => importDialog.showModal());
         document.getElementById('importDialogClose')?.addEventListener('click', () => importDialog.close());
         document.getElementById('importDialogCloseBtn')?.addEventListener('click', () => importDialog.close());
-    }
-
-    if (btnDownloadCsv) {
-        btnDownloadCsv.addEventListener('click', () => {
-            const checked = formTreeContainer.querySelectorAll('.form-tree-checkbox:checked');
-            const formIds = Array.from(checked).map(cb => parseInt(cb.value));
-
-            if (formIds.length === 0) {
-                RegForms.AdminDialog.alert({ title: Joomla.Text._('COM_REGFORMS_EXPORT_NO_FORM_TITLE'), text: Joomla.Text._('COM_REGFORMS_EXPORT_NO_FORM') });
-                return;
-            }
-
-            const includeMetadata = document.getElementById('includeMetadataCheckbox')?.checked ? 1 : 0;
-
-            // Submit via hidden POST form for CSRF safety
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = 'index.php';
-            form.classList.add('regforms-hidden');
-
-            const fields = {
-                option: 'com_regforms',
-                task: 'submissions.exportCsv',
-                tournament_id: config.tournamentId,
-                form_ids: JSON.stringify(formIds),
-                include_metadata: includeMetadata,
-                [config.token]: 1,
-            };
-            for (const [key, value] of Object.entries(fields)) {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = key;
-                input.value = value;
-                form.appendChild(input);
-            }
-
-            document.body.appendChild(form);
-            form.submit();
-            document.body.removeChild(form);
-            exportDialog.close();
-        });
     }
 });

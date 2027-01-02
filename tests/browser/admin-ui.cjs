@@ -96,7 +96,7 @@ const SCREENS = (site, f) => {
             await p.locator('#mcRowsTable tbody tr').nth(1).locator('input.rf-mc-cell').nth(1).fill('29');
             await p.locator('#mcRowProblems div').first().waitFor({ timeout: 5000 });
         }],
-        ['submissions (multi-column team field: one column per question column)', `${A}&view=submissions&tournament_id=${f.mcTeam.t}`, async (p) => {
+        ['submissions (multi-column team field: the key column is the ID, the others follow)', `${A}&view=submissions&tournament_id=${f.mcTeam.t}`, async (p) => {
             await p.locator('#divisionSubmissionsTable tbody tr.submission-row').first().waitFor({ timeout: 10000 });
         }],
         // Paired teams (Phase 13a): the Pair rule flag on the Schedule report and the Submissions page
@@ -174,11 +174,18 @@ const SCREENS = (site, f) => {
         ['submissions picker', `${A}&view=submissions`],
         // Submissions page with a team field (plan Phase 7): tabs, stats, every status, filters, a column per linked form
         ['submissions (team field: tabs, stats, statuses, filters)', `${A}&view=submissions&tournament_id=${f.overview.t}`],
-        ['submissions (filtered by a stat button, a row expanded)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
-            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.overview.alpha}"] .toggle-expand`).click();
-            await p.locator('.nested-table').first().waitFor({ timeout: 10000 });
+        ['submissions (filtered by a stat button, More filters open, the side panel on a team)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
             await p.locator(`#submissionStats [data-linked-form="${f.overview.perm}"] .stat-filter-btn`).click();
+            await p.click('#filterMore');
             await p.selectOption('#filterQuestion', String(f.overview.f_tags));
+            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.overview.alpha}"] .rf-open-entry`).click();
+            await p.locator('#entryPanel .rf-sub-table').first().waitFor({ timeout: 10000 });
+        }],
+        ['submissions (side panel: a student, breadcrumbs, its family form)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
+            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.overview.alpha}"] .rf-open-entry`).click();
+            await p.locator('#entryPanel table[data-kind="sub-form"] [data-entry-id]').first().click();
+            await p.locator('#entryPanelCrumbs li').first().waitFor({ timeout: 10000 });
+            await p.locator('#entryPanel table[data-kind="linked"]').waitFor({ timeout: 10000 });
         }],
         // Problems (N36): the panel open (Duplicate, Not on the list) and the row a Show button points to
         ['submissions (Problems panel open, a row it points to)', `${A}&view=submissions&tournament_id=${f.overview.t}`, async (p) => {
@@ -204,9 +211,9 @@ const SCREENS = (site, f) => {
             await p.locator('#sendSummary:not(.regforms-hidden)').waitFor({ timeout: 20000 });
         }],
         // Schedule conflicts (plan Phase 7, U10): the chips, the solver's flag, the field option
-        ['submissions (schedule conflict chips: team row, linked entry)', `${A}&view=submissions&tournament_id=${f.conflicts.t}`, async (p) => {
-            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.conflicts.team_id}"] .toggle-expand`).click();
-            await p.locator('.regforms-conflict').nth(1).waitFor({ timeout: 10000 });
+        ['submissions (schedule conflict chips: team row, linked entry in the side panel)', `${A}&view=submissions&tournament_id=${f.conflicts.t}`, async (p) => {
+            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.conflicts.team_id}"] .rf-open-entry`).click();
+            await p.locator('#entryPanel .regforms-conflict').first().waitFor({ timeout: 10000 });
         }],
         ['schedule solver (Conflict accepted)', `${A}&view=schedulesolver&solve=1&id=${f.conflictSolver.t}`],
         // Solver pins (plan Phase 7, U11): Pinned times list, Pinned and Breaks a rule in the grid, the pin dialog
@@ -221,17 +228,15 @@ const SCREENS = (site, f) => {
         ['schedule report (every flag, Flags table, Not submitted)', `${A}&view=schedulereport&id=${f.report.t}`],
         ['form field (schedule: Allow conflicts)', `${A}&task=formfield.edit&id=${f.conflicts.f_oral}&form_definition_id=${f.conflicts.sched}`],
         ['submissions (failures and bounces: chips, card, filter, Emails dialog)', `${A}&view=submissions&tournament_id=${f.reminders.t}`, async (p) => {
-            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.reminders.gamma}"] .emails-btn`).click();
+            await p.locator(`#divisionSubmissionsTable tr[data-submission-id="${f.reminders.gamma}"] .rf-open-entry`).click();
+            await p.locator('#entryPanel .emails-btn').click();
             await p.locator('#emailsDialogBody table').waitFor({ timeout: 10000 });
         }],
-        ['submissions (rows expanded, values dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
-            const toggles = p.locator('#divisionSubmissionsTable .toggle-expand');
-            for (let i = 0; i < await toggles.count(); i++) {
-                await toggles.nth(i).click();
-            }
-            await p.locator('.nested-table').first().waitFor({ timeout: 10000 });
-            await p.locator('.view-values-btn').first().click();
-            await p.locator('#valuesDialog[open] .btn').first().waitFor({ timeout: 10000 });
+        ['submissions (side panel on an entry without answers, then the delete dialog)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
+            await p.locator('#divisionSubmissionsTable .rf-open-entry').first().click();
+            await p.locator('#entryPanel .rf-entry-part').first().waitFor({ timeout: 10000 });
+            await p.locator('#entryPanel .rf-entry-actions .delete-entry-btn').click();
+            await p.locator('#deleteDialog[open] #deleteDialogConfirm:not([disabled])').waitFor({ timeout: 10000 });
         }],
         ['submissions (export dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
             await p.locator('#btnExportCsv').click();
@@ -244,7 +249,14 @@ const SCREENS = (site, f) => {
         ['CSV import: columns (by code, by label, not imported)', `${A}&view=submissions&tournament_id=${f.t_sort}`, (p) => importUpload(p, false)],
         ['CSV import: preview (Check and Refused problems)', `${A}&view=submissions&tournament_id=${f.t_sort}`, (p) => importUpload(p, true)],
         ['submissions (change history dialog open)', `${A}&view=submissions&tournament_id=${f.t_sort}`, async (p) => {
-            await p.locator('#divisionSubmissionsTable .history-btn').first().click();
+            // The first entry with changes: its side panel has a Change history button
+            const opens = p.locator('#divisionSubmissionsTable .rf-open-entry');
+            for (let i = 0; i < await opens.count(); i++) {
+                await opens.nth(i).click();
+                await p.locator('#entryPanel .rf-entry-answers, #entryPanel .rf-entry-part p').first().waitFor({ timeout: 10000 });
+                if (await p.locator('#entryPanel .history-btn').count()) break;
+            }
+            await p.locator('#entryPanel .history-btn').click();
             await p.locator('#historyDialog[open] .rf-history-table').waitFor({ timeout: 10000 });
         }],
         // Last: bounce reading on and its last check failed (the card's error line, Check now); run() turns it off after

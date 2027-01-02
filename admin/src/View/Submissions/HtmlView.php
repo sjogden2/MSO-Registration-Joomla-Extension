@@ -24,6 +24,36 @@ class HtmlView extends BaseHtmlView
     protected $siteRoot;
     /** @var array{enabled: bool, last: ?object} the bounce check (Options → Bounce Mailbox) and its last run */
     protected $bounces = ['enabled' => false, 'last' => null];
+    /** @var bool Delete, Import (Create + Edit) and Reminders (Edit) for this user; none in a hidden tournament */
+    protected $canDelete = false;
+    protected $canImport = false;
+    protected $canRemind = false;
+
+    /** The keys admin-submissions.js reads (Joomla.Text) */
+    private const SCRIPT_KEYS = [
+        'COM_REGFORMS_EXPORT_NO_FORM', 'COM_REGFORMS_EXPORT_NO_FORM_TITLE',
+        'COM_REGFORMS_ERR_REQUEST_FAILED', 'COM_REGFORMS_ERR_RELOAD', 'COM_REGFORMS_LOADING',
+        'COM_REGFORMS_SUBMISSIONS_OPEN_HERE', 'COM_REGFORMS_SUBMISSIONS_SUMMARY_PAGE',
+        'COM_REGFORMS_SUBMISSIONS_FORM_LINK', 'COM_REGFORMS_SUBMISSIONS_DELETE_ENTRY', 'COM_REGFORMS_SUBMISSIONS_HISTORY_N',
+        'COM_REGFORMS_SUBMISSIONS_EMAILS_N', 'COM_REGFORMS_SUBMISSIONS_CREATED_MODIFIED', 'COM_REGFORMS_SUBMISSIONS_ANSWERS',
+        'COM_REGFORMS_SUBMISSIONS_NO_ANSWERS', 'COM_REGFORMS_SUBMISSIONS_LINKED_FORMS', 'COM_REGFORMS_SUBMISSIONS_COL_FORM',
+        'COM_REGFORMS_SUBMISSIONS_COL_STATUS', 'COM_REGFORMS_SUBMISSIONS_COL_MODIFIED', 'COM_REGFORMS_SUBMISSIONS_COL_ACTIONS',
+        'COM_REGFORMS_SUBMISSIONS_GROUP_N', 'COM_REGFORMS_SUBMISSIONS_NO_ENTRIES', 'COM_REGFORMS_SUBMISSIONS_SUBMITTED',
+        'COM_REGFORMS_SUBMISSIONS_NOT_SUBMITTED', 'COM_REGFORMS_SUBMISSIONS_N_OF_M_SUBMITTED', 'COM_REGFORMS_SUBMISSIONS_CHANGED',
+        'COM_REGFORMS_SUBMISSIONS_CHANGED_TITLE', 'COM_REGFORMS_SUBMISSIONS_TEST', 'COM_REGFORMS_SUBMISSIONS_TEST_TITLE',
+        'COM_REGFORMS_SUBMISSIONS_EDITED', 'COM_REGFORMS_PROBLEM_KIND_CONFLICT', 'COM_REGFORMS_PROBLEM_KIND_CONFLICT_ACCEPTED',
+        'COM_REGFORMS_PROBLEM_KIND_BLOCK_CLASH', 'COM_REGFORMS_SUBMISSIONS_DELETE_NAMED', 'COM_REGFORMS_SUBMISSIONS_DELETE_BODY',
+        'COM_REGFORMS_SUBMISSIONS_DELETE_UNDONE', 'COM_REGFORMS_SUBMISSIONS_SHOWING', 'COM_REGFORMS_SUBMISSIONS_ANY_ANSWER',
+        'COM_REGFORMS_SUBMISSIONS_CUT', 'COM_REGFORMS_SUBMISSIONS_NO_CHANGES', 'COM_REGFORMS_SUBMISSIONS_NO_EMAILS',
+        'COM_REGFORMS_SUBMISSIONS_HISTORY_WHEN', 'COM_REGFORMS_SUBMISSIONS_HISTORY_QUESTION', 'COM_REGFORMS_SUBMISSIONS_HISTORY_BEFORE',
+        'COM_REGFORMS_SUBMISSIONS_HISTORY_AFTER', 'COM_REGFORMS_SUBMISSIONS_HISTORY_BY', 'COM_REGFORMS_SUBMISSIONS_EMAILS_WHEN',
+        'COM_REGFORMS_SUBMISSIONS_EMAILS_HOW', 'COM_REGFORMS_SUBMISSIONS_EMAILS_SUBJECT', 'COM_REGFORMS_SUBMISSIONS_EMAILS_TO',
+        'COM_REGFORMS_SUBMISSIONS_EMAILS_RESULT', 'COM_REGFORMS_SUBMISSIONS_EMAILS_BY', 'COM_REGFORMS_SUBMISSIONS_EMAIL_SENT',
+        'COM_REGFORMS_SUBMISSIONS_EMAIL_FAILED', 'COM_REGFORMS_SUBMISSIONS_EMAIL_NO_ADDRESS', 'COM_REGFORMS_SUBMISSIONS_EMAIL_NO_ADDRESS_TITLE',
+        'COM_REGFORMS_SUBMISSIONS_EMAIL_FIXED', 'COM_REGFORMS_SUBMISSIONS_EMAIL_TOURNAMENT_BCC', 'COM_REGFORMS_SUBMISSIONS_EMAIL_BCC',
+        'COM_REGFORMS_SUBMISSIONS_BOUNCED', 'COM_REGFORMS_SUBMISSIONS_BOUNCED_NOTIFIED', 'COM_REGFORMS_SUBMISSIONS_BOUNCE_REPORT',
+        'COM_REGFORMS_SUBMISSIONS_BOUNCE_NOT_SENT_TO', 'COM_REGFORMS_SUBMISSIONS_EMAIL_ABOUT', 'COM_REGFORMS_SUBMISSIONS_SORT_FORM_ORDER',
+    ];
 
     public function display($tpl = null): void
     {
@@ -99,13 +129,20 @@ class HtmlView extends BaseHtmlView
         $this->bounces = ['enabled' => (bool) (int) $params->get('bounce_enabled', 0),
             'last' => (new \Joomla\Component\Regforms\Site\Service\BounceCheck(Factory::getContainer()->get(\Joomla\Database\DatabaseInterface::class), $params))->lastRun()];
 
+        // What this user may do here (the controllers check again); a hidden tournament is read-only (TournamentLock)
+        $user = Factory::getApplication()->getIdentity();
+        $open = $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
+        $this->canDelete = $open && $user->authorise('core.delete', 'com_regforms');
+        $this->canImport = $open && $user->authorise('core.create', 'com_regforms') && $user->authorise('core.edit', 'com_regforms');
+        $this->canRemind = $open && $user->authorise('core.edit', 'com_regforms');
+
         // Register assets
         $wa = Factory::getApplication()->getDocument()->getWebAssetManager();
         $wa->useStyle('com_regforms.admin-submissions');
         $wa->useScript('com_regforms.admin-submissions');
         \Joomla\Component\Regforms\Administrator\Helper\RegformsHelper::useAdminDialog(Factory::getApplication()->getDocument());
-        foreach (['COM_REGFORMS_ENTRIES_LOAD_FAILED', 'COM_REGFORMS_EXPORT_NO_FORM', 'COM_REGFORMS_EXPORT_NO_FORM_TITLE', 'COM_REGFORMS_ERR_REQUEST_FAILED', 'COM_REGFORMS_LOADING'] as $key) {
-            \Joomla\CMS\Language\Text::script($key);
+        foreach (self::SCRIPT_KEYS as $key) {
+            Text::script($key);
         }
 
         Factory::getApplication()->getDocument()->addScriptOptions('com_regforms', [
@@ -124,8 +161,17 @@ class HtmlView extends BaseHtmlView
             'list'
         );
         ToolbarHelper::back('JTOOLBAR_BACK', 'index.php?option=com_regforms&view=submissions');
-        // The tournament's Solver and Report, as in the tournament editor (N32)
-        ToolbarHelper::link('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->tournament->id, 'COM_REGFORMS_SCHEDULESOLVER', 'calendar');
+        // Groups: the tournament's Solver and Report (N32), then the entries' files (their dialogs are on the page)
+        $bar = $this->getDocument()->getToolbar();
+        $bar->linkButton('calendar', 'COM_REGFORMS_SCHEDULESOLVER')->url('index.php?option=com_regforms&view=schedulesolver&id=' . (int) $this->tournament->id)
+            ->attributes(['data-rf-group-start' => 'schedule']);
         ToolbarHelper::link('index.php?option=com_regforms&view=schedulereport&id=' . (int) $this->tournament->id, 'COM_REGFORMS_SCHEDULEREPORT', 'list');
+        $dialogButton = fn (string $id, string $icon, string $key, bool $first) => '<joomla-toolbar-button><button type="button" class="btn btn-primary" id="' . $id . '"'
+            . ($first ? ' data-rf-group-start="entries"' : '') . '><span class="icon-' . $icon . ' icon-fw" aria-hidden="true"></span> '
+            . $this->escape(Text::_($key)) . '</button></joomla-toolbar-button>';
+        if ($this->canImport) {
+            $bar->customButton('import-entries')->html($dialogButton('btnImportCsv', 'upload', 'COM_REGFORMS_IMPORT_ENTRIES', true));
+        }
+        $bar->customButton('export-entries')->html($dialogButton('btnExportCsv', 'download', 'COM_REGFORMS_EXPORT_ENTRIES', !$this->canImport));
     }
 }

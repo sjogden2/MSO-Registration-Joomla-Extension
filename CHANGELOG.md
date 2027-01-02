@@ -2,6 +2,51 @@
 
 All notable changes to com_regforms will be documented in this file.
 
+## [1.82.0] - Unreleased
+
+The Submissions page, redesigned (plan Phase 10, P39–P43): the division's entries in a table of their own, and a side
+panel for any entry. tech_docs/ADMIN.md, "Submissions View".
+
+### Changed
+- **The division table** scrolls in its own box (sticky header) instead of growing the page (P39). Its first column,
+  pinned while the table scrolls sideways, is the **ID**: the team field (a Dropdown (Several Columns) team field: its
+  key column, its other columns right after it), else the first question. It holds the open button (the admin's icon button, was 11 px),
+  the ID and the entry's chips (Test, emails, conflicts, block clashes, pair rule, Edited). Then Status, one column per
+  linked form, every other answer, Modified. The Flags, Sub-forms, Created and Actions columns and the row stripes
+  are gone.
+- **The side panel** replaces the expandable rows, the nested tables and the values dialog. It opens over the right of
+  the page below the header and toolbar (the table does not move) and shows any entry of any form: the form and its
+  role, the entry's name, a breadcrumb row under it (always one line, so the head does not jump), its actions (Open
+  summary page, Change history, Emails, Delete entry), its problems in words, every question with its answer in full (a dash for none; schedule picks as
+  times, several choices one per line), its linked forms and each sub-form's entries (name, completion, Modified, icon
+  actions; both tables sort by their headers). A listed entry opens in the panel; the breadcrumbs go back. The entry
+  shown is in the URL (`#entry=`). Escape or × closes it.
+- **Names in the panel**: a division entry is titled by its team field's answer alone (a Several Columns one: the
+  whole row), else its first answer; a sub-form entry by its first answer; a linked entry by its form, *Linked to …*
+  above it.
+- **Delete names the entry** (P41): *Delete Team Number “23”?*, then what goes with it.
+- **One completion wording**: *Submitted* / *Not submitted* for one expected, *n of m submitted* for several (was
+  *Missing*, *Not submitted*, *0/15*); filters *All submitted* / *Not all submitted* (was *Some missing*); tile buttons
+  *Not submitted (n)* / *Not all submitted (n)* (was *Missing (n)*, *Teams missing some (n)*); the tile note *All
+  submitted: n of m teams* (was *Teams with all submitted: n of m*).
+- **One date format** (P40): `10 Dec 2026, 06:44`, in the admin's time zone, in the table, the panel and the History
+  and Emails dialogs (was three formats, the dialogs in the browser's time zone).
+- **Filters**: Search, Status, **More filters** (with the number of those set) and Clear filters; the others (linked
+  forms, Answer, Problem, Emails, Edited, Test entries) behind More filters. The Answer filter also filters by the ID
+  column's question. On a phone the panel also has Sort by.
+- **Toolbar**: Import entries and Export entries moved from the page into the toolbar, after Schedule Solver and
+  Schedule Report.
+- **Tiles** are compact, two per row on a phone.
+- **Export entries** names the forms' roles (Division, Students, Family form, Self-scheduling) instead of `sub_form` /
+  `linked` (P42).
+- **Below 640 px of the table's width** the rows become cards.
+- Every word of the screen and its script comes from the language file.
+- **The sort in the URL** counts columns from the ID column (0): a link saved before sorts by another column.
+
+### Removed
+- The JSON tasks `submissions.getChildren` and `submissions.getFieldValues`; `submissions.getEntry` returns what the
+  panel shows (the sub-form groups and linked forms under the same keys, the answers as `answers`).
+
 ## [1.81.0] - Unreleased
 
 The public form's words and the messages of the services it shares with the admin come from the site language file

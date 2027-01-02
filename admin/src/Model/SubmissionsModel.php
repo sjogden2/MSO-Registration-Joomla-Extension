@@ -6,6 +6,7 @@ defined('_JEXEC') or die;
 
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\MVC\Model\ListModel;
+use Joomla\Component\Regforms\Administrator\Service\FormRoles;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionOverview;
 use Joomla\Component\Regforms\Administrator\Service\SubmissionProblems;
 use Joomla\Component\Regforms\Administrator\Service\TeamField;
@@ -16,6 +17,7 @@ use Joomla\Component\Regforms\Site\Service\EmailState;
 use Joomla\Component\Regforms\Site\Service\MultiColumn;
 use Joomla\Component\Regforms\Site\Service\PairCheck;
 use Joomla\Component\Regforms\Site\Service\ScheduleValidator;
+use Joomla\Component\Regforms\Site\Service\ShownAnswers;
 use Joomla\Component\Regforms\Site\Service\SubmissionValidator;
 use Joomla\Component\Regforms\Site\Service\ValueWriter;
 use Joomla\Database\QueryInterface;
@@ -366,69 +368,154 @@ class SubmissionsModel extends ListModel
     }
 
     /**
-     * Get children of a submission (for AJAX accordion expansion).
-     *
-     * Returns sub-form groups with full field values and linked form status.
+     * One entry for the Submissions side panel (any form: division, sub-form, linked form): its name and where it is
+     * (breadcrumbs), its own problems, its answers, its linked forms and its sub-forms' entries. A division entry's
+     * problems are those of its row, which the page already has (problems: null). tech_docs/ADMIN.md "Submissions".
      */
-    public function getSubmissionChildren(int $submissionId): array
+    public function getEntry(int $submissionId): array
     {
         $db = $this->getDatabase();
-
-        // Get the submission's form definition
-        $query = $db->getQuery(true)
-            ->select(['form_definition_id', 'tournament_id'])
+        $load = fn (int $id) => $db->setQuery($db->getQuery(true)
+            ->select(['id', 'uuid', 'tournament_id', 'form_definition_id', 'parent_submission_id', 'is_test', 'created', 'modified'])
             ->from($db->quoteName('#__regforms_submissions'))
-            ->where($db->quoteName('id') . ' = ' . (int) $submissionId);
-        $submission = $db->setQuery($query)->loadObject();
-        $formDefId = (int) ($submission->form_definition_id ?? 0);
-
-        if (!$formDefId) {
-            return ['subFormGroups' => [], 'linkedForms' => []];
+            ->where($db->quoteName('id') . ' = ' . $id))->loadObject();
+        $sub = $load($submissionId);
+        if (!$sub) {
+            throw new \RuntimeException(Text::_('COM_REGFORMS_SUBMISSIONS_ENTRY_GONE'));
         }
-        $overview = $this->overview((int) $submission->tournament_id);
+        $tournamentId = (int) $sub->tournament_id;
+        $forms = [];
+        foreach ($db->setQuery($db->getQuery(true)
+            ->select(['id', 'title', 'parent_form_id', 'relationship_type', 'schedule_config', 'team_field_id'])
+            ->from($db->quoteName('#__regforms_form_definitions'))
+            ->where($db->quoteName('tournament_id') . ' = ' . $tournamentId))->loadObjectList() ?: [] as $f) {
+            $forms[(int) $f->id] = $f;
+        }
+        $roles = FormRoles::of(array_values($forms));
 
-        $childDefs = $this->getChildFormDefs($formDefId);
+        // The path from the division entry down to this one
+        $path = [$sub];
+        while ((int) $path[0]->parent_submission_id && count($path) < 20) {
+            $parent = $load((int) $path[0]->parent_submission_id);
+            if (!$parent) {
+                break;
+            }
+            array_unshift($path, $parent);
+        }
+        $names = [];
+        foreach ($path as $i => $e) {
+            $names[$i] = $this->entryName($e, $forms[(int) $e->form_definition_id], $names[$i - 1] ?? null);
+        }
+        $name = $names[count($path) - 1];
+        $form = $forms[(int) $sub->form_definition_id];
+
+        $id = (int) $sub->id;
+        $overview = $this->overview($tournamentId);
+        $clashes = $this->blockClashesOf($tournamentId);
+        $own = [
+            'scheduleConflict' => self::conflictFlag((new ScheduleValidator($db))->conflictsOfEntries([$id])[$id] ?? []),
+            'blockClash' => self::clashLines($clashes[$id] ?? []),
+            'pairRule' => ((new PairCheck($db))->breaksOfTournament($tournamentId)[$id] ?? null) ?: null,
+            'emailFlag' => EmailState::flag((new EmailState($db))->ofEntries([$id])[$id] ?? [], self::emailTime(...)),
+        ];
 
         $subFormGroups = [];
         $linkedForms = [];
-
-        $clashes = $this->blockClashesOf((int) $submission->tournament_id);
-        foreach ($childDefs as $childDef) {
+        foreach ($this->getChildFormDefs((int) $form->id) as $childDef) {
             if ($childDef->relationship_type === 'sub_form') {
-                $subFormGroups[] = $this->buildSubFormGroup($submissionId, $childDef, $overview, $clashes);
+                $group = $this->buildSubFormGroup($id, $childDef, $overview, $clashes);
+                $group['nameLabel'] = $group['fields'][0]['label'] ?? '';
+                foreach ($group['entries'] as &$entry) {
+                    $entry['ref'] = Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF', $entry['name']);
+                }
+                unset($entry);
+                $subFormGroups[] = $group;
             } elseif ($childDef->relationship_type === 'linked') {
-                $linkedForms[] = $this->buildLinkedFormStatus($submissionId, $childDef, $clashes);
+                $linked = $this->buildLinkedFormStatus($id, $childDef, $clashes);
+                $linked['ref'] = Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF_LINKED', $childDef->title, $name['ref']);
+                $linkedForms[] = $linked;
             }
         }
 
         return [
-            'subFormGroups' => $subFormGroups,
+            'id' => $id,
+            'uuid' => $sub->uuid,
+            'formId' => (int) $form->id,
+            'formTitle' => $form->title,
+            'relationship' => $form->relationship_type,
+            'role' => FormRoles::label($roles[(int) $form->id]),
+            'title' => $name['title'],
+            'ref' => $name['ref'],
+            'eyebrow' => $name['eyebrow'],
+            // each entry above this one, division first: [id, title]
+            'crumbs' => array_map(fn ($e, $n) => ['id' => (int) $e->id, 'title' => $n['title']], array_slice($path, 0, -1), array_slice($names, 0, -1)),
+            'isTest' => (bool) $sub->is_test,
+            'created' => self::dateTime($sub->created),
+            'modified' => self::dateTime($sub->modified),
+            'historyCount' => $this->historyCounts([$id])[$id] ?? 0,
+            'emailCount' => (new EmailLog($db))->summary([$id])[$id]['count'] ?? 0,
+            'edited' => self::editedFlag($this->familyEdits([$id])[$id] ?? null),
+            'problems' => $form->relationship_type === 'division' ? null : SubmissionProblems::of($own, null),
+            'answers' => $this->getSubmissionFieldValues($id, (int) $form->id),
             'linkedForms' => $linkedForms,
+            'subFormGroups' => $subFormGroups,
         ];
     }
 
     /**
-     * Get field label/value pairs for a single submission (linked form dialog).
+     * What names an entry (the side panel): title, a reference for sentences (Team Number “23”), and
+     * the line above the title. A division entry: its team field's answer (a multi-column one: the whole row as
+     * shown), else its first answer; a sub-form entry: its first answer; a linked entry: its form's name.
+     *
+     * @return array{title: string, ref: string, eyebrow: string}
      */
-    public function getSubmissionFieldValues(int $submissionId): array
+    private function entryName(object $entry, object $form, ?array $parent): array
+    {
+        $id = (int) $entry->id;
+        if ($form->relationship_type === 'linked') {
+            return ['title' => $form->title,
+                'ref' => $parent ? Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF_LINKED', $form->title, $parent['ref']) : Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF', $form->title),
+                'eyebrow' => $parent ? Text::sprintf('COM_REGFORMS_SUBMISSIONS_LINKED_TO', $parent['ref']) : $form->title];
+        }
+        if ($form->relationship_type === 'division' && (int) $form->team_field_id) {
+            $field = TeamField::load($this->getDatabase(), (int) $form->team_field_id);
+            if ($field && TeamField::problem($field, (int) $form->id) === null) {
+                $stored = (string) ($this->bulkLoadFieldValues([$id])[$id][(int) $field->id] ?? '');
+                $value = trim($field->field_type === MultiColumn::TYPE ? MultiColumn::text(MultiColumn::table($field->field_config ?? null), $stored) : $stored);
+                if ($value !== '') {
+                    return ['title' => $value, 'ref' => Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF_TEAM', $field->label, $value),
+                        'eyebrow' => Text::sprintf('COM_REGFORMS_SUBMISSIONS_EYEBROW_TEAM', $form->title, $field->label)];
+                }
+            }
+        }
+        $title = $this->entryLabels([$id])[$id] ?? Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_N', $id);
+
+        return ['title' => $title, 'ref' => Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_REF', $title), 'eyebrow' => $form->title];
+    }
+
+    /**
+     * Every question of an entry's form in form order (the side panel): label, type, the answer as shown (a
+     * multi-column answer as its row; '' when none), whether it changed since first submitted, and the lines the
+     * panel shows (none: the panel shows a dash).
+     */
+    public function getSubmissionFieldValues(int $submissionId, int $formId): array
     {
         $db = $this->getDatabase();
 
-        // The entry's answers (Answers: a Display only or Write back question has the answer above), in form order
+        // Every question of the entry's form in form order, with the entry's answer or none (Answers: a Display only
+        // or Write back question has the answer above)
         $answers = (new Answers($db))->forEntry($submissionId);
         $excludeTypes = array_map([$db, 'quote'], SubmissionValidator::DISPLAY_ONLY_TYPES);
-        $rows = [];
-        if ($answers) {
-            $query = $db->getQuery(true)
-                ->select('ff.id, ff.label, ff.field_type, ff.field_config')
-                ->from($db->quoteName('#__regforms_form_fields', 'ff'))
-                ->whereIn($db->quoteName('ff.id'), array_keys($answers))
-                ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
-                ->order($db->quoteName('ff.sort_order') . ' ASC');
-            $rows = $db->setQuery($query)->loadObjectList() ?: [];
-            foreach ($rows as $row) {
-                $row->value = self::shown($row, (string) $answers[(int) $row->id], true);
-            }
+        $query = $db->getQuery(true)
+            ->select('ff.id, ff.label, ff.field_type, ff.field_config')
+            ->from($db->quoteName('#__regforms_form_fields', 'ff'))
+            ->where($db->quoteName('ff.form_definition_id') . ' = ' . $formId)
+            ->where($db->quoteName('ff.field_type') . ' NOT IN (' . implode(',', $excludeTypes) . ')')
+            ->order($db->quoteName('ff.sort_order') . ' ASC');
+        $rows = $db->setQuery($query)->loadObjectList() ?: [];
+        foreach ($rows as $row) {
+            $stored = (string) ($answers[(int) $row->id] ?? '');
+            $row->value = $stored === '' ? '' : self::shown($row, $stored, true);
         }
         // Answers changed at least once (#81)
         $changed = $db->setQuery($db->getQuery(true)
@@ -438,7 +525,8 @@ class SubmissionsModel extends ListModel
         $changed = array_flip(array_map('intval', $changed));
         $fields = [];
         foreach ($rows as $row) {
-            $fields[] = ['label' => $row->label, 'type' => $row->field_type, 'value' => $row->value, 'changed' => isset($changed[(int) $row->id])];
+            $fields[] = ['label' => $row->label, 'type' => $row->field_type, 'value' => $row->value, 'changed' => isset($changed[(int) $row->id]),
+                'lines' => self::answerLines($row->field_type, $row->value)];
         }
         return $fields;
     }
@@ -478,6 +566,7 @@ class SubmissionsModel extends ListModel
 
             return [
                 'when' => $r->changed_at,
+                'whenText' => self::dateTime($r->changed_at),
                 'field' => $r->label,
                 'before' => $r->old_value === null ? null : self::shown($r, (string) $r->old_value),
                 'after' => $r->new_value === null ? null : self::shown($r, (string) $r->new_value),
@@ -546,11 +635,15 @@ class SubmissionsModel extends ListModel
     {
         $db = $this->getDatabase();
         $query = $db->getQuery(true)
-            ->select('id, title, relationship_type, parent_form_id')
+            ->select('id, title, relationship_type, parent_form_id, schedule_config')
             ->from($db->quoteName('#__regforms_form_definitions'))
             ->where($db->quoteName('tournament_id') . ' = ' . (int) $tournamentId)
             ->order($db->quoteName('sort_order') . ' ASC');
         $allDefs = $db->setQuery($query)->loadObjectList() ?: [];
+        $roles = FormRoles::of($allDefs);
+        foreach ($allDefs as $def) {
+            $def->role = FormRoles::label($roles[(int) $def->id]);
+        }
 
         // Build tree structure
         $byParent = [];
@@ -778,13 +871,17 @@ class SubmissionsModel extends ListModel
             foreach ($fields as $field) {
                 $values[$field->label] = self::shown($field, (string) ($valuesMap[(int) $sub->id][(int) $field->id] ?? ''), true);
             }
+            $first = array_values(array_filter(array_map('trim', $values), fn ($v) => $v !== ''))[0] ?? '';
             $entries[] = [
                 'id' => (int) $sub->id,
                 'uuid' => $sub->uuid,
+                'name' => $first !== '' ? $first : Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_N', (int) $sub->id),
                 'status' => $sub->status,
                 'isTest' => (bool) $sub->is_test,
                 'created' => $sub->created,
                 'modified' => $sub->modified,
+                'createdText' => self::dateTime($sub->created),
+                'modifiedText' => self::dateTime($sub->modified),
                 'values' => $values,
                 'subFormCount' => $overview->subFormCount((int) $sub->id),
                 // linked form id => [done, expected] (JSON object: keys are ids)
@@ -835,6 +932,7 @@ class SubmissionsModel extends ListModel
             'isTest' => $linked ? (bool) $linked->is_test : false,
             'created' => $linked ? $linked->created : null,
             'modified' => $linked ? $linked->modified : null,
+            'modifiedText' => $linked ? self::dateTime($linked->modified) : '',
             'historyCount' => $linked ? ($this->historyCounts([(int) $linked->id])[(int) $linked->id] ?? 0) : 0,
             'emailCount' => $linked ? ($emails[(int) $linked->id]['count'] ?? 0) : 0,
             'emailFlag' => $linked ? EmailState::flag($emailState[(int) $linked->id] ?? [], self::emailTime(...)) : null,
@@ -894,7 +992,31 @@ class SubmissionsModel extends ListModel
     /** A UTC time of the email log in the admin's time zone, for chip titles */
     private static function emailTime(string $utc): string
     {
-        return HTMLHelper::_('date', $utc, 'j M Y, H:i');
+        return self::dateTime($utc);
+    }
+
+    /** A stored UTC time as the Submissions screen shows every date (P40): the admin's time zone, one format */
+    public static function dateTime(?string $utc): string
+    {
+        return $utc ? HTMLHelper::_('date', $utc, Text::_('COM_REGFORMS_DATE_TIME_FORMAT')) : '';
+    }
+
+    /**
+     * An answer as the side panel lists it: several choices one per line, schedule picks as times ("09:12 AM"),
+     * none as no line.
+     *
+     * @return string[]
+     */
+    public static function answerLines(string $type, string $value): array
+    {
+        if (trim($value) === '') {
+            return [];
+        }
+        if ($type === 'CHECKBOX' || $type === 'SCHEDULE') {
+            return array_values(array_filter(array_map(fn ($v) => ShownAnswers::text($type, trim($v)), explode('|', $value)), fn ($v) => $v !== ''));
+        }
+
+        return [$value];
     }
 
     /**
@@ -925,6 +1047,7 @@ class SubmissionsModel extends ListModel
                 'id' => (int) $def->id,
                 'title' => $def->title,
                 'relationshipType' => $def->relationship_type,
+                'role' => $def->role,
                 'children' => $this->buildFormTreeNodes($byParent, (int) $def->id),
             ];
         }

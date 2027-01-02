@@ -31,44 +31,20 @@ class SubmissionsController extends AdminController
     }
 
     /**
-     * AJAX: Get children of a submission (sub-form groups + linked form status).
+     * AJAX: One entry for the side panel (any form): name, breadcrumbs, problems, answers, linked forms, sub-form
+     * entries (SubmissionsModel::getEntry). Read-only.
      */
-    public function getChildren(): void
+    public function getEntry(): void
     {
         RegformsHelper::requireJsonToken('get');
 
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
-        $submissionId = $app->getInput()->getInt('submission_id', 0);
 
         try {
             /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
             $model = $this->getModel('Submissions');
-            $data = $model->getSubmissionChildren($submissionId);
-            echo new JsonResponse($data);
-        } catch (\Exception $e) {
-            echo new JsonResponse(null, $e->getMessage(), true);
-        }
-
-        $app->close();
-    }
-
-    /**
-     * AJAX: Get field values for a single submission (linked form dialog).
-     */
-    public function getFieldValues(): void
-    {
-        RegformsHelper::requireJsonToken('get');
-
-        $app = Factory::getApplication();
-        header('Cache-Control: no-cache, no-store, must-revalidate');
-        $submissionId = $app->getInput()->getInt('submission_id', 0);
-
-        try {
-            /** @var \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel $model */
-            $model = $this->getModel('Submissions');
-            $data = $model->getSubmissionFieldValues($submissionId);
-            echo new JsonResponse($data);
+            echo new JsonResponse($model->getEntry($app->getInput()->getInt('submission_id', 0)));
         } catch (\Exception $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         }
@@ -107,7 +83,22 @@ class SubmissionsController extends AdminController
         $app = Factory::getApplication();
         header('Cache-Control: no-cache, no-store, must-revalidate');
         try {
-            echo new JsonResponse((new EmailLog(Factory::getContainer()->get(DatabaseInterface::class)))->forEntry($app->getInput()->getInt('submission_id', 0)));
+            $rows = (new EmailLog(Factory::getContainer()->get(DatabaseInterface::class)))->forEntry($app->getInput()->getInt('submission_id', 0));
+            // Every date as the screen shows them (P40)
+            $at = fn (?string $utc) => \Joomla\Component\Regforms\Administrator\Model\SubmissionsModel::dateTime($utc);
+            foreach ($rows as &$row) {
+                $row['whenText'] = $at($row['when'] ?? null);
+                foreach ($row['addresses'] ?? [] as $i => $a) {
+                    if (!empty($a['bounce'])) {
+                        $row['addresses'][$i]['bounce']['whenText'] = $at($a['bounce']['when'] ?? null);
+                    }
+                }
+                foreach ($row['reports'] ?? [] as $i => $r) {
+                    $row['reports'][$i]['whenText'] = $at($r['when'] ?? null);
+                }
+            }
+            unset($row);
+            echo new JsonResponse($rows);
         } catch (\Exception $e) {
             echo new JsonResponse(null, $e->getMessage(), true);
         }
