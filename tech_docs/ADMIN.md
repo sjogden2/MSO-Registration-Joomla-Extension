@@ -115,11 +115,12 @@ destructive outlines.
 
 The CSV import (1.29.0) uses: column matched *By code* and *Chosen* `rf-done`, *By label: check* `rf-pending`,
 *Not imported* `rf-neutral`; problems *Refused* `rf-error`, *Check* `rf-pending`; Preview and Import are the
-primaries of their screens, Import entries on the Submissions page is secondary (Export entries is that area's primary).
+primaries of their screens; Import entries and Export entries are toolbar buttons of the Submissions page (1.82.0).
 The Submissions page (1.30.0) uses: Status *Registered* `rf-done`, *Duplicate* `rf-error`, *Not registered* and *Not on
-the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or a complete count) `rf-done`, *Missing*
-(or an incomplete count) `rf-pending`; stats cards are `rf-panel`; stat buttons and Clear filters are secondary
-(`rf-btn`), Export entries stays the area's primary. Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`; failures and bounces (1.40.0): *Email failed*,
+the list* `rf-pending`, *Test entry* `rf-neutral`; a linked form's *Submitted* (or *n of n submitted*) `rf-done`, *Not
+submitted* (or an incomplete count) `rf-pending`; stats tiles are `rf-panel`; stat buttons, More filters and Clear filters
+are secondary (`rf-btn`); the side panel (1.82.0) has no primary: its actions are secondary, Delete entry `rf-btn-danger`,
+and the row it shows is marked with the link colour (`--rf-admin-link`). Emails (1.31.0): *Email failed* / *Failed* `rf-error`, *Sent* `rf-done`; failures and bounces (1.40.0): *Email failed*,
 *Bounced*, *Notification failed* `rf-error` (nobody told), *… · notified* `rf-pending`, Check now secondary,
 *No address* and *Not sent: hourly limit* `rf-pending`, *Submitted meanwhile* `rf-neutral`; *Send reminders* is
 secondary; on the Reminders page Send is the primary, the email preview is white in both themes (`--rf-admin-email-bg`,
@@ -664,7 +665,7 @@ server refuses every write ([SECURITY.md](SECURITY.md#tournament-status)); the e
 |---|---|
 | Tournament editor | Notice. Title, slug, notes, sender and BCC read-only; **Status** stays editable, and Save is enabled once it changes (tooltip until then: *Hidden tournament: only the status can change*). Form tree: no Add, Delete or drag; the row link is **View** (eye icon). Toolbar keeps Duplicate and Export Tournament Definition; no Delete test entries |
 | Form definition, field and email template editors | Notice. Everything disabled (the rich-text body read-only); toolbar Close only. Lists: no Add, Delete, Duplicate or drag; row links are **View** |
-| Submissions (one tournament) | Notice. Entries can be expanded and exported; no Delete |
+| Submissions (one tournament) | Notice. Entries open in the side panel and can be exported; no Delete, no Import |
 
 The Tournaments list and the Submissions landing leave hidden tournaments out until **Show hidden tournaments** is
 turned on (N29). To edit again: open the tournament, choose another status, Save. A save that changes the status *and*
@@ -851,79 +852,116 @@ Every string comes from `com_regforms.ini`, the Save refusals too (the editor an
 
 - **Tournament-based landing page** — shows a list of tournaments; click to drill into submissions. Hidden tournaments
   only with **Show hidden tournaments** on (the same setting as the Tournaments list, N29).
-- **Toolbar** (one tournament): Back, and the tournament's **Schedule Solver** and **Schedule Report** (1.53.0, N32;
-  the same buttons as the tournament editor).
+- **Toolbar** (one tournament): Back · the tournament's **Schedule Solver** and **Schedule Report** (1.53.0, N32; the
+  same buttons as the tournament editor) · **Import entries** (Create and Edit) and **Export entries** (their dialogs;
+  on the page before 1.82.0).
 - **Divisions** (1.30.0) — a tournament with more than one division shows one tab per division (with its number of
-  entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`). (Before 1.30.0 the
-  page took one division for the columns and listed every division entry under it, so a second division's entries showed
-  with blank answers.)
-- **Hierarchical accordion table** — division entries display all field values as columns; click to expand and see sub-form entries and linked form status (loaded on-demand via AJAX). Column order: expand arrow, **Flags**, **Status** (with a team field), **one column per linked form** beneath the form, the form's fields, Sub-forms, Created, Modified, Actions — the same order in the nested sub-form tables (their linked forms).
-  - **Layout** (1.54.0, N37): the first column holds only the arrow (left-aligned, so it is in line on every row). The
-    entry's chips (Test, email failures and bounces, schedule conflicts) are in the **Flags** column, on one line.
-    Headers wrap, at most 3 lines (the full text is the header's tooltip), within a width per column kind: answer
-    columns 7–14 rem, chip columns (Flags, Status, linked forms) 4.5–9 rem. An answer shows at most 2 lines; a longer
-    one ends in "…", is underlined dotted and is a button (click, or Enter / Space): it opens the row and brings that
-    answer into view, highlighted. Search still finds the whole answer.
-  - **Expanded row** (1.54.0, N37): starts with **Answers**, the entry's own answered questions in full, in form
-    order; then its linked forms and sub-forms. Nested entries alike. Opening a row at a cut answer scrolls a table that
-    was scrolled sideways back to its left edge, where the Answers start.
-  - The sort in the URL (`#sort=<column>.<asc|desc>`) counts columns from the arrow: Flags moved every column one to
-    the right in 1.54.0, so a link saved before sorts by the column to the left of the one it used to.
-  - **A linked form's column** (1.30.0, replaces the single *Linked* count): where an entry has at most one (a linked
-    form of the division, or of such a linked form) it shows **Submitted** (green) or **Missing** (amber); deeper down
-    (e.g. a permission slip per student) it counts them, e.g. `12/14` (green when complete). A dash when there is
-    nothing to submit (no students, or the linked form's own parent entry is missing).
-- **Expected teams** (1.30.0; division with a [team field](#form-definition-editor-viewformdefinitionlayoutedit)) —
-  the table lists every choice of the team field, in the field's order, each with a **Status**: **Registered** (one
-  entry chose it), **Duplicate** (more than one did; red, each entry is listed), **Not registered** (a row with the team
-  name and nothing else), and at the end **Not on the list** (the entry's answer is not a choice, or empty). A test
-  entry outside a draft is listed with status **Test entry** and does not register its team. Within a team, newest
-  first. Without a team field the table lists the entries, newest first, as before. CSV export is unchanged.
-  **A Dropdown (Several Columns) team field** (1.58.0): the question's columns replace its single answer column, one
-  table column per question column, **at the front** (after Flags and Status); a team row that has no entry yet shows
-  its cells from the table. An entry whose row the table lost shows the cells it was answered with, flagged **Not on
-  the list**. Every column sorts (numbers as numbers: Team Number 9, 10, 100), and the **Answer** filter lists each
-  column ("Team — Main/Alternate") with the values it has. A Several Columns question that is not the team field is one
-  column showing the row, and filters by the row as shown.
-- **Stats** (1.30.0; above the table, per division) — **Teams registered** *n of m*, with buttons for the teams not
-  registered, duplicates and entries not on the list (or **Entries** without a team field, with a pointer to the
-  setting); per linked form, entries submitted *of* those that should have one (a permission slip per student: *940 of
-  1,050*), and for linked forms with several per team, **Teams with all submitted** *n of m* (teams with at least one
-  such entry expected). A button shows the rows behind a number (it sets the filters). Test entries are counted only
-  while the tournament is a draft (a note says so); the buttons then also hide test entries, so the rows match.
-- **Filters** (1.30.0) — above the table: **Search** (text anywhere in the row), **Status**, per linked form *Submitted*
-  / *Missing* (*All submitted* / *Some missing* for counts; rows with nothing to submit match neither), **Answer** (a
-  Dropdown, Multiple Choice or Checkboxes question of the form, then one of its choices; for Checkboxes any of the
-  ticked ones), **Test entries** (*Show*, *Hide*, *Only*; only when there are any), **Clear filters**, and *Showing n of
-  m*. Client-side, like sorting; kept in the URL hash with the sort, so a reload or a copied link keeps them. An opened
-  row's details hide with it.
-- **Sorting** — click a column header of the division table to sort ascending, again for descending, a third time for the original order (team order with a team field, else newest first). Numbers sort naturally (`9` before `10` before `100`), empty values always sort last, a linked form's column sorts by the exact ratio submitted ÷ expected (*Missing* before *Submitted*; rows with nothing to submit go last in either direction), and Status sorts problems first (Not registered, Duplicate, Not on the list, Test entry, Registered). An expanded row stays under its parent. The sort is client-side (every division row is on the page) and kept in the URL hash (`#sort=<column>.<asc|desc>`, with the filters), so a reload or a copied link keeps it.
-- **Nested sub-form tables** — sub-form groups render as nested tables with all field values, expandable recursively for deeper nesting.
-- **Linked form status** (in an opened row) — each linked form shows submitted/not-submitted badge. "View Values" button opens a modal with all field label/value pairs and a **View/Edit** button that opens the linked submission's summary page in a new tab. Incomplete counts show an amber chip (e.g. "1/2"), complete ones a green chip ("2/2"). Linked form counts recursively traverse the entire submission hierarchy (sub-form entries and deeper), not just direct children.
-- **Nested sub-form tables** include Created/Modified columns for each entry. Linked-forms list shows the submission's created/modified dates.
-- **Summary links** — each row links to the frontend summary page (`?edit=UUID`) in a new tab.
-- **Test entries** — rows (division entries, sub-form entries and linked forms) made while the tournament was a draft carry an amber **Test** chip.
-- **Change history** (#81, 1.22.0) — a clock button (*Change history (n)*) on every division row, sub-form entry and submitted linked form whose answers were changed after the first submit. It opens a list, newest first: When · Field · Before · After · By (how — *Public edit link*, *Schedule Solver Apply* — and the Joomla user if one was logged in). In the linked-form values dialog, changed answers carry a **changed** chip and the list follows as **History (n)**. Read-only; recorded only while the tournament's **Record Answer History** is Yes.
-- **Schedule conflicts** (1.32.0) — an entry whose schedule picks conflict carries **Conflict accepted** (amber,
-  every one allowed) or **Schedule conflict** (red, one is not), and so does its team row; the tooltip lists them
+  entries); each tab has its own table, stats and filters. The tab is in the URL (`root_form_id`).
+- **The redesign (1.82.0, plan Phase 10, P39–P43)**: a table of the division's entries and a **side panel** for any
+  entry. It replaced the expandable rows with nested tables and the values dialog (1.54.0–1.81.0).
+- **The division table** — a scroll area of its own (75vh, sticky header; P39), so the page does not grow with the
+  entries. Columns: the **ID** (pinned while the table scrolls sideways), **Status** (with a team field), **one column per
+  linked form**, every other answer of the division form, **Modified**. No Actions, Flags, Sub-forms or Created
+  column, no stripes.
+  - **The ID column** is the [team field](#form-definition-editor-viewformdefinitionlayoutedit) (a Dropdown (Several
+    Columns) team field: its key column, with its other columns right after it), else the form's first question (its
+    answer is then not repeated). It holds the **open** button (the admin's square icon button; none on a team without an entry), the ID (as wide
+    as it needs, up to 14rem, then it wraps) and the entry's chips under it: Test, email failures and bounces, schedule
+    conflicts, block clashes, pair rule, Edited; a chip's tooltip says why.
+  - Headers wrap, at most 3 lines (the full text is the header's tooltip), within a width per column kind: answers
+    7–14 rem, chips (Status, linked forms) 4.5–9 rem. An answer shows at most 2 lines; a longer one ends in "…", is
+    underlined dotted and is a button (click, or Enter / Space): it opens the entry in the side panel at that answer,
+    highlighted. Search still finds the whole answer.
+  - **A linked form's column** — one wording everywhere (1.82.0): where an entry has at most one (a linked form of the
+    division, or of such a linked form) **Submitted** (green) or **Not submitted** (amber); deeper down (a permission
+    slip per student) **n of m submitted** (green when all are in). A dash when there is nothing to submit.
+  - **Below 640 px of the table's width** the rows become cards (container query, as the Tournaments list, P4): the ID,
+    the next answer (the team's name), the chips, Status, each linked form, Modified. Below 768 px of the window the
+    page scrolls, not the box.
+- **The side panel** (1.82.0) — the open button shows the entry in a panel over the right of the page (42rem; the whole
+  width on a phone), **below Atum's header and toolbar** (CSS anchor positioning follows the sticky toolbar; a browser
+  without it starts the panel at the top). No backdrop: nothing in the table moves, the table stays usable, and another
+  row's open button shows that entry instead. The row is marked in place (tint, a blue bar, a filled open button).
+  Close: × or Escape (focus goes back to the row's button). The entry shown is in the URL (`#entry=<id>`), so a reload
+  or a copied link reopens it. It shows **any entry of any form** (task `submissions.getEntry`), the same way:
+  - **Head**: the form (a division entry with a team field: *Form · Team field label*; a linked entry: *Linked to …*) and
+    its role chip (Division, Students, Family form, Self-scheduling, Sub-form, Linked form), the **title**, then the
+    **breadcrumb row**: each entry above this one (*23 › Fake Student 825*), each a link back to it. The row is always
+    there, one line (long crumbs end in "…"), empty for a division entry, so the head keeps its height.
+  - **Title**: a division entry: its team field's answer alone (a Dropdown (Several Columns) team field: the whole row as
+    shown, *23 — St. Peter Lutheran*), else its first answer; a sub-form entry: its first answer; a linked entry: its
+    form's name. Sentences name an entry with the field (*Team Number “23”*, *“Self-Scheduling” of Team Number “23”*).
+  - **Actions** in words with icons: **Open summary page** (new tab), **Change history (n)** and **Emails (n)** when it
+    has any (dialogs), **Delete entry** (`core.delete`; not in a hidden tournament).
+  - Its **problems in words** (the chip and the sentence; a division entry: those of its row, with the entries below
+    it), then *Created … · Modified …*.
+  - **Answers**: every question of the entry in form order with the editor's labels; several choices one per line,
+    schedule picks as times (*09:12 AM*, was `09:12:selected`), no answer a dash; a **changed** chip on an answer
+    changed after the first submit.
+  - **Linked forms**: Form · Status · Modified · icon actions (**Open** here, **Open summary page**, **Delete entry**; a
+    form not submitted yet: **Form link**, the public page that makes it).
+  - **Each sub-form** (*Student (15)*): its first question (the name, with the entry's chips) · each of its linked forms'
+    status · Modified · icon actions (Open, Open summary page, Delete entry).
+  - Both tables sort by their headers (the name ascending at first); the sort is not kept. In a narrow panel each row
+    takes two lines.
+- **Expected teams** (1.30.0; division with a team field) — the table lists every choice of the team field, in the
+  field's order, each with a **Status**: **Registered** (one entry chose it), **Duplicate** (more than one did; red, each
+  entry is listed), **Not registered** (a row with the team and nothing else), and at the end **Not on the list** (the
+  entry's answer is not a choice, or empty). A test entry outside a draft is listed with status **Test entry** and does
+  not register its team. Within a team, newest first. Without a team field the table lists the entries, newest first.
+  A Dropdown (Several Columns) team field (1.58.0): a team row that has no entry yet shows its cells from the table; an
+  entry whose row the table lost shows the cells it was answered with, flagged **Not on the list**. Every column sorts
+  (numbers as numbers: Team Number 9, 10, 100), and the **Answer** filter lists each column ("Team — Main/Alternate",
+  the ID's too) with the values it has. A Several Columns question that is not the team field is one column showing the
+  row, and filters by the row as shown.
+- **Stats** (1.30.0; compact tiles above the table, two per row on a phone) — **Teams registered** *n of m*, with
+  buttons for the teams not registered, duplicates and entries not on the list (or **Entries** without a team field,
+  with a pointer to the setting); per linked form, entries submitted *of* those that should have one (*940 of 1,050
+  submitted*), for linked forms with several per team *All submitted: n of m teams*, and a button **Not submitted (n)**
+  / **Not all submitted (n)**. A button shows the rows behind a number (it sets the filters). Test entries are counted
+  only while the tournament is a draft (a note says so); the buttons then also hide test entries, so the rows match.
+- **Filters** (1.30.0; 1.82.0 layout) — **Search** (text anywhere in the row), **Status**, **More filters** (with the
+  number of those set), **Clear filters** and *Showing n of m*. Behind More filters: per linked form *Submitted* / *Not
+  submitted* (*All submitted* / *Not all submitted* for counts; rows with nothing to submit match neither), **Answer** (a
+  Dropdown, Radio or Checkboxes question, then one of its choices; for Checkboxes any of the ticked ones), **Problem**,
+  **Emails**, **Edited**, **Test entries** (*Show*, *Hide*, *Only*; each only when it has something to filter), and,
+  on a phone, **Sort by** (the cards have no headers). Client-side; kept in the URL hash with the sort.
+- **Sorting** — click a column header to sort ascending, again for descending, a third time for the original order
+  (team order with a team field, else newest first). Numbers sort naturally (`9` before `10` before `100`), empty values
+  last, a linked form's column by the exact ratio submitted ÷ expected (rows with nothing to submit last either way),
+  and Status problems first (Not registered, Duplicate, Not on the list, Test entry, Registered). Kept in the URL hash
+  (`#sort=<column>.<asc|desc>`, columns counted from the ID: 0; a link saved before 1.82.0 sorts by another column).
+- **Dates** (P40, 1.82.0): one format everywhere on the screen and in its dialogs, `10 Dec 2026, 06:44` in the
+  admin's time zone (`COM_REGFORMS_DATE_TIME_FORMAT`), formatted on the server.
+- **Test entries** — entries made while the tournament was a draft carry an amber **Test** chip (table and panel).
+- **Change history** (#81, 1.22.0) — the panel's **Change history (n)** on an entry whose answers were changed after
+  the first submit. It opens a list, newest first: When · Question · Before · After · By (how — *Public edit link*,
+  *Schedule Solver Apply* — and the Joomla user if one was logged in). Read-only; recorded only while the tournament's
+  **Record Answer History** is Yes.
+- **Schedule conflicts** (1.32.0) — an entry whose schedule picks conflict carries **Conflict accepted** (amber, every
+  one allowed) or **Schedule conflict** (red, one is not), and so does its team row
   ([Schedule conflicts](#schedule-conflicts)).
-- **Emails** (1.31.0) — an envelope button (*Emails (n)*) on every division row, sub-form entry and submitted linked form
-  that has emails in the [email log](EMAIL_SYSTEM.md#email-log). It lists them, newest first: When · How (*Submitted*,
-  *Edited*, *Resend (summary page)*, *Reminder*, *Failure notice* with the email it is about) · Subject · To (1.40.0:
-  one line per address, *BCC* / *fixed address* / *tournament BCC*, a **Bounced** chip with the reason and what became
-  of its notice; reports that name no address of the email) · Result (*Sent*, *Failed* with the message, its error-log
-  reference and its notice, *No address*) · By (the Joomla user, for reminders).
+- **Emails** (1.31.0) — the panel's **Emails (n)** on an entry that has emails in the
+  [email log](EMAIL_SYSTEM.md#email-log). It lists them, newest first: When · How (*Submitted*, *Edited*, *Resend
+  (summary page)*, *Reminder*, *Failure notice* with the email it is about) · Subject · To (one line per address, *BCC*
+  / *fixed address* / *tournament BCC*, a **Bounced** chip with the reason and what became of its notice; reports that
+  name no address of the email) · Result (*Sent*, *Failed* with the message, its error-log reference and its notice,
+  *No address*) · By (the Joomla user, for reminders).
 - **Failures and bounces** (1.40.0; [EMAIL_SYSTEM.md](EMAIL_SYSTEM.md#what-the-admin-sees)) — per entry and address:
   red **Email failed**, **Bounced** or **Notification failed** while nobody was told, amber **… · notified** once the
   notice went out; a division row carries the chips of the entries below it, and the tooltip lists every address. A later
-  email to the same address that gets through, or a corrected answer, clears it. The **Failures and bounces** stats card
+  email to the same address that gets through, or a corrected answer, clears it. The **Failures and bounces** tile
   counts the entries, lists the tournament's own addresses that bounced, says when bounces were last read (or why the
   last check failed), has a button per state and **Check now** (Edit permission; reads the bounce mailbox at once; not
   on a hidden tournament). The **Emails** filter: *Failed*, *Bounced*, *Not notified*, *Notified*.
-- **Send reminders** (1.31.0; Edit permission; not in a hidden tournament) — on a linked form's stats card while some
-  are missing: opens [Reminders](#reminders-viewreminders) for that linked form.
-- **Delete** (`core.delete`) — a trash button on every division row, sub-form entry and submitted linked form. The confirmation lists what goes (e.g. "1 × Team Registration, 3 × Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status.
-- **CSV export** — export button opens a dialog with a hierarchical checkbox tree to select which forms to include. Columns are ordered hierarchically (division → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
+- **Send reminders** (1.31.0; Edit permission; not in a hidden tournament) — on a linked form's tile while some are
+  missing: opens [Reminders](#reminders-viewreminders) for that linked form.
+- **Delete** (`core.delete`) — **Delete entry** in the panel (and a trash button on each entry its tables list). The
+  confirmation names the entry (*Delete Team Number “23”?*, P41) and lists what goes (e.g. "1 × Team Registration, 3 ×
+  Student, 1 × Self Schedule"): the entry and everything under it, with all answers. Works in every tournament status
+  but hidden. After it the page reloads with the panel on the entry above the one deleted.
+- **CSV export** — **Export entries** opens a dialog with a tree of the forms (each with its role chip: Division,
+  Students, Family form, Self-scheduling…; P42) to select which forms to include. Columns are ordered hierarchically (division → linked → sub-form, recursive); parent data is repeated on every row for self-contained rows. Uses POST with CSRF token. When the exported rows include test entries, a first **Test entry** column marks them "Yes" (a row is a test row when any submission it is built from is a test entry); otherwise the column is left out.
   - **Include import metadata** (off by default) adds what the CSV import (1.29.0) matches on: a first row of
     codes, one per column — `field:<form code>:<field code>` for answers, and for each form's block
     `uuid:<form code>`, `parent_uuid:<form code>` (not on the main form), `created:<form code>` and
@@ -962,7 +1000,7 @@ Every string comes from `com_regforms.ini`, the Save refusals too (the editor an
 
 #### Edited
 
-An **Edited** chip (grey, a label: not a problem; 1.56.0, N40) in the Flags column marks an entry its family changed
+An **Edited** chip (grey, a label: not a problem; 1.56.0, N40) under the entry's ID marks an entry its family changed
 through the public form after submitting it: a history row of source *edit* made without a logged-in user. On a team
 row it covers the entry and every entry below it; the tooltip gives the last edit. Managers' changes (also through the
 public form), solver Apply, CSV import, show-rule clean-up and Write back don't count; they show in History. The
@@ -988,9 +1026,10 @@ Not registered teams and test entries are not problems. Where they show:
 - **Problems panel** above the table (collapsed, absent when there are none): the team (or the entry's first answer),
   the chip, the reason in full, and a **Show** button that scrolls to the row and outlines it (clearing the filters
   first when they hide it).
-- **Problem filter** in the filter bar: *Any problem* or one kind (with counts); in the URL like the other filters
+- **Problem filter** behind More filters: *Any problem* or one kind (with counts); in the URL like the other filters
   (`problem=any|duplicate|not-on-list|conflict|conflict-accepted|pair-rule|block-clash|email`).
 - **Problems card** in the stats: the number of entries, the count per kind, and **Show only these**.
+- **The side panel**: an entry's own problems in words (a division entry: those of its row).
 
 ### Reminders (`view=reminders`)
 

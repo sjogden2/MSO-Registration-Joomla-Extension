@@ -4129,9 +4129,9 @@ $T('[#81] history in the admin: the history endpoint lists an entry\'s changes n
         check($rows[0]['field'] === 'Notes' && $rows[0]['by'] === 'Public edit link' && $rows[0]['when'] !== '', 'row: ' . json_encode($rows[0]));
         $r = http('GET', "/administrator/index.php?option=com_regforms&task=submissions.getHistory&format=json&submission_id=$rootId", null, [], $jar);
         check(!str_contains($r['body'], 'second') && !str_contains($r['body'], '"field"'), 'history without a token: ' . substr($r['body'], 0, 200));
-        // The root row carries its count and a History button
-        $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}", null, [], $jar)['body'];
-        check(preg_match('/class="[^"]*history-btn[^"]*" data-submission-id="' . $rootId . '"[^>]*title="Change history \(2\)"/', $page) === 1, 'no History button with count on the root row');
+        // The side panel carries its count (its Change history button)
+        $e = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $rootId], 'GET')['data'] ?? [];
+        check(($e['historyCount'] ?? null) === 2, 'no history count in the side panel: ' . json_encode($e['historyCount'] ?? null));
     } finally {
         q("DELETE FROM jos_regforms_submissions WHERE id = $rootId");
     }
@@ -5462,7 +5462,7 @@ $T('[#78][#80] the family\'s entry everywhere shows the earlier answers of its D
         $row = array_combine($head, array_pad($data, count($head), ''));
         check(($row['Team (shown)'] ?? null) === 'Team R2' && ($row['Student name (check)'] ?? null) === 'Annie' && ($row['Events (shown)'] ?? null) === 'Solo Event',
             'CSV: ' . json_encode($row));
-        $vals = adminJson($jar, $token, 'submissions.getFieldValues', ['submission_id' => $pid], 'GET')['data'] ?? [];
+        $vals = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $pid], 'GET')['data']['answers'] ?? [];
         $byLabel = array_column($vals, 'value', 'label');
         check(($byLabel['Team (shown)'] ?? null) === 'Team R2' && ($byLabel['Student name (check)'] ?? null) === 'Annie', 'values dialog: ' . json_encode($byLabel));
         $view = html_entity_decode(http('GET', "$A&view=submission&id=$pid", null, [], $jar)['body'], ENT_QUOTES);
@@ -6117,7 +6117,7 @@ function overviewFixture(string $tag, string $status = 'open'): array
     return $x;
 }
 
-/** The root table of a Submissions page: per row its status and cells (text), keyed by the header's text */
+/** The division table of a Submissions page: per row its status, cells (text, keyed by the header's text) and the ID's chips */
 function overviewTable(string $page): array
 {
     $doc = new DOMDocument();
@@ -6131,9 +6131,12 @@ function overviewTable(string $page): array
     $head = array_map($clean, iterator_to_array($xp->query('.//thead/tr/th', $table)));
     $rows = [];
     foreach ($xp->query('./tbody/tr', $table) as $tr) {
-        $cells = array_map($clean, iterator_to_array($xp->query('./td', $tr)));
+        // The ID cell (th): its value without the chips under it
+        $cells = array_map(fn ($c) => $c->nodeName === 'th' ? $clean($xp->query('.//*[contains(@class,"rf-entry-id")]', $c)->item(0)) : $clean($c),
+            iterator_to_array($xp->query('./th|./td', $tr)));
         $rows[] = ['status' => $tr->getAttribute('data-status'), 'id' => $tr->getAttribute('data-submission-id'), 'test' => $tr->getAttribute('data-test'),
             'email' => $tr->getAttribute('data-email'),
+            'chips' => array_map($clean, iterator_to_array($xp->query('.//*[contains(@class,"rf-chips")]/span', $tr))),
             'cells' => array_combine(array_map(fn ($i, $h) => $h !== '' ? $h : "#$i", array_keys($head), $head), $cells)];
     }
 
@@ -6207,7 +6210,7 @@ $T('[N40] Edited: a chip and a filter for entries the family changed through the
     $hist = fn (int $id, string $source, ?int $user, string $when) => ins('regforms_value_history', ['submission_id' => $id, 'field_id' => $o['f_notes'],
         'old_value' => 'a', 'new_value' => 'b', 'changed_at' => $when, 'source' => $source, 'user_id' => $user]);
     $row = function (string $p, int $id): string {
-        preg_match('#<tr class="submission-row" data-submission-id="' . $id . '"[^>]*>.*?</tr>#s', $p, $m);
+        preg_match('#<tr class="submission-row"[^>]*data-submission-id="' . $id . '"[^>]*>.*?</tr>#s', $p, $m);
         return $m[0] ?? '';
     };
     try {
@@ -6233,7 +6236,7 @@ $T('[N40] Edited: a chip and a filter for entries the family changed through the
         check(!str_contains($p, 'data-problem="edited"'), 'Edited is not a problem');
 
         // In the expanded team: the student has its own chip (no "below"), the other student none
-        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $o['alpha']], 'GET')['data']['subFormGroups'][0]['entries'] ?? [];
+        $kids = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $o['alpha']], 'GET')['data']['subFormGroups'][0]['entries'] ?? [];
         $byId = array_column($kids, 'edited', 'id');
         check(str_starts_with($byId[$o['alpha_kid1']]['title'] ?? '', 'Last edited by the family 2 Mar 2026') && !str_contains($byId[$o['alpha_kid1']]['title'], 'below')
             && array_key_exists($o['alpha_kid2'], $byId) && $byId[$o['alpha_kid2']] === null, 'students: ' . json_encode($byId));
@@ -6269,7 +6272,7 @@ $T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and 
         // Team 4701: its student's stored clash (Birds and Rockets overlap for it)
         $p = $page($x['t']);
         $teamId = (int) one("SELECT id FROM jos_regforms_submissions WHERE uuid = '{$x['stored_team']}'")['id'];
-        preg_match('#<tr class="submission-row" data-submission-id="' . $teamId . '"[^>]*>#', $p, $tr);
+        preg_match('#<tr class="submission-row"[^>]*data-submission-id="' . $teamId . '"[^>]*>#', $p, $tr);
         check(str_contains($tr[0] ?? '', 'data-problems="block-clash"'), 'row tokens: ' . ($tr[0] ?? '(no row)'));
         check(preg_match('#<span class="badge rf-chip rf-error regforms-block-clash" title="Stored Kid: “(\w+)” \(([^)]+)\) and “(\w+)” \(([^)]+)\) overlap for team 4701.">Block clash</span>#u', $p, $chip) === 1,
             'team chip: ' . (preg_match('#regforms-block-clash[^>]*>#', $p, $c) ? $c[0] : '(none)'));
@@ -6280,7 +6283,7 @@ $T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and 
             && !str_contains($p, '<option value="duplicate">'), 'filter options');
         check(preg_match('#id="problemsStat".*?<div class="rf-stat-value">1 <span class="rf-stat-of">entry</span></div>\s*<div class="rf-stat-note">Block clash 1</div>.*?data-filter="problem=any">Show only these \(1\)</button>#s', $p) === 1, 'card');
         // The student, in the expanded row: its own clash, without its name
-        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $teamId], 'GET');
+        $kids = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $teamId], 'GET');
         $kid = $kids['data']['subFormGroups'][0]['entries'][0] ?? [];
         check(($kid['blockClash'] ?? null) === ['“' . $chip[1] . '” (' . $chip[2] . ') and “' . $chip[3] . '” (' . $chip[4] . ') overlap for team 4701.'], 'student: ' . json_encode($kid['blockClash'] ?? null));
 
@@ -6304,28 +6307,31 @@ $T('[N36] Problems: a panel (collapsed, absent when none), a Problem filter and 
     }
 });
 
-$T('[N37] Submissions table: the first column holds only the arrow; chips in a Flags column; headers carry their full text; answers are clamped but whole in the page', function () {
+$T('[N37][Phase 10] Submissions table: the ID column (the team field) holds the open button, the ID and the entry\'s chips; no Actions, Flags, Sub-forms or Created columns; headers carry their full text; answers are clamped but whole in the page', function () {
     $x = overviewFixture('n37');
     [$jar] = adminSession();
     try {
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         $table = overviewTable($page);
-        check(array_slice($table['head'], 0, 3) === ['Expand', 'Flags', 'Status'], 'head: ' . json_encode($table['head']));
-        // Every entry row: the first cell is the arrow alone, the chips sit in the Flags cell
-        preg_match_all('#<tr class="submission-row" data-submission-id="(\d+)"[^>]*>\s*<td>(.*?)</td>\s*<td class="rf-flags">(.*?)</td>#s', $page, $m, PREG_SET_ORDER);
+        check(array_slice($table['head'], 0, 2) === ['Team Name', 'Status'] && end($table['head']) === 'Modified'
+            && !array_intersect(['Expand', 'Flags', 'Actions', 'Sub-forms', 'Created'], $table['head']), 'head: ' . json_encode($table['head']));
+        // Every entry row: the ID cell holds the open button (named by the ID), the ID, then the chips
+        preg_match_all('#<tr class="submission-row"[^>]*data-submission-id="(\d+)"[^>]*>\s*<th scope="row" class="rf-col-id" data-sort="(\w*)"><div class="rf-entry-cell">(.*?)</th>#s', $page, $m, PREG_SET_ORDER);
         check(count($m) === 5, 'entry rows: ' . count($m));   // Alpha twice, Beta (test), Gamma, Zeta
-        foreach ($m as [, $id, $first, $flags]) {
-            check(preg_match('#^\s*<button type="button" class="[^"]*toggle-expand[^"]*" title="Expand" aria-expanded="false">\s*<span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>\s*</button>\s*$#', $first) === 1,
-                "row $id: the first cell holds more than the arrow: $first");
-            check(((int) $id === $x['beta']) === str_contains($flags, 'regforms-test-badge'), "row $id: Test chip " . ($flags ?: '(none)'));
+        foreach ($m as [, $id, $team, $cell]) {
+            check(preg_match('#^<button type="button" class="btn btn-sm rf-btn rf-icon-btn rf-open-entry" aria-controls="entryPanel" aria-expanded="false" title="Open" aria-label="Open Team Name ' . $team . '"><span class="icon-chevron-right" aria-hidden="true"></span></button><div class="rf-entry-main"><div class="rf-entry-id">' . $team . '</div>#', $cell) === 1,
+                "row $id: the ID cell: $cell");
+            check(((int) $id === $x['beta']) === str_contains($cell, 'regforms-test-badge'), "row $id: Test chip");
         }
-        // Placeholder rows keep the columns in line (an empty Flags cell)
-        check(preg_match('#<tr class="submission-row rf-placeholder-row"[^>]*>\s*<td></td>\s*<td class="rf-flags"></td>#', $page) === 1, 'placeholder row');
-        // Headers: kind class and the full text as the title; answers: a clamp holding the whole answer (search and the expanded row read it)
+        // A team without an entry: no open button (a spacer keeps the IDs in line), no chips
+        check(preg_match('#<tr class="submission-row rf-placeholder-row" data-status="not_registered">\s*<th scope="row" class="rf-col-id" data-sort="Delta"><div class="rf-entry-cell"><span class="rf-open-spacer" aria-hidden="true"></span><div class="rf-entry-main"><div class="rf-entry-id">Delta</div></div></div></th>#', $page) === 1, 'placeholder row');
+        // Headers: kind class and the full text as the title; answers: a clamp holding the whole answer (search and the panel read it)
         check(str_contains($page, '<th scope="col" class="rf-col-answer" data-col-key="field-' . $x['f_notes'] . '"><span class="rf-th-text" title="Notes">Notes</span></th>'), 'Notes header');
         check(str_contains($page, '<th scope="col" class="rf-col-chip" data-col-key="linked-' . $x['perm'] . '"><span class="rf-th-text" title="Overview Permission">'), 'linked header');
         check(str_contains($page, '<td class="rf-answer"><div class="rf-clamp">Please seat us near the door: two of our students use wheelchairs and one leaves at noon for an appointment, so early slots would help.</div></td>'), 'Gamma note not whole');
-        check(preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page) === 7 * 4, 'answer cells: ' . preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page));
+        check(preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page) === 7 * 3, 'answer cells: ' . preg_match_all('#<td class="rf-answer"><div class="rf-clamp">#', $page));
+        // One date format (P40): Modified as "j M Y, H:i"
+        check(preg_match('#<td class="rf-date rf-card-field" data-label="Modified" data-sort="[\d: -]+">\d{1,2} \w{3} \d{4}, \d\d:\d\d</td>#', $page) === 1, 'Modified date format');
     } finally {
         overviewCleanup(['t' => $x['t']]);
     }
@@ -6337,16 +6343,16 @@ $T('[P7 dashboard] Submissions page: expected teams in option order, statuses, a
         [$jar] = adminSession();
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         $table = overviewTable($page);
-        check(array_slice($table['head'], 1, 4) === ['Flags', 'Status', 'Overview Permission', 'Overview Schedule'] && !in_array('Linked', $table['head'], true),
+        check(array_slice($table['head'], 0, 4) === ['Team Name', 'Status', 'Overview Permission', 'Overview Schedule'] && !in_array('Linked', $table['head'], true),
             'header: ' . json_encode($table['head']));
         $rows = array_map(fn ($r) => [$r['status'], $r['cells']['Team Name'], $r['cells']['Overview Permission'], $r['cells']['Overview Schedule']], $table['rows']);
         // Within a team newest first, as the whole table was before
         check($rows === [
-            ['duplicate', 'Alpha', '—', 'Missing'],
-            ['duplicate', 'Alpha', '1/2', 'Submitted'],
+            ['duplicate', 'Alpha', '—', 'Not submitted'],
+            ['duplicate', 'Alpha', '1 of 2 submitted', 'Submitted'],
             ['not_registered', 'Beta', '—', '—'],
-            ['test', 'Beta', '—', 'Missing'],
-            ['registered', 'Gamma', '—', 'Missing'],
+            ['test', 'Beta', '—', 'Not submitted'],
+            ['registered', 'Gamma', '—', 'Not submitted'],
             ['not_registered', 'Delta', '—', '—'],
             ['not_on_list', 'Zeta', '—', 'Submitted'],
         ], 'rows: ' . json_encode($rows));
@@ -6358,10 +6364,10 @@ $T('[P7 dashboard] Submissions page: expected teams in option order, statuses, a
         $stats = overviewStats($page);
         check(str_starts_with($stats[0], 'Teams registered 2 of 4') && str_contains($stats[0], 'Not registered (2)')
             && str_contains($stats[0], 'Duplicates (1)') && str_contains($stats[0], 'Not on the list (1)'), 'teams card: ' . $stats[0]);
-        check(str_starts_with($stats[1], 'Overview Permission 1 of 2 submitted') && str_contains($stats[1], 'Teams with all submitted: 0 of 1')
-            && str_contains($stats[1], 'Teams missing some (1)'), 'permission card: ' . $stats[1]);
-        check(str_starts_with($stats[2], 'Overview Schedule 2 of 4 submitted') && str_contains($stats[2], 'Missing (2)')
-            && !str_contains($stats[2], 'Teams with all'), 'schedule card: ' . $stats[2]);
+        check(str_starts_with($stats[1], 'Overview Permission 1 of 2 submitted') && str_contains($stats[1], 'All submitted: 0 of 1 teams')
+            && str_contains($stats[1], 'Not all submitted (1)'), 'permission card: ' . $stats[1]);
+        check(str_starts_with($stats[2], 'Overview Schedule 2 of 4 submitted') && str_contains($stats[2], 'Not submitted (2)')
+            && !str_contains($stats[2], 'All submitted:'), 'schedule card: ' . $stats[2]);
         check(str_contains($page, 'data-filter="linked-' . $x['sched'] . '=missing&amp;test=hide"'), 'a stat button does not hide test entries like the stats');
 
         // In a draft the test entry registers Beta
@@ -6414,11 +6420,52 @@ $T('[P7 dashboard] expanding a row: nested tables have a column per linked form 
     $x = overviewFixture('children');
     try {
         [$jar, $token] = adminSession();
-        $r = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['alpha']], 'GET');
+        $r = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $x['alpha']], 'GET');
         $group = $r['data']['subFormGroups'][0] ?? [];
         check(array_column($group['linkedForms'] ?? [], 'title') === ['Overview Permission'] && ($group['linkedForms'][0]['single'] ?? null) === true, 'linkedForms: ' . json_encode($group));
         $linked = array_column(array_map(fn ($e) => [$e['id'], $e['linked'][(string) $x['perm']] ?? null], $group['entries']), 1, 0);
         check($linked === [$x['alpha_kid1'] => ['done' => 1, 'expected' => 1], $x['alpha_kid2'] => ['done' => 0, 'expected' => 1]], 'counts: ' . json_encode($linked));
+    } finally {
+        overviewCleanup($x);
+    }
+});
+
+$T('[Phase 10] the side panel (getEntry): any entry of any form, named by its team field / first answer / form, with breadcrumbs, its own problems, answers as lines, linked forms and sub-form entries; needs the token', function () {
+    $x = overviewFixture('panel');
+    try {
+        [$jar, $token] = adminSession();
+        $get = fn (int $id) => adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $id], 'GET');
+        // The division entry: titled by the team field's answer; the Tags answer one per line; its linked form and students
+        $team = $get($x['alpha'])['data'] ?? [];
+        check(($team['title'] ?? null) === 'Alpha' && $team['ref'] === 'Team Name “Alpha”' && $team['eyebrow'] === 'Overview Team · Team Name'
+            && $team['role'] === 'Division' && $team['crumbs'] === [] && $team['problems'] === null, 'team: ' . json_encode(array_intersect_key($team, array_flip(['title', 'ref', 'eyebrow', 'role', 'crumbs', 'problems']))));
+        check(array_column($team['answers'], 'lines', 'label') === ['Team Name' => ['Alpha'], 'Size' => ['Small'], 'Tags' => ['Red', 'Blue'], 'Notes' => ['first alpha']], 'team answers: ' . json_encode($team['answers']));
+        check(preg_match('/^\d{1,2} \w{3} \d{4}, \d\d:\d\d$/', $team['created']) === 1, 'created: ' . $team['created']);
+        $lf = $team['linkedForms'][0] ?? [];
+        check(count($team['linkedForms']) === 1 && $lf['formTitle'] === 'Overview Schedule' && $lf['submitted'] && $lf['ref'] === '“Overview Schedule” of Team Name “Alpha”'
+            && preg_match('/^\d{1,2} \w{3} \d{4}, \d\d:\d\d$/', $lf['modifiedText']) === 1, 'linked: ' . json_encode($lf));
+        $g = $team['subFormGroups'][0] ?? [];
+        check(($g['formTitle'] ?? null) === 'Overview Student' && $g['nameLabel'] === 'Student Name' && array_column($g['entries'], 'name') === ['Ann', 'Bob']
+            && array_column($g['entries'], 'ref') === ['“Ann”', '“Bob”'], 'students: ' . json_encode($g['entries'] ?? null));
+        // A student: titled by its first answer, the team as its breadcrumb; its family form not submitted for Bob
+        $bob = $get($x['alpha_kid2'])['data'] ?? [];
+        check(($bob['title'] ?? null) === 'Bob' && $bob['eyebrow'] === 'Overview Student' && $bob['role'] === 'Students' && $bob['problems'] === []
+            && $bob['crumbs'] === [['id' => $x['alpha'], 'title' => 'Alpha']], 'student: ' . json_encode(array_intersect_key($bob, array_flip(['title', 'eyebrow', 'role', 'crumbs', 'problems']))));
+        check(($bob['linkedForms'][0]['submitted'] ?? null) === false && $bob['linkedForms'][0]['formTitle'] === 'Overview Permission', 'family form: ' . json_encode($bob['linkedForms']));
+        // A linked entry: titled by its form, "Linked to" the entry above, two breadcrumbs under a student
+        $permId = (int) one("SELECT id FROM jos_regforms_submissions WHERE parent_submission_id = {$x['alpha_kid1']}")['id'];
+        $perm = $get($permId)['data'] ?? [];
+        check(($perm['title'] ?? null) === 'Overview Permission' && $perm['eyebrow'] === 'Linked to “Ann”' && $perm['role'] === 'Family form'
+            && array_column($perm['crumbs'], 'title') === ['Alpha', 'Ann'] && $perm['ref'] === '“Overview Permission” of “Ann”', 'linked entry: ' . json_encode(array_intersect_key($perm, array_flip(['title', 'eyebrow', 'role', 'crumbs', 'ref']))));
+        // No team field: the division entry is titled by its first answer
+        q("UPDATE jos_regforms_form_definitions SET team_field_id = NULL WHERE id = {$x['team']}");
+        $plain = $get($x['alpha'])['data'] ?? [];
+        check(($plain['title'] ?? null) === 'Alpha' && $plain['ref'] === '“Alpha”' && $plain['eyebrow'] === 'Overview Team', 'no team field: ' . json_encode(array_intersect_key($plain, array_flip(['title', 'ref', 'eyebrow']))));
+        // Gone; no token
+        $gone = $get(99999999);
+        check(($gone['success'] ?? true) === false && $gone['message'] === 'This entry was not found: it may have been deleted. Reload the page.', 'gone: ' . json_encode($gone));
+        $r = http('GET', "/administrator/index.php?option=com_regforms&task=submissions.getEntry&format=json&submission_id={$x['alpha']}", null, [], $jar);
+        check(!str_contains($r['body'], 'Alpha'), 'getEntry without a token: ' . substr($r['body'], 0, 200));
     } finally {
         overviewCleanup($x);
     }
@@ -6703,7 +6750,7 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
         check(array_column($flagged, 'id') === [(string) $x['alpha']], 'flagged rows: ' . json_encode(array_column($flagged, 'id')));
         check(str_contains($page, 'id="filterEmail"') && (bool) array_filter(overviewStats($page), fn ($s) => str_starts_with($s, 'Failures and bounces 1 entry')),
             'stats/filter: ' . json_encode(overviewStats($page)));
-        $kids = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['alpha']], 'GET')['data']['subFormGroups'][0]['entries'];
+        $kids = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $x['alpha']], 'GET')['data']['subFormGroups'][0]['entries'];
         $kid = array_values(array_filter($kids, fn ($e) => $e['id'] === $x['alpha_kid2']))[0];
         check(($kid['emailFlag']['label'] ?? '') === 'Email failed' && $kid['emailCount'] === 1, 'nested: ' . json_encode($kid));
         $emails = adminJson($jar, $token, 'submissions.getEmails', ['submission_id' => $x['alpha_kid2']], 'GET')['data'];
@@ -6714,7 +6761,7 @@ $T('[P7 reminders] Submissions page: a failed last email flags its team row, sta
         $log($x['gamma'], 'sent');
         $page = http('GET', $url, null, [], $jar)['body'];
         check(!array_filter(overviewTable($page)['rows'], fn ($r) => $r['email'] !== '') && !str_contains($page, 'id="filterEmail"'), 'flag not cleared');
-        check(str_contains($page, 'emails-btn" data-submission-id="' . $x['gamma'] . '"'), 'no Emails button on the root row');
+        check((adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $x['gamma']], 'GET')['data']['emailCount'] ?? null) === 1, 'no Emails count for the root entry');
         // Reminders need Edit
         withRestrictedManager(['core.edit'], function ($jar) use ($url) {
             check(!str_contains(http('GET', $url, null, [], $jar)['body'], 'send-reminders-btn'), 'Send reminders without Edit');
@@ -6909,7 +6956,7 @@ $T('[P7 conflicts] a stored conflict stays editable; Submissions flags conflicts
         $c = $chip(http('GET', $url, null, [], $jar)['body']);
         check(($c[0] ?? '') === 'rf-error' && $c[1] === 'refused' && $c[3] === 'Schedule conflict'
             && $c[2] === '“Oral Argument” at Mon 09:00 overlaps the block event Written Advocacy (WA) at Mon 09:00 for Ann (not allowed)', 'refused chip: ' . json_encode($c));
-        $linked = adminJson($jar, $token, 'submissions.getChildren', ['submission_id' => $x['team_id']], 'GET')['data']['linkedForms'][0];
+        $linked = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $x['team_id']], 'GET')['data']['linkedForms'][0];
         check(($linked['scheduleConflict']['accepted'] ?? null) === false && count($linked['scheduleConflict']['lines']) === 1, 'linked entry flag: ' . json_encode($linked['scheduleConflict'] ?? null));
 
         q("UPDATE jos_regforms_form_fields SET field_config = JSON_SET(field_config, '$.allowConflicts', true) WHERE id = $oral");
@@ -7717,7 +7764,9 @@ $T('[BN5] a notice is listed with the entry\'s emails but is never its last emai
     $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$f['t']}&list[limit]=0", null, [], $jar)['body'];
     check(preg_match('/<tr[^>]*data-submission-id="' . $sid . '"[^>]*>/', $page, $tr) === 1, 'entry row not found');
     check(!str_contains($tr[0], 'data-email='), 'a failed notice flagged the entry: ' . $tr[0]);
-    check($count >= 2 && str_contains($page, 'data-submission-id="' . $sid . '" title="Emails (' . $count . ')"'), 'the Emails count includes the notice (expected ' . $count . ')');
+    preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $tok0);
+    $own0 = json_decode(http('GET', "/administrator/index.php?option=com_regforms&format=json&task=submissions.getEntry&submission_id=$sid&{$tok0[1]}=1", null, [], $jar)['body'], true);
+    check($count >= 2 && ($own0['data']['emailCount'] ?? null) === $count, 'the Emails count includes the notice (expected ' . $count . '): ' . json_encode($own0['data']['emailCount'] ?? null));
 
     // The same for an entry below the team row (its flag comes from its own last email): a student's
     $student = (int) one("SELECT id FROM jos_regforms_submissions WHERE parent_submission_id = $sid ORDER BY id LIMIT 1")['id'];
@@ -7726,7 +7775,7 @@ $T('[BN5] a notice is listed with the entry\'s emails but is never its last emai
     ins('regforms_email_log', ['tournament_id' => $f['t'], 'submission_id' => $student, 'source' => 'notice', 'subject' => 'Email not delivered',
         'recipients' => 'org@example.org', 'status' => 'failed', 'sent_at' => gmdate('Y-m-d H:i:s'), 'notice_for' => $own]);
     preg_match('/name="([a-f0-9]{32})" value="1"/', $page, $tok);
-    $children = json_decode(http('GET', "/administrator/index.php?option=com_regforms&format=json&task=submissions.getChildren&submission_id=$sid&{$tok[1]}=1", null, [], $jar)['body'], true);
+    $children = json_decode(http('GET', "/administrator/index.php?option=com_regforms&format=json&task=submissions.getEntry&submission_id=$sid&{$tok[1]}=1", null, [], $jar)['body'], true);
     $entry = null;
     foreach ($children['data']['subFormGroups'] ?? [] as $group) {
         foreach ($group['entries'] ?? [] as $e) {
@@ -8245,7 +8294,7 @@ $T('[13b-1] multi-column answers read as the row in the admin: Submissions table
 
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         check(str_contains($page, 'Lakeview — 31') && !str_contains($page, '&quot;1&quot;:') && !str_contains($page, '{"1"'), 'Submissions table: the stored JSON or no row');
-        $values = adminJson($jar, $token, 'submissions.getFieldValues', ['submission_id' => $rootId], 'GET')['data'];
+        $values = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $rootId], 'GET')['data']['answers'];
         check(array_column($values, 'value', 'label')['Team'] === 'Lakeview — 31', 'values dialog: ' . json_encode($values));
         $h = adminJson($jar, $token, 'submissions.getHistory', ['submission_id' => $rootId], 'GET')['data'];
         check($h[0]['field'] === 'Team' && $h[0]['before'] === 'Oakbrook Second — 30 — Alternate' && $h[0]['after'] === 'Lakeview — 31', 'history: ' . json_encode($h));
@@ -8254,7 +8303,7 @@ $T('[13b-1] multi-column answers read as the row in the admin: Submissions table
         q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main']])]) . "' WHERE id = {$x['f_team']}");
         $page = http('GET', "/administrator/index.php?option=com_regforms&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         check(str_contains($page, 'Lakeview — 31 (not on the list)'), 'Submissions table: a stale row is not flagged');
-        $values = adminJson($jar, $token, 'submissions.getFieldValues', ['submission_id' => $rootId], 'GET')['data'];
+        $values = adminJson($jar, $token, 'submissions.getEntry', ['submission_id' => $rootId], 'GET')['data']['answers'];
         check(array_column($values, 'value', 'label')['Team'] === 'Lakeview — 31 (not on the list)', 'values dialog: ' . json_encode($values));
         $h = adminJson($jar, $token, 'submissions.getHistory', ['submission_id' => $rootId], 'GET')['data'];
         check($h[0]['after'] === 'Lakeview — 31', 'history flagged: ' . json_encode($h));
@@ -8315,23 +8364,24 @@ $T('[13b-2] a multi-column question as the root form\'s team field: the form edi
         preg_match('#<table[^>]*id="divisionSubmissionsTable".*?</thead>#s', $html, $m);
         $heads = array_map(fn ($h) => trim(html_entity_decode(strip_tags($h))), preg_split('#</th>#', $m[0] ?? ''));
         $at = fn (string $h) => array_search($h, $heads, true);
-        check($at('School Name') !== false && $at('Team Number') === $at('School Name') + 1 && $at('Main/Alternate') === $at('Team Number') + 1, 'team columns: ' . json_encode($heads));
-        check($at('School Name') < $at('Coach email') && $at('Team') === false, 'the team columns are not in front of the answers, or the one column is kept: ' . json_encode($heads));
+        // The key column is the ID column; the question's other columns follow it
+        check($at('Team Number') === 0 && $at('School Name') === 1 && $at('Main/Alternate') === 2, 'team columns: ' . json_encode($heads));
+        check($at('Main/Alternate') < $at('Coach email') && $at('Team') === false, 'the team columns are not in front of the answers, or the one column is kept: ' . json_encode($heads));
 
         // Rows: 29 and 31 not registered (cells filled from the table), 30 twice (Duplicate)
         preg_match_all('#<tr class="submission-row[^"]*"[^>]*>.*?</tr>#s', $html, $rows);
-        $text = fn (string $tr) => preg_replace('/\s*\|\s*/', '|', preg_replace('/\s+/', ' ', trim(html_entity_decode(strip_tags(str_replace('</td>', '|', $tr))))));
+        $text = fn (string $tr) => preg_replace('/\s*\|\s*/', '|', preg_replace('/\s+/', ' ', trim(html_entity_decode(strip_tags(str_replace(['</td>', '</th>'], '|', $tr))))));
         $table = array_map($text, $rows[0]);
         $joined = implode("\n", $table);
-        check(str_contains($joined, 'Not registered|Oakbrook|29|Main|') && str_contains($joined, 'Not registered|Lakeview|31||'), 'placeholder rows: ' . $joined);
-        check(substr_count($joined, 'Duplicate') === 2 && substr_count($joined, 'Oakbrook Second|30|Alternate|') >= 2, 'duplicate rows: ' . $joined);
+        check(str_contains($joined, '29|Oakbrook|Main|Not registered|') && str_contains($joined, '31|Lakeview||Not registered|'), 'placeholder rows: ' . $joined);
+        check(substr_count($joined, 'Duplicate') === 2 && substr_count($joined, '|Oakbrook Second|Alternate|') >= 2, 'duplicate rows: ' . $joined);
 
         // The table loses row 30 afterwards: its entries keep the row they were answered with, flagged
         q("UPDATE jos_regforms_form_fields SET field_config = '" . json_encode(['table' => mcTable([['1' => 'Oakbrook', '2' => '29', '3' => 'Main'], ['1' => 'Lakeview', '2' => '31', '3' => '']])]) . "' WHERE id = {$x['f_team']}");
         $html = http('GET', $url, null, [], $jar)['body'];
         preg_match_all('#<tr class="submission-row[^"]*"[^>]*>.*?</tr>#s', $html, $rows);
         $joined = implode("\n", array_map($text, $rows[0]));
-        check(substr_count($joined, 'Not on the list') === 2 && substr_count($joined, 'Oakbrook Second|30|Alternate|') === 2 && !str_contains($joined, 'Duplicate'), 'rows the table lost: ' . $joined);
+        check(substr_count($joined, 'Not on the list') === 2 && substr_count($joined, '|Oakbrook Second|Alternate|') === 2 && !str_contains($joined, 'Duplicate'), 'rows the table lost: ' . $joined);
 
         // The page hands the filter the columns' values
         preg_match('/window\.SubmissionsConfig = (\{.*?\});\s*\n/s', $html, $cfg);
@@ -9841,7 +9891,7 @@ $T('[P44 P45 P46 P47 exports, imports, reminders, options] the definition and en
         // P44 / P45: Import entries / Export entries, and what the import file is
         $page = http('GET', "$A&view=submissions&tournament_id={$x['t']}", null, [], $jar)['body'];
         $untranslated($page, 'submissions');
-        check(preg_match('#id="btnImportCsv">\s*<span[^>]*></span> Import entries#', $page) && preg_match('#id="btnExportCsv">\s*<span[^>]*></span> Export entries#', $page)
+        check(preg_match('#id="btnImportCsv"[^>]*>\s*<span[^>]*></span> Import entries#', $page) && preg_match('#id="btnExportCsv"[^>]*>\s*<span[^>]*></span> Export entries#', $page)
             && !str_contains($page, 'Import CSV') && !str_contains($page, 'Export CSV'), 'Submissions buttons');
         preg_match('#<dialog id="importDialog".*?</dialog>#s', $page, $imp);
         check(str_contains($text($imp[0]), 'Import entries A CSV file made with Export entries, with “Include import metadata” ticked when you can (without it, columns are matched by their labels).')
@@ -9907,7 +9957,7 @@ $T('[P48 messages] one wording per event: an expired token says to reload, missi
         $bus = $idOf($x['bus']);
         $car = $idOf($x['car']);
         // Expired or missing token: every JSON task answers in JSON with Joomla's "refresh the page" message (no bare "Invalid Token")
-        foreach ([['submissions.getChildren', 'GET', ['submission_id' => $bus]], ['submissions.deleteEntry', 'POST', ['submission_id' => $car]],
+        foreach ([['submissions.getEntry', 'GET', ['submission_id' => $bus]], ['submissions.deleteEntry', 'POST', ['submission_id' => $car]],
             ['formdefinitions.deleteFormPreview', 'GET', ['form_id' => $x['perm']]], ['reminders.send', 'POST', []],
             ['formfields.deleteField', 'POST', ['field_id' => $x['f_company']]], ['emailtemplate.duplicateTemplate', 'POST', ['template_id' => 1]]] as [$task, $method, $params]) {
             $url = "$A&task=$task&format=json";

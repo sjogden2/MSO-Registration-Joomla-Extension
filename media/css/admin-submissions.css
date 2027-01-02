@@ -1,142 +1,72 @@
-/* Admin Submissions — hierarchical accordion styles.
-   Colour tokens are defined in vars.css; shared admin classes in admin.css. */
+/* Admin Submissions (plan Phase 10 redesign): tiles, filters, the division table (a scroll area with a pinned ID
+   column), the side panel; also the Reminders screen. Colour tokens in vars.css; shared admin classes in admin.css.
+   tech_docs/ADMIN.md "Submissions". */
 
-/* Prevent wide tables from pushing the admin layout past the sidebar.
-   The component output sits inside Joomla Atum's flex layout. We use
-   width:0 + min-width:100% to prevent content from growing the flex
-   item, then overflow-x:auto for horizontal scrolling within. */
+/* Keep the page inside Atum's flex column: the table scrolls in its own box, never the page */
 .submissions-hierarchy-wrap {
     width: 0;
     min-width: 100%;
-    overflow: hidden;
 }
 
-.submissions-hierarchy {
-    overflow-x: auto;
-}
-
-/* Toggle icon */
-.toggle-expand {
-    cursor: pointer;
-    transition: transform 0.15s ease;
-}
-
-.toggle-icon {
-    font-size: 0.85rem;
-}
-
-/* Expanded detail row — theme-agnostic backgrounds using alpha overlays */
-.expanded-row > .expanded-cell {
-    background: var(--rf-bg-overlay);
-    padding: 1rem 1.5rem;
-    border-left: 3px solid var(--rf-admin-link);
-}
-
-.expanded-cell .expanded-cell {
-    border-left-color: var(--rf-admin-nested-border);
-    background: var(--rf-bg-overlay);
-}
-
-.expanded-cell .expanded-cell .expanded-cell {
-    border-left-color: var(--rf-admin-nested-border-deep);
-    background: var(--rf-bg-overlay);
-}
-
-/* Linked forms section */
-.linked-forms-section ul li {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-/* Nested tables */
-.nested-table {
-    margin-bottom: 0.5rem;
-    font-size: 0.9rem;
-}
-
-.nested-table th {
-    background: var(--rf-bg-overlay-strong);
-    font-weight: 600;
-    font-size: 0.85rem;
-}
-
-/* Sub-form group headers */
-.subform-group h6 {
-    font-size: 0.9rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-/* Submission hierarchy container */
-.submissions-hierarchy .table > tbody > tr.submission-row {
-    cursor: default;
-}
-
-.submissions-hierarchy .table > tbody > tr.submission-row:hover {
-    background-color: var(--rf-bg-overlay);
-}
-
-/* Form tree checkboxes in export dialog */
+/* Form tree checkboxes in the export dialog */
 #formTreeContainer ul {
     list-style: none;
     padding-left: 0;
 }
-
 #formTreeContainer ul ul {
     padding-left: 1.5rem;
     border-left: 1px solid var(--rf-admin-border);
 }
 
-.submissions-date {
-    min-width: 100px;
-}
-
-/* Sortable division-table headers: the button looks like the header text */
-.submissions-hierarchy th.sortable .sort-btn {
+/* Sortable headers (division table and the panel's tables): the button looks like the header text */
+.submissions-hierarchy th.sortable .sort-btn,
+.rf-entry-panel th.sortable .sort-btn {
     background: none;
     border: 0;
     padding: 0;
     font: inherit;
     color: inherit;
     cursor: pointer;
-    text-align: inherit;
+    display: inline-flex;
+    align-items: flex-end;
+    text-align: left;
 }
-
-.submissions-hierarchy th.sortable .sort-btn::after {
-    content: ' \2195';
+.submissions-hierarchy th.sortable .sort-btn::after,
+.rf-entry-panel th.sortable .sort-btn::after {
+    content: '\00a0\2195';
     color: var(--rf-admin-text-muted);
+    font-weight: 400;
 }
-
-.submissions-hierarchy th.sortable[aria-sort="ascending"] .sort-btn::after {
-    content: ' \25B2';
+.submissions-hierarchy th.sortable[aria-sort="ascending"] .sort-btn::after,
+.rf-entry-panel th.sortable[aria-sort="ascending"] .sort-btn::after {
+    content: '\00a0\25B2';
+    color: var(--rf-admin-link);
+}
+.submissions-hierarchy th.sortable[aria-sort="descending"] .sort-btn::after,
+.rf-entry-panel th.sortable[aria-sort="descending"] .sort-btn::after {
+    content: '\00a0\25BC';
     color: var(--rf-admin-link);
 }
 
-.submissions-hierarchy th.sortable[aria-sort="descending"] .sort-btn::after {
-    content: ' \25BC';
-    color: var(--rf-admin-link);
-}
-
-/* Stats panel (plan Phase 7, U3): one card per number, wrapping on narrow screens */
+/* Tiles (plan Phase 7, U3): one card per number, compact; two per row on a phone */
 .rf-stats {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
     gap: 0.75rem;
 }
 .rf-stat {
-    flex: 1 1 14rem;
-    max-width: 22rem;
     padding: 0.75rem 1rem;
     border-radius: 0.375rem;
+    min-width: 0;
 }
 .rf-stat-label {
     font-weight: 600;
+    line-height: 1.25;
 }
 .rf-stat-value {
-    font-size: 1.5rem;
+    font-size: 1.35rem;
     line-height: 1.3;
+    margin: 0.15rem 0 0.25rem;
 }
 .rf-stat-of,
 .rf-stat-note {
@@ -147,7 +77,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
-    margin-top: 0.5rem;
+    margin-top: 0.4rem;
 }
 .rf-stat-actions:empty {
     display: none;
@@ -156,6 +86,18 @@
     margin: 0.25rem 0 0;
     padding-left: 1.1rem;
     overflow-wrap: anywhere;
+}
+@media (max-width: 575.98px) {
+    .rf-stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+    }
+    .rf-stat {
+        padding: 0.6rem 0.7rem;
+    }
+    .rf-stat-value {
+        font-size: 1.15rem;
+    }
 }
 /* The Emails dialog's How column: whole words (the shared history-table rule breaks anywhere) */
 .rf-emails-table td:nth-child(2) {
@@ -166,48 +108,151 @@
     display: contents;
 }
 
-/* Filter bar above the division table (U4) */
+/* Filters: Search, Status, More filters (the rest in a panel), Clear, the count */
 .rf-filter-bar .form-control,
 .rf-filter-bar .form-select {
     width: auto;
     min-width: 9rem;
     max-width: 18rem;
 }
-
-/* A team without an entry: nothing to expand or act on */
-.submissions-hierarchy .table > tbody > tr.rf-placeholder-row > td {
-    color: var(--rf-admin-text-muted);
+.rf-filter-search {
+    flex: 0 1 18rem;
 }
-
-/* Reminders (U8): group rows, rows that cannot be ticked, the preview */
-/* code in an alert takes the alert's colour (Bootstrap's code pink fails contrast on the dark danger tint) */
-.regforms-reminders .alert code { color: inherit; }
-.regforms-reminders .rf-group-row > * {
-    background: var(--rf-admin-panel-bg);
-}
-
-.regforms-reminders .rf-row-disabled > td:not(.reminder-to) {
-    color: var(--rf-admin-text-muted);
-}
-
-.regforms-preview-dialog {
-    max-width: 960px;
-}
-
-.rf-preview-frame {
+.rf-filter-search .form-control {
     width: 100%;
-    height: 50vh;
-    border: 1px solid var(--rf-admin-border);
-    border-radius: 0.25rem;
-    background: var(--rf-admin-email-bg);
+    max-width: none;
+}
+.rf-filter-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem;
+}
+.rf-filter-panel[hidden] {
+    display: none;
+}
+.rf-filter-panel .rf-filter-answer {
+    grid-column: span 2;
+}
+/* Sort by is for the cards (no headers) */
+@media (min-width: 768px) {
+    .rf-sort-by {
+        display: none;
+    }
+}
+@media (max-width: 575.98px) {
+    .rf-filter-search {
+        flex-basis: 100%;
+    }
+    .rf-filter-count {
+        flex-basis: 100%;
+        margin-left: 0 !important;
+    }
+    .rf-filter-panel .rf-filter-answer {
+        grid-column: auto;
+    }
 }
 
-/* Table layout (N37). Headers wrap within a width per column kind, 3 lines at most (full text in the title);
-   answers wrap at 2 lines, a cut one is a button that opens the row at its answer. */
-.submissions-hierarchy .table > thead > tr > th {
+/* The division table: a contained scroll area (P39), sticky header, pinned ID column, no stripes */
+.rf-sub-box {
+    container-type: inline-size;
+    overflow: auto;
+    max-height: 75vh;
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 6px;
+    background: var(--rf-admin-surface);
+}
+.rf-sub-box > .table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: max-content;
+    min-width: 100%;
+    margin: 0;
+}
+.rf-sub-box > .table > thead > tr > th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--rf-admin-panel-bg);
     white-space: normal;
     vertical-align: bottom;
 }
+.rf-sub-box > .table > tbody > tr > * {
+    background: var(--rf-admin-surface);
+}
+.rf-sub-box > .table > tbody > tr:hover > * {
+    background: var(--rf-admin-hover-bg);
+}
+.rf-sub-box > .table .rf-col-id {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 1%;
+    border-right: 1px solid var(--rf-admin-border);
+}
+.rf-sub-box > .table > tbody > tr > .rf-col-id {
+    font-weight: 400;
+}
+.rf-sub-box > .table > thead > tr > th.rf-col-id {
+    z-index: 3;
+}
+.rf-entry-cell {
+    display: flex;
+    gap: 0.4rem;
+    align-items: flex-start;
+}
+/* The open button: the admin's square icon button (P39); a spacer of its width keeps the IDs in line without one */
+.rf-entry-cell > .rf-open-entry {
+    flex: none;
+}
+.rf-open-spacer {
+    flex: none;
+    display: inline-block;
+    width: 1.825rem;
+}
+/* The ID takes its content's width, up to a cap; chips wrap under it */
+.rf-entry-id {
+    font-weight: 600;
+    width: max-content;
+    max-width: 14rem;
+    overflow-wrap: break-word;
+    line-height: 1.35;
+    min-height: 1.825rem;
+    display: flex;
+    align-items: center;
+}
+.rf-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-width: 12rem;
+}
+.rf-card-only {
+    display: none;
+}
+.rf-chips:not(:empty) {
+    margin-top: 0.25rem;
+}
+/* The entry the panel shows (or one under it): marked in place */
+.rf-sub-box > .table > tbody > tr.rf-current > * {
+    background: var(--rf-admin-panel-bg);
+}
+.rf-sub-box > .table > tbody > tr.rf-current > .rf-col-id {
+    box-shadow: inset 4px 0 0 var(--rf-admin-link);
+}
+.rf-sub-box .rf-current .rf-open-entry {
+    background: var(--rf-admin-link);
+    border-color: var(--rf-admin-link);
+    color: var(--rf-admin-surface);
+}
+
+/* A team without an entry: nothing to open */
+.submissions-hierarchy .table > tbody > tr.rf-placeholder-row > * {
+    color: var(--rf-admin-text-muted);
+}
+
+/* Table layout (N37). Headers wrap within a width per column kind, 3 lines at most (full text in the title);
+   answers wrap at 2 lines, a cut one is a button that opens the entry at its answer. */
 .submissions-hierarchy .rf-th-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -222,12 +267,6 @@
 .submissions-hierarchy th.rf-col-chip .rf-th-text {
     min-width: 4.5rem;
     max-width: 9rem;
-}
-/* the sort arrow stays beside the wrapped text */
-.submissions-hierarchy th.sortable .sort-btn {
-    display: inline-flex;
-    align-items: flex-end;
-    text-align: left;
 }
 .submissions-hierarchy td.rf-answer > .rf-clamp {
     display: -webkit-box;
@@ -246,43 +285,409 @@
     outline: 2px solid var(--rf-admin-link);
     outline-offset: 2px;
 }
-/* chips of the entry (Test, emails, conflicts): on one line, so they share the row's centre */
-.submissions-hierarchy td.rf-flags {
+.rf-date {
     white-space: nowrap;
-}
-.submissions-hierarchy td.rf-flags > .badge + .badge {
-    margin-left: 0.25rem;
+    font-size: 0.875rem;
 }
 
-/* The expanded row's Answers: label and full answer, in form order. Opening a row at an answer scrolls the table
-   back to its left edge, where they start (admin-submissions.js openAt); no wider than the table's visible part. */
-.submissions-hierarchy .table-responsive {
+/* Below 640 px of list width the division rows become cards (as the Tournaments list, P4); the page scrolls */
+@container (max-width: 639.98px) {
+    .rf-sub-box > .table,
+    .rf-sub-box > .table > tbody {
+        display: block;
+        width: auto;
+        min-width: 0;
+    }
+    .rf-sub-box > .table > thead {
+        display: none;
+    }
+    .rf-sub-box > .table > tbody > tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.3rem 0.9rem;
+        padding: 0.6rem 0.75rem 0.6rem 3.1rem;
+        border-bottom: 1px solid var(--rf-admin-border);
+    }
+    .rf-sub-box > .table > tbody > tr > * {
+        display: none;
+        padding: 0;
+        border: 0;
+        background: transparent !important;
+    }
+    .rf-sub-box > .table > tbody > tr > .rf-col-id,
+    .rf-sub-box > .table > tbody > tr > .rf-card-field {
+        display: block;
+        position: static;
+        width: auto;
+        text-align: left;
+        box-shadow: none !important;
+    }
+    .rf-sub-box > .table > tbody > tr > .rf-col-id {
+        flex-basis: 100%;
+        margin-left: -2.35rem;
+        border: 0;
+    }
+    .rf-card-only {
+        display: block;
+    }
+    .rf-sub-box > .table > tbody > tr > .rf-card-field {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.1rem 0.35rem;
+        font-size: 0.875rem;
+    }
+    .rf-sub-box > .table > tbody > tr > .rf-card-field[data-label]:not([data-label=""])::before {
+        content: attr(data-label) " ";
+        color: var(--rf-admin-text-muted);
+        text-align: left;
+    }
+    .rf-sub-box > .table > tbody > tr > .rf-date.rf-card-field {
+        flex-basis: 100%;
+    }
+    .rf-sub-box > .table > tbody > tr.rf-current {
+        background: var(--rf-admin-panel-bg);
+        box-shadow: inset 4px 0 0 var(--rf-admin-link);
+    }
+    .rf-entry-id {
+        max-width: none;
+    }
+    .rf-chips {
+        max-width: none;
+    }
+}
+@media (max-width: 767.98px) {
+    .rf-sub-box {
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+/* ── The side panel: over the page from the right, below Atum's header and (sticky) toolbar, the whole width on a
+   phone. CSS anchor positioning follows the toolbar while the page scrolls (it must be the default anchor to be
+   followed); a browser without it starts the panel at the top. No backdrop: the table stays usable and does not
+   move. ── */
+body.com_regforms #subhead-container {
+    anchor-name: --rf-admin-toolbar;
+}
+.rf-entry-panel {
+    position: fixed;
+    position-anchor: --rf-admin-toolbar;
+    top: 0;
+    top: max(0px, anchor(bottom, 0px));
+    right: 0;
+    bottom: 0;
+    z-index: 1030;
+    width: min(42rem, 100%);
+    display: flex;
+    flex-direction: column;
+    background: var(--rf-admin-surface);
+    color: var(--rf-admin-text);
+    border-left: 1px solid var(--rf-admin-border);
+    box-shadow: -8px 0 24px var(--rf-shadow);
     container-type: inline-size;
 }
-.expanded-cell > .rf-answers-section {
-    max-width: min(60rem, calc(100cqw - 3.5rem));
+.rf-entry-panel[hidden] {
+    display: none;
 }
-.rf-answers {
+/* A phone has no toolbar bar (Atum folds it behind the gear): the panel starts below the header */
+@media (max-width: 767.98px) {
+    body.com_regforms header.header {
+        anchor-name: --rf-admin-header;
+    }
+    .rf-entry-panel {
+        position-anchor: --rf-admin-header;
+    }
+}
+.rf-entry-panel-head {
+    flex: none;
+    padding: 0.75rem 1rem 0.4rem 1.25rem;
+    border-bottom: 1px solid var(--rf-admin-border);
+    background: var(--rf-admin-panel-bg);
+}
+.rf-entry-panel-title {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+.rf-entry-panel-title > div {
+    flex: 1;
+    min-width: 0;
+}
+.rf-entry-eyebrow {
+    font-size: 0.85rem;
+    color: var(--rf-admin-text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+    min-height: 1.3rem;
+}
+.rf-entry-panel-title h2 {
+    font-size: 1.35rem;
+    margin: 0.1rem 0 0;
+    overflow-wrap: anywhere;
+    min-height: 1.6rem;
+}
+.rf-entry-panel-title h2:focus {
+    outline: none;
+}
+.rf-entry-panel-title h2:focus-visible {
+    outline: 2px solid var(--rf-admin-link);
+    outline-offset: 2px;
+}
+.rf-entry-panel-title .btn-close {
+    flex: none;
+    margin-top: 0.25rem;
+}
+/* Breadcrumbs under the title: always one line (empty at a division entry), so the head keeps its height */
+.rf-crumbs-row {
+    min-height: 1.75rem;
+    margin-top: 0.35rem;
+}
+.rf-crumbs {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.875rem;
+    min-width: 0;
+}
+.rf-crumbs li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+.rf-crumbs li + li::before {
+    content: "\203A";
+    flex: none;
+    color: var(--rf-admin-text-muted);
+}
+.rf-crumbs .btn,
+.rf-crumbs [aria-current] > span {
+    padding: 0.1rem 0.4rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+.rf-crumbs .btn {
+    padding-left: 0;
+    min-height: 1.75rem;
+    min-width: 1.75rem;
+    font-size: inherit;
+    text-align: start;
+}
+.rf-crumbs [aria-current] > span {
+    display: block;
+    color: var(--rf-admin-text-muted);
+}
+.rf-entry-panel-body {
+    flex: 1;
+    overflow: auto;
+    padding: 1rem 1.25rem 1.5rem;
+}
+.rf-entry-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-bottom: 0.75rem;
+}
+.rf-entry-actions .rf-push {
+    margin-left: auto;
+}
+/* An external link button: Atum draws its new-tab glyph; keep it beside the words, on the line */
+.rf-entry-actions a[target=_blank]::before {
+    margin-inline-end: 0.35rem;
+    line-height: 1;
+}
+/* The count on More filters: inside the button's line */
+#filterMoreCount {
+    line-height: 1;
+    padding-block: 0.15em;
+    vertical-align: 0.05em;
+}
+.rf-problem-line {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    margin-bottom: 0.5rem;
+    overflow-wrap: anywhere;
+}
+.rf-problem-line .badge {
+    flex: none;
+}
+.rf-entry-meta {
+    font-size: 0.875rem;
+    color: var(--rf-admin-text-muted);
+    margin-bottom: 0.75rem;
+}
+.rf-entry-part {
+    margin-top: 1.25rem;
+}
+.rf-entry-part > h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0 0 0.5rem;
+}
+.rf-entry-answers {
     display: grid;
-    grid-template-columns: minmax(8rem, 20rem) minmax(0, 1fr);
-    gap: 0.125rem 1rem;
-    margin: 0 0 0 0.5rem;
-    max-width: 60rem;
+    grid-template-columns: minmax(9rem, 2fr) minmax(0, 3fr);
+    gap: 0.4rem 1rem;
+    margin: 0;
 }
 .rf-answer-item {
     display: contents;
 }
 .rf-answer-item > dt {
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 .rf-answer-item > dd {
     margin: 0;
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
+.rf-answer-item > dd ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    white-space: normal;
+}
 .rf-answer-item.rf-answer-target > * {
     background: var(--rf-admin-hover-bg);
     box-shadow: 0 0 0 2px var(--rf-admin-link);
+}
+/* Linked forms and sub-form entries: name, completion, modified, icon actions */
+.rf-sub-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 6px;
+}
+.rf-sub-table > thead > tr > th {
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.35rem 0.5rem;
+    background: var(--rf-admin-panel-bg);
+    border-bottom: 1px solid var(--rf-admin-border);
+    vertical-align: bottom;
+}
+.rf-sub-table > tbody > tr > td {
+    padding: 0.4rem 0.5rem;
+    border-top: 1px solid var(--rf-admin-border);
+    vertical-align: middle;
+}
+.rf-sub-table > tbody > tr:first-child > td {
+    border-top: 0;
+}
+.rf-sub-table > tbody > tr:hover > td {
+    background: var(--rf-admin-hover-bg);
+}
+.rf-sub-table > tbody > tr > td:first-child {
+    min-width: 11rem;
+}
+.rf-sub-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.rf-sub-actions {
+    white-space: nowrap;
+    text-align: right;
+}
+.rf-sub-actions > * + * {
+    margin-left: 0.25rem;
+}
+/* A narrow panel (a phone): answers under their labels; each table row on two lines */
+@container (max-width: 33rem) {
+    .rf-entry-answers {
+        grid-template-columns: 1fr;
+        gap: 0.1rem;
+    }
+    .rf-answer-item > dd {
+        margin-bottom: 0.5rem;
+    }
+    .rf-entry-actions .rf-push {
+        margin-left: 0;
+    }
+    .rf-entry-panel-body {
+        padding: 0.75rem 1rem 1.25rem;
+    }
+    .rf-sub-table,
+    .rf-sub-table > thead,
+    .rf-sub-table > tbody {
+        display: block;
+    }
+    .rf-sub-table > thead > tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1rem;
+        padding: 0.35rem 0.5rem;
+        background: var(--rf-admin-panel-bg);
+        border-bottom: 1px solid var(--rf-admin-border);
+    }
+    .rf-sub-table > thead > tr > th {
+        padding: 0;
+        border: 0;
+        background: none;
+    }
+    .rf-sub-table > thead > tr > th[data-no-sort] {
+        display: none;
+    }
+    .rf-sub-table > tbody > tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.2rem 0.5rem;
+        padding: 0.5rem;
+        border-top: 1px solid var(--rf-admin-border);
+    }
+    .rf-sub-table > tbody > tr:first-child {
+        border-top: 0;
+    }
+    .rf-sub-table > tbody > tr > td {
+        padding: 0;
+        border: 0;
+        min-width: 0 !important;
+    }
+    .rf-sub-table > tbody > tr > td.rf-sub-actions {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .rf-sub-table > tbody > tr > td:not(.rf-sub-actions):not(:first-child) {
+        grid-column: 1 / -1;
+        font-size: 0.875rem;
+    }
+    .rf-sub-table > tbody > tr > td[data-label]:not(:first-child)::before {
+        content: attr(data-label) " ";
+        color: var(--rf-admin-text-muted);
+    }
+}
+
+/* Reminders (U8): group rows, rows that cannot be ticked, the preview */
+/* code in an alert takes the alert's colour (Bootstrap's code pink fails contrast on the dark danger tint) */
+.regforms-reminders .alert code { color: inherit; }
+.regforms-reminders .rf-group-row > * {
+    background: var(--rf-admin-panel-bg);
+}
+.regforms-reminders .rf-row-disabled > td:not(.reminder-to) {
+    color: var(--rf-admin-text-muted);
+}
+.regforms-preview-dialog {
+    max-width: 960px;
+}
+.rf-preview-frame {
+    width: 100%;
+    height: 50vh;
+    border: 1px solid var(--rf-admin-border);
+    border-radius: 0.25rem;
+    background: var(--rf-admin-email-bg);
 }
 
 /* Problems panel (N36): like the Schedule Report's Flags; a row it points to is highlighted */
@@ -296,7 +701,7 @@
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
-.submissions-hierarchy .table > tbody > tr.rf-row-target > td {
+.rf-sub-box > .table > tbody > tr.rf-row-target > * {
     box-shadow: inset 0 2px 0 var(--rf-admin-link), inset 0 -2px 0 var(--rf-admin-link);
     background-color: var(--rf-admin-hover-bg);
 }

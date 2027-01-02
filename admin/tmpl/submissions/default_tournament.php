@@ -2,14 +2,19 @@
 
 defined('_JEXEC') or die;
 
-use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 use Joomla\CMS\Session\Session;
+use Joomla\Component\Regforms\Administrator\Model\SubmissionsModel;
+use Joomla\Component\Regforms\Administrator\Service\SubmissionProblems;
+use Joomla\Component\Regforms\Site\Service\MultiColumn;
+use Joomla\Component\Regforms\Site\Service\TournamentStatus;
 
 /** @var \Joomla\Component\Regforms\Administrator\View\Submissions\HtmlView $this */
 
+// The Submissions page (Phase 10 redesign): tiles, filters, the division table (pinned ID column, no Actions), and a
+// side panel that shows any entry (admin-submissions.js). tech_docs/ADMIN.md "Submissions".
 $fields = $this->divisionData['fields'] ?? [];
 $submissions = $this->divisionData['submissions'] ?? [];
 $linkedForms = $this->divisionData['linkedForms'] ?? [];
@@ -17,40 +22,50 @@ $rows = $this->divisionData['rows'] ?? [];
 $team = $this->divisionData['team'] ?? null;
 $stats = $this->divisionData['stats'] ?? null;
 $hasTeams = $team !== null && $team['problem'] === null;
-// A multi-column team field (Phase 13b): one column per question column, at the front, in place of the one answer column
+// A multi-column team field (Phase 13b): its key column is the ID, its other columns follow it
 $teamColumns = $hasTeams ? ($team['columns'] ?? null) : null;
-$teamFieldId = $teamColumns !== null ? (int) $team['fieldId'] : 0;
-$answerFields = array_values(array_filter($fields, fn ($f) => (int) $f->id !== $teamFieldId));
-$countTests = $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::DRAFT;
+$teamFieldId = $hasTeams ? (int) $team['fieldId'] : 0;
+$keyColumn = $teamColumns ? (array_values(array_filter($teamColumns, fn ($c) => $c['key']))[0] ?? $teamColumns[0]) : null;
+$otherTeamColumns = $teamColumns ? array_values(array_filter($teamColumns, fn ($c) => $c['id'] !== $keyColumn['id'])) : [];
+// The ID column: the team field, else the first question (its answer is then not repeated as a column)
+$idField = !$hasTeams && $fields ? $fields[array_key_first($fields)] : null;
+$idLabel = $hasTeams ? ($keyColumn ? $keyColumn['label'] : $team['label']) : ($idField ? $idField->label : Text::_('COM_REGFORMS_SUBMISSIONS_ENTRY'));
+$answerFields = array_values(array_filter($fields, fn ($f) => (int) $f->id !== $teamFieldId && (!$idField || (int) $f->id !== (int) $idField->id)));
+$countTests = $this->tournament->status === TournamentStatus::DRAFT;
 $hasTestEntries = (bool) array_filter($submissions, fn ($s) => $s['isTest']);
+$e = fn (?string $s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
 
-// Status of a row when the form has a team field: label, sort rank (problems first), chip class, title
+// A row's team status: language key (its title: the key + _TITLE), sort rank (problems first), chip class
 $statusInfo = [
-    'not_registered' => ['Not registered', 1, 'rf-pending', 'No entry chose this team yet'],
-    'duplicate'      => ['Duplicate', 2, 'rf-error', 'More than one entry chose this team'],
-    'not_on_list'    => ['Not on the list', 3, 'rf-pending', 'The answer to the team field is not one of its choices'],
-    'test'           => ['Test entry', 4, 'rf-neutral', 'Made while the tournament was a draft: it does not register the team'],
-    'registered'     => ['Registered', 5, 'rf-done', 'One entry chose this team'],
+    'not_registered' => ['COM_REGFORMS_SUBMISSIONS_STATUS_NOT_REGISTERED', 1, 'rf-pending'],
+    'duplicate'      => ['COM_REGFORMS_SUBMISSIONS_STATUS_DUPLICATE', 2, 'rf-error'],
+    'not_on_list'    => ['COM_REGFORMS_SUBMISSIONS_STATUS_NOT_ON_LIST', 3, 'rf-pending'],
+    'test'           => ['COM_REGFORMS_SUBMISSIONS_STATUS_TEST', 4, 'rf-neutral'],
+    'registered'     => ['COM_REGFORMS_SUBMISSIONS_STATUS_REGISTERED', 5, 'rf-done'],
 ];
-$statusChip = fn (string $status) => '<span class="badge rf-chip ' . $statusInfo[$status][2] . '" title="' . $statusInfo[$status][3] . '">' . $statusInfo[$status][0] . '</span>';
+$statusChip = fn (string $status) => '<span class="badge rf-chip ' . $statusInfo[$status][2] . '" title="' . $e(Text::_($statusInfo[$status][0] . '_TITLE')) . '">'
+    . $e(Text::_($statusInfo[$status][0])) . '</span>';
 
-// A linked form's cell: Submitted / Missing when an entry has at most one, else submitted/expected
-$linkedCell = function (array $form, array $c): string {
+// A linked form's completion (one wording everywhere): Submitted / Not submitted when at most one is expected, else
+// "n of m submitted"; a dash when nothing is expected
+$linkedCell = function (array $form, array $c) use ($e): string {
     if ($c['expected'] === 0) {
         return '<td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>';
     }
     $done = $c['done'] === $c['expected'];
-    $text = $form['single'] ? ($done ? 'Submitted' : 'Missing') : $c['done'] . '/' . $c['expected'];
-    return '<td class="text-center" data-sort="' . sprintf('%.6F', $c['done'] / $c['expected']) . '" data-linked-state="' . ($done ? 'done' : 'missing') . '">'
-        . '<span class="badge rf-chip ' . ($done ? 'rf-done' : 'rf-pending') . '">' . $text . '</span></td>';
+    $text = $form['single'] ? Text::_($done ? 'COM_REGFORMS_SUBMISSIONS_SUBMITTED' : 'COM_REGFORMS_SUBMISSIONS_NOT_SUBMITTED')
+        : Text::sprintf('COM_REGFORMS_SUBMISSIONS_N_OF_M_SUBMITTED', $c['done'], $c['expected']);
+
+    return '<td class="text-center rf-card-field" data-label="' . $e($form['title']) . '" data-sort="' . sprintf('%.6F', $c['done'] / $c['expected'])
+        . '" data-linked-state="' . ($done ? 'done' : 'missing') . '"><span class="badge rf-chip ' . ($done ? 'rf-done' : 'rf-pending') . '">' . $e($text) . '</span></td>';
 };
 
 // Choice questions for the Answer filter (their options; Checkboxes hold several, separated by |)
 $choiceFields = [];
 foreach ($fields as $field) {
-    if ($field->field_type === \Joomla\Component\Regforms\Site\Service\MultiColumn::TYPE) {
+    if ($field->field_type === MultiColumn::TYPE) {
         // A multi-column question filters by what a cell holds: each column of the team field, else the row as shown
-        $table = \Joomla\Component\Regforms\Site\Service\MultiColumn::table($field->field_config ?? null);
+        $table = MultiColumn::table($field->field_config ?? null);
         if ((int) $field->id === $teamFieldId) {
             foreach ($table['columns'] as $c) {
                 $values = array_values(array_unique(array_filter(array_map(fn ($r) => trim((string) ($r[$c['id']] ?? '')), $table['rows']), fn ($v) => $v !== '')));
@@ -58,7 +73,7 @@ foreach ($fields as $field) {
             }
         } else {
             $choiceFields[] = ['id' => (int) $field->id, 'label' => $field->label, 'multi' => false,
-                'options' => array_map(fn ($r) => \Joomla\Component\Regforms\Site\Service\MultiColumn::shown($table, $r), $table['rows'])];
+                'options' => array_map(fn ($r) => MultiColumn::shown($table, $r), $table['rows'])];
         }
         continue;
     }
@@ -68,46 +83,43 @@ foreach ($fields as $field) {
             'options' => array_map('strval', is_array($options) ? $options : [])];
     }
 }
-$slug = $this->slug;
-$siteRoot = $this->siteRoot;
 $tournamentId = $this->tournamentId;
-// Entries of a hidden tournament cannot be deleted (TournamentLock): no Delete buttons
-$canDelete = Factory::getApplication()->getIdentity()->authorise('core.delete', 'com_regforms')
-    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
 
-// CSV import: Create and Edit, and not in a hidden tournament (the controller checks both again)
-$user = Factory::getApplication()->getIdentity();
-$canImport = $user->authorise('core.create', 'com_regforms') && $user->authorise('core.edit', 'com_regforms')
-    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
-// Reminders (U8): Edit, and not in a hidden tournament (the controller checks both again)
-$canRemind = $user->authorise('core.edit', 'com_regforms')
-    && $this->tournament->status !== \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
-// Failed and bounced emails of the entry or one below it (EmailState::flag); the title lists every address
-$emailChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-' . $flag['tone'] . ' regforms-email-flag" title="'
-    . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($flag['label'], ENT_QUOTES, 'UTF-8') . '</span>';
-// Schedule conflicts (U10) of the entry or one below it; the title lists them
-$conflictChip = fn (?array $flag) => $flag === null ? '' : ($flag['accepted']
-    ? '<span class="badge rf-chip rf-pending regforms-conflict" data-conflict="accepted" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Conflict accepted</span>'
-    : '<span class="badge rf-chip rf-error regforms-conflict" data-conflict="refused" title="' . htmlspecialchars(implode("\n", $flag['lines']), ENT_QUOTES, 'UTF-8') . '">Schedule conflict</span>');
-// Block-event clashes (N8) stored before the refusal, of the entry or one below it; the title lists them
-$clashChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-error regforms-block-clash" title="'
-    . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Block clash</span>';
-// Edited by the family (N40): a label, not a problem; the title gives the last edit
-// A stored pick that breaks the pair rule (Phase 13a): a warning for the director; the title lists them
-$pairChip = fn (?array $lines) => $lines === null ? '' : '<span class="badge rf-chip rf-pending regforms-pair-rule" title="'
-    . htmlspecialchars(implode("\n", $lines), ENT_QUOTES, 'UTF-8') . '">Pair rule</span>';
-$editedChip = fn (?array $flag) => $flag === null ? '' : '<span class="badge rf-chip rf-tag regforms-edited" title="'
-    . htmlspecialchars($flag['title'], ENT_QUOTES, 'UTF-8') . '">Edited</span>';
+// The entry's chips (under its ID): Test, emails, conflicts, block clashes, pair rule, Edited; the title says why
+$chip = fn (string $class, string $text, string $title, string $extra = '') => '<span class="badge rf-chip ' . $class . '"' . $extra . ' title="' . $e($title) . '">' . $e($text) . '</span>';
+$chips = function (array $sub) use ($chip): string {
+    $out = $sub['isTest'] ? $chip('rf-pending regforms-test-badge', Text::_('COM_REGFORMS_SUBMISSIONS_TEST'), Text::_('COM_REGFORMS_SUBMISSIONS_TEST_TITLE')) : '';
+    if ($f = $sub['emailFlag']) {
+        $out .= $chip('rf-' . $f['tone'] . ' regforms-email-flag', $f['label'], $f['title']);
+    }
+    if ($f = $sub['scheduleConflict']) {
+        $out .= $f['accepted']
+            ? $chip('rf-pending regforms-conflict', Text::_('COM_REGFORMS_PROBLEM_KIND_CONFLICT_ACCEPTED'), implode("\n", $f['lines']), ' data-conflict="accepted"')
+            : $chip('rf-error regforms-conflict', Text::_('COM_REGFORMS_PROBLEM_KIND_CONFLICT'), implode("\n", $f['lines']), ' data-conflict="refused"');
+    }
+    if ($sub['blockClash']) {
+        $out .= $chip('rf-error regforms-block-clash', Text::_('COM_REGFORMS_PROBLEM_KIND_BLOCK_CLASH'), implode("\n", $sub['blockClash']));
+    }
+    if ($sub['pairRule']) {
+        $out .= $chip('rf-pending regforms-pair-rule', Text::_('COM_REGFORMS_PROBLEM_KIND_PAIR_RULE'), implode("\n", $sub['pairRule']));
+    }
+    if ($f = $sub['edited']) {
+        $out .= $chip('rf-tag regforms-edited', Text::_('COM_REGFORMS_SUBMISSIONS_EDITED'), $f['title']);
+    }
+
+    return $out;
+};
 $hasEdited = (bool) array_filter($submissions, fn ($s) => $s['edited'] !== null);
+
 // Problems (N36): per division row, from the data its chips carry
 $teamCount = array_count_values(array_map(fn ($r) => (string) $r['team'], array_filter($rows, fn ($r) => $r['entry'] !== null && $r['team'] !== null)));
 $problems = [];
-foreach ($rows as $i => $row) {
+foreach ($rows as $row) {
     $sub = $row['entry'] !== null ? $submissions[$row['entry']] : null;
-    $list = \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::of($sub, $row['status'], (string) $row['team'], $teamCount[(string) $row['team']] ?? 0);
+    $list = SubmissionProblems::of($sub, $row['status'], (string) $row['team'], $teamCount[(string) $row['team']] ?? 0);
     if ($list && $sub !== null) {
-        $first = $fields ? (string) ($sub['values'][$fields[array_key_first($fields)]->label] ?? '') : '';
-        $problems[$sub['id']] = ['entry' => $hasTeams ? (string) $row['team'] : ($first !== '' ? $first : 'Entry ' . $sub['id']), 'list' => $list];
+        $first = $idField ? (string) ($sub['values'][$idField->label] ?? '') : '';
+        $problems[$sub['id']] = ['entry' => $hasTeams ? (string) $row['team'] : ($first !== '' ? $first : Text::sprintf('COM_REGFORMS_SUBMISSIONS_ENTRY_N', $sub['id'])), 'list' => $list];
     }
 }
 $problemKinds = [];
@@ -116,41 +128,41 @@ foreach ($problems as $p) {
         $problemKinds[$item['kind']] = ($problemKinds[$item['kind']] ?? 0) + 1;
     }
 }
-$emailsButton = fn (int $id, int $count) => $count > 0
-    ? '<button type="button" class="btn btn-sm rf-btn rf-icon-btn emails-btn" data-submission-id="' . $id . '" title="Emails (' . $count . ')" aria-label="Emails (' . $count . ')"><span class="icon-envelope" aria-hidden="true"></span></button>'
-    : '';
 
 $jsConfig = [
     'token' => Session::getFormToken(),
-    'siteRoot' => $siteRoot,
-    'slug' => $slug,
+    'siteRoot' => $this->siteRoot,
+    'slug' => $this->slug,
     'tournamentId' => $tournamentId,
     'formTree' => $this->formTree,
-    'canDelete' => $canDelete,
+    'canDelete' => $this->canDelete,
     'choiceFields' => $choiceFields,
+    // a division entry's problems in the side panel are those of its row
+    'problems' => array_map(fn ($p) => $p['list'], $problems),
 ];
-$testBadge = '<span class="badge rf-chip rf-pending regforms-test-badge" title="Test entry: made while the tournament was a draft">Test</span>';
-// Table layout (N37): a header's text wraps within its column kind's width, 3 lines at most (full text in the title)
+// Header: its text wraps within its column kind's width, 3 lines at most (full text in the title) (N37)
 $th = fn (string $text, string $kind, string $attrs = '') => '<th scope="col" class="rf-col-' . $kind . '"' . $attrs . '><span class="rf-th-text" title="'
-    . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</span></th>';
-// An answer: 2 lines at most; a cut one opens the row's Answers at it (admin-submissions.js)
-$answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</div></td>';
+    . $e($text) . '">' . $e($text) . '</span></th>';
+// An answer: 2 lines at most; a cut one opens the entry in the side panel at that answer (admin-submissions.js)
+$answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">' . $e($text) . '</div></td>';
+// The ID cell: the open button (none on a team without an entry), the ID, (on a card) the next answer, the chips
+$idCell = function (string $value, ?array $sub, string $sort, string $second = '') use ($e, $idLabel, $chips): string {
+    $open = $sub === null ? '<span class="rf-open-spacer" aria-hidden="true"></span>'
+        : '<button type="button" class="btn btn-sm rf-btn rf-icon-btn rf-open-entry" aria-controls="entryPanel" aria-expanded="false" title="'
+            . $e(Text::_('COM_REGFORMS_SUBMISSIONS_OPEN')) . '" aria-label="' . $e(Text::sprintf('COM_REGFORMS_SUBMISSIONS_OPEN_ENTRY', $idLabel, $value)) . '">'
+            . '<span class="icon-chevron-right" aria-hidden="true"></span></button>';
+
+    return '<th scope="row" class="rf-col-id" data-sort="' . $e($sort) . '"><div class="rf-entry-cell">' . $open . '<div class="rf-entry-main">'
+        . '<div class="rf-entry-id">' . ($value !== '' ? $e($value) : '<span class="text-muted">&mdash;</span>') . '</div>'
+        . ($second !== '' ? '<div class="rf-card-only">' . $e($second) . '</div>' : '')
+        . ($sub !== null ? '<div class="rf-chips">' . $chips($sub) . '</div>' : '') . '</div></div></th>';
+};
+$n = fn (int $v) => number_format($v);
 ?>
 
 <div class="row submissions-hierarchy-wrap">
     <div class="col-md-12 submissions-hierarchy-wrap">
         <div id="j-main-container" class="j-main-container submissions-hierarchy">
-
-            <div class="mb-3 d-flex justify-content-end gap-2">
-                <?php if ($canImport) : ?>
-                    <button type="button" class="btn btn-sm rf-btn" id="btnImportCsv">
-                        <span class="icon-upload" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_IMPORT_ENTRIES'); ?>
-                    </button>
-                <?php endif; ?>
-                <button type="button" class="btn btn-sm btn-primary" id="btnExportCsv">
-                    <span class="icon-download" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES'); ?>
-                </button>
-            </div>
 
             <?php if (count($this->divisionForms) > 1) : ?>
                 <ul class="nav nav-tabs mb-3" id="divisionTabs">
@@ -176,7 +188,6 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 
             <?php if ($stats !== null) : ?>
                 <?php
-                $n = fn (int $v) => number_format($v);
                 // Stats leave test entries out outside a draft: so do the rows a stat button shows
                 $notTest = (!$countTests && $hasTestEntries) ? '&test=hide' : '';
                 $filterBtn = fn (string $filter, string $label) => '<button type="button" class="btn btn-sm rf-btn stat-filter-btn" data-filter="'
@@ -186,36 +197,39 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                     <?php if ($hasTeams) : ?>
                         <?php $t = $stats['teams']; ?>
                         <div class="rf-stat rf-panel">
-                            <div class="rf-stat-label">Teams registered</div>
-                            <div class="rf-stat-value"><?php echo $n($t['registered']); ?> <span class="rf-stat-of">of <?php echo $n($t['expected']); ?></span></div>
+                            <div class="rf-stat-label"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_TEAMS_REGISTERED'); ?></div>
+                            <div class="rf-stat-value"><?php echo $n($t['registered']); ?> <span class="rf-stat-of"><?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_OF_N', $n($t['expected'])); ?></span></div>
                             <div class="rf-stat-actions">
-                                <?php if ($t['expected'] > $t['registered']) echo $filterBtn('status=not_registered' . $notTest, 'Not registered (' . $n($t['expected'] - $t['registered']) . ')'); ?>
-                                <?php if ($t['duplicates']) echo $filterBtn('status=duplicate' . $notTest, 'Duplicates (' . $n($t['duplicates']) . ')'); ?>
-                                <?php if ($t['notOnList']) echo $filterBtn('status=not_on_list' . $notTest, 'Not on the list (' . $n($t['notOnList']) . ')'); ?>
+                                <?php if ($t['expected'] > $t['registered']) echo $filterBtn('status=not_registered' . $notTest, Text::sprintf('COM_REGFORMS_SUBMISSIONS_BTN_NOT_REGISTERED', $n($t['expected'] - $t['registered']))); ?>
+                                <?php if ($t['duplicates']) echo $filterBtn('status=duplicate' . $notTest, Text::sprintf('COM_REGFORMS_SUBMISSIONS_BTN_DUPLICATES', $n($t['duplicates']))); ?>
+                                <?php if ($t['notOnList']) echo $filterBtn('status=not_on_list' . $notTest, Text::sprintf('COM_REGFORMS_SUBMISSIONS_BTN_NOT_ON_LIST', $n($t['notOnList']))); ?>
                             </div>
                         </div>
                     <?php else : ?>
                         <div class="rf-stat rf-panel">
-                            <div class="rf-stat-label">Entries</div>
+                            <div class="rf-stat-label"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_ENTRIES'); ?></div>
                             <div class="rf-stat-value"><?php echo $n($stats['entries']); ?></div>
                             <?php if (!$team) : ?>
-                                <div class="rf-stat-note">Set a team field in the <a href="<?php echo Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId); ?>">form’s settings</a> to see which teams have not registered.</div>
+                                <div class="rf-stat-note"><?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_SET_TEAM_FIELD',
+                                    '<a href="' . Route::_('index.php?option=com_regforms&task=formdefinition.edit&id=' . (int) $this->divisionFormId) . '">'
+                                    . $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_FORM_SETTINGS')) . '</a>'); ?></div>
                             <?php endif; ?>
                         </div>
                     <?php endif; ?>
                     <?php foreach ($stats['linked'] as $l) : ?>
                         <div class="rf-stat rf-panel" data-linked-form="<?php echo (int) $l['id']; ?>">
                             <div class="rf-stat-label"><?php echo $this->escape($l['title']); ?></div>
-                            <div class="rf-stat-value"><?php echo $n($l['done']); ?> <span class="rf-stat-of">of <?php echo $n($l['expected']); ?> submitted</span></div>
-                            <?php if ($hasTeams && !$l['single']) : ?>
-                                <div class="rf-stat-note">Teams with all submitted: <strong><?php echo $n($l['complete']); ?></strong> of <?php echo $n($l['withExpected']); ?></div>
+                            <div class="rf-stat-value"><?php echo $n($l['done']); ?> <span class="rf-stat-of"><?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_OF_N_SUBMITTED', $n($l['expected'])); ?></span></div>
+                            <?php if (!$l['single']) : ?>
+                                <div class="rf-stat-note"><?php echo Text::sprintf($hasTeams ? 'COM_REGFORMS_SUBMISSIONS_ALL_SUBMITTED_TEAMS' : 'COM_REGFORMS_SUBMISSIONS_ALL_SUBMITTED_ENTRIES',
+                                    '<strong>' . $n($l['complete']) . '</strong>', $n($l['withExpected'])); ?></div>
                             <?php endif; ?>
                             <div class="rf-stat-actions">
                                 <?php if ($l['complete'] < $l['withExpected']) echo $filterBtn('linked-' . (int) $l['id'] . '=missing' . $notTest,
-                                    ($l['single'] ? 'Missing' : ($hasTeams ? 'Teams missing some' : 'Entries missing some')) . ' (' . $n($l['withExpected'] - $l['complete']) . ')'); ?>
-                                <?php if ($canRemind && $l['done'] < $l['expected']) : ?>
+                                    Text::sprintf($l['single'] ? 'COM_REGFORMS_SUBMISSIONS_BTN_NOT_SUBMITTED' : 'COM_REGFORMS_SUBMISSIONS_BTN_NOT_ALL_SUBMITTED', $n($l['withExpected'] - $l['complete']))); ?>
+                                <?php if ($this->canRemind && $l['done'] < $l['expected']) : ?>
                                     <a class="btn btn-sm rf-btn send-reminders-btn" href="<?php echo Route::_('index.php?option=com_regforms&view=reminders&tournament_id=' . (int) $tournamentId . '&linked_form_id=' . (int) $l['id']); ?>">
-                                        <span class="icon-envelope" aria-hidden="true"></span> Send reminders
+                                        <span class="icon-envelope" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_SEND_REMINDERS'); ?>
                                     </a>
                                 <?php endif; ?>
                             </div>
@@ -226,20 +240,19 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                     // bounced, the tournament's own addresses that bounced, and the bounce check
                     $emails = $stats['emails'];
                     $bounces = $this->bounces;
-                    $hidden = $this->tournament->status === \Joomla\Component\Regforms\Site\Service\TournamentStatus::HIDDEN;
                     $last = $bounces['last'];
-                    $at = fn (?string $utc) => $utc ? HTMLHelper::_('date', $utc, 'j M Y, H:i') : '';
+                    $at = fn (?string $utc) => SubmissionsModel::dateTime($utc);
                     ?>
                     <?php if ($emails['rows'] || $emails['tournament'] || $bounces['enabled']) : ?>
                         <div class="rf-stat rf-panel" id="emailProblemsStat">
-                            <div class="rf-stat-label">Failures and bounces</div>
-                            <div class="rf-stat-value"><?php echo $n($emails['entries']); ?> <span class="rf-stat-of"><?php echo $emails['entries'] === 1 ? 'entry' : 'entries'; ?></span></div>
+                            <div class="rf-stat-label"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_FAILURES_BOUNCES'); ?></div>
+                            <div class="rf-stat-value"><?php echo $n($emails['entries']); ?> <span class="rf-stat-of"><?php echo Text::plural('COM_REGFORMS_SUBMISSIONS_N_ENTRIES_WORD', $emails['entries']); ?></span></div>
                             <?php if ($emails['entries']) : ?>
-                                <div class="rf-stat-note">Not delivered, and nothing has got through to that address since: see the entry’s envelope button.</div>
+                                <div class="rf-stat-note"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_NOT_DELIVERED_NOTE'); ?></div>
                             <?php endif; ?>
                             <?php if ($emails['tournament']) : ?>
                                 <div class="rf-stat-note" id="tournamentBounces">
-                                    The tournament’s own addresses that bounced (a template’s fixed address or the BCC list):
+                                    <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_TOURNAMENT_BOUNCES'); ?>
                                     <ul class="rf-stat-list">
                                         <?php foreach ($emails['tournament'] as $b) : ?>
                                             <li><strong><?php echo $this->escape($b['address']); ?></strong> · <?php echo $this->escape($at($b['when'])); ?><?php if ($b['reason'] !== '') : ?> · <?php echo $this->escape($b['reason']); ?><?php endif; ?></li>
@@ -249,29 +262,30 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                             <?php endif; ?>
                             <div class="rf-stat-note" id="bounceCheckState">
                                 <?php if (!$bounces['enabled']) : ?>
-                                    Bounces are not read: switch it on in <a href="<?php echo Route::_('index.php?option=com_config&view=component&component=com_regforms'); ?>">Options → Bounce Mailbox</a>.
-                                <?php elseif ($hidden) : ?>
-                                    This tournament is hidden: bounces of its emails are not read.
+                                    <?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_BOUNCES_OFF', '<a href="' . Route::_('index.php?option=com_config&view=component&component=com_regforms') . '">'
+                                        . $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_BOUNCE_OPTIONS')) . '</a>'); ?>
+                                <?php elseif ($this->tournament->status === TournamentStatus::HIDDEN) : ?>
+                                    <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_BOUNCES_HIDDEN'); ?>
                                 <?php elseif (!$last || !$last->last_run) : ?>
-                                    The bounce mailbox has not been read yet.
+                                    <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_BOUNCES_NOT_READ'); ?>
                                 <?php elseif ($last->last_error !== null) : ?>
                                     <span class="rf-text-error"><?php echo $this->escape(Text::sprintf('COM_REGFORMS_SUBMISSIONS_BOUNCE_FAILED', $at($last->last_run), $last->last_error)); ?></span>
                                 <?php else : ?>
-                                    Bounces last read <?php echo $this->escape($at($last->last_ok)); ?>.
+                                    <?php echo $this->escape(Text::sprintf('COM_REGFORMS_SUBMISSIONS_BOUNCES_LAST_READ', $at($last->last_ok))); ?>
                                 <?php endif; ?>
                             </div>
                             <div class="rf-stat-actions">
-                                <?php foreach (['failed' => 'Failed', 'bounced' => 'Bounced', 'not-notified' => 'Not notified', 'notified' => 'Notified'] as $key => $label) : ?>
-                                    <?php if ($emails['byFilter'][$key]) echo $filterBtn('email=' . $key, $label . ' (' . $n($emails['byFilter'][$key]) . ')'); ?>
+                                <?php foreach (['failed' => 'FAILED', 'bounced' => 'BOUNCED', 'not-notified' => 'NOT_NOTIFIED', 'notified' => 'NOTIFIED'] as $key => $label) : ?>
+                                    <?php if ($emails['byFilter'][$key]) echo $filterBtn('email=' . $key, Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_' . $label) . ' (' . $n($emails['byFilter'][$key]) . ')'); ?>
                                 <?php endforeach; ?>
-                                <?php if ($bounces['enabled'] && $canRemind) : ?>
+                                <?php if ($bounces['enabled'] && $this->canRemind) : ?>
                                     <form method="post" action="<?php echo Route::_('index.php?option=com_regforms'); ?>" id="checkBouncesForm">
                                         <input type="hidden" name="task" value="submissions.checkBounces">
                                         <input type="hidden" name="tournament_id" value="<?php echo (int) $tournamentId; ?>">
                                         <input type="hidden" name="root_form_id" value="<?php echo (int) $this->divisionFormId; ?>">
                                         <?php echo HTMLHelper::_('form.token'); ?>
-                                        <button type="submit" class="btn btn-sm rf-btn" id="checkBouncesBtn" title="Read the bounce mailbox now (it is also read by the cron URL)">
-                                            <span class="icon-refresh" aria-hidden="true"></span> Check now
+                                        <button type="submit" class="btn btn-sm rf-btn" id="checkBouncesBtn" title="<?php echo $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_CHECK_NOW_TITLE')); ?>">
+                                            <span class="icon-refresh" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_CHECK_NOW'); ?>
                                         </button>
                                     </form>
                                 <?php endif; ?>
@@ -280,17 +294,17 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                     <?php endif; ?>
                     <?php if ($problems) : ?>
                         <div class="rf-stat rf-panel" id="problemsStat">
-                            <div class="rf-stat-label">Problems</div>
-                            <div class="rf-stat-value"><?php echo $n(count($problems)); ?> <span class="rf-stat-of"><?php echo count($problems) === 1 ? 'entry' : 'entries'; ?></span></div>
-                            <div class="rf-stat-note"><?php echo $this->escape(implode(' · ', array_map(fn ($k, $c) => \Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::label($k) . ' ' . $c, array_keys($problemKinds), $problemKinds))); ?></div>
+                            <div class="rf-stat-label"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_PROBLEMS'); ?></div>
+                            <div class="rf-stat-value"><?php echo $n(count($problems)); ?> <span class="rf-stat-of"><?php echo Text::plural('COM_REGFORMS_SUBMISSIONS_N_ENTRIES_WORD', count($problems)); ?></span></div>
+                            <div class="rf-stat-note"><?php echo $this->escape(implode(' · ', array_map(fn ($k, $c) => SubmissionProblems::label($k) . ' ' . $c, array_keys($problemKinds), $problemKinds))); ?></div>
                             <div class="rf-stat-actions">
-                                <?php echo $filterBtn('problem=any', 'Show only these (' . $n(count($problems)) . ')'); ?>
+                                <?php echo $filterBtn('problem=any', Text::sprintf('COM_REGFORMS_SUBMISSIONS_SHOW_ONLY_THESE', $n(count($problems)))); ?>
                             </div>
                         </div>
                     <?php endif; ?>
                 </div>
                 <?php if (!$countTests && $hasTestEntries) : ?>
-                    <p class="small text-muted" id="testEntriesNote">Test entries (made while the tournament was a draft) are not counted.</p>
+                    <p class="small text-muted" id="testEntriesNote"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_TEST_NOT_COUNTED'); ?></p>
                 <?php endif; ?>
             <?php endif; ?>
 
@@ -301,14 +315,14 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
             <?php else : ?>
               <?php if ($problems) : ?>
                 <details class="rf-problems mb-3" id="problemsPanel">
-                    <summary class="fw-semibold mb-2">Problems (<?php echo count($problems); ?> <?php echo count($problems) === 1 ? 'entry' : 'entries'; ?>)</summary>
+                    <summary class="fw-semibold mb-2"><?php echo Text::sprintf('COM_REGFORMS_SUBMISSIONS_PROBLEMS_N', count($problems), Text::plural('COM_REGFORMS_SUBMISSIONS_N_ENTRIES_WORD', count($problems))); ?></summary>
                     <table class="table table-sm rf-rows-middle mb-0" id="problemsTable">
                         <thead>
                             <tr>
-                                <th scope="col"><?php echo $hasTeams ? $this->escape($team['label']) : 'Entry'; ?></th>
-                                <th scope="col">Problem</th>
-                                <th scope="col">Details</th>
-                                <th scope="col"><span class="visually-hidden">Show</span></th>
+                                <th scope="col"><?php echo $this->escape($idLabel); ?></th>
+                                <th scope="col"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_PROBLEM'); ?></th>
+                                <th scope="col"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_DETAILS'); ?></th>
+                                <th scope="col"><span class="visually-hidden"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_SHOW'); ?></span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -319,7 +333,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                                         <td><span class="badge rf-chip <?php echo $item['class']; ?>"><?php echo $this->escape($item['label']); ?></span></td>
                                         <td class="rf-problem-text"><?php echo $this->escape($item['text']); ?></td>
                                         <td>
-                                            <button type="button" class="btn btn-sm rf-btn rf-icon-btn problem-jump" data-submission-id="<?php echo (int) $id; ?>" title="Show the entry in the table" aria-label="Show <?php echo $this->escape($p['entry']); ?> in the table">
+                                            <button type="button" class="btn btn-sm rf-btn rf-icon-btn problem-jump" data-submission-id="<?php echo (int) $id; ?>" title="<?php echo $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_SHOW_IN_TABLE')); ?>" aria-label="<?php echo $this->escape(Text::sprintf('COM_REGFORMS_SUBMISSIONS_SHOW_X_IN_TABLE', $p['entry'])); ?>">
                                                 <span class="icon-arrow-down" aria-hidden="true"></span>
                                             </button>
                                         </td>
@@ -330,196 +344,137 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
                     </table>
                 </details>
               <?php endif; ?>
-              <div class="rf-filter-bar d-flex flex-wrap align-items-end gap-2 mb-2" id="submissionFilters">
-                <div>
-                    <label class="form-label small mb-0" for="filterSearch">Search</label>
-                    <input type="search" class="form-control form-control-sm" id="filterSearch" data-filter-key="q">
+              <?php
+              $sel = fn (string $id, string $key, string $label, array $options, string $extra = '') => '<div><label class="form-label small mb-0" for="' . $id . '">' . $e($label) . '</label>'
+                  . '<select class="form-select form-select-sm" id="' . $id . '" data-filter-key="' . $e($key) . '"' . $extra . '>'
+                  . implode('', array_map(fn ($v, $t) => '<option value="' . $e((string) $v) . '">' . $e($t) . '</option>', array_keys($options), $options)) . '</select></div>';
+              $any = Text::_('COM_REGFORMS_SUBMISSIONS_ANY');
+              ?>
+              <div id="submissionFilters" class="mb-2">
+                <div class="rf-filter-bar d-flex flex-wrap align-items-end gap-2">
+                    <div class="rf-filter-search">
+                        <label class="form-label small mb-0" for="filterSearch"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_SEARCH'); ?></label>
+                        <input type="search" class="form-control form-control-sm" id="filterSearch" data-filter-key="q">
+                    </div>
+                    <?php if ($hasTeams) : ?>
+                        <?php echo $sel('filterStatus', 'status', Text::_('COM_REGFORMS_SUBMISSIONS_COL_STATUS'), ['' => $any] + array_map(fn ($i) => Text::_($i[0]), $statusInfo)); ?>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-sm rf-btn" id="filterMore" aria-expanded="false" aria-controls="filterMorePanel">
+                        <span class="icon-filter" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_MORE_FILTERS'); ?>
+                        <span class="badge rf-chip rf-tag ms-1" id="filterMoreCount" hidden></span>
+                    </button>
+                    <button type="button" class="btn btn-sm rf-btn" id="filterClear"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_CLEAR_FILTERS'); ?></button>
+                    <span class="small text-muted ms-auto rf-filter-count" id="filterCount" aria-live="polite"></span>
                 </div>
-                <?php if ($hasTeams) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterStatus">Status</label>
-                        <select class="form-select form-select-sm" id="filterStatus" data-filter-key="status">
-                            <option value="">Any</option>
-                            <?php foreach ($statusInfo as $key => [$label]) : ?>
-                                <option value="<?php echo $key; ?>"><?php echo $label; ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <?php foreach ($linkedForms as $l) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterLinked<?php echo (int) $l['id']; ?>"><?php echo $this->escape($l['title']); ?></label>
-                        <select class="form-select form-select-sm" id="filterLinked<?php echo (int) $l['id']; ?>" data-filter-key="linked-<?php echo (int) $l['id']; ?>">
-                            <option value="">Any</option>
-                            <option value="done"><?php echo $l['single'] ? 'Submitted' : 'All submitted'; ?></option>
-                            <option value="missing"><?php echo $l['single'] ? 'Missing' : 'Some missing'; ?></option>
-                        </select>
-                    </div>
-                <?php endforeach; ?>
-                <?php if ($choiceFields) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterQuestion">Answer</label>
-                        <div class="d-flex gap-1">
-                            <select class="form-select form-select-sm" id="filterQuestion" data-filter-key="field">
-                                <option value="">Any question</option>
-                                <?php foreach ($choiceFields as $cf) : ?>
-                                    <option value="<?php echo $this->escape((string) $cf['id']); ?>"><?php echo $this->escape($cf['label']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <select class="form-select form-select-sm" id="filterAnswer" data-filter-key="answer" aria-label="Answer" disabled>
-                                <option value="">Any answer</option>
-                            </select>
+                <div class="rf-filter-panel rf-panel mt-2" id="filterMorePanel" hidden>
+                    <?php foreach ($linkedForms as $l) : ?>
+                        <?php echo $sel('filterLinked' . (int) $l['id'], 'linked-' . (int) $l['id'], $l['title'], ['' => $any,
+                            'done' => Text::_($l['single'] ? 'COM_REGFORMS_SUBMISSIONS_SUBMITTED' : 'COM_REGFORMS_SUBMISSIONS_ALL_SUBMITTED'),
+                            'missing' => Text::_($l['single'] ? 'COM_REGFORMS_SUBMISSIONS_NOT_SUBMITTED' : 'COM_REGFORMS_SUBMISSIONS_NOT_ALL_SUBMITTED')]); ?>
+                    <?php endforeach; ?>
+                    <?php if ($choiceFields) : ?>
+                        <div class="rf-filter-answer">
+                            <label class="form-label small mb-0" for="filterQuestion"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_ANSWER'); ?></label>
+                            <div class="d-flex gap-1">
+                                <select class="form-select form-select-sm" id="filterQuestion" data-filter-key="field">
+                                    <option value=""><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_ANY_QUESTION'); ?></option>
+                                    <?php foreach ($choiceFields as $cf) : ?>
+                                        <option value="<?php echo $this->escape((string) $cf['id']); ?>"><?php echo $this->escape($cf['label']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <select class="form-select form-select-sm" id="filterAnswer" data-filter-key="answer" aria-label="<?php echo $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_ANSWER')); ?>" disabled>
+                                    <option value=""><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_ANY_ANSWER'); ?></option>
+                                </select>
+                            </div>
                         </div>
+                    <?php endif; ?>
+                    <?php if (!empty($stats['emails']['rows'])) : ?>
+                        <?php echo $sel('filterEmail', 'email', Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS'), ['' => $any, 'failed' => Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_FAILED'),
+                            'bounced' => Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_BOUNCED'), 'not-notified' => Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_NOT_NOTIFIED'),
+                            'notified' => Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_NOTIFIED')]); ?>
+                    <?php endif; ?>
+                    <?php if ($problems) : ?>
+                        <?php
+                        $kinds = ['' => $any, 'any' => Text::sprintf('COM_REGFORMS_SUBMISSIONS_ANY_PROBLEM', count($problems))];
+                        foreach (array_keys(SubmissionProblems::KINDS) as $kind) {
+                            if (!empty($problemKinds[$kind])) {
+                                $kinds[$kind] = SubmissionProblems::label($kind) . ' (' . (int) $problemKinds[$kind] . ')';
+                            }
+                        }
+                        echo $sel('filterProblem', 'problem', Text::_('COM_REGFORMS_SUBMISSIONS_PROBLEM'), $kinds);
+                        ?>
+                    <?php endif; ?>
+                    <?php if ($hasEdited) : ?>
+                        <?php echo $sel('filterEdited', 'edited', Text::_('COM_REGFORMS_SUBMISSIONS_EDITED'), ['' => $any, 'yes' => Text::_('COM_REGFORMS_SUBMISSIONS_EDITED_YES'),
+                            'no' => Text::_('COM_REGFORMS_SUBMISSIONS_EDITED_NO')], ' title="' . $e(Text::_('COM_REGFORMS_SUBMISSIONS_EDITED_HELP')) . '"'); ?>
+                    <?php endif; ?>
+                    <?php if ($hasTestEntries) : ?>
+                        <?php echo $sel('filterTest', 'test', Text::_('COM_REGFORMS_SUBMISSIONS_TEST_ENTRIES'), ['' => Text::_('COM_REGFORMS_SUBMISSIONS_TEST_SHOW'),
+                            'hide' => Text::_('COM_REGFORMS_SUBMISSIONS_TEST_HIDE'), 'only' => Text::_('COM_REGFORMS_SUBMISSIONS_TEST_ONLY')]); ?>
+                    <?php endif; ?>
+                    <div class="rf-sort-by">
+                        <label class="form-label small mb-0" for="sortBy"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_SORT_BY'); ?></label>
+                        <select class="form-select form-select-sm" id="sortBy"></select>
                     </div>
-                <?php endif; ?>
-                <?php if (!empty($stats['emails']['rows'])) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterEmail">Emails</label>
-                        <select class="form-select form-select-sm" id="filterEmail" data-filter-key="email">
-                            <option value="">Any</option>
-                            <option value="failed">Failed</option>
-                            <option value="bounced">Bounced</option>
-                            <option value="not-notified">Not notified</option>
-                            <option value="notified">Notified</option>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <?php if ($problems) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterProblem">Problem</label>
-                        <select class="form-select form-select-sm" id="filterProblem" data-filter-key="problem">
-                            <option value="">Any</option>
-                            <option value="any">Any problem (<?php echo count($problems); ?>)</option>
-                            <?php foreach (array_keys(\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::KINDS) as $kind) : ?>
-                                <?php if (!empty($problemKinds[$kind])) : ?>
-                                    <option value="<?php echo $kind; ?>"><?php echo $this->escape(\Joomla\Component\Regforms\Administrator\Service\SubmissionProblems::label($kind)); ?> (<?php echo (int) $problemKinds[$kind]; ?>)</option>
-                                <?php endif; ?>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <?php if ($hasEdited) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterEdited">Edited</label>
-                        <select class="form-select form-select-sm" id="filterEdited" data-filter-key="edited" title="Changed by the family through the public form after it was submitted">
-                            <option value="">Any</option>
-                            <option value="yes">Edited by the family</option>
-                            <option value="no">Not edited</option>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <?php if ($hasTestEntries) : ?>
-                    <div>
-                        <label class="form-label small mb-0" for="filterTest">Test entries</label>
-                        <select class="form-select form-select-sm" id="filterTest" data-filter-key="test">
-                            <option value="">Show</option>
-                            <option value="hide">Hide</option>
-                            <option value="only">Only</option>
-                        </select>
-                    </div>
-                <?php endif; ?>
-                <button type="button" class="btn btn-sm rf-btn" id="filterClear">Clear filters</button>
-                <span class="small text-muted ms-auto" id="filterCount" aria-live="polite"></span>
+                </div>
               </div>
-              <div class="table-responsive">
-                <table class="table table-striped rf-rows-middle" id="divisionSubmissionsTable">
+              <div class="rf-sub-box">
+                <table class="table rf-rows-middle" id="divisionSubmissionsTable">
                     <thead>
                         <tr>
-                            <th class="w-1"><span class="visually-hidden">Expand</span></th>
-                            <?php echo $th('Flags', 'chip', ' data-col-key="flags"'); ?>
-                            <?php if ($hasTeams) : ?>
-                                <?php echo $th('Status', 'chip', ' data-col-key="status"'); ?>
-                            <?php endif; ?>
-                            <?php foreach ($teamColumns ?? [] as $c) : ?>
+                            <?php
+                            // The ID column also answers to its question's filter key (the Answer filter)
+                            $idAlias = $keyColumn ? 'field-' . $teamFieldId . '-c' . (int) $keyColumn['id'] : ($hasTeams ? 'field-' . $teamFieldId : ($idField ? 'field-' . (int) $idField->id : ''));
+                            echo $th($idLabel, 'id', ' data-col-key="id" data-col-alias="' . $idAlias . '"');
+                            ?>
+                            <?php foreach ($otherTeamColumns as $c) : ?>
                                 <?php echo $th($c['label'], 'answer', ' data-col-key="field-' . $teamFieldId . '-c' . (int) $c['id'] . '"'); ?>
                             <?php endforeach; ?>
+                            <?php if ($hasTeams) : ?>
+                                <?php echo $th(Text::_('COM_REGFORMS_SUBMISSIONS_COL_STATUS'), 'chip', ' data-col-key="status"'); ?>
+                            <?php endif; ?>
                             <?php foreach ($linkedForms as $l) : ?>
                                 <?php echo $th($l['title'], 'chip', ' data-col-key="linked-' . (int) $l['id'] . '"'); ?>
                             <?php endforeach; ?>
                             <?php foreach ($answerFields as $field) : ?>
                                 <?php echo $th($field->label, 'answer', ' data-col-key="field-' . (int) $field->id . '"'); ?>
                             <?php endforeach; ?>
-                            <th scope="col" class="text-center">Sub-forms</th>
-                            <th scope="col">Created</th>
-                            <th scope="col">Modified</th>
-                            <th scope="col" class="text-center">Actions</th>
+                            <?php echo $th(Text::_('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED'), 'date', ' data-col-key="modified"'); ?>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($rows as $row) : ?>
-                            <?php $sub = $row['entry'] !== null ? $submissions[$row['entry']] : null; ?>
-                            <?php if ($sub === null) : ?>
-                                <tr class="submission-row rf-placeholder-row" data-status="<?php echo $row['status']; ?>">
-                                    <td></td>
-                                    <td class="rf-flags"></td>
-                                    <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
-                                    <?php foreach ($teamColumns ?? [] as $c) : ?>
-                                        <?php echo $answerCell((string) ($team['rowCells'][(string) $row['team']][$c['id']] ?? '')); ?>
-                                    <?php endforeach; ?>
-                                    <?php foreach ($linkedForms as $l) : ?>
-                                        <td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>
-                                    <?php endforeach; ?>
-                                    <?php foreach ($answerFields as $field) : ?>
-                                        <?php echo $answerCell($teamColumns === null && (int) $field->id === (int) $team['fieldId'] ? (string) $row['team'] : ''); ?>
-                                    <?php endforeach; ?>
-                                    <td></td><td></td><td></td><td></td>
-                                </tr>
-                                <?php continue; ?>
-                            <?php endif; ?>
-                            <tr class="submission-row" data-submission-id="<?php echo $sub['id']; ?>" data-uuid="<?php echo $this->escape($sub['uuid']); ?>"<?php
-                                echo $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : ''; ?><?php echo $sub['isTest'] ? ' data-test="1"' : ''; ?><?php echo $sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : ''; ?><?php
-                                echo $sub['edited'] ? ' data-edited="1"' : ''; ?><?php
-                                echo isset($problems[$sub['id']]) ? ' data-problems="' . implode(' ', array_unique(array_column($problems[$sub['id']]['list'], 'kind'))) . '"' : ''; ?>>
-                                <td>
-                                    <button type="button" class="btn btn-sm btn-link rf-toggle toggle-expand p-0" title="Expand" aria-expanded="false">
-                                        <span class="icon-chevron-right toggle-icon" aria-hidden="true"></span>
-                                    </button>
-                                </td>
-                                <td class="rf-flags"><?php
-                                    echo $sub['isTest'] ? $testBadge : '';
-                                    echo $emailChip($sub['emailFlag']);
-                                    echo $conflictChip($sub['scheduleConflict']);
-                                    echo $clashChip($sub['blockClash']);
-                                    echo $pairChip($sub['pairRule']);
-                                    echo $editedChip($sub['edited']);
-                                ?></td>
-                                <?php if ($hasTeams) : ?>
-                                    <td data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
-                                <?php endif; ?>
-                                <?php foreach ($teamColumns ?? [] as $c) : ?>
-                                    <?php echo $answerCell((string) ($sub['teamCells'][$c['id']] ?? '')); ?>
+                            <?php
+                            $sub = $row['entry'] !== null ? $submissions[$row['entry']] : null;
+                            $id = $hasTeams ? (string) $row['team'] : ($sub !== null && $idField ? (string) ($sub['values'][$idField->label] ?? '') : '');
+                            $attrs = $row['status'] !== null ? ' data-status="' . $row['status'] . '"' : '';
+                            if ($sub !== null) {
+                                $attrs .= ' data-submission-id="' . (int) $sub['id'] . '" data-uuid="' . $e($sub['uuid']) . '"'
+                                    . ($sub['isTest'] ? ' data-test="1"' : '') . ($sub['emailFlag'] ? ' data-email="' . implode(' ', $sub['emailFlag']['tokens']) . '"' : '')
+                                    . ($sub['edited'] ? ' data-edited="1"' : '')
+                                    . (isset($problems[$sub['id']]) ? ' data-problems="' . implode(' ', array_unique(array_column($problems[$sub['id']]['list'], 'kind'))) . '"' : '');
+                            }
+                            ?>
+                            <tr class="submission-row<?php echo $sub === null ? ' rf-placeholder-row' : ''; ?>"<?php echo $attrs; ?>>
+                                <?php echo $idCell($id, $sub, $id, $sub !== null && $answerFields ? (string) ($sub['values'][$answerFields[0]->label] ?? '') : ''); ?>
+                                <?php foreach ($otherTeamColumns as $c) : ?>
+                                    <?php echo $answerCell((string) (($sub !== null ? $sub['teamCells'] : ($team['rowCells'][(string) $row['team']] ?? []))[$c['id']] ?? '')); ?>
                                 <?php endforeach; ?>
+                                <?php if ($hasTeams) : ?>
+                                    <td class="rf-card-field" data-label="" data-sort="<?php echo $statusInfo[$row['status']][1]; ?>"><?php echo $statusChip($row['status']); ?></td>
+                                <?php endif; ?>
                                 <?php foreach ($linkedForms as $l) : ?>
-                                    <?php echo $linkedCell($l, $sub['linked'][$l['id']] ?? ['done' => 0, 'expected' => 0]); ?>
+                                    <?php echo $sub !== null ? $linkedCell($l, $sub['linked'][$l['id']] ?? ['done' => 0, 'expected' => 0])
+                                        : '<td class="text-center" data-sort="" data-linked-state="none"><span class="text-muted">&mdash;</span></td>'; ?>
                                 <?php endforeach; ?>
                                 <?php foreach ($answerFields as $field) : ?>
-                                    <?php echo $answerCell((string) ($sub['values'][$field->label] ?? '')); ?>
+                                    <?php echo $answerCell($sub !== null ? (string) ($sub['values'][$field->label] ?? '') : ''); ?>
                                 <?php endforeach; ?>
-                                <td class="text-center">
-                                    <?php if ($sub['subFormCount'] > 0) : ?>
-                                        <?php echo (int) $sub['subFormCount']; ?>
-                                    <?php else : ?>
-                                        <span class="text-muted">0</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="small submissions-date" data-sort="<?php echo $this->escape($sub['created']); ?>"><?php echo HTMLHelper::_('date', $sub['created'], Text::_('DATE_FORMAT_LC5')); ?></td>
-                                <td class="small submissions-date" data-sort="<?php echo $this->escape($sub['modified']); ?>"><?php echo HTMLHelper::_('date', $sub['modified'], Text::_('DATE_FORMAT_LC5')); ?></td>
-                                <td class="text-center">
-                                    <a href="<?php echo $this->escape($siteRoot . '/registration/' . urlencode($slug) . '?edit=' . urlencode($sub['uuid'])); ?>"
-                                       target="_blank" class="btn btn-sm rf-btn rf-icon-btn" title="View Summary" aria-label="View Summary"></a>
-                                    <?php if ($sub['historyCount'] > 0) : ?>
-                                        <?php $historyLabel = 'Change history (' . (int) $sub['historyCount'] . ')'; ?>
-                                        <button type="button" class="btn btn-sm rf-btn rf-icon-btn history-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="<?php echo $historyLabel; ?>" aria-label="<?php echo $historyLabel; ?>">
-                                            <span class="icon-clock" aria-hidden="true"></span>
-                                        </button>
-                                    <?php endif; ?>
-                                    <?php echo $emailsButton((int) $sub['id'], (int) $sub['emailCount']); ?>
-                                    <?php if ($canDelete) : ?>
-                                        <button type="button" class="btn btn-sm rf-btn-danger rf-icon-btn delete-entry-btn" data-submission-id="<?php echo (int) $sub['id']; ?>" title="Delete entry" aria-label="Delete entry">
-                                            <span class="icon-trash" aria-hidden="true"></span>
-                                        </button>
-                                    <?php endif; ?>
-                                </td>
+                                <?php if ($sub !== null) : ?>
+                                    <td class="rf-date rf-card-field" data-label="<?php echo $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_COL_MODIFIED')); ?>" data-sort="<?php echo $this->escape($sub['modified']); ?>"><?php echo $this->escape(SubmissionsModel::dateTime($sub['modified'])); ?></td>
+                                <?php else : ?>
+                                    <td class="rf-date" data-sort=""></td>
+                                <?php endif; ?>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -530,30 +485,30 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
     </div>
 </div>
 
-<!-- Values Dialog -->
-<dialog id="valuesDialog" class="regforms-admin-dialog" closedby="any">
-    <div class="dialog-header">
-        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_VALUES_TITLE'); ?></h5>
-        <button type="button" class="btn-close" id="valuesDialogClose" aria-label="Close"></button>
+<!-- The side panel: any entry of any form, below the header and toolbar; the table behind it does not move -->
+<aside id="entryPanel" class="rf-entry-panel" hidden aria-labelledby="entryPanelTitle">
+    <div class="rf-entry-panel-head">
+        <div class="rf-entry-panel-title">
+            <div>
+                <div class="rf-entry-eyebrow" id="entryPanelEyebrow"></div>
+                <h2 id="entryPanelTitle" tabindex="-1"></h2>
+            </div>
+            <button type="button" class="btn-close" id="entryPanelClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
+        </div>
+        <nav class="rf-crumbs-row" aria-label="<?php echo $this->escape(Text::_('COM_REGFORMS_SUBMISSIONS_WHERE')); ?>"><ol class="rf-crumbs" id="entryPanelCrumbs"></ol></nav>
     </div>
-    <div class="dialog-body" id="valuesDialogBody">
-        <div class="text-center"><span class="spinner-border spinner-border-sm"></span> <?php echo Text::_('COM_REGFORMS_LOADING'); ?></div>
-    </div>
-    <div class="dialog-footer">
-        <button type="button" class="btn rf-btn" id="valuesDialogCloseBtn">Close</button>
-        <a class="btn btn-primary" id="valuesDialogEdit" href="#" target="_blank" rel="noopener" hidden>View/Edit</a>
-    </div>
-</dialog>
+    <div class="rf-entry-panel-body" id="entryPanelBody"></div>
+</aside>
 
 <!-- Change History Dialog (#81) -->
 <dialog id="historyDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
     <div class="dialog-header">
         <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_HISTORY_TITLE'); ?></h5>
-        <button type="button" class="btn-close" id="historyDialogClose" aria-label="Close"></button>
+        <button type="button" class="btn-close" id="historyDialogClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
     </div>
     <div class="dialog-body" id="historyDialogBody"></div>
     <div class="dialog-footer">
-        <button type="button" class="btn rf-btn" id="historyDialogCloseBtn">Close</button>
+        <button type="button" class="btn rf-btn" id="historyDialogCloseBtn"><?php echo Text::_('JCLOSE'); ?></button>
     </div>
 </dialog>
 
@@ -561,30 +516,30 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 <dialog id="emailsDialog" class="regforms-admin-dialog regforms-history-dialog" closedby="any">
     <div class="dialog-header">
         <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_EMAILS_TITLE'); ?></h5>
-        <button type="button" class="btn-close" id="emailsDialogClose" aria-label="Close"></button>
+        <button type="button" class="btn-close" id="emailsDialogClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
     </div>
     <div class="dialog-body" id="emailsDialogBody"></div>
     <div class="dialog-footer">
-        <button type="button" class="btn rf-btn" id="emailsDialogCloseBtn">Close</button>
+        <button type="button" class="btn rf-btn" id="emailsDialogCloseBtn"><?php echo Text::_('JCLOSE'); ?></button>
     </div>
 </dialog>
 
-<!-- Delete Dialog -->
-<dialog id="deleteDialog" class="regforms-admin-dialog" closedby="any">
+<!-- Delete Dialog: names the entry (P41) -->
+<dialog id="deleteDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="deleteDialogTitle">
     <div class="dialog-header">
-        <h5><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_DELETE_TITLE'); ?></h5>
-        <button type="button" class="btn-close" id="deleteDialogClose" aria-label="Close"></button>
+        <h5 id="deleteDialogTitle"><?php echo Text::_('COM_REGFORMS_SUBMISSIONS_DELETE_TITLE'); ?></h5>
+        <button type="button" class="btn-close" id="deleteDialogClose" aria-label="<?php echo $this->escape(Text::_('JCLOSE')); ?>"></button>
     </div>
     <div class="dialog-body" id="deleteDialogBody"></div>
     <div class="dialog-footer">
-        <button type="button" class="btn rf-btn" id="deleteDialogCancel">Cancel</button>
+        <button type="button" class="btn rf-btn" id="deleteDialogCancel"><?php echo Text::_('JCANCEL'); ?></button>
         <button type="button" class="btn btn-danger" id="deleteDialogConfirm">
-            <span class="icon-trash" aria-hidden="true"></span> Delete permanently
+            <span class="icon-trash" aria-hidden="true"></span> <?php echo Text::_('COM_REGFORMS_SUBMISSIONS_DELETE_PERMANENTLY'); ?>
         </button>
     </div>
 </dialog>
 
-<?php if ($canImport) : ?>
+<?php if ($this->canImport) : ?>
 <!-- Import entries (CSV) dialog: what the file is and what happens next (P45) -->
 <dialog id="importDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="importDialogTitle">
     <form method="post" action="index.php?option=com_regforms" enctype="multipart/form-data">
@@ -617,7 +572,7 @@ $answerCell = fn (string $text) => '<td class="rf-answer"><div class="rf-clamp">
 </dialog>
 <?php endif; ?>
 
-<!-- Export entries (CSV) dialog -->
+<!-- Export entries (CSV) dialog: the forms by name and role (P42) -->
 <dialog id="exportDialog" class="regforms-admin-dialog" closedby="any" aria-labelledby="exportDialogTitle">
     <div class="dialog-header">
         <h5 id="exportDialogTitle"><?php echo Text::_('COM_REGFORMS_EXPORT_ENTRIES'); ?></h5>
